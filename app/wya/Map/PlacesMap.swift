@@ -194,9 +194,15 @@ extension MapController {
             let half: Float = near ? 0.1 : 1
             var b = self.setScenes[set]?.box(it.id) ?? SIMD4(it.at.x - half, it.at.y - half, it.at.x + half, it.at.y + half)
             // (a shape across the map's east-west edge has a box the world's whole width, its middle the other side of
-            // the world: the Pacific's card stood over Africa, 2 Dec; such a box goes round the place's own point)
-            if b.z - b.x > w.width / 2 {
-                let span = b.z - b.x
+            // the world: the Pacific's card stood over Africa, 2 Dec; such a box goes round the place's own point, as
+            // wide as its height fills the room, so the Bering Sea is framed as close as any sea, not the whole world)
+            let room = self.layout.room(sheetTop: self.layout.top(.quarter))
+            let free = max(120, room.upperBound - room.lowerBound - 240)
+            // (only a box wider than half the world with the place's own point far off its middle, near one end, as a
+            // shape cut in two by the edge has it: the Arctic's is a thin cap across the top round its point, and
+            // framed by its height it went in to Britain)
+            if b.z - b.x > w.width / 2, abs(it.at.x - (b.x + b.z) / 2) > (b.z - b.x) / 4 {
+                let span = min(b.z - b.x, (b.w - b.y) * Float(self.view.width / free))
                 b.x = it.at.x - span / 2; b.z = it.at.x + span / 2
             }
             let least: Float = near ? 0.05 : 0.3
@@ -204,8 +210,6 @@ extension MapController {
             b = SIMD4(b.x - pad.x, b.y - pad.y, b.z + pad.x, b.w + pad.y)
             // (its card will stand on the 25% water, 240 pt of the map's room: the box runs on under it by that share,
             // so the place itself is framed in the room above the card)
-            let room = self.layout.room(sheetTop: self.layout.top(.quarter))
-            let free = max(120, room.upperBound - room.lowerBound - 240)
             b.w += (b.w - b.y) * Float((room.upperBound - room.lowerBound) / free - 1)
             if let home { self.showBox(b, place: home) } else { self.showFree(b) }
             try? await Task.sleep(for: .milliseconds(1100))
