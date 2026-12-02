@@ -20,6 +20,10 @@ struct ContentView: View {
     @State private var onboarding = Onboarding.shared
     /// when the first open ended (the zoom column slides in from the right edge over the next 0.38 s, by the clock)
     @State private var columnSince: Date?
+    /// when the zoom column last began to go off the right edge or come back (a card, the book, search)
+    @State private var columnFlip: Date?
+    /// where it was (0 in place, 1 off the edge) when that began, so a quick change of mind turns it round where it is
+    @State private var columnFrom: CGFloat = 0
     /// THE SESSION (19.2), for when the system ends the app in the background (Apple's scene storage: discarded when
     /// the person quits the app, so a cold launch opens fresh): the tab, the mode, the continent, the camera, the sheet
     /// stop, the lock
@@ -79,9 +83,13 @@ struct ContentView: View {
                     // THE FIRST OPEN OVER: the column comes in from the right edge as the head comes down, moved by the
                     // clock frame by frame (an animated offset never showed: it simply appeared, a jump, seen in a screen
                     // recording at 30 fps while the head slid); at rest the clock is stopped
-                    TimelineView(.animation(paused: columnSince.map { Date().timeIntervalSince($0) > 0.5 } ?? true)) { tl in
+                    TimelineView(.animation(paused: (columnSince.map { Date().timeIntervalSince($0) > 0.5 } ?? true) && columnFlip == nil)) { tl in
                     let p = columnSince.map { min(1, max(0, tl.date.timeIntervalSince($0) / 0.38)) } ?? (onboarding.done ? 1 : 0)
                     let ease = p * p * (3 - 2 * p)
+                    // (off the right edge and back over the same 0.38 s, by the clock: its marks take no animation)
+                    let q = columnFlip.map { min(1, max(0, tl.date.timeIntervalSince($0) / 0.38)) } ?? 1
+                    let qe = q * q * (3 - 2 * q)
+                    let off = columnFrom + ((columnOff ? 1 : 0) - columnFrom) * qe
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() })
                         .offset(x: side.chromeOut ? 90 : 0)
                         .offset(x: 90 * (1 - ease))
@@ -90,8 +98,9 @@ struct ContentView: View {
                         .offset(x: water.regions ? 90 : 0)
                         .animation(water.modeSwitching ? nil : Motion.chrome, value: water.regions)
                         // a card or the passport book up: the column is not drawn over its page (it sat on the card's right
-                        // edge); it is simply not there, and back when they go
-                        .opacity(columnOff ? 0 : 1)
+                        // edge); it goes off the right edge as the card comes and back when they go (it was simply not
+                        // there from one frame to the next, the Andes' card filmed 2 Dec: nothing teleports)
+                        .offset(x: 90 * off)
                         .allowsHitTesting(!columnOff)
                         .transaction { $0.animation = nil }
                     }
@@ -540,6 +549,14 @@ struct ContentView: View {
         }
         // any control of the head closes the card first (and Details over it), keeping their changes (Part 4.2.3)
         // (What's here? goes back into its point too: its name no longer stands under the search or settings)
+        .onChange(of: columnOff) { _, now in
+            // (from where it stands: off the edge, in place, or part way if it was still going)
+            let q = columnFlip.map { CGFloat(min(1, max(0, Date().timeIntervalSince($0) / 0.38))) } ?? 1
+            let was = columnFrom + ((now ? 0 : 1) - columnFrom) * q * q * (3 - 2 * q)
+            columnFrom = was
+            let t = Date(); columnFlip = t
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if columnFlip == t { columnFlip = nil; columnFrom = now ? 1 : 0 } }
+        }
         .onChange(of: head.searching, initial: true) { _, v in
             // (not under a page: there the field only narrows the page's own lists, and the card the page grew from
             // must still be there for the page to shrink back into; it went, and closing Austria's page after a search
