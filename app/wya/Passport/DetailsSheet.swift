@@ -1431,7 +1431,19 @@ struct GapSnap: ScrollTargetBehavior {
         let H = context.containerSize.height
         let top = max(0, context.contentSize.height - H)
         let want = target.rect.minY + H - 8
-        let ends = cuts + [context.contentSize.height + 8]
+        // (and past the drawn rows, the gaps go on at the drawn rows' own pitch, 3 Dec: Italy's 62 World Heritage sites
+        // drew six rows, the sixth's end was taken for the list's, and every scroll fell back to it with empty water
+        // below; the 56 others could never be reached)
+        var ends = cuts
+        if ends.count >= 3, let last = ends.last, context.contentSize.height > last + 8 {
+            ends.removeLast()
+            let pitch = ends[ends.count - 1] - ends[ends.count - 2]
+            if pitch > 20 {
+                var c = ends[ends.count - 1] + pitch
+                while c < context.contentSize.height - pitch / 2 { ends.append(c); c += pitch }
+            }
+        }
+        ends.append(context.contentSize.height + 8)
         guard let c = ends.min(by: { abs($0 - want) < abs($1 - want) }) else { return }
         target.rect.origin.y = min(max(0, c - H + 8), top)
     }

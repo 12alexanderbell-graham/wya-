@@ -251,7 +251,7 @@ struct PlacesSheet: View {
         guard TownIndex.shared.ready else { return "" }
         let lat = EqualEarth.lat(y: Double(it.at.y)), lon = EqualEarth.lon(x: Double(it.at.x), lat: lat)
         let h = TownIndex.shared.nearest(lat: lat, lon: lon, km: 60)
-        let r = h.map { $0.file.lowercased() == cc && $0.region != it.short ? $0.region : "" } ?? ""
+        let r = h.map { $0.file.lowercased() == cc ? TownIndex.shared.regionName($0.region, cc: cc) : "" }.flatMap { $0 == it.short ? nil : $0 } ?? ""
         regions[it.id] = r
         return r
     }

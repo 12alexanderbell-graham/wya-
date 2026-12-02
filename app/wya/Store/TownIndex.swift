@@ -223,6 +223,54 @@ final class TownIndex {
         return p[m]
     }
 
+    /// A REGION BY ONE NAME (3 Dec): the towns' divisions come in two tongues within one country (Italy's World Heritage
+    /// list read Lombardia over Lombardy, Toscana over Tuscany; Bayern and Bavaria); a rarer name whose towns lie among
+    /// another's, each town's nearest neighbour mostly of that other name, is said as that one. A region of its own
+    /// (Berlin inside Brandenburg) keeps its name: its towns' neighbours are its own. Worked out once a country, for
+    /// what the app shows; the towns keep their names for the regions' search
+    func regionName(_ region: String, cc: String) -> String {
+        guard ready, !region.isEmpty else { return region }
+        let c = cc.lowercased()
+        if aliases[c] == nil { aliases[c] = makeAliases(c) }
+        return aliases[c]?[region] ?? region
+    }
+    @ObservationIgnored private var aliases: [String: [String: String]] = [:]
+    private func makeAliases(_ cc: String) -> [String: String] {
+        guard let idx = byCC[cc] else { return [:] }
+        let towns = idx.map { rows[$0].hit }.filter { !$0.region.isEmpty }
+        var count: [String: Int] = [:]
+        for t in towns { count[t.region, default: 0] += 1 }
+        guard count.count > 1 else { return [:] }
+        // (half-degree cells: a town's nearest neighbour is looked for in its own cell and the eight round it)
+        func cell(_ a: Double) -> Int { Int((a * 2).rounded(.down)) }
+        var grid: [Int: [Int]] = [:]
+        for (i, t) in towns.enumerated() { grid[cell(t.lat) * 1000 + cell(t.lon), default: []].append(i) }
+        var near: [String: [String: Int]] = [:]
+        for (i, t) in towns.enumerated() {
+            let r0 = cell(t.lat), c0 = cell(t.lon), k = cos(t.lat * .pi / 180)
+            var best = -1, bd = Double.infinity
+            for dr in -1 ... 1 {
+                for dc in -1 ... 1 {
+                    for j in grid[(r0 + dr) * 1000 + c0 + dc] ?? [] where j != i {
+                        let dy = towns[j].lat - t.lat, dx = (towns[j].lon - t.lon) * k
+                        let d = dx * dx + dy * dy
+                        if d < bd { bd = d; best = j }
+                    }
+                }
+            }
+            if best >= 0 { near[t.region, default: [:]][towns[best].region, default: 0] += 1 }
+        }
+        // (a city that is its own region keeps it, Bremen's four towns lying among Lower Saxony's)
+        let cities = Set(towns.filter { $0.name == $0.region }.map(\.region))
+        var out: [String: String] = [:]
+        for (r, n) in count where !cities.contains(r) {
+            guard let m = near[r]?.filter({ $0.key != r }).max(by: { $0.value < $1.value }) else { continue }
+            if (count[m.key] ?? 0) > n, Double(m.value) >= 0.6 * Double(n) { out[r] = m.key }
+        }
+        for (r, m) in out { if let mm = out[m], mm != r { out[r] = mm } }
+        return out
+    }
+
     /// the town nearest a spot within `km`, or nil (a pin's own place, 11.5's); nil until loaded
     func nearest(lat: Double, lon: Double, km: Double = 15) -> Hit? {
         guard ready else { return nil }
