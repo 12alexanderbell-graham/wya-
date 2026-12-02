@@ -112,6 +112,11 @@ final class MarkStore {
         if key.kind == .country, cc.isEmpty, MapSettingsStore.shared.value.territories != "separate",
            let s = Territories.sovereign[key.id.lowercased()] { cc = s }
         // (a thing under the country it is in, not the one its record is filed under: the Alps counted for Hungary)
+        // (the towns read first if they are not yet, so the answer never depends on when the stamp comes, 27 Nov critic)
+        if key.kind == .thing, !cc.isEmpty, !TownIndex.shared.ready {
+            TownIndex.shared.load()
+            for _ in 0 ..< 50 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
+        }
         if key.kind == .thing, !cc.isEmpty, let t = ThingStore.shared.thing(key.id)?.thing {
             let p = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
             cc = TownIndex.shared.country(of: t.id, lat: p.lat, lon: p.lon, file: cc)

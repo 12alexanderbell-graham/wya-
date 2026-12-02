@@ -63,7 +63,8 @@ nonisolated enum StatsBook {
 
     static func row(_ b: Badge, world w: BadgeWorld?, format: (Int) -> String = Badges.grouped,
                            of: (String, String) -> String = StatsBook.of) -> StatRow? {
-        guard b.have > 0 else { return nil }
+        let edge = b.id == "furthest-north" || b.id == "furthest-south"
+        guard b.have > 0 || (edge && b.have != 0) else { return nil }
         if let t = total(of: b, world: w), b.unit == .count {
             return StatRow(label: b.name, value: of(format(b.have), format(t)))
         }
@@ -71,9 +72,11 @@ nonisolated enum StatsBook {
         if let u = timeUnit[b.id] {
             return StatRow(label: b.name, value: format(b.have) + " " + (b.have == 1 ? u.0 : u.1))
         }
-        // (the furthest you are sure you were, north or south, as a latitude is written: "22.1° S")
-        if b.id == "furthest-north" || b.id == "furthest-south" {
-            return StatRow(label: b.name, value: Badges.say(b.have, b.unit, format: format) + (b.id == "furthest-north" ? " N" : " S"))
+        // (the furthest you are sure you were, north or south, as a latitude is written: "22.1° S"; a furthest south
+        // that is still north of the equator says so, "36.0° N", never "-36.0° S", 27 Nov critic)
+        if edge {
+            let north = (b.id == "furthest-north") == (b.have > 0)
+            return StatRow(label: b.name, value: Badges.say(abs(b.have), b.unit, format: format) + (north ? " N" : " S"))
         }
         return StatRow(label: b.name, value: Badges.say(b.have, b.unit, format: format))
     }
