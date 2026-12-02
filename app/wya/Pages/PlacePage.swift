@@ -1783,6 +1783,18 @@ extension PlacePageState {
         if t.unicodeScalars.contains(where: { "\u{00B9}\u{00B2}\u{00B3}\u{2070}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}".unicodeScalars.contains($0) }) {
             t = t.replacingOccurrences(of: "(^|(?<=[\\s(]))[\u{00B9}\u{00B2}\u{00B3}\u{2070}\u{2074}-\u{2079}]+\\s*", with: "", options: .regularExpression)
         }
+        // A WORD LEFT OUT BETWEEN TWO COMMAS (2 Dec: Macau's "also spelled Macao, , Oumún"): one comma
+        if t.contains(", ,") {
+            t = t.replacingOccurrences(of: ",(?:\\s*,)+", with: ",", options: .regularExpression)
+        }
+        // A PART OF A SENTENCE ENDING ON A HOLE (2 Dec: Lesotho's "Its lowest point is above sea level; no other
+        // country in the world has its lowest point above ."; "buildings, and a ."): the source's figure was a template
+        // that never came; from the comma or semicolon before it, the part goes and the sentence ends there
+        if t.contains(" .") {
+            t = t.replacingOccurrences(
+                of: "\\s*[;,][^.;,]*\\b(?:a|an|the|and|of|is|are|was|were|to|in|by|from|with|as|at|on|above|below|than|about|over|under|around)\\s+\\.(?!\\.)",
+                with: ".", options: [.regularExpression, .caseInsensitive])
+        }
         return t
     }
 
