@@ -2,6 +2,7 @@ import SwiftUI
 import MapKit
 import UIKit
 import UniformTypeIdentifiers
+import simd
 
 /// THE LISTS TAB (the square): the living gradient, with its own top row: search on the left, the four kinds (Lists,
 /// Plans, Tier lists, Books) as one square in the middle, turned like the Map's wheel, the plus on the right. Lists first: your wishlist always first (the map's own wishlist: what you wished there is
@@ -2019,6 +2020,71 @@ struct ListCover: View {
     }
 }
 
+/// A LIST'S COVER FROM THE APP'S OWN MAP (2 Dec): the world's relief in the Map tab's own inks (its flat blue sea, a
+/// paler shelf along the coasts, its grey-white land shaded from the north-west), on Apple's flat map's grid so the
+/// framing stays one, with a small black dot on each place
+nonisolated enum ListOwnMap {
+    /// frame: x, y, width, height in Apple's map points; dots in the same
+    static func draw(_ frame: SIMD4<Double>, dots: [SIMD2<Double>], size: CGSize, scale: CGFloat) -> UIImage? {
+        guard let r = BadgeFlat.relief else { return nil }
+        let W = max(8, Int(size.width * scale)), H = max(8, Int(size.height * scale))
+        var z = [Double](repeating: 0, count: W * H)
+        r.bytes.withUnsafeBytes { b in
+            for j in 0 ..< H {
+                let y = frame.y + frame.w * (Double(j) + 0.5) / Double(H)
+                for i in 0 ..< W {
+                    let x = frame.x + frame.z * (Double(i) + 0.5) / Double(W)
+                    let c = MKMapPoint(x: x, y: y).coordinate
+                    z[j * W + i] = BadgeFlat.height(r, b, lon: c.longitude, lat: c.latitude)
+                }
+            }
+        }
+        // (metres one point spans, at the frame's middle)
+        let mid = MKMapPoint(x: frame.x + frame.z / 2, y: frame.y + frame.w / 2)
+        let metres = frame.z / Double(W) * MKMetersPerMapPointAtLatitude(mid.coordinate.latitude)
+        let lift = min(30, max(4, metres / 420))
+        let light = simd_normalize(SIMD3<Double>(-1, -1, 1.35))
+        let sea = SIMD3(0.474, 0.680, 0.948), shelf = SIMD3(0.70, 0.83, 0.98)
+        let landLight = SIMD3(0.93, 0.95, 0.99), land = SIMD3(0.84, 0.865, 0.915), landDeep = SIMD3(0.52, 0.53, 0.56)
+        var px = [UInt8](repeating: 255, count: W * H * 4)
+        for j in 0 ..< H {
+            for i in 0 ..< W {
+                let k = j * W + i, e = z[k]
+                func at(_ a: Int, _ b: Int) -> Double { z[min(H - 1, max(0, b)) * W + min(W - 1, max(0, a))] }
+                var c: SIMD3<Double>
+                if e > 0 {
+                    let dx = (at(i + 1, j) - at(i - 1, j)) / (2 * metres) * lift
+                    let dy = (at(i, j + 1) - at(i, j - 1)) / (2 * metres) * lift
+                    let n = simd_normalize(SIMD3<Double>(-dx, -dy, 1))
+                    let lit = max(0, simd_dot(n, light)) / simd_dot(SIMD3(0, 0, 1), light)
+                    c = lit >= 1 ? simd_mix(land, landLight, SIMD3(repeating: min(1, (lit - 1) * 2.2)))
+                                 : simd_mix(landDeep, land, SIMD3(repeating: max(0, lit)))
+                } else {
+                    // (the shelf: the first 200 m down, fading into the open sea's blue)
+                    c = simd_mix(shelf, sea, SIMD3(repeating: min(1, max(0, -e / 200))))
+                }
+                px[k * 4] = UInt8(max(0, min(255, c.x * 255)))
+                px[k * 4 + 1] = UInt8(max(0, min(255, c.y * 255)))
+                px[k * 4 + 2] = UInt8(max(0, min(255, c.z * 255)))
+            }
+        }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let provider = CGDataProvider(data: Data(px) as CFData),
+              let img = CGImage(width: W, height: H, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: W * 4, space: space,
+                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        let f = UIGraphicsImageRendererFormat(); f.scale = scale; f.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
+            UIImage(cgImage: img, scale: scale, orientation: .up).draw(in: CGRect(origin: .zero, size: size))
+            let g = ctx.cgContext
+            g.setFillColor(UIColor.black.cgColor)
+            for d in dots {
+                let p = CGPoint(x: (d.x - frame.x) / frame.z * size.width, y: (d.y - frame.y) / frame.w * size.height)
+                g.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
+            }
+        }
+    }
+}
+
 /// THE LISTS' MAP COVERS: Apple's own map, its realistic land and its relief, framed on the countries a list holds,
 /// made once a size and kept; no names, no places of interest, nothing drawn over it
 @MainActor
@@ -2139,6 +2205,31 @@ enum ListMapCovers {
                 w = max(x1 - x0, MKMapSize.world.width / 60) * 1.4; h = max(y1 - y0, MKMapSize.world.height / 60) * 1.4
                 if w / h < aspect { w = h * aspect } else { h = w / aspect }
                 if h > MKMapSize.world.height { h = MKMapSize.world.height; w = h * aspect }
+            }
+        }
+        // OUR OWN MAP FOR A WIDE LIST (2 Dec): framed wider than a country, the cover is drawn from the app's own map (its
+        // sea, its relief, as the Map tab shows them) and holds every place at once; Apple's map, at a cover's size,
+        // showed at most two fifths of the world, its land grainy, the tropics as dashed lines and its name in a corner.
+        // Close up (a city, a region) and with the Map set to Apple, Apple's map as before
+        if MapSettingsStore.shared.value.map != "apple", w >= MKMapSize.world.width / 9 {
+            let pts = mids.map { MKMapPoint($0) }
+            var r = rect
+            if !pts.isEmpty {
+                let x0 = pts.map(\.x).min()!, x1 = pts.map(\.x).max()!, y0 = pts.map(\.y).min()!, y1 = pts.map(\.y).max()!
+                r = MKMapRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+            }
+            var ow = max(r.size.width, MKMapSize.world.width / 60) * 1.4, oh = max(r.size.height, MKMapSize.world.height / 60) * 1.4
+            if ow / oh < aspect { ow = oh * aspect } else { oh = ow / aspect }
+            if ow > MKMapSize.world.width { ow = MKMapSize.world.width; oh = ow / aspect }
+            if oh > MKMapSize.world.height { oh = MKMapSize.world.height; ow = oh * aspect }
+            let ox = min(max(0, r.midX - ow / 2), MKMapSize.world.width - ow)
+            let oy = min(max(0, r.midY - oh / 2), MKMapSize.world.height - oh)
+            let frame = SIMD4(ox, oy, ow, oh), dots = pts.map { SIMD2($0.x, $0.y) }
+            if let own = await Task.detached(priority: .userInitiated, operation: {
+                ListOwnMap.draw(frame, dots: dots, size: size, scale: scale)
+            }).value {
+                cache[k] = own
+                return own
             }
         }
         let o = MKMapPoint(x: min(max(0, cx - w / 2), MKMapSize.world.width - w), y: max(0, cy - h / 2))
