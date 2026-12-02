@@ -535,6 +535,9 @@ extension MapController {
         townPressed = nil; thingPressed = nil
         needsFrame = true
         placesPicked = true; placesType = nil
+        // (the set looked at, however it was reached, is the one Places opens on next: picked from search, Places came
+        // back on the set swiped to before it, 3 Dec)
+        if CollectionStore.shared.menu.contains(id) { UserDefaults.standard.set(id, forKey: "wya.placesLast") }
         if id == CollectionStore.towns {
             placesCollection = nil
             if let cc = placeOpenID { loadTowns(cc) }
