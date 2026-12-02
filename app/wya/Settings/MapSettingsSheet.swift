@@ -62,6 +62,9 @@ struct MapSettingsSheet: View {
 extension EnvironmentValues {
     /// the rows' words are in (after the water's old content has gone; out first on close, before the Cosmos returns)
     @Entry var settingsWordsOn: Bool = true
+    /// the rows' words roll in once a row is whole in its list (the water's lists); a pushed page's rows come in with
+    /// the page instead (2 Dec: Settings slid in blank and its rows crept in after it had stopped)
+    @Entry var rowsRollIn: Bool = true
 }
 
 /// a line's placeholder for the text roll (en spaces), as the caption does it
@@ -78,9 +81,10 @@ struct RowWords: View {
     var flag: String? = nil
     @State private var inList = false
     @Environment(\.settingsWordsOn) private var wordsOn
+    @Environment(\.rowsRollIn) private var rollIn
 
     var body: some View {
-        let shown = inList && wordsOn
+        let shown = (inList || !rollIn) && wordsOn
         let ink = band ? Color.white : Palette.ink
         HStack(spacing: 8) {
             if let flag, let img = Flags.row(flag) {

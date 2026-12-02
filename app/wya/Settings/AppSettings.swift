@@ -53,6 +53,8 @@ struct AppSettingsList: View {
         }
         .frame(height: room, alignment: .top)
         .clipped()
+        // (a page: its rows are on it as it slides in, never rolled in after it has stopped)
+        .environment(\.rowsRollIn, false)
         // (every line up to the size Map settings' rows hold, as those rows are: the type's line and Sources' rows grew
         // past them at the largest text)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
