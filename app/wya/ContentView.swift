@@ -723,9 +723,9 @@ struct ContentView: View {
             map.regionsMenu = true
             // A6.14: straight into a country (a country's), never through the list or the world
             if let i = Self.directRegion {
-                let row = Self.directRow, focus = Self.directFocus
-                Self.directRegion = nil; Self.directRow = nil; Self.directFocus = nil
-                openRegion(i, row: row, focus: focus)
+                let row = Self.directRow, focus = Self.directFocus, card = Self.directCard
+                Self.directRegion = nil; Self.directRow = nil; Self.directFocus = nil; Self.directCard = false
+                openRegion(i, row: row, focus: focus, card: card)
                 return
             }
             // the list and the world under it are simply there: a mode change swaps the content, it moves nothing
@@ -766,13 +766,13 @@ struct ContentView: View {
     }
     /// A6.7 A COUNTRY PICKED FROM THE LIST: the list goes down with the water to 25% while the camera flies into the
     /// country and its regions draw in
-    private func openRegion(_ i: Int, row: Int? = nil, focus: String? = nil) {
+    private func openRegion(_ i: Int, row: Int? = nil, focus: String? = nil, card: Bool = false) {
         head.searching = false
         head.toolsOpen = false
         // straight in from another mode with the water up (search at 50% or full): the region map's room is 25%'s
         if !water.regions, water.stop != .quarter { water.jump(.quarter) }
         water.closeMenu(to: .quarter)
-        map.openRegions(i, row: row, focus: focus)
+        map.openRegions(i, row: row, focus: focus, card: card)
     }
     /// THE MAP TAB IN REGIONS: back to the list, the regions folding away, the world under it
     private func backToRegionsList() {
@@ -919,14 +919,16 @@ struct ContentView: View {
     @MainActor static var directRow: Int?
     /// and the region to show there (a region found by search outside Regions)
     @MainActor static var directFocus: String?
+    /// the region asked for comes with its card (found by search)
+    @MainActor static var directCard = false
     /// A6.14 from anywhere: the wheel turns to Regions and the country opens; already in Regions, it opens from there
-    @MainActor static func openRegionMap(_ i: Int, head: HeadState, row: Int? = nil, focus: String? = nil, map: MapController? = nil) {
+    @MainActor static func openRegionMap(_ i: Int, head: HeadState, row: Int? = nil, focus: String? = nil, map: MapController? = nil, card: Bool = false) {
         if head.mode == .regions {
             RegionsMenuModel.shared.openDirect?(i)
-            if let focus, let map { map.openRegions(i, row: row, focus: focus) }
+            if let focus, let map { map.openRegions(i, row: row, focus: focus, card: card) }
             return
         }
-        directRegion = i; directRow = row; directFocus = focus
+        directRegion = i; directRow = row; directFocus = focus; directCard = card
         head.quickStamp = false
         head.mode = .regions
         Feel.notch()

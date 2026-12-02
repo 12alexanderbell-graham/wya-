@@ -133,7 +133,7 @@ struct RegionsMenu: View {
         guard let i = map.world?.placeIndex[h.place] else { Feel.refuse(); return }
         Feel.tap()
         if head.searching { head.searching = false }
-        ContentView.openRegionMap(i, head: head, row: h.row, focus: h.id, map: map)
+        ContentView.openRegionMap(i, head: head, row: h.row, focus: h.id, map: map, card: true)
     }
 
     /// `note` in place of the row's count line (, as search's own rows say it)

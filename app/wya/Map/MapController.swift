@@ -799,7 +799,8 @@ final class MapController {
     /// INTO A COUNTRY'S REGIONS (A6.7): the camera flies to the country framed in the room between the head and the
     /// 25% water, the rest of the world going into the one blue; the regions are read off the main thread (usually
     /// already, from the row's touch) and drawn when ready, the country's own fill staying until then
-    func openRegions(_ i: Int, row: Int? = nil, focus: String? = nil) {
+    /// `card`: the region asked for comes with its card once framed (found by search, as a found town does)
+    func openRegions(_ i: Int, row: Int? = nil, focus: String? = nil, card: Bool = false) {
         guard let w = world, i >= 0, i < w.places.count else { return }
         // a region asked for (search) is shown on its level, not under the towns level
         if focus != nil { leaveRegionTowns() }
@@ -808,7 +809,7 @@ final class MapController {
             // (a level still loading is dropped: this one is the one asked for now)
             regionJob += 1
             regionRow = sc.row; regionNotReady = nil; regionLoading = nil
-            showRegion(focus, in: sc); return
+            showRegion(focus, in: sc, card: card); return
         }
         regionJob += 1
         let job = regionJob
@@ -858,7 +859,7 @@ final class MapController {
                 // (a finer level asked for at launch, offline), the country's bundled first level instead
                 guard let scene else {
                     if self.regionScene == nil, let first = RegionCatalog.shared.first(id)?.row, first != r {
-                        self.openRegions(i, row: first, focus: focus); return
+                        self.openRegions(i, row: first, focus: focus, card: card); return
                     }
                     self.regionNotReady = r; self.regionFailed = failed || scene == nil && file != nil
                     self.regionRow = self.regionScene?.row ?? r; return
@@ -873,7 +874,7 @@ final class MapController {
                 self.regionLines = lines
                 self.takeRegionMarks()
                 self.needsFrame = true
-                if let focus { self.showRegion(focus, in: scene) }
+                if let focus { self.showRegion(focus, in: scene, card: card) }
                 #if DEBUG
                 NSLog("wya regions %@-%d: %d regions, %d entries, %d border segments", id, r, scene.unitIDs.count,
                       scene.runs.count, scene.segs.count / 10)
@@ -1033,10 +1034,21 @@ final class MapController {
     }
     /// A REGION FOUND BY SEARCH (1.10's rule on a region map): the camera frames it in the room above the 25% water (never
     /// zoomed out past the country's frame) and it stays darkened 1.2 s
-    func showRegion(_ id: String, in sc: RegionScene) {
+    func showRegion(_ id: String, in sc: RegionScene, card: Bool = false) {
         guard let u = sc.unitIDs.firstIndex(of: id), let b = sc.box(of: u) else { return }
         regionPressed = u
         showBox(b, place: sc.place)
+        // (found by search, its card once the map has framed it, 2 Dec: Kyoto framed Lake Biwa's municipalities,
+        // darkened one for two seconds and left nothing to say which it was; a found town comes with its card)
+        guard card, let w = world, sc.place < w.places.count else { return }
+        let cc = w.places[sc.place].id, country = w.places[sc.place].n
+        let name = RegionNames.english(cc, sc.unitNames[u])
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(850))
+            guard let self, self.regionScene === sc, !self.touching else { return }
+            self.regionPressed = u
+            ContentView.openRegionCard(u, in: sc, key: PlaceKey(.region, id), name: name, country: country, map: self)
+        }
     }
     /// A FOUND THING FRAMED (a region on a region map, a town in Places): its box in the 25% room, at least the
     /// country's own zoom, the country pressed (so the region or town under it darkens) for two seconds after landing

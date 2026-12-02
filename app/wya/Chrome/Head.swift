@@ -1583,7 +1583,7 @@ struct SearchResults: View {
         head.searching = false
         // a page up goes first (the region is shown on the map under it)
         PlacePageState.shared.closeAll()
-        if let h, let sc = map.regionScene { map.openRegions(sc.place, row: h.row, focus: h.id) }
+        if let h, let sc = map.regionScene { map.openRegions(sc.place, row: h.row, focus: h.id, card: true) }
     }
     /// the Countries map's rows in their order, eight at most (made in steps: one long sum of them took the compiler
     /// minutes) the cities people know (Places' famous cities), as folded name and country, kept while the set is the
@@ -1862,7 +1862,7 @@ struct SearchResults: View {
         Feel.tap()
         head.searching = false
         PlacePageState.shared.closeAll()
-        if let h, let i = place { ContentView.openRegionMap(i, head: head, row: h.row, focus: h.id, map: map) }
+        if let h, let i = place { ContentView.openRegionMap(i, head: head, row: h.row, focus: h.id, map: map, card: true) }
     }
     /// whether another region found has the same name in the same country (: the state and the city)
     static func twin(_ k: String, in hits: [RegionIndex.Hit]) -> Bool {
