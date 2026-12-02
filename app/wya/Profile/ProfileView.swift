@@ -96,7 +96,11 @@ struct ProfileView: View {
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // SETTINGS: a glass circle at the top right, where the Lists tab has its plus; its page pushed in as Stats' is
         .overlay(alignment: .topLeading) {
-            GlassCircle(icon: "settings", label: "Settings") {
+            // (a sheet of the Profile's own up: the circle is its way out, 2 Dec; pulling the water down was the only
+            // way and nothing said so)
+            let sheetUp = edit.sheet.map { !$0.page } ?? false
+            GlassCircle(icon: sheetUp ? "cross" : "settings", label: sheetUp ? "Done" : "Settings") {
+                if sheetUp { edit.end(water: water); return }
                 if edit.field != nil { edit.field = nil }
                 edit.open(.settings, water: water)
             }
@@ -249,7 +253,7 @@ struct ProfileView: View {
                 Text("Passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             } else {
                 HStack(spacing: 8) {
-                    ForEach(edit.nationalities, id: \.self) { FlagCircle(cc: $0, size: 24) }
+                    ForEach(edit.nationalities, id: \.self) { FlagRect(cc: $0, width: 26) }
                 }
             }
         }

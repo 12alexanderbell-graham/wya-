@@ -471,6 +471,22 @@ struct ProfileBadgesList: View {
 }
 
 /// a country's flag in a circle (the picture's and the sheets' own size); nothing when the flag is missing
+/// A FLAG AS A FLAG (2 Dec): its own shape at 28 pt wide, never cut into
+/// a circle, a hairline round it so a flag with white keeps its edge (on a black bar, a white one)
+struct FlagRect: View {
+    let cc: String
+    var onBand = false
+    var width: CGFloat = 28
+    var body: some View {
+        Group {
+            if let f = Flags.row(cc.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
+        }
+        .frame(width: width, height: width * 0.75)
+        .overlay { Rectangle().strokeBorder((onBand ? Palette.white : Palette.ink).opacity(0.18), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+    }
+}
+
 struct FlagCircle: View {
     let cc: String
     let size: CGFloat
@@ -607,36 +623,42 @@ struct NationalitiesSheet: View {
     }
 
     var body: some View {
+        // (2 Dec: picked passports are black bars side to side, joined, white words, a tap takes one
+        // off, never an X; flags as flags, never circles; the list scrolls freely; typing keeps the water at 50%, never
+        // a full-screen menu)
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(Array(edit.nationalities.enumerated()), id: \.element) { i, cc in
                     HStack(spacing: 12) {
-                        FlagCircle(cc: cc, size: 28)
+                        FlagRect(cc: cc, onBand: true)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(name(cc)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                            if i == 0 { Text("Passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)) }
+                            Text(name(cc)).font(.body.weight(.semibold)).foregroundStyle(Palette.white).lineLimit(2)
+                            if i == 0 { Text("Passport").font(.subheadline).foregroundStyle(Palette.white.opacity(0.6)) }
                         }
                         Spacer(minLength: 8)
-                        Button {
-                            Feel.lift()
-                            withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
-                        } label: {
-                            Icon5Still(key: "cross", progress: 0, ink: Palette.white, size: 13)
-                                .frame(width: 24, height: 24).background(Palette.ink, in: .circle)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove")
                     }
+                    .padding(.horizontal, 16)
                     .frame(minHeight: Self.rowH)
+                    .background(Palette.ink)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        guard i > 0 else { return }
-                        Feel.tap()
-                        var n = edit.nationalities; n.remove(at: i); n.insert(cc, at: 0)
-                        withAnimation(Motion.quick) { edit.setNationalities(n, map: map) }
+                        Feel.lift()
+                        withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
+                    }
+                    // (the one shown on the Profile is the first: another made it by its hold menu)
+                    .contextMenu {
+                        if i > 0 {
+                            Button("Show as passport") {
+                                var n = edit.nationalities; n.remove(at: i); n.insert(cc, at: 0)
+                                withAnimation(Motion.quick) { edit.setNationalities(n, map: map) }
+                            }
+                        }
+                        Button("Remove") {
+                            withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
+                        }
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityHint("Takes it off")
                     .accessibilityAction(named: "Show as passport") {
                         var n = edit.nationalities; n.remove(at: i); n.insert(cc, at: 0)
                         edit.setNationalities(n, map: map)
@@ -650,13 +672,15 @@ struct NationalitiesSheet: View {
                     .focused($typing)
                     .submitLabel(.done)
                     .onSubmit { if let f = found.first { add(f.id) } }
+                    .padding(.horizontal, 16)
                     .frame(minHeight: Self.rowH)
                 ForEach(found, id: \.id) { f in
                     HStack(spacing: 12) {
-                        FlagCircle(cc: f.id, size: 28)
+                        FlagRect(cc: f.id)
                         Text(f.n).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                         Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, 16)
                     .frame(minHeight: Self.rowH)
                     .contentShape(Rectangle())
                     .onTapGesture { add(f.id) }
@@ -664,18 +688,15 @@ struct NationalitiesSheet: View {
                     .accessibilityAddTraits(.isButton)
                 }
             }
-            .scrollTargetLayout()
-            .frame(width: width)
+            .frame(width: width + 32)
         }
-        .scrollTargetBehavior(.viewAligned)
         .scrollBlur()
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: width, height: room)
-        .onChange(of: typing) { _, t in
-            edit.searching = t
-            water.go(t ? .full : .half)
-        }
+        // (the water's width: the bars run side to side of it)
+        .frame(width: width + 32, height: room)
+        .offset(x: -16)
+        .onChange(of: typing) { _, t in edit.searching = t }
     }
     private func add(_ cc: String) {
         Feel.tap()
@@ -725,7 +746,7 @@ struct HomeSheet: View {
             VStack(spacing: 0) {
                 if let h = store.me.home {
                     HStack(spacing: 12) {
-                        FlagCircle(cc: h.cc, size: 28)
+                        FlagRect(cc: h.cc)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(h.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                             Text("Home").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
@@ -761,7 +782,7 @@ struct HomeSheet: View {
                 ForEach(found, id: \.id) { t in
                     let cc = String(t.id.prefix { $0 != "/" }).lowercased()
                     HStack(spacing: 12) {
-                        FlagCircle(cc: cc, size: 28)
+                        FlagRect(cc: cc)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(t.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                             let country = Pin.countryNames[cc] ?? cc.uppercased()
