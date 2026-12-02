@@ -417,6 +417,11 @@ extension PlacePageState.OnePage {
                 self.facts?.prose = PlacePageState.whole(PlacePageState.cut(PlacePageState.plain(d, name: name), 620))
                 self.facts?.proseWikivoyage = !fromWikipedia
                 self.facts?.proseWikipedia = fromWikipedia
+                // (an area the text gives already is not given again beside it in another figure, 2 Dec: Lake Victoria
+                // read 59,947 km² in its opening and 67,332 km² under Area, from the lakes set's own record)
+                if let p = self.facts?.prose, p.range(of: #"\d[\d,.]*\s*(km2|km²|square kilomet)"#, options: .regularExpression) != nil {
+                    self.facts?.rows.removeAll { $0.0 == "Area" }
+                }
             }
             // (no photo of its own fit to show: its Wikipedia article's, 26 Nov: Socotra's only picture was a view from
             // space, so its page had none)

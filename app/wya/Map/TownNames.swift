@@ -471,7 +471,8 @@ final class TownNamesView: UIView {
         let box = CGRect(x: 6, y: room.lowerBound, width: bounds.width - 6 - 64, height: room.upperBound - room.lowerBound)
         let card = RegionCardState.shared.isOpen
         let key: [Double] = [m.c.x, m.c.y, m.k, Double(bounds.width), Double(box.minY), Double(box.maxY), Double(c.tag.hashValue),
-                             Double(c.items.count), scene == nil ? 0 : 1, card ? 1 : 0, moving ? 1 : 0]
+                             Double(c.items.count), scene == nil ? 0 : 1, card ? 1 : 0, moving ? 1 : 0,
+                             Double(m.thingPressed?.hashValue ?? 0)]
         guard key != setKey else { return }
         setKey = key
         guard let plan = setPlan else { clearSet(); m.thingFrames = [:]; thingNameFrames = [:]; return }
@@ -518,6 +519,9 @@ final class TownNamesView: UIView {
             let q = m.screenPoint(SIMD2(Double(it.at.x), Double(it.at.y)))
             guard live.contains(q) else { continue }
             var r = b.offsetBy(dx: q.x, dy: q.y)
+            // (the chosen place's mark stands on its middle while its card is up, larger: its name goes just under the
+            // mark, never through it, as Lake Victoria's mark sat in the middle of its name, 2 Dec)
+            if !setGated.contains(id), m.thingPressed == id { r.origin.y = q.y + m.markAcross * 0.75 + 2 }
             guard r.maxY < cardTop else { continue }
             // (a mark's name that would run under the zoom column or off the screen's side stands on another side of
             // its mark, the first that is whole and free: right, left, under, over. Switzerland's one park, at its
