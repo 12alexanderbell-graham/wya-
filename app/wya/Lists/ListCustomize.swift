@@ -183,6 +183,8 @@ struct ListInfoSheet: View {
     @State private var piece = 2
     /// the colour under the finger on the wheel, before it lifts
     @State private var livePick: ColourPick?
+    /// the map's colour under the finger, before it lifts
+    @State private var mapLive: ColourPick?
     @State private var confirmDelete = false
     @FocusState private var naming: Bool
     /// the page's width, given by the shelf: its pills are a third of it each, never as wide as their words (14 Sep
@@ -229,18 +231,12 @@ struct ListInfoSheet: View {
                     // ITS COLOUR ON THE MAP: its countries in it
                     // when you tap its cover to see it on the map
                     section("On the map") {
-                        HStack(spacing: 8) {
-                            ForEach(ListColours.names.filter { $0 != "ink" && $0 != "grey" }, id: \.self) { n in
-                                Circle().fill(ListColours.colour(n))
-                                    .overlay { Circle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) }
-                                    .frame(width: 30, height: 30)
-                                    .overlay { if l.mapc == n { Circle().strokeBorder(Palette.ink, lineWidth: 2).frame(width: 38, height: 38) } }
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { Feel.tap(); change { $0.mapc = n } }
-                                    .accessibilityLabel(n)
-                            }
-                            Spacer(minLength: 0)
+                        // (on the app's colour wheel, as its pieces, its plans and its tiers: no row of set colours,
+                        // 26 Nov; the map's tint shown as the finger moves, kept when it lifts)
+                        ColourPicker(colour: Binding(get: { mapLive ?? ListColours.start(l.mapc) }, set: { mapLive = $0 }),
+                                     suggested: nil, width: max(200, rowW)) { c in
+                            mapLive = nil
+                            change { $0.mapc = ListColours.name(c) }
                         }
                     }
                     section("When") {
