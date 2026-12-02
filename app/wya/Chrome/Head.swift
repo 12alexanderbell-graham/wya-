@@ -2175,10 +2175,25 @@ struct SearchResults: View {
         CardState.shared.close(map: map); RegionCardState.shared.close(map: map)
         guard let h else { return }
         if map.pinsMode {
-            // (as far across as its shape, where its set's shapes have come; else some 150 km)
+            // (as far across as its shape, its set's or another set's, read first if they have not come; else some 150
+            // km: the Caspian, read nowhere yet, was framed as 150 km of water, 3 Dec)
             let at = EqualEarth.unproject(SIMD2(Double(h.item.at.x), Double(h.item.at.y)))
-            let across = map.setScenes[h.list]?.across(h.item.id).map { Double($0) * 111_000 * 1.6 }
-            pinsGo(lat: at.lat, lon: at.lon, metres: min(4_000_000, max(20_000, across ?? 150_000)), name: h.item.name)
+            let m = map, id = h.item.id, list = h.list, name = h.item.name
+            let holders = [list] + CollectionStore.shared.all.filter { $0.id != list && $0.shapes != nil && $0.items.contains { $0.id == id } }.map(\.id)
+            let found = { holders.lazy.compactMap { m.setScenes[$0]?.across(id) }.first }
+            Task { @MainActor in
+                if found() == nil, let first = holders.first(where: { CollectionStore.shared.collection($0)?.shapes != nil }) {
+                    m.loadSetShapes(first)
+                    if let other = holders.first(where: { $0 != first && CollectionStore.shared.collection($0)?.shapes != nil }) { m.loadSetShapes(other) }
+                    for _ in 0 ..< 30 where found() == nil && holders.contains(where: { m.setScenes[$0] == nil && CollectionStore.shared.collection($0)?.shapes != nil }) {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                }
+                // (a map unit is a thousandth of the world round, some 40 km; counted as a degree, 111 km, every place was
+                // framed nearly three times too wide: the Caspian from Moscow to Arabia)
+                let across = found().map { Double($0) * 40_000 * 1.6 }
+                self.pinsGo(lat: at.lat, lon: at.lon, metres: min(4_000_000, max(20_000, across ?? 150_000)), name: name)
+            }
             return
         }
         if !map.placesMode {
