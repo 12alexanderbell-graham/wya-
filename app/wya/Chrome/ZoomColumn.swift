@@ -212,10 +212,7 @@ struct LimitIcon: View {
     var body: some View {
         // (its own ink at 50%: black by day, white over the night at full, where 50% black was a dark smudge)
         Icon5(key: key, on: on, ink: dim ? ink.opacity(0.5) : ink, size: 22)
-            // THE MAP'S OWN HALO: a soft pale glow round the black marks, as the map's own names have, so each reads
-            // on every fill; still no glass. None at night, where the marks are white.
-            .shadow(color: ink == Palette.ink ? Palette.white.opacity(0.9) : .clear, radius: 2.5)
-            .shadow(color: ink == Palette.ink ? Palette.white.opacity(0.9) : .clear, radius: 1)
+            // (no halo behind them, 2 Dec; still no glass)
             .transaction { $0.animation = nil }
     }
 }

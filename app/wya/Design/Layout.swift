@@ -43,8 +43,7 @@ nonisolated struct Layout: Equatable, Sendable {
     func top(_ s: SheetStop) -> CGFloat {
         switch s {
         case .closed: capsule.minY
-        // (12 higher since the sheet stands above the tab capsule, 2 Dec: the caption kept in its middle)
-        case .quarter: H - 239
+        case .quarter: H - 227
         case .half: (H * 0.4748).rounded()
         case .full: 0
         }
