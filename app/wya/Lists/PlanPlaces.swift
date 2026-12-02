@@ -48,7 +48,9 @@ enum PlanPlaces {
             let ls = ListsState.shared
             let was = (kind: ls.kind, open: ls.open, parents: ls.parents, day: ls.showDay)
             NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
-            try? await Task.sleep(for: .milliseconds(350))
+            // (the Map drawn first, then the page grows at once: the map stood bare for over half a second, far from the
+            // place; at 50 ms a page already loaded was full at the cut, its growth never drawn, 2 Dec)
+            try? await Task.sleep(for: .milliseconds(150))
             // (closed, the page goes back into the row's spot and the list is there again round it, as it was: it
             // left you on whatever the map showed, far from the place, 2 Dec)
             let opened = await DeepLink.open(u, map: map, from: from, close: {})
