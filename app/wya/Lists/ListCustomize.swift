@@ -157,7 +157,7 @@ struct ListInfoSheet: View {
                         }
                     }
                     section("When") {
-                        TextField("", text: text(\.when, limit: 60), prompt: Text("When").foregroundStyle(Palette.ink.opacity(0.5)))
+                        TextField("", text: text(\.when, limit: 60), prompt: Text("Any time").foregroundStyle(Palette.ink.opacity(0.5)))
                             .font(.body).foregroundStyle(Palette.ink)
                             .frame(minHeight: 44)
                     }
@@ -220,14 +220,17 @@ struct ListInfoSheet: View {
             // while it holds no places
             let flags = l.countries
             let sights = ListCoverMade.sights(l)
+            // (each a third of the page, on the pills' own columns: three fill the row edge to edge, a fourth shows at
+            // the screen's edge that the row goes on; never small squares stopping short of the right edge)
+            let side = rowW > 0 ? (rowW - 24) / 3 : 64
             if !flags.isEmpty || !sights.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 12) {
                         ForEach(flags, id: \.self) { cc in
-                            choice(on: l.cov == "flag:" + cc, label: "Flag") { ListFlagCover(cc: cc) } pick: { $0.cov = "flag:" + cc }
+                            choice(on: l.cov == "flag:" + cc, label: "Flag", side: side) { ListFlagCover(cc: cc) } pick: { $0.cov = "flag:" + cc }
                         }
                         ForEach(sights, id: \.id) { s in
-                            choice(on: l.cov == "sight:" + s.id, label: s.name) { ListSightCover(file: s.file) } pick: { $0.cov = "sight:" + s.id }
+                            choice(on: l.cov == "sight:" + s.id, label: s.name, side: side) { ListSightCover(file: s.file) } pick: { $0.cov = "sight:" + s.id }
                         }
                     }
                     .padding(.vertical, 4)
@@ -238,11 +241,13 @@ struct ListInfoSheet: View {
         }
     }
     /// one cover to choose: its own picture, as it will show; the chosen one ringed in black
-    private func choice<V: View>(on: Bool, label: String, @ViewBuilder _ art: () -> V, pick: @escaping (inout MyList) -> Void) -> some View {
-        Color.clear.frame(width: 64, height: 64)
+    private func choice<V: View>(on: Bool, label: String, side: CGFloat, @ViewBuilder _ art: () -> V, pick: @escaping (inout MyList) -> Void) -> some View {
+        // (the corner as the cover's own at the top, 22 on 96, kept in step with the size)
+        let r = side * 22 / 96
+        return Color.clear.frame(width: side, height: side)
             .overlay { art() }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay { if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.ink, lineWidth: 2).padding(-4) } }
+            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+            .overlay { if on { RoundedRectangle(cornerRadius: r + 4, style: .continuous).strokeBorder(Palette.ink, lineWidth: 2).padding(-4) } }
             .contentShape(Rectangle())
             .onTapGesture { Feel.tap(); change(pick) }
             .accessibilityLabel(label)
