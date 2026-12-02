@@ -1557,16 +1557,15 @@ struct TierPage: View {
     @State private var adding = ""
     /// the tier whose own strip is open under it (its name, its colour, Remove)
     @State private var tierOpen: Int?
+    /// the open tier's colour under the finger on the wheel (its band shows it; kept when the finger lifts)
+    @State private var tierLive: ColourPick?
     /// a thing is being dragged over the bin
     @State private var overBin = false
 
     private func change(_ f: (inout TierList) -> Void) {
         ListsStore.shared.change { b in if let i = b.tiers.firstIndex(where: { $0.id == t.id }) { f(&b.tiers[i]) } }
     }
-    private static func colour(_ n: String) -> Color {
-        let v = Palette.named[n] ?? SIMD3(0.5, 0.5, 0.5)
-        return Color(red: v.x, green: v.y, blue: v.z)
-    }
+    private static func colour(_ n: String) -> Color { ListColours.shade(n) }
 
     var body: some View {
         ScrollView {
@@ -1622,7 +1621,7 @@ struct TierPage: View {
                                 .frame(minHeight: 52)
                                 .contentShape(Rectangle())
                                 // (its letter tapped: its own strip opens under it)
-                                .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { tierOpen = tierOpen == i ? nil : i } }
+                                .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { tierLive = nil; tierOpen = tierOpen == i ? nil : i } }
                                 .accessibilityLabel("Tier \(r.t)")
                                 .accessibilityHint("Its name and colour")
                             // (a full tier wraps to more lines, every place in it seen: one line scrolled sideways cut
@@ -1632,7 +1631,7 @@ struct TierPage: View {
                                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                         }
                         .padding(.horizontal, m)
-                        .background(Self.colour(t.colour(i)))
+                        .background(tierOpen == i ? (tierLive?.color ?? Self.colour(t.colour(i))) : Self.colour(t.colour(i)))
                         .padding(.horizontal, -m)
                         .dropDestination(for: String.self) { names, _ in
                             guard let n = names.first else { return false }
@@ -1722,7 +1721,7 @@ struct TierPage: View {
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
         var out: [Int: SIMD4<Float>] = [:]
         for (i, r) in t.rows.enumerated() {
-            let v = Palette.named[t.colour(i)] ?? SIMD3(0.5, 0.5, 0.5)
+            let v = ListColours.srgb(t.colour(i))
             let c = SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), 1)
             for n in r.items {
                 let cc = t.cc[n]?.lowercased() ?? CountryEntity.all.first { fold($0.name) == fold(n) }?.id.lowercased()
@@ -1751,20 +1750,15 @@ struct TierPage: View {
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .submitLabel(.done)
                 .frame(minHeight: 44)
-            HStack(spacing: 6) {
-                ForEach(TierList.colours, id: \.self) { c in
-                    let on = t.colour(i) == c
-                    Circle().fill(Self.colour(c))
-                        .overlay { Circle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) }
-                        .frame(width: 30, height: 30)
-                        .overlay { if on { Circle().strokeBorder(Palette.ink, lineWidth: 2).frame(width: 38, height: 38) } }
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                        .onTapGesture { Feel.tap(); change { tl in if tl.rows.indices.contains(i) { tl.rows[i].c = c } } }
-                        .accessibilityLabel(c)
-                }
-                Spacer(minLength: 0)
+            // ITS COLOUR ON THE APP'S OWN COLOUR WHEEL (23 Oct: no pre-made colours): the band above takes it as the
+            // finger moves, kept when it lifts
+            ColourPicker(colour: Binding(get: { tierLive ?? ListColours.start(t.colour(i)) }, set: { tierLive = $0 }),
+                         suggested: nil, width: w) { c in
+                tierLive = nil
+                ColourStore.shared.add(c)
+                change { tl in if tl.rows.indices.contains(i) { tl.rows[i].c = ListColours.name(c) } }
             }
+            .padding(.vertical, 6)
             if t.rows.count > 2 {
                 Button {
                     Feel.lift()
@@ -1853,7 +1847,7 @@ struct TierBandsCover: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(0 ..< max(1, min(tiers.rows.count, 8)), id: \.self) { i in
-                let v = Palette.named[tiers.colour(i)] ?? SIMD3(0.5, 0.5, 0.5)
+                let v = ListColours.srgb(tiers.colour(i))
                 Rectangle().fill(Color(red: v.x, green: v.y, blue: v.z))
             }
         }
@@ -1896,7 +1890,7 @@ struct TierStrip: View {
     var body: some View {
         VStack(spacing: 1.5) {
             ForEach(0 ..< min(tiers.rows.count, 6), id: \.self) { i in
-                let v = Palette.named[tiers.colour(i)] ?? SIMD3(0.5, 0.5, 0.5)
+                let v = ListColours.srgb(tiers.colour(i))
                 RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color(red: v.x, green: v.y, blue: v.z))
             }
         }

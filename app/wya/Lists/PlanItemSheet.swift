@@ -12,8 +12,10 @@ struct PlanItemSheet: View {
     /// a new thing (no words yet) starts with the words being typed
     @FocusState private var naming: Bool
 
-    /// the colours a thing can have (none first), as the app's palette names
-    static let colours = ["", "red", "yellow", "lime", "teal", "blue", "brown", "grey"]
+    /// the sheet's width, for the colour wheel
+    @State private var rowW: CGFloat = 0
+    /// the colour under the finger on the wheel (kept when it lifts)
+    @State private var live: ColourPick?
 
     private var item: PlanItem? {
         guard let p = store.book.plans.first(where: { $0.id == planID }), p.days.indices.contains(day) else { return nil }
@@ -57,26 +59,24 @@ struct PlanItemSheet: View {
                     field("Where", it.place) { v in change { $0.place = v } }
                     field("Link", it.link, keyboard: .URL) { v in change { $0.link = v } }
                     field("Note", it.note, lines: true) { v in change { $0.note = String(v.prefix(300)) } }
-                    // ITS COLOUR: a row of the app's colours; the chosen one ringed in black (no ticks)
-                    HStack(spacing: 2) {
-                        ForEach(Self.colours, id: \.self) { c in
-                            Button { Feel.tap(); change { $0.c = c } } label: {
-                                Circle()
-                                    .fill(c.isEmpty ? Palette.white : Self.colour(c))
-                                    // (a hairline round every swatch, as Apple's: the teal one vanished into a teal ground, 25 Nov)
-                                    .overlay { Circle().strokeBorder(Palette.ink.opacity(c.isEmpty ? 0.2 : 0.12), lineWidth: c.isEmpty ? 1 : 0.5) }
-                                    .frame(width: 26, height: 26)
-                                    .padding(4)
-                                    .overlay { if it.c == c { Circle().strokeBorder(Palette.ink, lineWidth: 2.5) } }
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(c.isEmpty ? "No colour" : c.capitalized)
-                            .accessibilityAddTraits(it.c == c ? .isSelected : [])
+                    // ITS COLOUR (23 Oct: no pre-made colours, the app's own colour wheel): on or off as All day is,
+                    // and when on, any colour on the wheel, kept when the finger lifts
+                    Toggle(isOn: Binding(get: { !it.c.isEmpty }, set: { on in
+                        Feel.tap()
+                        let first = ColourStore.shared.recent.first ?? ColourPick.from(srgb: Palette.named["lime"] ?? SIMD3(0.83, 0.89, 0.29))
+                        withAnimation(Motion.quick) { change { $0.c = on ? ListColours.name(first) : "" } }
+                    })) { Text("Colour").font(.body).foregroundStyle(Palette.ink) }
+                    .tint(Palette.ink)
+                    .frame(minHeight: 48)
+                    if !it.c.isEmpty {
+                        ColourPicker(colour: Binding(get: { live ?? ListColours.start(it.c) }, set: { live = $0 }),
+                                     suggested: nil, width: max(200, rowW)) { c in
+                            live = nil
+                            ColourStore.shared.add(c)
+                            change { $0.c = ListColours.name(c) }
                         }
+                        .padding(.vertical, 8)
                     }
-                    .frame(minHeight: 60)
                     // out of the plan (the hour view has no × of its own)
                     Button {
                         Feel.lift()
@@ -93,6 +93,7 @@ struct PlanItemSheet: View {
                     .buttonStyle(.plain)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowW = $0 }
                 .padding(.top, 8)
                 .padding(.bottom, 140)
             }
@@ -100,10 +101,7 @@ struct PlanItemSheet: View {
         }
     }
 
-    static func colour(_ name: String) -> Color {
-        guard let v = Palette.named[name] else { return Palette.grey }
-        return Color(.sRGB, red: v.x, green: v.y, blue: v.z, opacity: 1)
-    }
+    static func colour(_ name: String) -> Color { ListColours.shade(name) }
 
     static func plusHour(_ t: String) -> String {
         let m = min(23 * 60 + 59, (PlanItem.minutes(t) ?? 9 * 60) + 60)

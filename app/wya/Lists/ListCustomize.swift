@@ -80,6 +80,20 @@ enum ListColours {
     static func name(_ c: ColourPick) -> String {
         String(format: "pick:%.1f,%.3f,%.3f", c.hue, c.light, c.strength)
     }
+    /// any colour a list keeps (one from the wheel, or one of the app's names kept from before the wheel) as sRGB, 0
+    /// to 1; grey for none
+    static func srgb(_ n: String) -> SIMD3<Double> {
+        if let c = pick(n) { return c.srgb }
+        return Palette.named[n] ?? SIMD3(0.5, 0.5, 0.5)
+    }
+    /// the same, to fill with (a wheel colour in its own Display P3)
+    static func shade(_ n: String) -> Color {
+        if let c = pick(n) { return c.color }
+        let v = srgb(n)
+        return Color(.sRGB, red: v.x, green: v.y, blue: v.z, opacity: 1)
+    }
+    /// where the wheel's marker starts for it
+    static func start(_ n: String) -> ColourPick { pick(n) ?? ColourPick.from(srgb: srgb(n)) }
     static func colour(_ n: String) -> Color {
         if let c = pick(n) { return c.color }
         return switch n {
