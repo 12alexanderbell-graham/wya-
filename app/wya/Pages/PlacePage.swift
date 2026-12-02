@@ -2360,16 +2360,22 @@ struct PlacePageView: View {
         // (from the moment the last page starts closing, not once it has gone: what closed it may move the water
         // itself, a search pick or the Map tab, and the page's stop must not undo that)
         .onChange(of: stack.standing) { _, open in
-            water.pageUp = open
-            if open { before = water.stop; water.go(.closed) }
-            else {
-                let sheet = water.pageSheet
-                water.pageSheet = false
+            if open { water.pageUp = true; before = water.stop; water.go(.closed); return }
+            let sheet = water.pageSheet
+            water.pageSheet = false
+            let b = before
+            before = nil
+            let down = {
+                water.pageUp = false
                 // back to where it was only if nothing else has moved the water since (the page put it at the capsule,
                 // or its own sheet had it at 50%)
-                if let b = before, water.stop == .closed || sheet { water.go(b) }
-                before = nil
+                if let b, water.stop == .closed || sheet { water.go(b) }
             }
+            // (over Regions' list: the water rises with its rows once the page is back in its row's spot; risen at
+            // once, the rows rode up across the shrinking page, its words and theirs over each other, 2 Dec)
+            if water.regions, !sheet, !Motion.reduce {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !stack.standing { down() } }
+            } else { down() }
         }
         // THE PAGE'S OWN SHEET (16.6): the water pulled up from the tab capsule, or Sources tapped, comes to 50% holding
         // the page's sheet; back down to the capsule, the sheet goes

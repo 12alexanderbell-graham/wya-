@@ -12,6 +12,9 @@ struct RegionsMenu: View {
     let form: Water.Form
     @State private var model = RegionsMenuModel.shared
     @State private var lifted: String?
+    /// each row's frame on the screen, kept without redrawing anything (a page opened from a row grows out of it)
+    @State private var frames = RowFrames()
+    final class RowFrames { var byID: [String: CGRect] = [:] }
 
     static let rowH: CGFloat = 56
 
@@ -164,6 +167,7 @@ struct RegionsMenu: View {
         .frame(minHeight: Self.rowH)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .contentShape(Rectangle())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] in frames.byID[r.id] = $0 }
         .onTapGesture { pick(r) }
         // APPLE'S MENU ON A ROW (11.5), under the country's name: Open its region map · Open its page · Stamp ·
         // Wish (the words of the country's own hold menu; Add to a list waits for Lists)
@@ -172,8 +176,9 @@ struct RegionsMenu: View {
                 Button("Open its region map") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { pick(r) } }
                 Button("Open its page") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        // (out of its row: it grew from a square in the map's middle, 2 Dec)
                         PlacePageState.shared.open(.country(r.id), name: r.name, country: r.id,
-                                                   from: CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
+                                                   from: frames.byID[r.id] ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
                     }
                 }
                 let st = MarkStore.shared.state(.country(r.id))

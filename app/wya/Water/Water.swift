@@ -112,7 +112,11 @@ final class Water {
     var menuLeaving = false
     @ObservationIgnored private var menuJob = 0
     /// a place's page is up (16.1): the Regions list steps aside for it as for settings, and is back when it closes
-    var pageUp = false
+    var pageUp = false {
+        // (Regions' list under a page coming up: its rows go down with the water under the page growing out of one of
+        // them; they were gone in one frame, the page growing out of a row no longer there, 2 Dec)
+        didSet { if pageUp, !oldValue, regions, !profile, !settings, !details, !upload { leaveMenuRows() } }
+    }
     var menuShown: Bool { regions && !profile && !settings && !details && !upload && !pageUp }
     /// the head, for the menu's search (set once by the screen)
     @ObservationIgnored weak var head: HeadState?
