@@ -1435,10 +1435,11 @@ struct GapSnap: ScrollTargetBehavior {
         // drew six rows, the sixth's end was taken for the list's, and every scroll fell back to it with empty water
         // below; the 56 others could never be reached)
         var ends = cuts
-        if ends.count >= 3, let last = ends.last, context.contentSize.height > last + 8 {
-            ends.removeLast()
-            let pitch = ends[ends.count - 1] - ends[ends.count - 2]
-            if pitch > 20 {
+        // (only where a whole row more is missing: a list's own foot under its last row keeps that row's end, 3 Dec)
+        if ends.count >= 3, let last = ends.last {
+            let pitch = ends[ends.count - 2] - ends[ends.count - 3]
+            if pitch > 20, context.contentSize.height > last + pitch {
+                ends.removeLast()
                 var c = ends[ends.count - 1] + pitch
                 while c < context.contentSize.height - pitch / 2 { ends.append(c); c += pitch }
             }
