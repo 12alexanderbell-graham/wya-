@@ -1275,7 +1275,12 @@ final class MapController {
     }
 
     // MARK: limits
-    var bottom: Double { Double(world?.height ?? 486.717) }
+    /// the camera's south edge: the world's bottom upright; sideways (the view wider than tall) 60°S, so the flat
+    /// Antarctica squashed along the bottom of the world is never on screen there (its own map is the round one)
+    /// and the world fills the short side; Cape Horn and the South Sandwich Islands still in
+    var bottom: Double { view.width > view.height + 1 ? Self.southSideways : worldBottom }
+    var worldBottom: Double { Double(world?.height ?? 486.717) }
+    static let southSideways = Double(EqualEarth.project(lon: 0, lat: -60).y)
     var worldKMin: Double { Double(view.height) / (bottom - Self.north) }
     /// as far out as the fingers go: the world, or on a continent the continent's own view (the old atRest)
     var kMin: Double { continentK ?? historyKMin ?? worldKMin }
@@ -1814,11 +1819,13 @@ final class MapController {
         var nc = a.c + (b.c - a.c) * p
         let r = deg * .pi / 180
         let tall = Double(screen.width) * abs(sin(r)) + Double(screen.height) * abs(cos(r))
-        let worldH = bottom - Self.north
+        // the south edge turns with the map: the world's bottom upright, 60°S sideways
+        let south = worldBottom + (Self.southSideways - worldBottom) * abs(sin(r))
+        let worldH = south - Self.north
         let free = (c: nc, k: nk)
         nk = max(nk, tall / worldH)
         let hh = tall / 2 / nk
-        nc.y = min(max(nc.y, Self.north + hh), bottom - hh)
+        nc.y = min(max(nc.y, Self.north + hh), south - hh)
         // a continent framed past the world's edge on purpose (its flat blue): the hold lets go toward the end, so the
         // turn lands on its framing without a jump
         let w = b.k * worldH >= tall - 0.5 ? 0 : p * p * p
