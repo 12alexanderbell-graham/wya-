@@ -52,7 +52,7 @@ final class Tutorial {
     func stop() { withAnimation(Motion.chrome) { step = nil } }
 }
 
-/// THE BOX: the width of the head's row, 8 pt under it, one or two lines in the app's black, the system's frosted glass
+/// THE BOX: the width of the head's row, 8 pt under it, one or two centred lines in the app's black, the system's frosted glass
 /// (words over the map need it, as search's results box and What's here? have it). It comes out from under the head
 /// row and goes back under it (cut at the row's foot, so it never crosses the circles); its words change at once.
 struct TutorialBox: View {
@@ -78,11 +78,13 @@ struct TutorialBox: View {
                     Text(Tutorial.words[s] ?? "")
                         .font(.body)
                         .foregroundStyle(Palette.ink)
-                        .multilineTextAlignment(.leading)
+                        // (centred, as the head row over it is: the dot, the caption and its number all stand on the
+                        // screen's middle line, 2 Dec)
+                        .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.identity)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                         .frame(minHeight: 52)
