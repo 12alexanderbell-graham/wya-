@@ -4,8 +4,7 @@ import SwiftUI
 /// (settings open as a whole page, not a sheet; they live in the Profile; Map settings stay on the map's dot). Only rows
 /// that do something, no empty boxes: Units (the phone's own by default, changed here), Sounds, Tabs (start over or keep your place), and the version. Rows
 /// as Map settings' rows: the name, the value at 50%, a tap; a row of three opens its choices under it with the black
-/// band on the one in use. Kept in the app's defaults the moment it changes. ABOUT, last: the app's own type in one
-/// line (what its letters are, no paragraph; a letter viewer comes later), Sources (pushed inside the page as
+/// band on the one in use. Kept in the app's defaults the moment it changes. ABOUT, last: Sources (pushed inside the page as
 /// Map settings pushes it: everything the app's maps, words, pictures, sounds and type come from, each with its
 /// licence), and the version.
 nonisolated enum AppSettings {
@@ -93,16 +92,8 @@ struct AppSettingsList: View {
                 }
                 .buttonStyle(.plain)
                 Color.clear.frame(height: 24)
-                // ABOUT: the type in one line, Sources, the version
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tellus").font(Typeface.nature(22, relativeTo: .body)).foregroundStyle(Palette.ink)
-                    Text("Its letters are rivers and lakes seen from above.").font(.subheadline)
-                        .foregroundStyle(Palette.ink.opacity(0.5))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                .accessibilityElement(children: .combine)
+                // ABOUT: Sources (the type's credit is there with the rest), the version (2 Dec: the type's own line and
+                // its explanation taken out)
                 Button {
                     Feel.tap()
                     withAnimation(Motion.chrome) { edit.settingsPage = "sources" }

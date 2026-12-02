@@ -526,7 +526,7 @@ struct GlassCircle: View {
     let act: () -> Void
     var body: some View {
         Button { if dim { Feel.refuse() } else { Feel.tap(); act() } } label: {
-            Icon5(key: icon, ink: filled ? Palette.white : Palette.ink, size: 17)
+            Icon5(key: icon, ink: filled ? Palette.white : Palette.ink, size: 22)
                 .frame(width: 44, height: 44)
                 .background { if filled { Circle().fill(Palette.ink) } }
                 .contentShape(Circle())
