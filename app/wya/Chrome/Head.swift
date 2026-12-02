@@ -2144,6 +2144,9 @@ struct SearchResults: View {
         // Hungary" with its flag, 26 Nov walk; only when none of its file's towns is within 60 km of it)
         let file = h.flatMap { Self.isArea($0.id) ? nil : Self.whereThing($0) }
         var country: [String] = many.count >= 2 ? [manyWords, many[0] + " and \(many.count - 1) more"] : countryNotes(file)
+        // (a thing that is a country of the map itself, by its name, says whose it is, as the set's row does: the island
+        // Greenland's row said nothing under the territory's)
+        if many.count < 2, let h, let f = file, country.first == h.name, let s = Territories.sovereign[f.lowercased()] { country = countryNotes(s) }
         if many.count < 2, twin, let h, h.file != map.placeOpenID, let town = Self.townOf(h) {
             // (the town and its region; the flag says the country)
             country = [town] + [String(town.split(separator: ",").first ?? "")]
@@ -2206,6 +2209,9 @@ struct SearchResults: View {
         if !((cc != nil && cc == map.placeOpenID) || country.isEmpty) {
             itemNotes = cc != nil ? countryNotes(cc) : two.count >= 3 ? [country, two[0] + " and \(two.count - 1) more"] : [country]
         }
+        // (a place that is a country of the map itself says whose it is, as its row in the set: the island Greenland's row
+        // said nothing under the territory's, 3 Dec)
+        if let cc, itemNotes.first == h?.item.short, let s = Territories.sovereign[cc.lowercased()] { itemNotes = countryNotes(s) }
         return Button { itemAct(h) } label: {
             HStack(spacing: 12) {
                 rowFlag(cc)
