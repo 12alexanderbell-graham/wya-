@@ -69,7 +69,10 @@ struct PlacesSheet: View {
                                 map.showSetPlace(map.placesKind == CollectionStore.capitals ? CollectionStore.capitals : map.placesSet, id: it.id)
                             } label: {
                                 HStack(spacing: 12) {
-                                    SetPlaceThumb(own: it.photo, thing: it.id, cc: it.cc)
+                                    // (a country open, a place with no photo shows its first letter, not that country's
+                                    // flag again, 3 Dec: Caserta's palace stood as Italy's flag in Italy's list)
+                                    SetPlaceThumb(own: it.photo, thing: it.id, cc: it.cc, flag: map.placeOpen == nil,
+                                                  letter: map.placeOpen == nil ? nil : it.short)
                                     VStack(alignment: .leading, spacing: 2) {
                                         // (a row's name semibold over its grey second line, as Regions' countries and Pins' maps, 25 Nov)
                                         Text(it.short).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
@@ -390,7 +393,8 @@ struct SetPlaceThumb: View {
             else if url != nil || letter != nil {
                 // (and a row with none: its first letter there, as a list's thing with no place, 2 Dec: Seoul's N Seoul
                 // Tower and Olympic Stadium stood as empty squares among pictured sights)
-                Text(url == nil || failed ? letter.map { String($0.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() } ?? "" : "")
+                // (its first word that begins with a letter, 3 Dec: the 18th-Century Royal Palace at Caserta read "1")
+                Text(url == nil || failed ? letter.map(Self.initial) ?? "" : "")
                     .font(.body.weight(.semibold)).foregroundStyle(Palette.ink.opacity(0.5))
                     .frame(width: side, height: side)
                     .glassEffect(.clear, in: .rect(cornerRadius: corner))
@@ -405,6 +409,11 @@ struct SetPlaceThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .onAppear { if !cc.isEmpty { things.load(cc) } }
         .accessibilityHidden(true)
+    }
+    /// a name's first letter, from its first word that begins with one (18th-Century Royal Palace is R)
+    static func initial(_ name: String) -> String {
+        let word = name.split(separator: " ").first { $0.first?.isLetter == true }
+        return (word?.first ?? name.first).map { String($0).uppercased() } ?? ""
     }
     /// the photo it shows: its own, else its thing's, through the pages' photo rule
     static func file(own: String, thing: String) -> String? {
