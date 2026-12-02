@@ -94,6 +94,8 @@ final class ProfileStore {
     func set(_ change: (inout Me) -> Void, keep: Bool = true) {
         var m = me
         change(&m)
+        // (the app's own "?!" is not a name's, 22 Oct)
+        if m.name.contains("?!") { m.name = m.name.replacingOccurrences(of: "?!", with: "") }
         if m.name.count > Self.nameMax { m.name = String(m.name.prefix(Self.nameMax)) }
         if m.bio.count > Self.bioMax { m.bio = String(m.bio.prefix(Self.bioMax)) }
         if m != me { me = m; unsaved = true }

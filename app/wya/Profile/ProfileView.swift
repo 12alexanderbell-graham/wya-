@@ -152,6 +152,10 @@ struct ProfileView: View {
                     .onSubmit { edit.field = nil }
                     .focused($typing, equals: .name)
                     .onAppear { draft = nil; typing = .name }
+                    // ("?!" is the app's, never in a name: the "!" after a "?" is refused)
+                    .onChange(of: draft) { _, d in
+                        if let d, d.contains("?!") { Feel.refuse(); draft = d.replacingOccurrences(of: "?!", with: "") }
+                    }
                     .onDisappear { draft = nil }
                     if let d = draft, d.count > ProfileStore.nameMax { overCount(d.count, ProfileStore.nameMax) }
                 }
