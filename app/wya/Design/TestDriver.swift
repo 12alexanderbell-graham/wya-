@@ -945,6 +945,9 @@ final class TestDriver {
                     case "more": UploadState.shared.addMore()
                     // upload file <name in snaps>: as Files would hand it over
                     case "file": if p.count > 2 { UploadState.shared.imported([URL(fileURLWithPath: Snap.dir + "/" + p[2])]) }
+                    // upload openfile <name in snaps>: the menu's history-file row with that file picked (the water opens
+                    // with the finding, as from the tool)
+                    case "openfile": if p.count > 2, let water, let map { UploadState.shared.beginFile([URL(fileURLWithPath: Snap.dir + "/" + p[2])], water: water, map: map) }
                     case "cancel": UploadState.shared.cancel()
                     case "go": UploadState.shared.go()
                     // upload calendar on|off: the review's calendar
