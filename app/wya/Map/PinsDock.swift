@@ -141,7 +141,10 @@ struct PinsDock: View {
             // row, cut at its foot, and back up under it
             VStack(spacing: 0) {
                 if let c = dock.chosen, c != 0 {
-                    ChipRow(width: w, items: options(c), columns: true)
+                    // (three choices, as Route's: each over a tab's icon, as Places' sets stand, 2 Dec: they sat
+                    // 20 pt apart in the middle, a few points off the icons under them)
+                    let o = options(c)
+                    ChipRow(width: w, items: o, columns: true, part: o.count == 3 ? (water.layout.capsule.width - 8) / 3 : nil)
                         .transition(.move(edge: .top))
                 }
             }
@@ -411,6 +414,8 @@ struct ChipRow: View {
     let items: [Item]
     /// a tool's choices: together in the middle, 20 pt apart
     var columns = false
+    /// a tool's three choices: each in the middle of a part this wide (a tab's), the parts together in the middle
+    var part: CGFloat? = nil
 
     var body: some View {
         // (the first fits when its words at their own width fit: then it spreads to the sheet's width)
@@ -426,7 +431,7 @@ struct ChipRow: View {
     private func chips(spread: Bool) -> some View {
         // (spread: EvenRow, the gaps between the chips all one size and the outer chips on the row's ends; an HStack
         // of infinite frames gave the longest word the most room, so the gaps ran 44, 36, 32, 33 pt, 25 Nov)
-        let row = spread && !columns ? AnyLayout(EvenRow()) : AnyLayout(HStackLayout(spacing: 20))
+        let row = spread && !columns ? AnyLayout(EvenRow()) : AnyLayout(HStackLayout(spacing: part != nil && spread ? 0 : 20))
         return row {
             ForEach(Array(items.enumerated()), id: \.offset) { k, it in
                 Button {
@@ -448,6 +453,7 @@ struct ChipRow: View {
                         // (a chip that can't act yet at the one grey, 50%)
                         .opacity(it.dim ? 0.5 : 1)
                         .frame(height: 44)
+                        .frame(width: spread ? part : nil)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.press)
