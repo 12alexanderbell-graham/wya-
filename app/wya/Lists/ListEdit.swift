@@ -232,7 +232,7 @@ enum ListTicks {
             if fold(CountryEntity(id: cc).name) == fold(it.n) {
                 of += 1
                 if MarkStore.shared.state(.country(cc)).stamped { been += 1 }
-            } else if let t = TownIndex.shared.named(it.n, in: cc), t.people >= 1_000 {
+            } else if let t = town(it.n, cc) {
                 of += 1
                 if MarkStore.shared.state(PlaceKey(.town, t.id)).stamped { been += 1 }
             }
@@ -244,7 +244,28 @@ enum ListTicks {
         guard let cc = cc?.lowercased(), !cc.isEmpty else { return nil }
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
         if fold(CountryEntity(id: cc).name) == fold(name) { return MarkStore.shared.state(.country(cc)).stamped }
-        if let t = TownIndex.shared.named(name, in: cc), t.people >= 1_000 { return MarkStore.shared.state(PlaceKey(.town, t.id)).stamped }
+        if let t = town(name, cc) { return MarkStore.shared.state(PlaceKey(.town, t.id)).stamped }
         return nil
     }
+
+    /// A THING OF A LIST THAT IS ONE OF OUR TOWNS: that country's town of that name, of some size (a thousand people).
+    /// A small town named with an everyday word is not taken for it: "Pasta" in a list of dishes was the village of
+    /// Pasta near Turin (1,986 people), its dot on the cover in Piedmont and counted as a place to stamp (2 Dec)
+    static func town(_ name: String, _ cc: String) -> TownIndex.Hit? {
+        guard let t = TownIndex.shared.named(name, in: cc), t.people >= 1_000 else { return nil }
+        if t.people < 50_000, everyday(name) { return nil }
+        return t
+    }
+    /// one word the spelling dictionary knows written small ("pasta", "ramen"; not "positano", "giethoorn")
+    private static func everyday(_ name: String) -> Bool {
+        let w = name.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !w.isEmpty, !w.contains(" ") else { return false }
+        if let k = words[w] { return k }
+        let miss = UITextChecker().rangeOfMisspelledWord(in: w, range: NSRange(location: 0, length: (w as NSString).length),
+                                                         startingAt: 0, wrap: false, language: "en_US")
+        let known = miss.location == NSNotFound
+        words[w] = known
+        return known
+    }
+    private static var words: [String: Bool] = [:]
 }

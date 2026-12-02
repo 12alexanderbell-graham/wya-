@@ -2170,7 +2170,7 @@ enum ListMapCovers {
     /// else nil (its country's middle)
     static func spot(_ name: String, _ cc: String) -> CLLocationCoordinate2D? {
         // (a town of some size: "Pasta" in a list of dishes is not the hamlet of Pasta near Turin)
-        if let t = TownIndex.shared.named(name, in: cc), t.people >= 1_000 { return CLLocationCoordinate2D(latitude: t.lat, longitude: t.lon) }
+        if let t = ListTicks.town(name, cc) { return CLLocationCoordinate2D(latitude: t.lat, longitude: t.lon) }
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
         if ThingIndex.shared.ready, let h = ThingIndex.shared.hits(name, open: cc, limit: 6, near: false)
             .first(where: { $0.file.lowercased() == cc.lowercased() && fold($0.name) == fold(name) }) {
