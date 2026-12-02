@@ -1164,8 +1164,12 @@ struct ListsWater: View {
             }
             .buttonStyle(.plain)
         }
+        // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
+        // under the pills pushed the whole page down, 2 Dec)
         Button { Feel.tap(); importingICS = true } label: {
-            Text("Import").font(.body).foregroundStyle(Palette.ink)
+            Text(icsWords ?? "Import").font(.body).foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .contentTransition(.numericText())
                 .frame(width: half, height: 44)
                 .glassEffect(PageGlass.control, in: .capsule)
         }
@@ -1229,9 +1233,6 @@ struct ListsWater: View {
                     }
                 } else {
                     HStack(spacing: 12) { datePills(p, half: third); calendarPills(p, half: third) }.frame(minHeight: 56)
-                }
-                if let w = icsWords {
-                    Text(w).font(.body).foregroundStyle(Palette.ink.opacity(0.5)).frame(minHeight: 28)
                 }
                 // A DATED PLAN AS ITS CALENDAR: a plan day tapped opens it hour by hour (and the page goes to it); a day
                 // just outside makes the plan reach to it
@@ -1421,16 +1422,22 @@ struct ListsWater: View {
             guard case .success(let url) = r else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { icsWords = "That file couldn't be read."; return }
+            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can't read it"); Feel.refuse(); return }
             let evs = PlanICS.read(t)
             var res = (added: 0, outside: 0)
             withAnimation(Motion.chrome) { changePlan(p.id) { res = $0.merge(evs) } }
             Feel.notch()
-            icsWords = res.added == 0 && res.outside == 0 ? "No events in that file."
-                : "\(res.added) added" + (res.outside > 0 ? ", \(res.outside) outside the plan's days" : "")
+            said(res.added > 0 ? "\(res.added) added" : res.outside > 0 ? "Not on its days" : "Nothing in it")
         }
         .onChange(of: p.id) { _, _ in icsWords = nil }
         // (a thing made by tapping an hour and left without words is not kept)
+    }
+    /// the Import button says what happened, then its own name again after 3 s
+    private func said(_ w: String) {
+        withAnimation(Motion.quick) { icsWords = w }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if icsWords == w { withAnimation(Motion.quick) { icsWords = nil } }
+        }
     }
 
     /// the plan as a calendar file, written where the share sheet can hand it on
