@@ -711,6 +711,14 @@ struct ListsWater: View {
     static func namedTown(_ name: String) -> TownIndex.Hit? {
         TownIndex.shared.load()
         guard TownIndex.shared.ready else { return nil }
+        // (each plan's answer kept: asked again for every plan each time a page loaded its country's sights, 2 Dec)
+        if let m = townKept[name] { return m }
+        let r = findTown(name)
+        townKept[name] = .some(r)
+        return r
+    }
+    @MainActor private static var townKept: [String: TownIndex.Hit?] = [:]
+    private static func findTown(_ name: String) -> TownIndex.Hit? {
         let w = name.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" }).map(String.init)
         let tries = (w.indices.dropLast().map { w[$0] + " " + w[$0 + 1] }) + w.filter { $0.count >= 4 }
         for t in tries {

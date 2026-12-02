@@ -158,10 +158,17 @@ struct ListSuggestions: View {
     /// a name that is a known sight of that country (exactly): its Wikidata id
     @MainActor static func sight(_ name: String, _ cc: String) -> String? {
         guard ThingIndex.shared.ready, !cc.isEmpty else { return nil }
+        // (each answer kept: the lists' rows asked again for every row each time a page loaded its country's sights,
+        // and the screen held still as the page opened, 2 Dec)
+        let k = name + "|" + cc.lowercased()
+        if let m = sightKept[k] { return m }
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        return ThingIndex.shared.hits(name, open: cc.lowercased(), limit: 6, near: false)
+        let r = ThingIndex.shared.hits(name, open: cc.lowercased(), limit: 6, near: false)
             .first { $0.file.lowercased() == cc.lowercased() && fold($0.name) == fold(name) }?.id
+        sightKept[k] = .some(r)
+        return r
     }
+    @MainActor private static var sightKept: [String: String?] = [:]
     /// a name that is one of the Places sets' places in that country: its set and record
     @MainActor static func setPlace(_ name: String, _ cc: String) -> CollectionStore.Found? {
         guard CollectionStore.shared.ready, !cc.isEmpty else { return nil }

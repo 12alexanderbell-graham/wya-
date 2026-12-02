@@ -605,7 +605,15 @@ extension PlacePageState.OnePage {
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
            let all0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let all = PlacePageState.withoutDistricts(all0)
-            out.cities = all.compactMap { t in
+            // (each city's photo tried once, away from the screen: the long pattern that turns away maps and flags,
+            // tried on every city's pictures twice on the main thread, held France's page still as it opened, 2 Dec)
+            let photos = await Task.detached(priority: .userInitiated) { () -> [String?] in
+                guard let a0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] else { return [] }
+                return PlacePageState.withoutDistricts(a0).map { PlacePageState.photo($0["img"]) }
+            }.value
+            let photoAt = { (i: Int) -> String? in photos.count == all.count ? photos[i] : PlacePageState.photo(all[i]["img"]) }
+            out.cities = all.indices.compactMap { i in
+                let t = all[i]
                 guard let n = t["n"] as? String, !PlacePageState.notACity(t) else { return nil }
                 // (its region, unless that is its own name again:, on Japan's page)
                 let r0 = t["r"] as? String ?? ""
@@ -615,7 +623,7 @@ extension PlacePageState.OnePage {
                 let ll = t["ll"] as? [NSNumber]
                 return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n), name: n, line: r, code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
-                              photo: PlacePageState.photo(t["img"]) ?? "")
+                              photo: photoAt(i) ?? "")
             }
             // THE CITIES PEOPLE KNOW FIRST (26 Nov: Japan's five above Show more were Tokyo, Yokohama, Osaka, Nagoya and
             // Sapporo, never Kyoto): the famous cities set's first, the best known first; the rest by people
@@ -641,17 +649,18 @@ extension PlacePageState.OnePage {
                 }.map(\.element)
             }
             let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-            let raw = all.compactMap { t -> (String, String, String)? in
-                guard let n = t["n"] as? String, let f = PlacePageState.photo(t["img"]) else { return nil }
+            let raw = all.indices.compactMap { i -> (String, String, String)? in
+                let t = all[i]
+                guard let n = t["n"] as? String, let f = photoAt(i) else { return nil }
                 return (fold(n), fold(t["r"] as? String ?? ""), f)
             }
             out.regions = out.regions.map { r in
                 guard r.photo.isEmpty else { return r }
                 let k = r.code ?? r.key.id
                 let names = regionLooks.1[k] ?? [fold(r.name)]
-                let cap = regionLooks.0[k]
+                let cap = regionLooks.0[k], own = fold(r.name)
                 guard let f = raw.first(where: { cap != nil && $0.0 == cap! })?.2
-                        ?? raw.first(where: { names.contains($0.1) || $0.1.hasPrefix(fold(r.name)) })?.2 else { return r }
+                        ?? raw.first(where: { names.contains($0.1) || $0.1.hasPrefix(own) })?.2 else { return r }
                 var r2 = r; r2.photo = f; return r2
             }
         }
@@ -662,23 +671,29 @@ extension PlacePageState.OnePage {
             // (the best known first, by the country's things' own order, as its activities are ranked: France's
             // opened on a fort listed in 2023, the newest first)
             var known: [String: Int] = [:]
+            // (the names as they come: folded only for a thing near a site, so a page opens without holding the screen)
             var spots: [(i: Int, name: String, lat: Double, lon: Double)] = []
             if case .ok(let td) = await Servers.data.file(ThingStore.file(cc)),
                let rows = try? JSONSerialization.jsonObject(with: td) as? [[Any]] {
                 for (i, r) in rows.enumerated() {
                     if let q = r.first as? String, known[q] == nil { known[q] = i }
                     if r.count > 4, let n = r[1] as? String, let la = (r[3] as? NSNumber)?.doubleValue, let lo = (r[4] as? NSNumber)?.doubleValue {
-                        spots.append((i, n.townFolded, la, lo))
+                        spots.append((i, n, la, lo))
                     }
                 }
             }
+            var folded: [Int: String] = [:]
             for q in ids where known[q] == nil {
                 guard let h = PlacePageState.heritage?[q], let ll = h["ll"] as? [NSNumber], ll.count == 2 else { continue }
                 let lat = ll[0].doubleValue, lon = ll[1].doubleValue, k = cos(lat * .pi / 180)
                 let wn = (PlacePageState.heritageName(q) ?? "").townFolded
                 let best = spots.filter { sp in
                     let dy = (sp.lat - lat) * 111.2, dx = (sp.lon - lon) * 111.2 * k, d = (dx * dx + dy * dy).squareRoot()
-                    return d <= 1.5 || (d <= 30 && sp.name.count >= 6 && wn.contains(sp.name))
+                    guard d > 1.5 else { return true }
+                    guard d <= 30 else { return false }
+                    let sn = folded[sp.i] ?? sp.name.townFolded
+                    folded[sp.i] = sn
+                    return sn.count >= 6 && wn.contains(sn)
                 }.map(\.i).min()
                 if let best { known[q] = best }
             }
@@ -1333,14 +1348,14 @@ extension PlacePageState {
     /// as a sight to travel for A LIST OF THINGS TO DO IN A TRAVELLER'S ORDER: each venue six places further down,
     /// and a place of study or a visitors' office twenty
     nonisolated static func settled(_ acts: [Activity]) -> [Activity] {
-        acts.enumerated().sorted { a, b in
-            let ka = a.offset + push(a.element), kb = b.offset + push(b.element)
-            return ka != kb ? ka < kb : a.offset < b.offset
-        }.map(\.element)
+        // (each row's place worked out once, not again in every comparison of the sort: France's page held the
+        // screen still as it opened, 2 Dec)
+        let keys = acts.enumerated().map { $0.offset + push($0.element) }
+        return acts.indices.sorted { a, b in keys[a] != keys[b] ? keys[a] < keys[b] : a < b }.map { acts[$0] }
     }
     nonisolated static func push(_ a: Activity) -> Int {
         // (a border marker too, 26 Nov: Brazil's seventh thing to do was its Triple Point)
-        if isStudy(a.name) || a.name.range(of: #"\b(triple point|tripoint|border marker|boundary marker)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return 20 }
+        if isStudy(a.name) || matches(borderRx, a.name) { return 20 }
         return isVenue(a.name, a.line) ? 6 : 0
     }
     /// a place of study or a visitors' office: not what a traveller comes for
@@ -1348,6 +1363,7 @@ extension PlacePageState {
     // (each pattern made once: given as a string to range(of:), it was made again on every call, and the Nearby
     // sort's comparisons asked hundreds of times as a page opened, 26 Nov)
     nonisolated private static let studyRx = try! NSRegularExpression(pattern: #"\b(university|universit[äéàa]\w*|universidad|universidade|college|school|academy|institute of technology|campus|welcome cent(er|re)|visitor cent(er|re)|visitors' cent(er|re))\b"#, options: [.caseInsensitive])
+    nonisolated private static let borderRx = try! NSRegularExpression(pattern: #"\b(triple point|tripoint|border marker|boundary marker)\b"#, options: [.caseInsensitive])
     nonisolated private static let oldArenaRx = try! NSRegularExpression(pattern: #"amphithea|roman|ancient|antique|historic"#, options: [.caseInsensitive])
     nonisolated private static let venueRx = try! NSRegularExpression(pattern: #"\b(stadium|stadio|estadio|estádio|stade|stadion|arena|sports venue|multisports venue|racecourse|race track|racetrack|circuit|aut[oó]dromo|speedway|ballpark|football club|soccer club|football ground|f\.?c\.?|villa park|anfield|old trafford)\b"#, options: [.caseInsensitive])
     nonisolated private static let ticketRx = try! NSRegularExpression(pattern: #"(\bpass|\bpasses|citypass|city ?card|\bcard)$"#, options: [.caseInsensitive])
@@ -2035,7 +2051,7 @@ extension PlacePageState {
         if let w = AIContext.map?.world, let i = w.placeIndex[cc.lowercased()] ?? w.placeIndex[cc.uppercased()] { return w.places[i].n }
         return Locale(identifier: "en_GB").localizedString(forRegionCode: cc.uppercased()) ?? ""
     }
-    static func photo(_ any: Any?) -> String? {
+    nonisolated static func photo(_ any: Any?) -> String? {
         let all = (any as? [String]) ?? (any as? String).map { [$0] } ?? []
         return all.first { n in
             !n.lowercased().hasSuffix(".svg") && notAPhoto.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)) == nil
