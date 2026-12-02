@@ -136,9 +136,6 @@ struct ListsWater: View {
     @State private var pagePull: CGFloat = 0
     /// a list page's scroll (the test driver's scrolltest moves it)
     @State private var pagePos = ScrollPosition(edge: .top)
-    /// the keyboard's height over a list's page while its Add field is typed in (the app ignores the keyboard, so the
-    /// page makes room under its foot itself and brings the field up over it; it typed out of sight under the keys)
-    @State private var addKeys: CGFloat = 0
     #if DEBUG
     /// the test driver's `lists pull <pt>`: a pull held, as a finger would (the simulator's dragged touches don't scroll it)
     nonisolated(unsafe) static var testPull: CGFloat?
@@ -838,7 +835,7 @@ struct ListsWater: View {
         if let pl = store.book.plans.first(where: { $0.id == id }) {
             planPage(pl, w: w)
         } else if let t = store.book.tiers.first(where: { $0.id == id }) {
-            TierPage(t: t, w: w, naming: $naming)
+            TierPage(t: t, w: w, naming: $naming, kept: water.layout.H - (water.layout.capsule.minY - 8))
         } else if store.book.books.contains(where: { $0.id == id }) {
             BookOpenView(id: id, w: w, naming: $naming, water: water)
         } else if id == "wish" {
@@ -1039,19 +1036,8 @@ struct ListsWater: View {
         .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
             if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
         }
-        // ADD TYPED IN: room under the page's foot as tall as the keys, the page carried up with the keyboard so the field
-        // stands just over them (only for Add, at the foot: the name or a note higher up are already above the keys)
-        .contentMargins(.bottom, addKeys, for: .scrollContent)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
-            guard ListAddRow.typingNow, let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            // (less the room the page already keeps over the tab capsule, which the keys now cover)
-            let lay = water.layout
-            let h = max(0, UIScreen.main.bounds.height - f.minY - (lay.H - (lay.capsule.minY - 8)) + 12)
-            withAnimation(Motion.quick) { addKeys = h; if h > 0 { pagePos.scrollTo(edge: .bottom) } }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if addKeys > 0 { withAnimation(Motion.quick) { addKeys = 0 } }
-        }
+        // ADD TYPED IN: brought up over the keys (Design/KeysLift)
+        .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { _ in pagePos.scrollTo(edge: .bottom) }
         // UNDO, for a few seconds after something is taken out
         .overlay(alignment: .bottom) {
             if let r = removed, r.list == s.open {
@@ -1388,7 +1374,7 @@ struct ListsWater: View {
                     }
                     if !hourly { PlanAddRow(day: i) { at, what in
                         changePlan(p.id) { $0.days[i].items.append(PlanItem(at: at, what: what, place: "")); $0.sortDay(i) }
-                    } }
+                    }.id("planadd\(i)") }
                 }
                 // its Ideas (on no day yet) and Suggestions (PlanIdeas), once it is yours
                 if !p.ai, s.planning != p.id, !p.name.isEmpty {
@@ -1424,6 +1410,8 @@ struct ListsWater: View {
         .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
             if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
         }
+        // a day's Add typed in: brought up over the keys (Design/KeysLift)
+        .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { id in reader.scrollTo(id, anchor: .bottom) }
         // opened on a day (the next trip's line, during the trip): that day hour by hour, scrolled to
         .task(id: p.id) {
             guard let i = s.showDay else { return }
@@ -1538,9 +1526,12 @@ struct PlanAddRow: View {
     let day: Int
     let add: (String?, String) -> Void
     @State private var text = ""
+    @FocusState private var typing: Bool
     var body: some View {
         TextField("", text: $text, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
             .font(.body).foregroundStyle(Palette.ink)
+            .focused($typing)
+            .keysLiftField("planadd\(day)", typing: typing)
             .submitLabel(.done)
             .onSubmit {
                 let t = text.trimmingCharacters(in: .whitespaces)
@@ -1568,6 +1559,8 @@ struct TierPage: View {
     let t: TierList
     let w: CGFloat
     var naming: FocusState<Bool>.Binding
+    /// the room the page keeps under its foot over the tab capsule
+    let kept: CGFloat
     @State private var s = ListsState.shared
     @State private var adding = ""
     /// the tier whose own strip is open under it (its name, its colour, Remove)
@@ -1582,6 +1575,9 @@ struct TierPage: View {
     }
     private static func colour(_ n: String) -> Color { ListColours.shade(n) }
 
+    /// its Add has the keys; the page's scroll, to bring it up over them
+    @FocusState private var addTyping: Bool
+    @State private var pos = ScrollPosition(edge: .top)
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -1702,6 +1698,8 @@ struct TierPage: View {
                     }
                 TextField("", text: $adding, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
                     .font(.body).foregroundStyle(Palette.ink)
+                    .focused($addTyping)
+                    .keysLiftField("tieradd", typing: addTyping)
                     .submitLabel(.done)
                     .onSubmit {
                         let n = adding.trimmingCharacters(in: .whitespaces)
@@ -1715,6 +1713,9 @@ struct TierPage: View {
             .frame(width: w, alignment: .leading)
             .padding(.bottom, 16)
         }
+        .scrollPosition($pos)
+        // its Add typed in: brought up over the keys (Design/KeysLift)
+        .keysLiftRoom(kept: kept) { _ in pos.scrollTo(edge: .bottom) }
         .scrollBlur()
         .scrollIndicators(.hidden)
         // (the tiers run past the page's margins to the water's edges)

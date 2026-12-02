@@ -8,8 +8,6 @@ struct ListAddRow: View {
     let listID: String
     @State private var text = ""
     @FocusState private var typing: Bool
-    /// an Add field has the keys (the list's page lifts it over them)
-    nonisolated(unsafe) static var typingNow = false
 
     struct Found: Hashable {
         let name: String; let cc: String; let line: String; var ref: String? = nil
@@ -43,8 +41,7 @@ struct ListAddRow: View {
                     .submitLabel(.done)
                     .autocorrectionDisabled()
                     .onSubmit(submit)
-                    .onChange(of: typing, initial: true) { _, v in Self.typingNow = v }
-                    .onDisappear { Self.typingNow = false }
+                    .keysLiftField("listadd", typing: typing)
             }
             .frame(minHeight: 52)
             ForEach(found, id: \.self) { f in
