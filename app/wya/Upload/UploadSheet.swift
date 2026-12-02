@@ -1640,6 +1640,8 @@ struct UploadSheet: View {
             }
             .frame(width: 28, height: 21)
             .frame(width: 28, height: 28)
+            // a dropped find reads dropped whole, flag with its words (as a dropped trip's ×)
+            .opacity(r.dropped ? 0.5 : 1)
             .opacity(shown ? 1 : 0).transaction { $0.disablesAnimations = true; $0.animation = nil }
             VStack(alignment: .leading, spacing: 1) {
                 Text(shown ? r.name : Caption.blank(r.name, "\u{2002}")).font(.body)
