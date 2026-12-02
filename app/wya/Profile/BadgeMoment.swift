@@ -13,6 +13,9 @@ final class BadgeMoment {
     var current: Badge? { queue.first }
     private static let key = "wya.badges.seen"
     private static let whenKey = "wya.badges.when"
+    /// the home base the last count measured from, and the badges measured from it
+    private static let baseKey = "wya.badges.base"
+    private static let fromHome = ["far", "neighbours"]
 
     /// the day a badge reached a level, where the app saw it happen
     static func day(_ id: String, _ level: Int) -> Date? {
@@ -43,6 +46,14 @@ final class BadgeMoment {
         if dated { d.set(days, forKey: Self.whenKey) }
         var noted = false
         for id in catalog where seen[id] == nil { seen[id] = now[id] ?? 0; noted = true }
+        // (badges measured from your home base, rising because the base moved, a new home or the passport shown, not
+        // because you went anywhere: noted, never a moment; 2 Dec, a Falkland Islands passport set gave "Far from home")
+        let base = (ProfileStore.shared.me.home?.id ?? "") + "|" + (ProfileEdit.shared.nationalities.first ?? "")
+        if d.string(forKey: Self.baseKey) != base {
+            for id in Self.fromHome { if let l = now[id] { seen[id] = max(seen[id] ?? 0, l) } }
+            d.set(base, forKey: Self.baseKey)
+            noted = true
+        }
         var fresh = earned.filter { b in seen[b.id].map { b.level > $0 } ?? false }
             .sorted { $0.level != $1.level ? $0.level > $1.level : $0.name < $1.name }
         // (the one up now stays first while it is still earned)
