@@ -541,7 +541,10 @@ struct ContentView: View {
         // any control of the head closes the card first (and Details over it), keeping their changes (Part 4.2.3)
         // (What's here? goes back into its point too: its name no longer stands under the search or settings)
         .onChange(of: head.searching, initial: true) { _, v in
-            if v { closeCard(); WhatsHere.shared.close() }
+            // (not under a page: there the field only narrows the page's own lists, and the card the page grew from
+            // must still be there for the page to shrink back into; it went, and closing Austria's page after a search
+            // in it left the bare map, 2 Dec walk)
+            if v, !PlacePageState.shared.isOpen { closeCard(); WhatsHere.shared.close() }
             // (no blur behind search: the map stays sharp under its results, 25 Nov; his rule since October, no blur
             // on the search screen unless it is scrolled)
             map.lensAsked = false
