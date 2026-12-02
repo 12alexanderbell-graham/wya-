@@ -174,7 +174,7 @@ extension MapController {
         // mainland's frame and the flight stopped at its edge, over open sea off Cape Verde with Guam's card up)
         if let h = home, let f = trueFrames[h] ?? w.frame(of: h, whole: true).map({ SIMD4<Double>(Double($0.x), Double($0.y), Double($0.z), Double($0.w)) }),
            !(f.x ... f.z).contains(Double(it.at.x)) || !(f.y ... f.w).contains(Double(it.at.y)) { home = nil }
-        if let home { if placeOpen != home { closePlace(); openPlace(home) } } else { closePlace() }
+        if let home { if placeOpen != home { closePlace(); frameQuiet = true; openPlace(home); frameQuiet = false } } else { closePlace() }
         let shaped = CollectionStore.shared.collection(set)?.shapes != nil
         Task { @MainActor [weak self] in
             // (a set of shapes just picked: its shapes are still coming, and without its own box a sea was framed as a

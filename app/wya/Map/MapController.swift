@@ -1030,8 +1030,17 @@ final class MapController {
         followMid = nil
         updateHome()
         needsFrame = true
+        // (Apple's map up close: it is moved, and ours follows it, as show(place:) does; ours flown under it landed
+        // after Apple's had gone on to the place picked, and the whole country came back with the flat blue over it,
+        // 2 Dec: Lake Baikal picked after Lake Victoria)
+        // (not when a place in it is framed straight after: Apple's map, sent to the whole country and then to the place,
+        // finished the first move after the second and ended on Russia whole, Lake Ladoga picked after Lake Titicaca)
+        if onApple { if !frameQuiet { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view) }; return }
         fly(to: clamped(centre, nk), k: nk, dur: Self.flight)
     }
+    /// a country opened only to be the frame of a place in it framed at once (Places' set places): on Apple's map the
+    /// country's own move is not sent
+    @ObservationIgnored var frameQuiet = false
     /// A REGION FOUND BY SEARCH (1.10's rule on a region map): the camera frames it in the room above the 25% water (never
     /// zoomed out past the country's frame) and it stays darkened 1.2 s
     func showRegion(_ id: String, in sc: RegionScene, card: Bool = false) {
@@ -1063,8 +1072,8 @@ final class MapController {
         pressed = place
         // (Apple's map up, close in on Places: it is moved, and ours follows it, as show(place:) does; our camera flown
         // under it was taken straight back, so a town or sight picked while close up left the map where it was, 26 Nov)
-        if onApple { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view) }
-        else { fly(to: clamped(centre, nk), k: nk, dur: 0.8) }
+        if onApple, !appleHandsBack(to: clamped(centre, nk), k: nk) { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view) }
+        else { flyFar(to: clamped(centre, nk), k: nk, dur: 0.8) }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(800 + 1200))
             guard let self, self.pressed == place, !self.touching else { return }
@@ -1085,8 +1094,27 @@ final class MapController {
         let nk = min(kMax, max(worldKMin, min((W - 128) / fw, max(80, bottom - top) / fh)))
         let mid = SIMD2(Double(b.x + b.z) / 2, Double(b.y + b.w) / 2)
         let to = clamped(mid + SIMD2(0, (H / 2 - (top + bottom) / 2) / nk), nk)
-        if onApple { PinsMapState.shared.fly(centre: to, k: nk, size: view); return }
-        fly(to: to, k: nk, dur: Self.flight)
+        if onApple, !appleHandsBack(to: to, k: nk) { PinsMapState.shared.fly(centre: to, k: nk, size: view); return }
+        flyFar(to: to, k: nk, dur: Self.flight)
+    }
+    /// a flight to somewhere more than two screens off at the zoom it is flown at goes out and in (as one continent to
+    /// another does): out until both ends are on the screen, then in; one flight at the close zoom was half the world
+    /// streaming past as a white blur (Lake Ladoga picked after Lake Titicaca, 2 Dec)
+    private func flyFar(to p: SIMD2<Double>, k nk: Double, dur: Double) {
+        let d = simd_distance(p, c)
+        guard d * min(k, nk) > Double(view.width) * 2 else { fly(to: p, k: nk, dur: dur); return }
+        let out = max(kMin, min(k, nk, Double(view.width) / (d * 1.3)))
+        fly(to: clamped((c + p) / 2, out), k: out, dur: Self.flight) { [weak self] in self?.fly(to: p, k: nk, dur: dur) }
+    }
+    /// A LONG WAY FROM APPLE'S CLOSE LOOK (2 Dec): Apple's map, moved half the world in one animated step, stopped short
+    /// and drew a wide view of the wrong continent (Lake Ladoga picked after Lake Titicaca came to rest over Asia whole,
+    /// then ours took over there). Ours takes such a flight, from where Apple's was, and Apple's comes back as it lands,
+    /// as it does when the flight starts on ours. Only Apple's close look (not Pins, not the Map setting's Apple)
+    private func appleHandsBack(to p: SIMD2<Double>, k nk: Double) -> Bool {
+        guard !pinsMode, closeUp, !appleChosen else { return false }
+        guard simd_distance(p, c) * min(k, nk) > Double(view.width) * 2 else { return false }
+        closeUp = false
+        return true
     }
 
     /// the region under a screen point, if the region map is up: the region whose shape holds the point; a region
