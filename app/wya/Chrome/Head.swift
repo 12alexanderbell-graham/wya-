@@ -1173,11 +1173,15 @@ struct SearchResults: View {
         // (a city people know, named as typed, before bigger ones of its name, 25 Nov: "valencia" led with Venezuela's
         // and California's, Spain's fifth)
         let knownCities = Self.famousCityNames()
+        // (a city people know that starts with what was typed comes before a town nobody knows that is named it, 2 Dec:
+        // typing san gave San in Mali second and never San Francisco or San Diego)
         let tier = { (t: TownIndex.Hit) -> Int in
             let n = t.name.townFolded, own = n == typedFold || n == townFold0, big = t.people >= 50_000
-            if big && own { return knownCities.contains(n + "|" + t.file.lowercased()) ? -1 : 0 }
-            if big && TownIndex.shared.otherNames(t.id).contains(where: { $0 == typedFold || $0 == townFold0 }) { return 1 }
-            return own ? 2 : 3
+            let known = knownCities.contains(n + "|" + t.file.lowercased())
+            if big && own { return known ? -1 : 1 }
+            if known && t.people >= 200_000 && (n.hasPrefix(typedFold) || n.hasPrefix(townFold0)) { return 0 }
+            if big && TownIndex.shared.otherNames(t.id).contains(where: { $0 == typedFold || $0 == townFold0 }) { return 2 }
+            return own ? 3 : 4
         }
         let rankedTowns = countriesSearch && typed ? townHits.enumerated().sorted { x, y in
             let tx = tier(x.element), ty = tier(y.element)
