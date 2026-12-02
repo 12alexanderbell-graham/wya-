@@ -135,6 +135,8 @@ final class PlacePageState {
     /// ONE SEARCH PER SCREEN: the head's field, open over a page, narrows the page's long lists (Activities, what is in
     /// it) to what it holds; empty when search is shut
     var filter = ""
+    /// a name as the page's search compares it (no case, no accents)
+    nonisolated static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
     /// a page that stays: false from the moment the last one starts closing (its close animation still running)
     var standing: Bool { pages.contains { !$0.closing } }
 
@@ -2524,6 +2526,18 @@ private struct PageLayer: View {
                         }
                 }
                 if let f = page.facts, !f.cities.isEmpty { insideList("Cities", f.cities) }
+                // NOTHING ON THE PAGE MATCHES what is typed in the head's field: every long list went and the page said
+                // nothing, the search seeming dead (2 Dec walk, "lisbon" on Austria's page); the results box's own words,
+                // in the ink, where the lists start
+                if let f = page.facts, case let q = PlacePageState.fold(PlacePageState.shared.filter.trimmingCharacters(in: .whitespaces)), !q.isEmpty,
+                   case let shown = Set(f.highlights.map(\.id)),
+                   !f.activities.contains(where: { a in (a.wd.map { !shown.contains($0) } ?? true) && PlacePageState.fold(a.name + " " + a.line).contains(q) }),
+                   !(f.regions + f.cities).contains(where: { PlacePageState.fold($0.name).contains(q) }) {
+                    Text("No results")
+                        .font(.body)
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     if MapSettingsStore.shared.value.ai { suggestions() }
                     VStack(alignment: .leading, spacing: 32) {
