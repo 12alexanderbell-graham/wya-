@@ -1102,7 +1102,12 @@ struct SearchResults: View {
         let _ = countriesSearch ? RegionIndex.shared.load() : ()
         // (the towns' index too: it tells the regions' search how many people live in each)
         let _ = countriesSearch ? TownIndex.shared.load() : ()
-        let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? RegionIndex.shared.hits(head.query) : [] }
+        // (a country's finer level, its municipalities or communes, only from four letters typed or named whole: three
+        // letters filled four rows of seven with small municipalities of another country)
+        let regionTyped = head.query.trimmingCharacters(in: .whitespaces).townFolded
+        let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? RegionIndex.shared.hits(head.query).filter {
+            $0.row < 2 || regionTyped.count >= 4 || $0.name.townFolded == regionTyped
+        } : [] }
         // (two sights at most, the known ones, after the countries; a sight found means no country) (sights only:
         // landmarks, mountains, water, nature, spots, never a station, an airport or a hotel; a region named as typed
         // before them, "paris" the city first, the rest after)
