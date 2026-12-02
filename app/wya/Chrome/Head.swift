@@ -1080,6 +1080,9 @@ struct SearchResults: View {
         // (and on the Countries map: the best known sights too, the Eiffel Tower, a tap showing them in Places)
         let sightSearch = !placesSearch && !map.pinsMode && map.regionScene == nil && !head.settingsOpen && !head.filtersMenu
         let _ = spotSearch || sightSearch ? ThingIndex.shared.load() : ()
+        // (the towns with them: a sight's row says the country it stands in only once they are read, and its stamp
+        // waits for them, so the two read them together and agree from the first search, 2 Dec critic)
+        let _ = sightSearch ? TownIndex.shared.load() : ()
         // (the sets' own places: the parks, peaks, lakes and the rest of Places' menu, the set looked at first)
         let _ = map.pinsMode || sightSearch ? CollectionStore.shared.load() : ()
         let spelled = Self.spelledOut(head.query)
