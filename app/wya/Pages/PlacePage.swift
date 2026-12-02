@@ -3349,7 +3349,7 @@ private struct ActivitiesList: View {
                 // (beside photos the words centred on the photo, every row the photo's height: Paris's one-line rows had
                 // their names at the photo's top and an empty band under them, 26 Nov walk; no photos, from the top)
                 HStack(alignment: pictured ? .center : .top, spacing: 12) {
-                    if pictured { SetPlaceThumb(own: "", thing: a.wd ?? "", cc: country, flag: false) }
+                    if pictured { SetPlaceThumb(own: "", thing: a.wd ?? "", cc: country, flag: false, letter: a.name) }
                     VStack(alignment: .leading, spacing: 2) {
                         // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov; a long
                         // name takes a second row, never cut short with an ellipsis, 2 Dec)

@@ -345,8 +345,13 @@ struct SetPlaceThumb: View {
     /// its side and its corner (a list's rows may ask a square at the row's full height)
     var side: CGFloat = 44
     var corner: CGFloat = 10
+    /// where it has no photo and no flag: this name's first letter on the rows' clear glass, as a list's thing with no
+    /// place (nil: the space left empty)
+    var letter: String? = nil
     @State private var things = ThingStore.shared
     @State private var photo: UIImage?
+    /// its photo was asked for and never came
+    @State private var failed = false
 
     var body: some View {
         let _ = things.version
@@ -360,11 +365,19 @@ struct SetPlaceThumb: View {
             else if flag, let f = Flags.square(cc) { f.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side) }
             // (a photo on its way: its square kept as the rows' clear glass, never an empty hole the photo pops into
             // a second later)
-            else if url != nil { Color.clear.frame(width: side, height: side).glassEffect(.clear, in: .rect(cornerRadius: corner)) }
+            else if url != nil || letter != nil {
+                // (and a row with none: its first letter there, as a list's thing with no place, 2 Dec: Seoul's N Seoul
+                // Tower and Olympic Stadium stood as empty squares among pictured sights)
+                Text(url == nil || failed ? letter.map { String($0.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() } ?? "" : "")
+                    .font(.body.weight(.semibold)).foregroundStyle(Palette.ink.opacity(0.5))
+                    .frame(width: side, height: side)
+                    .glassEffect(.clear, in: .rect(cornerRadius: corner))
+            }
         }
         .task(id: url) {
             guard let url, shot == nil else { return }
             await PagePhoto.prefetch(url, focus: false); photo = PagePhoto.cached(url)
+            failed = photo == nil && !Task.isCancelled
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
