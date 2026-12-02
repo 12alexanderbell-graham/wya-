@@ -121,15 +121,35 @@ nonisolated enum BadgeFlat {
             // (the text upright: the context is turned for the plans' y down)
             ctx.saveGState(); ctx.translateBy(x: 0, y: side); ctx.scaleBy(x: 1, y: -1)
             defer { ctx.restoreGState() }
-            if let number, !number.isEmpty {
-                let size = side * (number.count <= 2 ? 0.40 : number.count == 3 ? 0.31 : 0.24) * (level == .diamond ? 0.84 : 1)
-                let base = UIFont.systemFont(ofSize: size, weight: .semibold)
-                let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
-                let text = NSAttributedString(string: number, attributes: [.font: font, .foregroundColor: UIColor.black])
+            if let all = number, !all.isEmpty {
+                // (a unit, after a line break, printed under the number a third its size in the 50% ink)
+                let parts = all.split(separator: "\n", maxSplits: 1).map(String.init)
+                let number = parts[0], unit = parts.count > 1 ? parts[1] : nil
+                let size = side * (number.count <= 2 ? 0.40 : number.count == 3 ? 0.31 : number.count <= 5 ? 0.24 : 0.2) * (level == .diamond ? 0.84 : 1)
+                func font(_ size: CGFloat) -> UIFont {
+                    let base = UIFont.systemFont(ofSize: size, weight: .semibold)
+                    return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
+                }
+                let text = NSAttributedString(string: number, attributes: [.font: font(size), .foregroundColor: UIColor.black])
                 let line = CTLineCreateWithAttributedString(text)
                 let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-                ctx.textPosition = CGPoint(x: side / 2 - bounds.midX, y: side / 2 - bounds.midY)
-                CTLineDraw(line, ctx)
+                if let unit {
+                    let us = max(side * 0.1, size * 0.45)
+                    let u = CTLineCreateWithAttributedString(NSAttributedString(string: unit, attributes: [
+                        .font: font(us), .foregroundColor: UIColor.black.withAlphaComponent(0.5)]))
+                    let ub = CTLineGetBoundsWithOptions(u, .useGlyphPathBounds)
+                    // the pair centred as one block: the number over the unit, a fifth of the number's size between
+                    let gap = size * 0.2
+                    let total = bounds.height + gap + ub.height
+                    let top = side / 2 + total / 2
+                    ctx.textPosition = CGPoint(x: side / 2 - bounds.midX, y: top - bounds.maxY)
+                    CTLineDraw(line, ctx)
+                    ctx.textPosition = CGPoint(x: side / 2 - ub.midX, y: top - bounds.height - gap - ub.maxY)
+                    CTLineDraw(u, ctx)
+                } else {
+                    ctx.textPosition = CGPoint(x: side / 2 - bounds.midX, y: side / 2 - bounds.midY)
+                    CTLineDraw(line, ctx)
+                }
             }
         }
         guard let out = ctx.makeImage() else { return nil }

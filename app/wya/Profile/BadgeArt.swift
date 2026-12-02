@@ -74,8 +74,10 @@ enum BadgeForm: Hashable {
         }
         guard !b.steps.isEmpty else { return .medal }
         let n = b.steps[min(b.steps.count - 1, max(0, b.level - 1))]
-        // (the number only, no unit: would not fit a face; a share keeps its %)
-        let t = b.unit == .percent ? "\(n)%" : b.unit == .tenthDegrees ? String(format: "%.0f°", Double(n) / 10) : n.formatted()
+        // (a share keeps its %; a distance its km or m on a second, smaller line under the number, 2 Dec: Far from
+        // home showed a bare number; the unit on one line would not fit a face)
+        let t = b.unit == .percent ? "\(n)%" : b.unit == .tenthDegrees ? String(format: "%.0f°", Double(n) / 10)
+            : b.unit == .km ? n.formatted() + "\nkm" : b.unit == .metres ? n.formatted() + "\nm" : n.formatted()
         return .struck(t)
     }
 

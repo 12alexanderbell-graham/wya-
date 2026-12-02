@@ -112,6 +112,10 @@ struct ProfileView: View {
                 edit.open(.settings, water: water)
             }
             .position(x: L.W - L.side - 22, y: L.headY)
+            // (a badge's moment up: the circle goes up out of the screen as the head's do, never left under the moment's
+            // own glass, where the two glasses bent each other into a doubled gear, 2 Dec)
+            .offset(y: BadgeMoment.shared.current != nil ? -(L.headBottom + 24) : 0)
+            .animation(Motion.chrome, value: BadgeMoment.shared.current != nil)
         }
         // (under a page, the Profile is not read by VoiceOver)
         .accessibilityHidden(edit.sheet?.page == true)

@@ -147,7 +147,9 @@ struct ContentView: View {
                         .fileImporter(isPresented: $uploadState.importerUp, allowedContentTypes: [.json], allowsMultipleSelection: true) { r in
                             if case .success(let urls) = r { UploadState.shared.beginFile(urls, water: water, map: map) }
                         }
-                        .offset(y: side.chromeOut || !onboarding.done ? -(water.layout.headBottom + 24) : 0)
+                        // (and while a badge's moment is up: its glass never lies over the head's circles)
+                        .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.current != nil ? -(water.layout.headBottom + 24) : 0)
+                        .animation(Motion.chrome, value: BadgeMoment.shared.current != nil)
                 }
                 if side.on { SidewaysMarks(map: map, L: water.layout) }
                 // a badge earned: its moment over everything
