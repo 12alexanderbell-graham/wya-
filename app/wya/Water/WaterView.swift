@@ -92,10 +92,11 @@ struct WaterView: View {
             // foot): one tab bar shape
             // (only while the water is more than the capsule: drawn in to it, under a page opened from Lists, the water's
             // own glass is the capsule, and this one on it made glass on glass, a dark chrome ball, 26 Nov)
-            // (only on Lists and Regions' list of countries, the two whole-screen waters: on the Map and the Profile the
-            // tabs sit on the water itself, one glass with the sheet, never a pill of their own on top of it;
-            // on Regions' list they stood bare on the relief with no glass at all)
-            if water.lists || water.menuShown, f.sheet > 0.001 {
+            // (only on the whole-screen waters, Lists, Regions' list of countries and the stamped list: on the Map and
+            // the Profile the tabs sit on the water itself, one glass with the sheet, never a pill of their own on top
+            // of it; on those lists they stood bare on the relief with no glass at all)
+            let stampedWhole = water.stampedList && !water.details && !water.settings && !water.pageSheet && !water.upload
+            if water.lists || water.menuShown || stampedWhole, f.sheet > 0.001 {
                 let c = L.capsule(mini: water.mini)
                 Color.clear
                     .frame(width: c.width, height: c.height)
