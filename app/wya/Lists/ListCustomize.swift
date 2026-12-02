@@ -182,6 +182,7 @@ struct ListInfoSheet: View {
                 .padding(.bottom, 140)
             }
         }
+        .scrollBlur()
         .scrollIndicators(.hidden)
         .photosPicker(isPresented: $picking, selection: $picked, matching: .images, photoLibrary: .shared())
         .onChange(of: picked) { _, it in
@@ -335,6 +336,7 @@ struct ListArchiveSheet: View {
             }
             .padding(.top, 8)
         }
+        .scrollBlur()
         .scrollIndicators(.hidden)
     }
 

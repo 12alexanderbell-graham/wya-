@@ -613,6 +613,7 @@ struct BookOpenView: View {
                 .frame(width: w, alignment: .leading)
                 .padding(.bottom, 140)
             }
+            .scrollBlur()
             .scrollIndicators(.hidden)
             .onChange(of: sketching) { _, v in
                 let want: CGFloat = v == nil ? 0 : 1

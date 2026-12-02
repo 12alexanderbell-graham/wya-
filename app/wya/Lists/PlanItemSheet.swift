@@ -97,6 +97,7 @@ struct PlanItemSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 140)
             }
+            .scrollBlur()
             .scrollIndicators(.hidden)
         }
     }
