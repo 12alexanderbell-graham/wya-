@@ -3313,7 +3313,6 @@ private struct PageSuggestions: View {
             Color.clear.frame(height: 0)
             if !picks.isEmpty {
                 Text("Suggestions").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
-                Text("Based on your passport and history").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                 VStack(alignment: .leading, spacing: 0) {
                     let pictured = picks.contains { !$0.0.photo.isEmpty }
                     ForEach(picks, id: \.0.key) { r, why in

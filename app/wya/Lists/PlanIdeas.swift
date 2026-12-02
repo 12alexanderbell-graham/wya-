@@ -87,7 +87,6 @@ private struct PlanSuggestions: View {
             if !shown.isEmpty {
                 Text("Suggestions").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.top, 28)
-                Text("Based on your passport and history").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             }
             ForEach(shown, id: \.self) { pk in
                 HStack(spacing: 12) {
@@ -193,7 +192,6 @@ struct ListSuggestions: View {
             if !shown.isEmpty {
                 Text("Suggestions").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.top, 28)
-                Text("Based on your passport and history").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             }
             ForEach(shown, id: \.self) { pk in
                 HStack(spacing: 12) {
