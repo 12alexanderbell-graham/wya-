@@ -345,7 +345,10 @@ struct SheetContent: View {
                     if water.stop != .quarter, water.stop != .closed {
                         // (the name sits on the caption's name line, about 42 pt over the caption's middle, its place line
                         // under it; the sheet's rows 10 pt under the place line; Share is a row of the sheet at full, and in the pin's menu)
-                        PinSheet(water: water, top: cy + 6)
+                        // (a name on two rows: the sheet's rows one row lower, so its place line never sits on them)
+                        let extra = PinStore.shared.pin(PinStore.shared.selected).map {
+                            PinsWater.nameExtra(PinsWater.nameShown($0, editable: true), width: PinsWater.nameWidth(L)) } ?? 0
+                        PinSheet(water: water, top: cy + 6 + extra)
                     }
                     }
                     .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))

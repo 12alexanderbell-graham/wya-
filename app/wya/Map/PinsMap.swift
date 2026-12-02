@@ -1805,6 +1805,38 @@ struct PinsWater: View {
     let form: Water.Form
     let captionY: CGFloat
     var store = PinStore.shared
+
+    /// the name's width: the sheet's, less its margins (the Share circle that once stood beside it is a word in the
+    /// sheet's row now, so the name has the whole line)
+    static func nameWidth(_ L: Layout) -> CGFloat { L.W - 2 * L.sheetInset - 32 }
+    /// the name as it stands on its line: the one given, or what stands in for it while there is none
+    static func nameShown(_ p: Pin, editable: Bool) -> String {
+        guard editable else { return p.shownTitle }
+        return !p.name.isEmpty ? p.name : (p.region.isEmpty ? p.shownTitle : p.region)
+    }
+    /// the name's font: title2, semibold (capped at the caption's largest size)
+    static var nameFont: UIFont {
+        let now = UIApplication.shared.preferredContentSizeCategory
+        let cat: UIContentSizeCategory = now > .extraExtraExtraLarge ? .extraExtraExtraLarge : now
+        let size = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: UITraitCollection(preferredContentSizeCategory: cat)).pointSize
+        return UIFont.systemFont(ofSize: size, weight: .semibold)
+    }
+    /// how much lower everything under the name sits when it takes a second row (a long name is never cut with
+    /// "...", 24 Sep and 2 Dec: it breaks between words onto a second row)
+    static func nameExtra(_ s: String, width: CGFloat) -> CGFloat {
+        guard !s.isEmpty else { return 0 }
+        let f = nameFont
+        let r = (s as NSString).boundingRect(with: CGSize(width: width - 2, height: .greatestFiniteMagnitude),
+                                             options: [.usesLineFragmentOrigin], attributes: [.font: f], context: nil)
+        return r.height > f.lineHeight * 1.5 ? ceil(f.lineHeight) : 0
+    }
+    /// it sits in two rows at this width
+    static func nameFits(_ s: String, width: CGFloat) -> Bool {
+        let f = nameFont
+        let r = (s as NSString).boundingRect(with: CGSize(width: width - 2, height: .greatestFiniteMagnitude),
+                                             options: [.usesLineFragmentOrigin], attributes: [.font: f], context: nil)
+        return r.height <= f.lineHeight * 2 + 1
+    }
     @FocusState private var naming: Bool
     /// the name as typed and whose it is, past its 60 while typing; what fits is kept
     @State private var draft: (id: UUID, text: String)?
@@ -1823,17 +1855,25 @@ struct PinsWater: View {
                         // 19:18), the real name rolling in over it when it comes, letter by letter as every caption's name (never
                         // blurred in, 26 Nov)
                         let name = p.shownTitle
+                        let width = Self.nameWidth(L)
                         ZStack {
                             if editable {
-                                TextField("", text: Binding(get: { draft?.id == p.id ? draft!.text : p.name }, set: { v in
+                                // (a long name breaks onto a second row as it is typed; the return key is done, never a
+                                // new line; a letter that would start a third row is refused)
+                                TextField("", text: Binding(get: { draft?.id == p.id ? draft!.text : p.name }, set: { v0 in
+                                    if v0.contains("\n") { naming = false }
+                                    let v = v0.replacingOccurrences(of: "\n", with: "")
+                                    let was = draft?.id == p.id ? draft!.text : p.name
+                                    if v.count > was.count, !Self.nameFits(v, width: width) { Feel.refuse(); return }
                                     draft = (p.id, v)
                                     if v.count <= 60 { store.rename(p.id, v) }
-                                }), prompt: Text(p.region.isEmpty ? name : p.region).foregroundStyle(Palette.ink))
+                                }), prompt: Text(p.region.isEmpty ? name : p.region).foregroundStyle(Palette.ink), axis: .vertical)
                                 .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                                .multilineTextAlignment(.center).lineLimit(1)
+                                .multilineTextAlignment(.center).lineLimit(1...2)
                                 .focused($naming).submitLabel(.done)
                             } else {
-                                Text(name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                                Text(name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                                    .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                     .contentTransition(.numericText())
                             }
                         }
@@ -1853,8 +1893,7 @@ struct PinsWater: View {
                     .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             }
         }
-        // (clear of the Share circle on each side while the sheet is up, so the name stays centred)
-        .frame(width: L.W - 2 * L.sheetInset - 32 - (store.selected != nil && water.stop != .quarter && water.stop != .closed ? 96 : 0))
+        .frame(width: Self.nameWidth(L))
         .position(x: L.W / 2, y: captionY)
         .allowsHitTesting(editable)
         // typing its name: the water to full for the keyboard, back to its own height after
