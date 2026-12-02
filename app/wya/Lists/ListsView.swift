@@ -2042,7 +2042,9 @@ struct ListCover: View {
 /// framing stays one, with a small black dot on each place
 nonisolated enum ListOwnMap {
     /// frame: x, y, width, height in Apple's map points; dots in the same
-    static func draw(_ frame: SIMD4<Double>, dots: [SIMD2<Double>], size: CGSize, scale: CGFloat) -> UIImage? {
+    /// `details`: countries' finer relief (the Map tab's own, eight times the world's), read inside their boxes
+    static func draw(_ frame: SIMD4<Double>, dots: [SIMD2<Double>], size: CGSize, scale: CGFloat,
+                     details: [ReliefDetail] = []) -> UIImage? {
         guard let r = BadgeFlat.relief else { return nil }
         let W = max(8, Int(size.width * scale)), H = max(8, Int(size.height * scale))
         var z = [Double](repeating: 0, count: W * H)
@@ -2053,6 +2055,26 @@ nonisolated enum ListOwnMap {
                     let x = frame.x + frame.z * (Double(i) + 0.5) / Double(W)
                     let c = MKMapPoint(x: x, y: y).coordinate
                     z[j * W + i] = BadgeFlat.height(r, b, lon: c.longitude, lat: c.latitude)
+                }
+            }
+        }
+        // (close up, a country's own finer heights where it has them: from the world's alone a city's cover was a
+        // soft coast on flat grey land, 2 Dec)
+        for d in details {
+            d.bytes.withUnsafeBytes { b in
+                for j in 0 ..< H {
+                    let y = frame.y + frame.w * (Double(j) + 0.5) / Double(H)
+                    for i in 0 ..< W {
+                        let x = frame.x + frame.z * (Double(i) + 0.5) / Double(W)
+                        let c = MKMapPoint(x: x, y: y).coordinate
+                        // (eased in over its box's outer twentieth, never a straight seam where it stops)
+                        if let e = height(d, b, lon: c.longitude, lat: c.latitude) {
+                            let u = min(c.longitude - d.west, d.east - c.longitude) / (d.east - d.west)
+                            let v = min(c.latitude - d.south, d.north - c.latitude) / (d.north - d.south)
+                            let t = min(1, min(u, v) / 0.05)
+                            z[j * W + i] += (e - z[j * W + i]) * t
+                        }
+                    }
                 }
             }
         }
@@ -2099,6 +2121,28 @@ nonisolated enum ListOwnMap {
                 g.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
             }
         }
+    }
+}
+
+extension ListOwnMap {
+    /// metres at a longitude and latitude from a country's finer relief, read between its points as the world's is;
+    /// nil outside its box
+    static func height(_ d: ReliefDetail, _ b: UnsafeRawBufferPointer, lon: Double, lat: Double) -> Double? {
+        guard lon >= d.west, lon <= d.east, lat >= d.south, lat <= d.north else { return nil }
+        let w = d.width, h = d.height
+        let x = min(Double(w) - 1.001, max(0, (lon - d.west) / (d.east - d.west) * Double(w) - 0.5))
+        let y = min(Double(h) - 1.001, max(0, (d.north - lat) / (d.north - d.south) * Double(h) - 0.5))
+        let x0 = Int(x), y0 = Int(y), fx = x - Double(x0), fy = y - Double(y0)
+        func at(_ px: Int, _ py: Int) -> Double {
+            let i = (py * w + px) * 2
+            let dn = Double(b[i]), up = Double(b[i + 1])
+            if up > 0 { return 150 * expm1(up / 255 * log1p(5000.0 / 150)) }
+            if dn > 0 { return -25 * expm1(dn / 255 * log1p(6000.0 / 25)) }
+            return 0
+        }
+        let a = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx
+        let c = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx
+        return a * (1 - fy) + c * fy
     }
 }
 
@@ -2227,8 +2271,10 @@ enum ListMapCovers {
         // OUR OWN MAP FOR A WIDE LIST (2 Dec): framed wider than a country, the cover is drawn from the app's own map (its
         // sea, its relief, as the Map tab shows them) and holds every place at once; Apple's map, at a cover's size,
         // showed at most two fifths of the world, its land grainy, the tropics as dashed lines and its name in a corner.
-        // Close up (a city, a region) and with the Map set to Apple, Apple's map as before
-        if MapSettingsStore.shared.value.map != "apple", w >= MKMapSize.world.width / 9 {
+        // (close up too, 2 Dec: a city's cover, "Lisbon weekend", was Apple's map with PORTUGAL, Lisbon and Tangier
+        // written on it and Apple's name in its corner, beside covers with no words at all; Apple's map can't leave its
+        // names out.) With the Map set to Apple, Apple's map as before
+        if MapSettingsStore.shared.value.map != "apple" {
             let pts = mids.map { MKMapPoint($0) }
             var r = rect
             if !pts.isEmpty {
@@ -2242,8 +2288,26 @@ enum ListMapCovers {
             let ox = min(max(0, r.midX - ow / 2), MKMapSize.world.width - ow)
             let oy = min(max(0, r.midY - oh / 2), MKMapSize.world.height - oh)
             let frame = SIMD4(ox, oy, ow, oh), dots = pts.map { SIMD2($0.x, $0.y) }
+            // (close up, a country's finer relief, the one the Map tab draws when it is open: its first two countries)
+            // (and its neighbours in the frame: with Portugal's alone, Spain beside it stayed soft past a straight seam)
+            var details: [ReliefDetail] = []
+            if ow < MKMapSize.world.width / 9 {
+                let cover = MKMapRect(x: ox, y: oy, width: ow, height: oh)
+                var near = Array(all.prefix(2))
+                for (i, pl) in world.places.enumerated() where near.count < 4 {
+                    let cc = pl.id.lowercased()
+                    guard !near.contains(cc), let f = world.frame(of: i) else { continue }
+                    let a = EqualEarth.unproject(SIMD2(Double(f.x), Double(f.y))), b = EqualEarth.unproject(SIMD2(Double(f.z), Double(f.w)))
+                    let pa = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, a.lat)), longitude: a.lon))
+                    let pb = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, b.lat)), longitude: b.lon))
+                    let r = MKMapRect(x: min(pa.x, pb.x), y: min(pa.y, pb.y), width: abs(pb.x - pa.x), height: abs(pb.y - pa.y))
+                    if r.intersects(cover) { near.append(cc) }
+                }
+                for cc in near { if let d = await ReliefDetail.fetch(cc).detail { details.append(d) } }
+            }
+            let fine = details
             if let own = await Task.detached(priority: .userInitiated, operation: {
-                ListOwnMap.draw(frame, dots: dots, size: size, scale: scale)
+                ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine)
             }).value {
                 cache[k] = own
                 return own
