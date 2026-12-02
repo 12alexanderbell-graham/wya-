@@ -1312,7 +1312,14 @@ struct SearchResults: View {
                 }
                 let towns = cut.filter { starts($0.name.townFolded) }.map { ResultKey.town($0.key) }
                 let others = cut.filter { !starts($0.name.townFolded) }.map { ResultKey.town($0.key) }
-                let known = thingHits.filter { $0.fame >= 3 && !inSets.contains($0.id) }.prefix(2).map { ResultKey.thing($0.key) }
+                // (a thing that has it only inside a word goes with those towns too, 2 Dec: typing andes listed the
+                // Rheinisches Landesmuseum, Atocha-Almudena Grandes and an airport named for Henk Fernandes above San
+                // Martín de los Andes)
+                let thingStarts = { (k: ResultKey) -> Bool in
+                    guard case .thing(let r) = k, let t = thingHits.first(where: { $0.key == r }) else { return true }
+                    return starts(t.name.townFolded)
+                }
+                let known = thingHits.filter { $0.fame >= 3 && !inSets.contains($0.id) && starts($0.name.townFolded) }.prefix(2).map { ResultKey.thing($0.key) }
                 // the types of place it names first ("lakes",, "f1"), then the places themselves
                 let sets = map.pinsMode ? [] : Self.typeMatches(head.query).prefix(2).map { ResultKey.set(.collection($0)) }
                 // (but a big one known so goes before small towns of the name, when nothing is named so itself, 26 Nov:
@@ -1334,7 +1341,7 @@ struct SearchResults: View {
                 let lands = rest.filter { i in map.world.map { $0.places[i].n.townFolded.hasPrefix(folded) } ?? false }.prefix(2)
                 let k = Array(sets) + lead.map { ResultKey.place($0) } + (coded && !things.isEmpty ? [things[0]] : []) + whole + Array(big)
                     + lands.map { ResultKey.place($0) } + Array(items) + Array(known) + smallLater.map { ResultKey.town($0.key) }
-                    + towns + things + others
+                    + towns + things.filter(thingStarts) + others + things.filter { !thingStarts($0) }
                     + rest.prefix(max(2, 8 - cut.count - things.count - lead.count)).map { ResultKey.place($0) }
                 // nothing found: the nearest town by spelling first, else the nearest country
                 if let g = townGuess { return [.town(g.key)] + k }
