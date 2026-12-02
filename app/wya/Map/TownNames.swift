@@ -447,8 +447,12 @@ final class TownNamesView: UIView {
                                         CGRect(x: -w / 2, y: 6, width: w, height: 18), CGRect(x: -w / 2, y: -24, width: w, height: 18),
                                         CGRect(x: 6, y: 3, width: w, height: 18), CGRect(x: 6, y: -21, width: w, height: 18),
                                         CGRect(x: -6 - w, y: 3, width: w, height: 18), CGRect(x: -6 - w, y: -21, width: w, height: 18)]
+                    // (a set drawn as shapes: a place of it with no shape is named once the set's smallest shape is
+                    // 20 pt across, 2 Dec: at world zoom the Lakes named Chaubunagungamaug, Texcoco and Atitlán, their
+                    // shapes not in the file, while Superior and Huron were still bare dots)
+                    let wait = scene.map { !$0.outlined && $0.least > 0 ? 20 / Double($0.least) : 0 } ?? 0
                     items.append(LabelPlan.Item(id: it.id, at: at, box: CGRect(x: -5, y: -9, width: 13 + w, height: 18),
-                                                threshold: 0, rank: Double(c.items.count - n),
+                                                threshold: wait, rank: Double(c.items.count - n),
                                                 alts: [CGRect(x: -8 - w, y: -9, width: 13 + w, height: 18), CGRect(x: -w / 2, y: -5, width: w, height: 29),
                                                        CGRect(x: -w / 2, y: -24, width: w, height: 29),
                                                        CGRect(x: -5, y: -5, width: 11 + w, height: 26), CGRect(x: -5, y: -21, width: 11 + w, height: 26),
