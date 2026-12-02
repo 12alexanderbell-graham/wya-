@@ -207,7 +207,8 @@ struct ListInfoSheet: View {
                             .overlay { listOwnCover(l) ?? listCoverOrGlass(l) }
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
-                            TextField("", text: text(\.name, limit: 60), prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                            // (as long as two rows of the list's page title, the page's own width)
+                            ListNameField(name: l.name, width: rowW) { v in change { $0.name = v } }
                                 .font(.title2.weight(.bold)).foregroundStyle(Palette.ink)
                                 .focused($naming)
                                 .submitLabel(.done)

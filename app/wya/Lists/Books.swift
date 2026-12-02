@@ -332,8 +332,7 @@ struct BookOpenView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if s.naming || b.name.isEmpty {
-                        TextField("", text: Binding(get: { b.name }, set: { v in change { $0.name = String(v.prefix(60)) } }),
-                                  prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                        ListNameField(name: b.name, width: w) { v in change { $0.name = v } }
                             .font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                             .focused(naming)
                             .submitLabel(.done)
@@ -342,6 +341,7 @@ struct BookOpenView: View {
                             .frame(minHeight: 44)
                     } else {
                         Text(b.name).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+                            .lineLimit(2)
                             .frame(minHeight: 44)
                             .onTapGesture { Feel.tap(); s.naming = true }
                     }

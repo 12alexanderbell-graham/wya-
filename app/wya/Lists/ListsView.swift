@@ -866,10 +866,9 @@ struct ListsWater: View {
                 Group {
                     // (named in place only when asked; a new list is named in its own sheet, 25 Nov)
                     if editable, s.naming {
-                        TextField("", text: Binding(get: { store.book.lists.first { $0.id == s.open }?.name ?? "" }, set: { v in
-                            let n = String(v.prefix(60))
+                        ListNameField(name: store.book.lists.first { $0.id == s.open }?.name ?? "", width: w) { n in
                             ListsStore.shared.change { b in if let i = b.lists.firstIndex(where: { $0.id == s.open }) { b.lists[i].name = n } }
-                        }), prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                        }
                         .font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                         .focused($naming)
                         .submitLabel(.done)
@@ -1200,8 +1199,7 @@ struct ListsWater: View {
                         .padding(.bottom, 12)
                 }
                 if s.naming || p.name.isEmpty {
-                    TextField("", text: Binding(get: { p.name }, set: { v in changePlan(p.id) { $0.name = String(v.prefix(60)) } }),
-                              prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                    ListNameField(name: p.name, width: w) { v in changePlan(p.id) { $0.name = v } }
                     .font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                     .focused($naming)
                     .submitLabel(.done)
@@ -1571,8 +1569,8 @@ struct TierPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if s.naming || t.name.isEmpty {
-                    TextField("", text: Binding(get: { t.name }, set: { v in change { $0.name = String(v.prefix(60)) } }),
-                              prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                    // (its title shares the row with the bin, 44 and 8 apart)
+                    ListNameField(name: t.name, width: w - 52) { v in change { $0.name = v } }
                     .font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                     .focused(naming)
                     .submitLabel(.done)
