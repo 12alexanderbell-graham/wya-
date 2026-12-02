@@ -74,6 +74,10 @@ final class ProfileEdit {
     /// as place ids ("de", "us"), the first being the passport the app shows (Part 14): the map's home, search's
     /// suggestions and a place's visa line read the same list
     var nationalities: [String] = UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []
+    /// as many passports as the Profile's flags row shows side by side (26 wide, 8 apart, across the column between
+    /// the head's circles): nobody holds more, so the row never runs out of room
+    static func passportCap(_ L: Layout) -> Int { max(1, Int((L.W - 2 * L.circle + 8) / 34)) }
+
     func setNationalities(_ n: [String], map: MapController) {
         nationalities = n
         if n.isEmpty { UserDefaults.standard.removeObject(forKey: MapController.nationalitiesKey) }
@@ -613,9 +617,11 @@ extension ProfilePictureSheet {
     }
 }
 
-/// YOUR NATIONALITIES (water at 50%): one row each (flag, name), the first the passport the app shows; a tap on a row
-/// makes it the first; its × takes it away. Under them, a field to add one: the countries whose names start with
-/// what is typed (any word of the name from three letters), a tap adds it.
+/// YOUR NATIONALITIES (water at 50%): the field to find one on top, then every country in one list. A passport you
+/// hold is its own row where it always is, a black bar with white words (a run of them joined), never lifted to the top;
+/// a tap puts one on or takes it off. The one the app shows (the first) says "Passport" under its name; another is made
+/// it by its hold menu. You hold at most as many as the Profile's flags row shows side by side; at that many, the rest
+/// are at half ink and refuse a tap.
 struct NationalitiesSheet: View {
     let water: Water
     let map: MapController
@@ -627,15 +633,17 @@ struct NationalitiesSheet: View {
 
     static let rowH: CGFloat = 56
 
-    private func name(_ cc: String) -> String { map.world.flatMap { w in w.placeIndex[cc].map { w.places[$0].n } } ?? cc.uppercased() }
+    private var cap: Int { ProfileEdit.passportCap(water.layout) }
+    private var full: Bool { edit.nationalities.count >= cap }
+
     private var found: [(id: String, n: String)] {
         let q = query.trimmingCharacters(in: .whitespaces).townFolded
         guard let w = map.world else { return [] }
-        let have = Set(edit.nationalities)
-        // nothing typed: every country, A to Z, to pick from
+        // nothing typed: every country, the ones you have lived in first (the likeliest to be yours, 20 Nov), then the
+        // rest A to Z; the ones you hold stay in that order with the rest (never lifted to the top)
         if q.isEmpty {
             let lived = { (id: String) in MarkStore.shared.state(.country(id)).lived }
-            return w.places.filter { !have.contains($0.id) && $0.id.count == 2 }
+            return w.places.filter { $0.id.count == 2 }
                 .sorted { a, b in
                     let la = lived(a.id), lb = lived(b.id)
                     return la != lb ? la : a.n.localizedStandardCompare(b.n) == .orderedAscending
@@ -643,7 +651,7 @@ struct NationalitiesSheet: View {
                 .map { (id: $0.id, n: $0.n) }
         }
         var start: [(String, String)] = [], inside: [(String, String)] = []
-        for p in w.places where !have.contains(p.id) {
+        for p in w.places {
             let f = p.n.townFolded
             if f.hasPrefix(q) { start.append((p.id, p.n)) }
             else if q.count >= 3, f.split(separator: " ").contains(where: { $0.hasPrefix(q) }) { inside.append((p.id, p.n)) }
@@ -652,47 +660,10 @@ struct NationalitiesSheet: View {
     }
 
     var body: some View {
-        // (2 Dec: picked passports are black bars side to side, joined, white words, a tap takes one
-        // off, never an X; flags as flags, never circles; the list scrolls freely; typing keeps the water at 50%, never
-        // a full-screen menu)
+        // (picked passports are black bars side to side, joined, white words, a tap takes one off, never an X; flags as
+        // flags, never circles; the list scrolls freely; typing keeps the water at 50%)
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(Array(edit.nationalities.enumerated()), id: \.element) { i, cc in
-                    HStack(spacing: 12) {
-                        FlagRect(cc: cc, onBand: true)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(name(cc)).font(.body.weight(.semibold)).foregroundStyle(Palette.white).lineLimit(2)
-                            if i == 0 { Text("Passport").font(.subheadline).foregroundStyle(Palette.white.opacity(0.6)) }
-                        }
-                        Spacer(minLength: 8)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: Self.rowH)
-                    .background(Palette.ink)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        Feel.lift()
-                        withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
-                    }
-                    // (the one shown on the Profile is the first: another made it by its hold menu)
-                    .contextMenu {
-                        if i > 0 {
-                            Button("Show as passport") {
-                                var n = edit.nationalities; n.remove(at: i); n.insert(cc, at: 0)
-                                withAnimation(Motion.quick) { edit.setNationalities(n, map: map) }
-                            }
-                        }
-                        Button("Remove") {
-                            withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Takes it off")
-                    .accessibilityAction(named: "Show as passport") {
-                        var n = edit.nationalities; n.remove(at: i); n.insert(cc, at: 0)
-                        edit.setNationalities(n, map: map)
-                    }
-                }
                 TextField("", text: Binding(get: { edit.query }, set: { edit.query = $0 }),
                           prompt: Text("Add a passport").foregroundStyle(Palette.ink.opacity(0.5)))
                     .font(.body).foregroundStyle(Palette.ink)
@@ -700,22 +671,10 @@ struct NationalitiesSheet: View {
                     .autocorrectionDisabled()
                     .focused($typing)
                     .submitLabel(.done)
-                    .onSubmit { if let f = found.first { add(f.id) } }
+                    .onSubmit { if let f = found.first(where: { !edit.nationalities.contains($0.id) }) { toggle(f.id) } }
                     .padding(.horizontal, 16)
                     .frame(minHeight: Self.rowH)
-                ForEach(found, id: \.id) { f in
-                    HStack(spacing: 12) {
-                        FlagRect(cc: f.id)
-                        Text(f.n).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: Self.rowH)
-                    .contentShape(Rectangle())
-                    .onTapGesture { add(f.id) }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                }
+                ForEach(found, id: \.id) { f in row(f.id, f.n) }
             }
             .frame(width: width + 32)
         }
@@ -727,9 +686,51 @@ struct NationalitiesSheet: View {
         .offset(x: -16)
         .onChange(of: typing) { _, t in edit.searching = t }
     }
-    private func add(_ cc: String) {
+
+    private func row(_ cc: String, _ n: String) -> some View {
+        let held = edit.nationalities.contains(cc)
+        let shown = edit.nationalities.first == cc
+        let ink = held ? Palette.white : Palette.ink.opacity(full ? 0.5 : 1)
+        return HStack(spacing: 12) {
+            FlagRect(cc: cc, onBand: held)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(n).font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(2)
+                if shown && edit.nationalities.count > 1 {
+                    Text("Passport").font(.subheadline).foregroundStyle(Palette.white.opacity(0.6))
+                }
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: Self.rowH)
+        .background(held ? Palette.ink : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(cc) }
+        // (the one shown on the Profile is the first: another made it by its hold menu)
+        .contextMenu {
+            if held && !shown {
+                Button("Show as passport") { show(cc) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(held ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(held ? "Takes it off" : "Adds it")
+        .accessibilityAction(named: "Show as passport") { if held && !shown { show(cc) } }
+    }
+
+    private func show(_ cc: String) {
+        var n = edit.nationalities.filter { $0 != cc }; n.insert(cc, at: 0)
+        withAnimation(Motion.quick) { edit.setNationalities(n, map: map) }
+    }
+    private func toggle(_ cc: String) {
+        if edit.nationalities.contains(cc) {
+            Feel.lift()
+            withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities.filter { $0 != cc }, map: map) }
+            return
+        }
+        guard !full else { Feel.refuse(); return }
+        // (what is typed stays: the row turns black where it is, nothing jumps)
         Feel.tap()
-        edit.query = ""
         withAnimation(Motion.quick) { edit.setNationalities(edit.nationalities + [cc], map: map) }
     }
 }

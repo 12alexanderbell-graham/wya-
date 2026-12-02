@@ -264,7 +264,7 @@ struct ProfileView: View {
                 Text("Passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             } else {
                 HStack(spacing: 8) {
-                    ForEach(edit.nationalities, id: \.self) { FlagRect(cc: $0, width: 26) }
+                    ForEach(edit.nationalities.prefix(ProfileEdit.passportCap(water.layout)), id: \.self) { FlagRect(cc: $0, width: 26) }
                 }
             }
         }
@@ -555,7 +555,10 @@ struct ProfileWater: View {
                     // (stats and badges are their own pages, ProfilePushedPage)
                     case .stats, .badges, .settings: EmptyView()
                     case .nationalities:
-                        NationalitiesSheet(water: water, map: map, width: w, room: max(56, L.capsule.minY - 8 - max(form.top + 16, L.safeTop + 8)))
+                        // (whole rows: at rest none is cut in half over the tab buttons; the black bars cannot pass under them, the
+                        // tabs' black shapes would go in them)
+                        NationalitiesSheet(water: water, map: map, width: w,
+                                           room: max(56, ((L.capsule.minY - 4 - max(form.top + 16, L.safeTop + 8)) / NationalitiesSheet.rowH).rounded(.down) * NationalitiesSheet.rowH))
                     case .home:
                         HomeSheet(water: water, width: w, room: max(56, L.capsule.minY - 8 - max(form.top + 16, L.safeTop + 8)))
                     }
