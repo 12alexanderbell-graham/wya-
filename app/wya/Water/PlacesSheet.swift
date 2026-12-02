@@ -230,8 +230,10 @@ struct PlacesSheet: View {
     static func country(_ it: CollectionStore.Item, map: MapController) -> String {
         let named = { (cc: String) -> String? in map.world.flatMap { w in (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.places[$0].n } } }
         let ccs = (it.ccs.isEmpty ? [it.cc] : it.ccs).compactMap(named)
+        // (never a count of one: the one left is named, in the card's own form, 2 Dec: the Dead Sea's row counted its
+        // third country where its card named all three)
         let sorted = ccs.sorted()
-        return sorted.count <= 2 ? sorted.joined(separator: ", ") : sorted.prefix(2).joined(separator: ", ") + " and \(sorted.count - 2) more"
+        return sorted.count <= 3 ? sorted.joined(separator: ", ") : sorted.prefix(2).joined(separator: ", ") + " and \(sorted.count - 2) more"
     }
 }
 

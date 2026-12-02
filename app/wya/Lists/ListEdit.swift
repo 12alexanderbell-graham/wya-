@@ -144,7 +144,8 @@ struct ListAddRow: View {
             let n = f.item.name.townFolded
             guard n == fs || fs.count >= 4 || f.item.fame >= 3 else { return nil }
             let ccs = f.item.ccs.filter { !$0.isEmpty }
-            let line = ccs.count > 1 ? ccs.prefix(2).map { PlacePageState.countryName($0) }.joined(separator: ", ") + (ccs.count > 2 ? " and \(ccs.count - 2) more" : "")
+            // (three named whole, never a count of one)
+            let line = ccs.count > 1 ? ccs.prefix(ccs.count == 3 ? 3 : 2).map { PlacePageState.countryName($0) }.joined(separator: ", ") + (ccs.count > 3 ? " and \(ccs.count - 2) more" : "")
                 : ccs.first.map { PlacePageState.countryName($0) } ?? ""
             return (Found(name: f.item.name, cc: f.item.cc, line: line), n == fs)
         }
