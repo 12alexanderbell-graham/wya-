@@ -16,6 +16,8 @@ nonisolated enum BadgeFlat {
             case equalEarth(box: SIMD4<Double>)
             /// seen from straight above the North Pole down to `edge` degrees of latitude, 0° at the bottom
             case pole(edge: Double)
+            /// the whole Earth seen from far off, over this latitude and longitude (a count badge's coin)
+            case globe(lat: Double, lon: Double)
         }
         var plane: Plane
         /// the outline in the plane's 0...1 box (y down); none for the pole's disc
@@ -27,6 +29,9 @@ nonisolated enum BadgeFlat {
         /// of the place reads), not cut to the rings
         var tile = false
         var above: Double?
+        /// A COIN (2 Dec): the sea the level's flat middle colour, the land's relief raised in it at half strength, so a
+        /// number printed on it still reads
+        var coin = false
     }
 
     // MARK: the level's inks
@@ -117,7 +122,19 @@ nonisolated enum BadgeFlat {
         } else {
             // a disc, flat, its number printed in black (the app's ink)
             let disc = CGRect(x: pad, y: pad, width: side - 2 * pad, height: side - 2 * pad)
-            if level == .diamond { cut(ctx, disc, inks: inks) } else { ctx.setFillColor(cg(inks.body)); ctx.fillEllipse(in: disc) }
+            if level == .diamond { cut(ctx, disc, inks: inks) } else {
+                ctx.setFillColor(cg(inks.body)); ctx.fillEllipse(in: disc)
+                // THE EARTH STRUCK ON IT (2 Dec: the count badges were plain discs beside the regions' relief, two
+                // families on one page): the whole globe's relief in the level's colours, each badge turned to its own
+                // side of the world
+                let turn = [-100.0, -60, 15, 40, 80, 115, 140][abs((number ?? "").unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % 7]
+                if let globe = shaded(Plan(plane: .globe(lat: 18, lon: turn), aspect: 1, sea: true, coin: true), inks: inks, px: px) {
+                    ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
+                    ctx.translateBy(x: 0, y: disc.maxY + disc.minY); ctx.scaleBy(x: 1, y: -1)
+                    ctx.draw(globe, in: disc)
+                    ctx.restoreGState()
+                }
+            }
             // (the text upright: the context is turned for the plans' y down)
             ctx.saveGState(); ctx.translateBy(x: 0, y: side); ctx.scaleBy(x: 1, y: -1)
             defer { ctx.restoreGState() }
@@ -239,6 +256,22 @@ nonisolated enum BadgeFlat {
                 }
             }
             metres = reach * 111_320 * 2 / Double(w)
+        case .globe(let lat0, let lon0):
+            // (the orthographic view turned back: each point of the disc to the place under it)
+            let p0 = lat0 * .pi / 180
+            for j in 0 ..< h {
+                for i in 0 ..< w {
+                    let u = (Double(i) + 0.5) / Double(w) * 2 - 1, v = 1 - (Double(j) + 0.5) / Double(h) * 2
+                    let rho = (u * u + v * v).squareRoot()
+                    guard rho <= 1 else { continue }
+                    if rho < 1e-9 { lonlat[j * w + i] = SIMD2(lon0, lat0); continue }
+                    let c = asin(rho)
+                    let lat = asin(cos(c) * sin(p0) + v * sin(c) * cos(p0) / rho)
+                    let lon = lon0 * .pi / 180 + atan2(u * sin(c), rho * cos(c) * cos(p0) - v * sin(c) * sin(p0))
+                    lonlat[j * w + i] = SIMD2(lon * 180 / .pi, lat * 180 / .pi)
+                }
+            }
+            metres = 12_742_000 / Double(w)
         }
         var z = [Double](repeating: .nan, count: w * h)
         r.bytes.withUnsafeBytes { b in
@@ -290,7 +323,14 @@ nonisolated enum BadgeFlat {
                 let n = simd_normalize(SIMD3<Double>(-dx, -dy, 1))
                 let lit = max(0, simd_dot(n, light)) / simd_dot(SIMD3(0, 0, 1), light)
                 var c: SIMD3<Double>
-                if land {
+                if plan.coin {
+                    // (the coin: flat sea in the level's middle colour; the land a step lighter, its relief half strength)
+                    if land {
+                        let r = lit >= 1 ? simd_mix(inks.body, inks.light, SIMD3(repeating: min(1, (lit - 1) * 2.2)))
+                                         : simd_mix(inks.deep, inks.body, SIMD3(repeating: max(0, lit)))
+                        c = simd_mix(simd_mix(inks.body, inks.light, SIMD3(repeating: 0.35)), r, SIMD3(repeating: 0.5))
+                    } else { c = inks.body }
+                } else if land {
                     // flat land the middle colour; slopes to the light toward light, away toward deep
                     c = lit >= 1 ? simd_mix(inks.body, inks.light, SIMD3(repeating: min(1, (lit - 1) * 2.2)))
                                  : simd_mix(inks.deep, inks.body, SIMD3(repeating: max(0, lit)))
