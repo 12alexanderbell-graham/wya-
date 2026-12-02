@@ -61,6 +61,59 @@ enum Flags {
         return draw(v.data, v.base, e, CGSize(width: 64, height: 48))
     }
 
+    /// A FLAG AS A LIST'S COVER, drawn at the cover's own size: on a square the square flag (made to be filled); on a
+    /// wide cover the whole 4:3 flag at the cover's height, its own edges carried out to the sides (as the circles'
+    /// margins), so nothing of it is cut: filled and cropped, Japan's disc lost its top and bottom (2 Dec)
+    static func cover(_ id: String, size: CGSize, wide: Bool) -> UIImage? {
+        guard let v = vectorPack, size.width > 1, size.height > 1 else { return nil }
+        let key = "\(id) \(wide) \(Int(size.width)) \(Int(size.height))"
+        if let i = coverCache[key] { return i }
+        var ui: UIImage?
+        if wide, let e = v.wide[id] {
+            ui = drawExtended(v.data, v.base, e, size)
+        } else if let e = v.square[id] ?? v.wide[id] {
+            let s = max(size.width, size.height)
+            ui = draw(v.data, v.base, e, CGSize(width: s, height: s))
+        }
+        if let ui { coverCache[key] = ui }
+        return ui
+    }
+    /// the 4:3 page at the size's height in the middle, its left and right edge strips (0.5% of it) stretched out to
+    /// the sides (a cover narrower than 4:3: the flag at the full width, cut evenly top and bottom)
+    nonisolated private static func drawExtended(_ d: Data, _ base: Int, _ e: [Int], _ size: CGSize) -> UIImage? {
+        guard e.count == 2, base + e[0] + e[1] <= d.count,
+              let provider = CGDataProvider(data: d.subdata(in: base + e[0] ..< base + e[0] + e[1]) as CFData),
+              let doc = CGPDFDocument(provider), let page = doc.page(at: 1) else { return nil }
+        let box = page.getBoxRect(.mediaBox)
+        guard box.width > 0, box.height > 0 else { return nil }
+        var fh = size.height, fw = fh * box.width / box.height
+        if fw > size.width { fw = size.width; fh = fw * box.height / box.width }
+        let x0 = (size.width - fw) / 2, y0 = (size.height - fh) / 2
+        let eps: CGFloat = 0.005, o: CGFloat = 1
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            c.interpolationQuality = .high
+            func piece(_ u0: CGFloat, _ u1: CGFloat, into r: CGRect) {
+                guard r.width > 0.01, r.height > 0.01 else { return }
+                c.saveGState()
+                c.clip(to: r)
+                let sx = r.width / ((u1 - u0) * box.width), sy = r.height / box.height
+                c.translateBy(x: r.minX - u0 * box.width * sx, y: r.minY)
+                c.translateBy(x: 0, y: box.height * sy)
+                c.scaleBy(x: sx, y: -sy)
+                c.translateBy(x: -box.minX, y: -box.minY)
+                c.drawPDFPage(page)
+                c.restoreGState()
+            }
+            if x0 > 0 {
+                piece(0, eps, into: CGRect(x: 0, y: y0, width: x0 + o, height: fh))
+                piece(1 - eps, 1, into: CGRect(x: x0 + fw - o, y: y0, width: x0 + o, height: fh))
+            }
+            piece(0, 1, into: CGRect(x: x0, y: y0, width: fw, height: fh))
+        }
+    }
+    private static var coverCache: [String: UIImage] = [:]
+
     /// rows draw flags at 28 pt; drawn at 32 so they stay sharp a little above that
     private static let side = CGSize(width: 32, height: 32)
 

@@ -1,67 +1,10 @@
 import SwiftUI
 import PhotosUI
 
-/// A LIST MADE YOUR OWN (25 Nov): name, what it is for, an icon (one of six, each three pieces, each piece its own
-/// colour) or a photo, when, who can see it; archive, hide, delete. The icon is a stack of see-through pieces, the
-/// front one see-through too.
+/// A LIST MADE YOUR OWN (25 Nov): name, what it is for, a cover, when, who can see it; archive, hide, delete. The
+/// cover: its map, your photo, or one made from what is in it (its countries' flags, its places' photos).
 
-/// the six icons, each three pieces, back to front
-enum ListIcon: String, CaseIterable, Sendable {
-    // ("fan", not "cascade": every list stored before 25 Nov says "cascade", the old default, and keeps its map)
-    case fan, stripes, rings, wedges, steps, peaks
-
-    /// piece `i` (0 back, 2 front) in a unit square
-    func piece(_ i: Int, in r: CGRect) -> Path {
-        let w = r.width, h = r.height, x = r.minX, y = r.minY
-        switch self {
-        case .fan:
-            // three cards fanned back to front, each a rounded square
-            let s = w * 0.56, o = w * 0.14
-            let c = CGRect(x: x + w * 0.08 + CGFloat(i) * o, y: y + w * 0.08 + CGFloat(i) * o, width: s, height: s)
-            return Path(roundedRect: c, cornerRadius: s * 0.22, style: .continuous)
-        case .stripes:
-            let band = h * 0.26, gap = h * 0.07
-            let top = y + (h - 3 * band - 2 * gap) / 2
-            return Path(roundedRect: CGRect(x: x + w * 0.12, y: top + CGFloat(i) * (band + gap), width: w * 0.76, height: band),
-                        cornerRadius: band * 0.3, style: .continuous)
-        case .rings:
-            // three discs overlapping, as a Venn
-            let d = w * 0.5
-            let centres = [CGPoint(x: x + w * 0.38, y: y + h * 0.38), CGPoint(x: x + w * 0.62, y: y + h * 0.38),
-                           CGPoint(x: x + w * 0.5, y: y + h * 0.6)]
-            let c = centres[i]
-            return Path(ellipseIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
-        case .wedges:
-            // a disc cut into three
-            let c = CGPoint(x: r.midX, y: r.midY), rad = w * 0.4
-            var p = Path()
-            p.move(to: c)
-            p.addArc(center: c, radius: rad, startAngle: .degrees(-90 + Double(i) * 120 + 3),
-                     endAngle: .degrees(-90 + Double(i + 1) * 120 - 3), clockwise: false)
-            p.closeSubpath()
-            return p
-        case .steps:
-            let bw = w * 0.22, gap = w * 0.05
-            let left = x + (w - 3 * bw - 2 * gap) / 2
-            let bh = h * [0.34, 0.54, 0.74][i]
-            return Path(roundedRect: CGRect(x: left + CGFloat(i) * (bw + gap), y: y + h * 0.87 - bh, width: bw, height: bh),
-                        cornerRadius: bw * 0.25, style: .continuous)
-        case .peaks:
-            // three mountains, the far one high at the back
-            let base = y + h * 0.84
-            let peaks: [(CGFloat, CGFloat, CGFloat)] = [(0.58, 0.16, 0.36), (0.32, 0.36, 0.30), (0.70, 0.44, 0.28)]
-            let (px, py, half) = peaks[i]
-            var p = Path()
-            p.move(to: CGPoint(x: x + w * (px - half), y: base))
-            p.addLine(to: CGPoint(x: x + w * px, y: y + h * py))
-            p.addLine(to: CGPoint(x: x + w * (px + half), y: base))
-            p.closeSubpath()
-            return p
-        }
-    }
-}
-
-/// the colours a piece can take: the app's own eight
+/// the app's own named colours (kept for what was stored before the colour wheel)
 enum ListColours {
     static let names = ["lime", "teal", "blue", "yellow", "red", "brown", "grey", "ink"]
     /// the colour as the map's renderer takes it
@@ -109,31 +52,6 @@ enum ListColours {
     }
 }
 
-/// A LIST'S ICON AS ITS COVER: its three pieces in their colours, each a little see-through so they read as a stack
-/// of coloured glass, the front one see-through too,
-/// on a pale ground of its front colour
-struct ListIconCover: View {
-    let icon: ListIcon
-    let cols: [String]
-    var body: some View {
-        GeometryReader { g in
-            let r = CGRect(origin: .zero, size: g.size).insetBy(dx: g.size.width * 0.06, dy: g.size.height * 0.06)
-            let side = min(r.width, r.height)
-            let box = CGRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side)
-            ZStack {
-                // (its ground its own three colours blended soft, corner to corner: one flat pale wash read unfinished
-                // on a list's wide cover, 25 Nov)
-                LinearGradient(colors: (0 ..< 3).map { ListColours.colour($0 < cols.count ? cols[$0] : "lime").opacity(0.34) },
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                ForEach(0 ..< 3, id: \.self) { i in
-                    icon.piece(i, in: box)
-                        .fill(ListColours.colour(i < cols.count ? cols[i] : "lime").opacity(0.82))
-                }
-            }
-        }
-    }
-}
-
 /// where a list's own photo cover is kept
 enum ListCoverPhotos {
     static func url(_ id: String) -> URL? {
@@ -158,7 +76,10 @@ enum ListCoverPhotos {
     if l.cov == "photo", let img = ListCoverPhotos.image(l.id) {
         return AnyView(Color.clear.overlay { Image(uiImage: img).resizable().scaledToFill() }.clipped())
     }
-    if let icon = ListIcon(rawValue: l.cov) { return AnyView(ListIconCover(icon: icon, cols: l.cols)) }
+    if let cc = ListCoverMade.flag(l.cov) { return AnyView(ListFlagCover(cc: cc)) }
+    if let it = ListCoverMade.sight(l.cov), let file = ListCoverMade.sights(l).first(where: { $0.id == it })?.file {
+        return AnyView(ListSightCover(file: file))
+    }
     return nil
 }
 
@@ -179,10 +100,6 @@ struct ListInfoSheet: View {
     @State private var store = ListsStore.shared
     @State private var picking = false
     @State private var picked: PhotosPickerItem?
-    /// which of the icon's pieces is being coloured
-    @State private var piece = 2
-    /// the colour under the finger on the wheel, before it lifts
-    @State private var livePick: ColourPick?
     /// the map's colour under the finger, before it lifts
     @State private var mapLive: ColourPick?
     @State private var confirmDelete = false
@@ -287,65 +204,49 @@ struct ListInfoSheet: View {
         }
     }
 
-    // MARK: the cover: Map · Photo · one of the six icons, and its three pieces' colours
+    // MARK: the cover: its map, your photo, or one made from what is in it (its countries' flags, its places' photos)
 
     @ViewBuilder private func coverPicker(_ l: MyList) -> some View {
-        let icon = ListIcon(rawValue: l.cov)
+        let made = ListCoverMade.flag(l.cov) != nil || ListCoverMade.sight(l.cov) != nil
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                pill("Map", on: icon == nil && l.cov != "photo") { change { $0.cov = "map" } }
+                pill("Map", on: !made && l.cov != "photo") { change { $0.cov = "map" } }
                 pill("Photo", on: l.cov == "photo") {
                     if ListCoverPhotos.image(id) != nil && l.cov != "photo" { change { $0.cov = "photo" } } else { picking = true }
                 }
                 if l.cov == "photo" { pill("New photo", on: false) { picking = true } }
             }
-            // the six icons, each in this list's colours; the chosen one ringed
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 6), spacing: 12) {
-                ForEach(ListIcon.allCases, id: \.self) { ic in
-                    ListIconCover(icon: ic, cols: l.cols)
-                        .aspectRatio(1, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay { if ic == icon { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.ink, lineWidth: 2) } }
-                        .contentShape(Rectangle())
-                        .onTapGesture { Feel.tap(); change { $0.cov = ic.rawValue } }
-                        .accessibilityLabel("Icon " + ic.rawValue)
-                        .accessibilityAddTraits(ic == icon ? [.isButton, .isSelected] : .isButton)
-                }
-            }
-            if icon != nil {
-                // ITS THREE PIECES: each tapped, then given its colour: the piece chosen,
-                // then its colour on the colour wheel; the front piece marked white, the middle grey, so you know
-                // which goes where
-                HStack(spacing: 12) {
-                    ForEach([2, 1, 0], id: \.self) { i in
-                        let c = i < l.cols.count ? l.cols[i] : "lime"
-                        Circle().fill(i == piece ? (livePick?.color ?? ListColours.colour(c)) : ListColours.colour(c))
-                            .overlay { Circle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) }
-                            .frame(width: 36, height: 36)
-                            .overlay { Circle().fill(i == 2 ? Palette.white : i == 1 ? Palette.grey : .clear).frame(width: 10, height: 10) }
-                            .overlay { if piece == i { Circle().strokeBorder(Palette.ink, lineWidth: 2).frame(width: 44, height: 44) } }
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                            .onTapGesture { Feel.tick(); piece = i }
-                            .accessibilityLabel(["Back piece", "Middle piece", "Front piece"][i])
+            // FROM WHAT IS IN IT: each country's flag, each place's photo, in the list's own order; nothing here
+            // while it holds no places
+            let flags = l.countries
+            let sights = ListCoverMade.sights(l)
+            if !flags.isEmpty || !sights.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 12) {
+                        ForEach(flags, id: \.self) { cc in
+                            choice(on: l.cov == "flag:" + cc, label: "Flag") { ListFlagCover(cc: cc) } pick: { $0.cov = "flag:" + cc }
+                        }
+                        ForEach(sights, id: \.id) { s in
+                            choice(on: l.cov == "sight:" + s.id, label: s.name) { ListSightCover(file: s.file) } pick: { $0.cov = "sight:" + s.id }
+                        }
                     }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 4)
                 }
-                // ITS COLOUR ON THE APP'S OWN COLOUR WHEEL (the one your picture and your background take): any colour,
-                // the piece showing it as the finger moves, kept when it lifts
-                ColourPicker(colour: Binding(get: {
-                    let c = piece < l.cols.count ? l.cols[piece] : "lime"
-                    return livePick ?? ListColours.pick(c) ?? ColourPick.from(srgb: Palette.named[c] ?? Palette.hex3(0xd4e249))
-                }, set: { livePick = $0 }), suggested: nil, width: max(200, rowW)) { c in
-                    livePick = nil
-                    change { m in
-                        while m.cols.count < 3 { m.cols.append("lime") }
-                        m.cols[piece] = ListColours.name(c)
-                    }
-                }
-                .id(piece)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
             }
         }
+    }
+    /// one cover to choose: its own picture, as it will show; the chosen one ringed in black
+    private func choice<V: View>(on: Bool, label: String, @ViewBuilder _ art: () -> V, pick: @escaping (inout MyList) -> Void) -> some View {
+        Color.clear.frame(width: 64, height: 64)
+            .overlay { art() }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay { if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.ink, lineWidth: 2).padding(-4) } }
+            .contentShape(Rectangle())
+            .onTapGesture { Feel.tap(); change(pick) }
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     // MARK: parts
@@ -460,3 +361,66 @@ enum ShareSheet {
     }
 }
 
+
+/// A COVER MADE FROM WHAT IS IN THE LIST: "flag:jp", a country it holds; "sight:<its row>", the photo of a place in it
+/// (as that row shows it). Lists stored before kept their old icon names, which now show the list's map.
+enum ListCoverMade {
+    static func flag(_ cov: String) -> String? { cov.hasPrefix("flag:") ? String(cov.dropFirst(5)) : nil }
+    static func sight(_ cov: String) -> String? { cov.hasPrefix("sight:") ? String(cov.dropFirst(6)) : nil }
+    /// the places in it with a photo, each once: its row, its name and its photo's file
+    @MainActor static func sights(_ l: MyList) -> [(id: String, name: String, file: String)] {
+        var seen = Set<String>(), out: [(id: String, name: String, file: String)] = []
+        for it in l.items where it.k == .place {
+            let cc = (it.cc ?? "").lowercased()
+            let t = ListsThing(id: it.id, name: it.n, cc: it.cc, note: it.note, link: it.link)
+            let (own, wd0) = ListsWater.rowPhoto(t)
+            // (a country takes its best known sight, as its row; a thing that only has a country takes none)
+            let isCountry = !cc.isEmpty && (AIContext.map?.world.flatMap { w in
+                (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.places[$0].n.townFolded == it.n.townFolded }
+            } ?? false)
+            let wd = wd0 ?? (isCountry ? ListsWater.countrySight(cc) : nil)
+            guard wd != nil || !own.isEmpty, let file = SetPlaceThumb.file(own: own, thing: wd ?? ""),
+                  !seen.contains(file) else { continue }
+            seen.insert(file)
+            out.append((it.id, it.n, file))
+        }
+        return out
+    }
+}
+
+/// a country's flag as a list's cover: the square flag (made to be filled) on a square, the 4:3 flag across a wide
+/// cover, drawn at the cover's own size so it stays sharp
+struct ListFlagCover: View {
+    let cc: String
+    var body: some View {
+        GeometryReader { g in
+            let wide = g.size.width > g.size.height * 1.1
+            if let ui = Flags.cover(cc.lowercased(), size: g.size, wide: wide) {
+                Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: g.size.width, height: g.size.height).clipped()
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// a place's photo as a list's cover, fetched at a cover's size and kept as the pages' photos are
+struct ListSightCover: View {
+    let file: String
+    @State private var photo: UIImage?
+    var body: some View {
+        let url = Self.url(file)
+        let shot = url.flatMap { photo ?? PagePhoto.cached($0) }
+        Color.clear
+            .overlay { if let shot { Image(uiImage: shot).resizable().scaledToFill() } }
+            .clipped()
+            .task(id: url) {
+                guard let url, shot == nil else { return }
+                await PagePhoto.prefetch(url, focus: false); photo = PagePhoto.cached(url)
+            }
+            .accessibilityHidden(true)
+    }
+    static func url(_ file: String) -> URL? {
+        SetPlaceThumb.commons(file).flatMap { URL(string: $0.absoluteString.replacingOccurrences(of: "width=144", with: "width=960")) }
+    }
+}
