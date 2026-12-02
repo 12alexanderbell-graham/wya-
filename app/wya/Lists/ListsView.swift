@@ -1687,9 +1687,11 @@ struct TierPage: View {
                     .buttonStyle(.plain)
                 }
                 // the things not ranked yet
+                // (none: no room kept for them, 2 Dec: an empty 68 pt band stood between "Add a tier" and Add; a thing
+                // dragged off its tier can be let go anywhere on the page off the tiers, the whole page takes it)
                 FlowRow(items: t.pool) { chip($0) }
-                    .frame(minHeight: 52, alignment: .topLeading)
-                    .padding(.top, 16)
+                    .frame(minHeight: t.pool.isEmpty ? 0 : 52, alignment: .topLeading)
+                    .padding(.top, t.pool.isEmpty ? 0 : 16)
                     .contentShape(Rectangle())
                     .dropDestination(for: String.self) { names, _ in
                         guard let n = names.first else { return false }
@@ -1712,6 +1714,13 @@ struct TierPage: View {
             }
             .frame(width: w, alignment: .leading)
             .padding(.bottom, 16)
+        }
+        // (let go off the tiers, anywhere on the page: back with the things not ranked; the page itself takes it, so it
+        // never has to be taller than what is on it)
+        .dropDestination(for: String.self) { names, _ in
+            guard let n = names.first else { return false }
+            withAnimation(Motion.quick) { change { _ = $0.move(n, to: .pool) } }
+            return true
         }
         .scrollPosition($pos)
         // its Add typed in: brought up over the keys (Design/KeysLift)
