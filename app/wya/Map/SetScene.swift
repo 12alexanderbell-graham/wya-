@@ -31,8 +31,6 @@ nonisolated final class SetScene: @unchecked Sendable {
     private let rings: [String: [[SIMD2<Float>]]]
     /// the shaped places, the biggest first (a finger inside two takes the smaller, so it is asked last to first)
     private let order: [String]
-    /// how far across its smallest shape is (map units): a place of the set with no shape is taken as that small
-    let least: Float
 
     init(id: String, shapes: [UrbanFile.Shape]) {
         self.id = id
@@ -71,7 +69,6 @@ nonisolated final class SetScene: @unchecked Sendable {
         }
         points = pts; fans = fan; runs = rn; boxes = bx; rings = rs
         segs = sg; segRuns = sr
-        least = bx.values.map { max($0.z - $0.x, $0.w - $0.y) }.filter { $0 > 0 }.min() ?? 0
         order = ord.sorted { a, b in
             let x = bx[a]!, y = bx[b]!
             return (x.z - x.x) * (x.w - x.y) > (y.z - y.x) * (y.w - y.y)

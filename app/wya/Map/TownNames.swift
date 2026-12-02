@@ -426,6 +426,10 @@ final class TownNamesView: UIView {
             setGated = []; setBoxes = [:]
             var items: [LabelPlan.Item] = []
             var markNames: [String: [CGRect]] = [:]
+            // (a set drawn as shapes: its places with no shape are named from the zoom its first shape is, 2 Dec: at
+            // world zoom the Lakes named Chaubunagungamaug, Texcoco and Atitlán, their shapes not in the file, while
+            // Superior and Huron were still bare dots)
+            var shapeless: [Int] = [], firstShape = Double.infinity
             for (n, it) in c.items.enumerated() where setBoxes[it.id] == nil {
                 let w = thingWidths["s:" + it.id] ?? {
                     let w = ceil((Self.setName(it, c) as NSString).size(withAttributes: [.font: Self.thingFont]).width) + 4
@@ -437,28 +441,27 @@ final class TownNamesView: UIView {
                     let box = CGRect(x: -w / 2, y: -9, width: w, height: 18)
                     setBoxes[it.id] = box
                     items.append(LabelPlan.Item(id: it.id, at: at, box: box, threshold: Double(w + 8) / Double(across), rank: Double(across)))
+                    firstShape = min(firstShape, Double(w + 8) / Double(across))
                 } else {
                     // a mark and its name beside it, kept clear together: to its right, or its left, under it, over it,
                     // whichever lets the name show soonest (the name's own box is set once the plan has chosen)
                     // (a park too, with or without a boundary: every park has the mark, and a name set on a small
                     // park's middle ran through its own mark)
                     setBoxes[it.id] = CGRect(x: 8, y: -9, width: w, height: 18); setGated.insert(it.id)
+                    if let scene, !scene.outlined { shapeless.append(items.count) }
                     markNames[it.id] = [CGRect(x: 8, y: -9, width: w, height: 18), CGRect(x: -8 - w, y: -9, width: w, height: 18),
                                         CGRect(x: -w / 2, y: 6, width: w, height: 18), CGRect(x: -w / 2, y: -24, width: w, height: 18),
                                         CGRect(x: 6, y: 3, width: w, height: 18), CGRect(x: 6, y: -21, width: w, height: 18),
                                         CGRect(x: -6 - w, y: 3, width: w, height: 18), CGRect(x: -6 - w, y: -21, width: w, height: 18)]
-                    // (a set drawn as shapes: a place of it with no shape is named once the set's smallest shape is
-                    // 20 pt across, 2 Dec: at world zoom the Lakes named Chaubunagungamaug, Texcoco and Atitlán, their
-                    // shapes not in the file, while Superior and Huron were still bare dots)
-                    let wait = scene.map { !$0.outlined && $0.least > 0 ? 20 / Double($0.least) : 0 } ?? 0
                     items.append(LabelPlan.Item(id: it.id, at: at, box: CGRect(x: -5, y: -9, width: 13 + w, height: 18),
-                                                threshold: wait, rank: Double(c.items.count - n),
+                                                threshold: 0, rank: Double(c.items.count - n),
                                                 alts: [CGRect(x: -8 - w, y: -9, width: 13 + w, height: 18), CGRect(x: -w / 2, y: -5, width: w, height: 29),
                                                        CGRect(x: -w / 2, y: -24, width: w, height: 29),
                                                        CGRect(x: -5, y: -5, width: 11 + w, height: 26), CGRect(x: -5, y: -21, width: 11 + w, height: 26),
                                                        CGRect(x: -6 - w, y: -5, width: 11 + w, height: 26), CGRect(x: -6 - w, y: -21, width: 11 + w, height: 26)]))
                 }
             }
+            if firstShape.isFinite { for i in shapeless { items[i].threshold = firstShape } }
             setPlan = items.isEmpty ? nil : LabelPlan(items, gap: 5)
             for (id, n) in setPlan?.choice ?? [:] { if let r = markNames[id], n < r.count { setBoxes[id] = r[n] } }
         }
@@ -488,8 +491,13 @@ final class TownNamesView: UIView {
         let cardTop: CGFloat = card ? m.layout.top(.quarter) - 240 : .greatestFiniteMagnitude
         let live = bounds.insetBy(dx: -80, dy: -20)
         var rects: [String: CGRect] = [:]
+        // (the shapes' names first, then the marks' beside them, each kept clear of those already up: the plan keeps
+        // them apart on our own map, but over Apple's map the places stand apart differently)
+        func free(_ r: CGRect) -> Bool { !rects.values.contains { $0.intersects(r.insetBy(dx: -3, dy: -1)) } }
+        for pass in 0 ..< 2 {
         for (id, z) in plan.ordered {
             if z > m.k * 1.0001 { break }
+            if setGated.contains(id) != (pass == 1) { continue }
             guard let it = setItems[id], let b = setBoxes[id] else { continue }
             // (a card up: none of the marks' names. Only the ones above the card had room, and some named with others
             // not is what the marks' names never are; the card says the name of the one it is on)
@@ -503,7 +511,7 @@ final class TownNamesView: UIView {
             // east end, read; a mark under the zoom column has the screen's edge as its limit)
             if setGated.contains(id) {
                 let lo: CGFloat = 4, hi = q.x <= box.maxX ? box.maxX : bounds.width - 4
-                if r.minX < lo || r.maxX > hi {
+                if r.minX < lo || r.maxX > hi || !free(r) {
                     let w = r.width
                     let sides = [CGRect(x: q.x + 8, y: q.y - 9, width: w, height: 18), CGRect(x: q.x - 8 - w, y: q.y - 9, width: w, height: 18),
                                  CGRect(x: q.x - w / 2, y: q.y + 6, width: w, height: 18), CGRect(x: q.x - w / 2, y: q.y - 24, width: w, height: 18)]
@@ -518,8 +526,9 @@ final class TownNamesView: UIView {
             // column and the screen's sides, or not shown: was cut by the top edge, stood in the head's row, ran into
             // the column's lock) (a mark under the zoom column keeps the screen's edge as its limit, as above)
             let right = setGated.contains(id) && q.x > box.maxX ? bounds.width - 4 : box.maxX
-            guard r.minX >= 4, r.maxX <= right, r.minY >= box.minY, r.maxY <= box.maxY else { continue }
+            guard r.minX >= 4, r.maxX <= right, r.minY >= box.minY, r.maxY <= box.maxY, free(r) else { continue }
             rects[id] = r
+        }
         }
         // (a place named on its own middle, a sea or a range, has its name for a mark: the mark stood in the middle
         // of the words,)

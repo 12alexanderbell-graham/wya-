@@ -21,7 +21,7 @@ struct LabelPlan {
         /// name to its right)
         let box: CGRect
         /// the zoom from which it may show at all (its own rule: a town's shape 12 pt across, a thing's fame band)
-        let threshold: Double
+        var threshold: Double
         /// higher first among names with the same threshold
         let rank: Double
         /// other boxes it may take instead (a mark's name to its left, under it, over it): the one that lets it show
