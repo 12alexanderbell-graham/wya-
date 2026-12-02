@@ -3019,14 +3019,16 @@ struct SourcesRow: View {
         if facts.proseWikivoyage, !facts.prose.isEmpty { out.append(("Text", "Wikivoyage, CC BY-SA")) }
         else if facts.proseWikipedia, !facts.prose.isEmpty { out.append(("Text", "Wikipedia, CC BY-SA")) }
         else if !facts.prose.isEmpty { out.append(("Text", kind == .thing ? "Wikidata, CC0" : "Wikidata")) }
-        if let f = facts.photo { out.append(("Photo", (credits[f] ?? f) + ", Wikimedia Commons")) }
+        // (each photo credited once, where it first shows: Japan's top photo is Mount Fuji's too, and stood twice)
+        var credited = Set<String>()
+        if let f = facts.photo { credited.insert(f); out.append(("Photo", (credits[f] ?? f) + ", Wikimedia Commons")) }
         if !facts.rows.isEmpty { out.append(("Facts", kind == .town ? "GeoNames, CC BY 4.0" : kind == .thing ? "Wikidata, CC0" : "Wikidata")) }
         for h in facts.highlights {
-            guard let f = h.photo else { continue }
+            guard let f = h.photo, credited.insert(f).inserted else { continue }
             out.append(("Photo of \(h.name)", (credits[f] ?? f) + ", Wikimedia Commons"))
         }
         if !facts.activities.isEmpty { out.append(("Activities", "Wikivoyage, CC BY-SA")) }
-        for (n, f) in listPhotos(facts) { out.append(("Photo of \(n)", (credits[f] ?? f) + ", Wikimedia Commons")) }
+        for (n, f) in listPhotos(facts) where credited.insert(f).inserted { out.append(("Photo of \(n)", (credits[f] ?? f) + ", Wikimedia Commons")) }
         // (where the page has its regions: the places whose regions, or outline, are geoBoundaries' (gbOpen, CC BY 4.0))
         let cc = id.lowercased()
         if kind == .country, ["sm", "li", "ad", "to", "tv", "fm", "gm"].contains(cc) { out.append(("Regions", "geoBoundaries, CC BY 4.0")) }
