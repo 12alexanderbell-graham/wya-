@@ -456,7 +456,6 @@ struct SheetContent: View {
                     .accessibilityHidden(true)
             }
         }
-        .onChange(of: water.pageUp) { _, v in DispatchQueue.main.async { pageWasUp = v } }
         // (the caption as the menu: Places opens straight on a set, the last one looked at, else the first)
         .onChange(of: map.placesMode, initial: true) { _, on in
             guard on, PlacesSheet.swipeCaption, !map.placesPicked else { return }
@@ -505,6 +504,7 @@ struct SheetContent: View {
             // in on the quick curve; out faster (0.15 s), so it has gone before the edge comes down to the tabs
             // (a mode change swaps the caption with no roll)
             if captionShown != fits {
+                // (a page coming or going: rolled with the water as it goes down to the tab capsule or comes back up)
                 // (and a tab coming back: the map's caption is there with the map)
                 let taken = water.settings || water.details || water.upload
                 let still = (StampedList.backFromDetails && water.stop == .full)
@@ -515,7 +515,7 @@ struct SheetContent: View {
                     // (and out as they take it there: rolled, not cut, as the system now sinks away under their rows)
                     || (!fits && taken && !takenWas && (water.settings || water.details) && water.stop == .half
                         && abs(form.top - L.top(.half)) < 2)
-                if water.modeSwitching || water.tabSwitching || water.pageUp != pageWasUp || (taken != takenWas && !still) { captionShown = fits }
+                if water.modeSwitching || water.tabSwitching || (taken != takenWas && !still) { captionShown = fits }
                 else { withAnimation(fits ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { captionShown = fits } }
             }
         }
@@ -622,8 +622,6 @@ struct SheetContent: View {
     /// whether the solar system was on show when it last looked
     @State private var cosmosWas = true
     @State private var captionShown = false
-    /// the page state the caption last saw (a page coming or going swaps the caption at once)
-    @State private var pageWasUp = false
     /// whether settings, Details or the upload had the water when the caption last looked
     @State private var takenWas = false
     /// whether the upload had the water when the caption last looked
