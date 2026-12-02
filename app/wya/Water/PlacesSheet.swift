@@ -358,6 +358,9 @@ struct SetPlaceThumb: View {
         ZStack {
             if let shot { Image(uiImage: shot).resizable().scaledToFill().frame(width: side, height: side) }
             else if flag, let f = Flags.square(cc) { f.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side) }
+            // (a photo on its way: its square kept as the rows' clear glass, never an empty hole the photo pops into
+            // a second later)
+            else if url != nil { Color.clear.frame(width: side, height: side).glassEffect(.clear, in: .rect(cornerRadius: corner)) }
         }
         .task(id: url) {
             guard let url, shot == nil else { return }
