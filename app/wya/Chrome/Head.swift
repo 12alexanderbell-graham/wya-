@@ -1118,8 +1118,14 @@ struct SearchResults: View {
             let n = t.name.townFolded
             return (n == whole0 || n == whole0 + " city") && Self.famousCityNames().contains(n + "|" + t.file.lowercased())
         }
+        // (a sight found only by a near spelling stays out when several places that really start with what was typed
+        // were found: five letters led with a stadium one letter off, above three places that start with them; a
+        // single such place still leaves the near sight its row)
+        let beginsTyped = { (n: String) -> Bool in let f = n.townFolded; return f.hasPrefix(whole0) || f.contains(" " + whole0) }
+        let placesBegin = anyRegionHits.filter { beginsTyped($0.name) }.count + townHits.filter { beginsTyped($0.name) }.count >= 2
         let thingSights = sightSearch ? thingHits0.filter { ($0.fame >= 3 || $0.fame >= 2 && $0.name.townFolded == whole0) && (1...6).contains($0.kind)
-            && !(cityTyped && PlacePageState.isStudy($0.name)) }.prefix(2) : []
+            && !(cityTyped && PlacePageState.isStudy($0.name))
+            && (!placesBegin || $0.name.townFolded.contains(whole0)) }.prefix(2) : []
         let sightIDs = Set(thingSights.map(\.id)), fold0 = head.query.trimmingCharacters(in: .whitespaces).townFolded
         let setSights = sightSearch ? itemHits.filter { f in
             let n = f.item.name.townFolded
