@@ -47,7 +47,7 @@ struct ListAddRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(f.name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+                        Text(f.name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         Text(f.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                     }
                     Spacer(minLength: 0)

@@ -814,7 +814,7 @@ struct HomeSheet: View {
                     HStack(spacing: 12) {
                         FlagRect(cc: cc)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(t.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                            Text(t.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             let country = Pin.countryNames[cc] ?? cc.uppercased()
                             Text(t.region.isEmpty || t.region == t.name ? country : "\(t.region), \(country)")
                                 .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)

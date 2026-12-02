@@ -308,7 +308,7 @@ struct ListArchiveSheet: View {
                             // (clear glass under it: a plan with no days yet has no cover, and left a hole)
                             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                            Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             Text(a.hid && a.arch ? "Archived, hidden" : a.hid ? "Hidden" : "Archived")
                                 .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                         }

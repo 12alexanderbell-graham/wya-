@@ -2216,7 +2216,7 @@ struct PinsList: View {
                 .frame(width: 24, height: 24)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(d.measure).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 0)

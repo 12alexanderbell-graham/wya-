@@ -3089,8 +3089,9 @@ private struct ActivitiesList: View {
                 HStack(alignment: pictured ? .center : .top, spacing: 12) {
                     if pictured { SetPlaceThumb(own: "", thing: a.wd ?? "", cc: country, flag: false) }
                     VStack(alignment: .leading, spacing: 2) {
-                        // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov)
-                Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                        // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov; a long
+                        // name takes a second row, never cut short with an ellipsis, 2 Dec)
+                Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if case let at = Self.where_(a.line), !at.isEmpty {
                             Text(at).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         }

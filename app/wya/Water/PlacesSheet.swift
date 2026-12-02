@@ -311,7 +311,7 @@ struct PlacesRows: View {
             r.act()
         } label: {
             HStack(spacing: 10) {
-                Text(r.title).font(.body).foregroundStyle(ink).lineLimit(1)
+                Text(r.title).font(.body).foregroundStyle(ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if !r.count.isEmpty {
                     Text(r.count).font(.body).foregroundStyle(ink.opacity(0.5)).lineLimit(1).monospacedDigit()
