@@ -8,6 +8,8 @@ struct ListAddRow: View {
     let listID: String
     @State private var text = ""
     @FocusState private var typing: Bool
+    /// an Add field has the keys (the list's page lifts it over them)
+    nonisolated(unsafe) static var typingNow = false
 
     struct Found: Hashable {
         let name: String; let cc: String; let line: String; var ref: String? = nil
@@ -19,14 +21,32 @@ struct ListAddRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("", text: $text, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
-                .font(.body).foregroundStyle(Palette.ink)
-                .focused($typing)
-                .submitLabel(.done)
-                .autocorrectionDisabled()
-                .onSubmit(submit)
-                .frame(height: 48)
-                .padding(.leading, 56)
+            // (a row like the list's own: its picture a plus on the same clear glass square as a thing's letter, so
+            // the field never stands alone off the margin, an empty list's first line too; a tap on the plus types)
+            HStack(spacing: 12) {
+                let side: CGFloat = ListsWater.picStyle == 2 ? 56 : 44
+                Canvas { c, sz in
+                    var p = Path()
+                    let m = CGPoint(x: sz.width / 2, y: sz.height / 2), r: CGFloat = 7
+                    p.move(to: CGPoint(x: m.x - r, y: m.y)); p.addLine(to: CGPoint(x: m.x + r, y: m.y))
+                    p.move(to: CGPoint(x: m.x, y: m.y - r)); p.addLine(to: CGPoint(x: m.x, y: m.y + r))
+                    c.stroke(p, with: .color(Palette.ink.opacity(0.5)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                }
+                .frame(width: side, height: side)
+                .glassEffect(.clear, in: .rect(cornerRadius: ListsWater.picStyle == 2 ? 0 : 10))
+                .contentShape(Rectangle())
+                .onTapGesture { typing = true }
+                .accessibilityHidden(true)
+                TextField("", text: $text, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
+                    .font(.body).foregroundStyle(Palette.ink)
+                    .focused($typing)
+                    .submitLabel(.done)
+                    .autocorrectionDisabled()
+                    .onSubmit(submit)
+                    .onChange(of: typing, initial: true) { _, v in Self.typingNow = v }
+                    .onDisappear { Self.typingNow = false }
+            }
+            .frame(minHeight: 52)
             ForEach(found, id: \.self) { f in
                 HStack(spacing: 12) {
                     if f.set != nil {

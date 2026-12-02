@@ -136,6 +136,9 @@ struct ListsWater: View {
     @State private var pagePull: CGFloat = 0
     /// a list page's scroll (the test driver's scrolltest moves it)
     @State private var pagePos = ScrollPosition(edge: .top)
+    /// the keyboard's height over a list's page while its Add field is typed in (the app ignores the keyboard, so the
+    /// page makes room under its foot itself and brings the field up over it; it typed out of sight under the keys)
+    @State private var addKeys: CGFloat = 0
     #if DEBUG
     /// the test driver's `lists pull <pt>`: a pull held, as a finger would (the simulator's dragged touches don't scroll it)
     nonisolated(unsafe) static var testPull: CGFloat?
@@ -1035,6 +1038,19 @@ struct ListsWater: View {
         #endif
         .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
             if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
+        }
+        // ADD TYPED IN: room under the page's foot as tall as the keys, the page carried up with the keyboard so the field
+        // stands just over them (only for Add, at the foot: the name or a note higher up are already above the keys)
+        .contentMargins(.bottom, addKeys, for: .scrollContent)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard ListAddRow.typingNow, let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // (less the room the page already keeps over the tab capsule, which the keys now cover)
+            let lay = water.layout
+            let h = max(0, UIScreen.main.bounds.height - f.minY - (lay.H - (lay.capsule.minY - 8)) + 12)
+            withAnimation(Motion.quick) { addKeys = h; if h > 0 { pagePos.scrollTo(edge: .bottom) } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if addKeys > 0 { withAnimation(Motion.quick) { addKeys = 0 } }
         }
         // UNDO, for a few seconds after something is taken out
         .overlay(alignment: .bottom) {
