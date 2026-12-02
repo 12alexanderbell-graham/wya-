@@ -600,7 +600,7 @@ extension PlacePageState.OnePage {
             for u in ranked {
                 // (the level's word once: over is "Osaka")
                 var line: String = level
-                if let n = pop[key(u) ?? ""] { line = level + " · " + PlacePageState.big(n) + " people" }
+                if let n = pop[key(u) ?? ""] { line = level + " · " + PlacePageState.rowPeople(n) + " people" }
                 rows.append(PlacePageState.Inside(key: PlaceKey(.region, u.id), name: PlacePageState.withoutLevel(nameOf[key(u) ?? ""] ?? u.name, word),
                                                   line: line, code: key(u), photo: img[key(u) ?? ""] ?? ""))
                 namesOf[key(u) ?? u.id, default: []].insert(fold(u.name))
@@ -2165,6 +2165,16 @@ extension PlacePageState {
         if v >= 1_000_000_000 { return String(format: "%.1f billion", v / 1e9) }
         if v >= 1_000_000 { return String(format: "%.1f million", v / 1e6) }
         return Int(v).formatted()
+    }
+    /// A ROW'S PEOPLE, two figures as every row of its list ("1.3 million" over "510,000", never "510,741": a country's
+    /// regions read the two forms in one column)
+    static func rowPeople(_ v: Double) -> String {
+        if v >= 1_000_000 { return big(v) }
+        guard v >= 100 else { return Int(v).formatted() }
+        let step = pow(10, floor(log10(v)) - 1)
+        let r = (v / step).rounded() * step
+        // (995,000 rounds up into the millions' form)
+        return r >= 1_000_000 ? big(r) : Int(r).formatted()
     }
     static func area(_ v: Any?, cc: String) -> String? {
         // (Norway without Svalbard and Jan Mayen, each a place of its own here: the Nordic Council's figure; the
