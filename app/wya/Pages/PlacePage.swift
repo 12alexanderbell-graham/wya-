@@ -50,7 +50,9 @@ final class PlacePageState {
     }
     struct Inside: Hashable { let key: PlaceKey; let name: String; let line: String; let code: String?; var at: SIMD2<Float>? = nil
         /// its own photo (a Commons file, as its page shows it), or ""
-        var photo = "" }
+        var photo = ""
+        /// a photo of where it is, shown when it has none of its own and no sight near (a city: its region's)
+        var near = "" }
     /// ONE PAGE of the stack (16.2: a row or card on a page pushes its own page on top; closing it returns to this one)
     @MainActor
     @Observable
@@ -586,6 +588,11 @@ extension PlacePageState.OnePage {
             }
             var seen = Set<String>()
             let word = RegionsMenuModel.word(first.level.one)
+            // (each region's outline kept, for a region with no photo to take the best known sight inside it; the
+            // last country's only, what was found from them kept with the sights)
+            var rings: [PlaceKey: [[SIMD2<Double>]]] = [:]
+            for u in file.units { rings[PlaceKey(.region, u.id), default: []] += u.rings }
+            PlacePageState.regionRings = rings
             let units = file.units.filter { seen.insert($0.id).inserted }
             let ranked = units.sorted { a, b in (pop[key(a) ?? ""] ?? 0) > (pop[key(b) ?? ""] ?? 0) }
             let level: String = String(word.prefix(1)).uppercased() + String(word.dropFirst())
@@ -662,6 +669,13 @@ extension PlacePageState.OnePage {
                 guard let f = raw.first(where: { cap != nil && $0.0 == cap! })?.2
                         ?? raw.first(where: { names.contains($0.1) || $0.1.hasPrefix(own) })?.2 else { return r }
                 var r2 = r; r2.photo = f; return r2
+            }
+            // (a city with no photo of its own: its region's, shown if no sight is near it either; Sokhumi stood as an
+            // empty space among Georgia's pictured cities, 2 Dec)
+            let regionPhoto = Dictionary(out.regions.filter { !$0.photo.isEmpty }.map { (fold($0.name), $0.photo) }) { a, _ in a }
+            out.cities = out.cities.map { c in
+                guard c.photo.isEmpty, !c.line.isEmpty, let f = regionPhoto[fold(c.line)] else { return c }
+                var c2 = c; c2.near = f; return c2
             }
         }
         // highlights: the country's World Heritage sites (the list the server's country file names)
@@ -2005,6 +2019,41 @@ extension PlacePageState {
     /// A CITY'S BEST KNOWN SIGHT WITH A PHOTO within 10 km (its landmarks, nature and spots, never a station or an
     /// airport): its id, for a city row whose own photo is a map or a montage. Once per city
     static var sightsNear: [PlaceKey: String] = [:]
+    /// regions' outlines (longitude, latitude), as their country's page loaded them
+    static var regionRings: [PlaceKey: [[SIMD2<Double>]]] = [:]
+    /// A REGION WITH NO PHOTO (2 Dec: Peru's Lima Department stood as an empty space among pictured rows, no city of
+    /// it having a photo of its own, its capital Huacho no sight near): the best known sight inside its outline, as a
+    /// city takes its best known sight's
+    static func sightIn(_ r: Inside, cc: String) -> String? {
+        if let k = sightsNear[r.key] { return k.isEmpty ? nil : k }
+        guard let rings = regionRings[r.key], let all = ThingStore.shared.things(cc.lowercased()) else { return nil }
+        var box = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
+        for ring in rings { for p in ring { box.lo = simd_min(box.lo, p); box.hi = simd_max(box.hi, p) } }
+        let inside = { (q: SIMD2<Double>) -> Bool in
+            guard q.x >= box.lo.x, q.x <= box.hi.x, q.y >= box.lo.y, q.y <= box.hi.y else { return false }
+            var odd = false
+            for ring in rings where ring.count > 2 {
+                var j = ring.count - 1
+                for i in ring.indices {
+                    let a = ring[i], b = ring[j]
+                    if (a.y > q.y) != (b.y > q.y), q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x { odd.toggle() }
+                    j = i
+                }
+            }
+            return odd
+        }
+        // (none inside, as Lima Department, which surrounds Lima's own region and holds none of the country's listed
+        // sights: the best known within its bounds, the place it wraps round)
+        let ranked = all.filter { !$0.photo.isEmpty && (2...6).contains($0.kind) }.sorted { $0.fame > $1.fame }
+            .map { t -> (String, SIMD2<Double>) in
+                let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
+                return (t.id, SIMD2(ll.lon, ll.lat))
+            }
+        let inBox = { (q: SIMD2<Double>) in q.x >= box.lo.x && q.x <= box.hi.x && q.y >= box.lo.y && q.y <= box.hi.y }
+        let best = ranked.first { inside($0.1) }?.0 ?? ranked.first { inBox($0.1) }?.0 ?? ""
+        sightsNear[r.key] = best
+        return best.isEmpty ? nil : best
+    }
     static func sightNear(_ r: Inside, cc: String) -> String? {
         if let k = sightsNear[r.key] { return k.isEmpty ? nil : k }
         guard let at = r.at, let all = ThingStore.shared.things(cc.lowercased()) else { return nil }
@@ -2871,7 +2920,9 @@ private struct InsideList: View {
         let _ = r.photo.isEmpty ? ThingStore.shared.version : 0
         return HStack(spacing: 12) {
             if pictured {
-                SetPlaceThumb(own: r.photo, thing: r.photo.isEmpty && r.key.kind == .town ? (PlacePageState.sightNear(r, cc: country) ?? "") : "",
+                let thing = !r.photo.isEmpty ? "" : r.key.kind == .town ? (PlacePageState.sightNear(r, cc: country) ?? "")
+                    : r.key.kind == .region ? (PlacePageState.sightIn(r, cc: country) ?? "") : ""
+                SetPlaceThumb(own: r.photo.isEmpty && thing.isEmpty ? r.near : r.photo, thing: thing,
                               cc: country, flag: false)
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -2953,10 +3004,11 @@ struct SourcesRow: View {
         // (the first forty of each: past them a list is opened ten at a time, and Italy's 663 cities asked Commons for
         // every author at once)
         for r in facts.regions.prefix(40) + facts.cities.prefix(40) where !r.photo.isEmpty { out.append((r.name, r.photo)) }
-        // (a city's photo borrowed from its best known sight, credited as that sight's)
-        for r in facts.cities.prefix(40) where r.photo.isEmpty {
+        // (a city's photo borrowed from its best known sight, credited as that sight's; a region's by its capital's)
+        for r in facts.regions.prefix(40) + facts.cities.prefix(40) where r.photo.isEmpty {
             if let wd = PlacePageState.sightsNear[r.key], !wd.isEmpty, let t = ThingStore.shared.thing(wd)?.thing,
                let f = PlacePageState.photo(t.photo) { out.append((t.name, f)) }
+            else if !r.near.isEmpty { out.append((r.line, r.near)) }
         }
         return out
     }
