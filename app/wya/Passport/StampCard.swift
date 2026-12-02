@@ -611,10 +611,12 @@ struct PassportPage: View {
 
     /// WHERE A STAMP SITS on its page (page-local): its centre, its size and its turn; nil when it has no art
     @MainActor
-    static func placement(of pid: String, order: [String], size: CGSize) -> (center: CGPoint, size: CGSize, turn: Double)? {
+    static func placement(of pid: String, order: [String], size: CGSize, numbered: Bool = true) -> (center: CGPoint, size: CGSize, turn: Double)? {
         guard let ui = StampArt.image(pid), let index = order.firstIndex(of: pid) else { return nil }
         let n = index % 6
-        let slot = CGSize(width: (size.width - 32) / 2, height: (size.height - 48) / 3)
+        // (the foot keeps 32 pt for the page's number; with no number, as on the shelf's cover, 16 as at the top, so
+        // the stamps sit in the middle of the page and not high on it)
+        let slot = CGSize(width: (size.width - 32) / 2, height: (size.height - (numbered ? 48 : 32)) / 3)
         let f = fill[n]
         let h = hash(pid)
         let fit = min(slot.width * 0.8 / ui.size.width, slot.height * 0.8 / ui.size.height)
@@ -634,7 +636,7 @@ struct PassportPage: View {
         let corner = size.width * 0.036
         ZStack(alignment: .topLeading) {
             ForEach(onPage, id: \.self) { pid in
-                if pid != hidden, let ui = StampArt.image(pid), let at = Self.placement(of: pid, order: order, size: size) {
+                if pid != hidden, let ui = StampArt.image(pid), let at = Self.placement(of: pid, order: order, size: size, numbered: number) {
                     Image(uiImage: ui)
                         .resizable()
                         .frame(width: at.size.width, height: at.size.height)
