@@ -6,7 +6,8 @@ import SwiftUI
 /// as Map settings' rows: the name, the value at 50%, a tap; a row of three opens its choices under it with the black
 /// band on the one in use. Kept in the app's defaults the moment it changes. ABOUT, last: Sources (pushed inside the page as
 /// Map settings pushes it: everything the app's maps, words, pictures, sounds and type come from, each with its
-/// licence), and the version.
+/// licence), and the version. Three groups under their names (General, Your data, About), each name a page's section
+/// title so it is never read as a row (2 Dec); Your data's Export saves everything you made as one file (DataExport).
 nonisolated enum AppSettings {
     static let unitsKey = "wya.units"
     static let soundsKey = "wya.sounds"
@@ -32,6 +33,8 @@ struct AppSettingsList: View {
     /// Units' choices are open under it
     @State private var open = false
     @State private var edit = ProfileEdit.shared
+    /// the export is being made (its row says so until the share sheet comes)
+    @State private var saving = false
 
     private static let unitChoices: [(String, String)] = [("phone", "Phone"), ("metric", "Metric"), ("imperial", "Imperial")]
 
@@ -63,6 +66,7 @@ struct AppSettingsList: View {
     private var list: some View {
         ScrollView {
             VStack(spacing: 0) {
+                heading("General")
                 Button {
                     Feel.tap()
                     withAnimation(Motion.chrome) { open.toggle() }
@@ -93,9 +97,22 @@ struct AppSettingsList: View {
                     RowWords(name: "Tabs", value: tabs == "reset" ? "Start over" : "Keep place")
                 }
                 .buttonStyle(.plain)
-                Color.clear.frame(height: 24)
+                // YOUR DATA (settings hold a place for everything): all you made in the app, saved where
+                // you choose (Files, AirDrop, Mail) as one zip; the stamps live only on the phone until then
+                heading("Your data")
+                Button {
+                    guard !saving else { return }
+                    Feel.tap()
+                    saving = true
+                    DataExport.run { saving = false }
+                } label: {
+                    RowWords(name: "Export", value: saving ? "Making a copy" : "")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Saves your stamps, lists, pins and profile as one file")
                 // ABOUT: Sources (the type's credit is there with the rest), the version (2 Dec: the type's own line and
                 // its explanation taken out)
+                heading("About")
                 Button {
                     Feel.tap()
                     withAnimation(Motion.chrome) { edit.settingsPage = "sources" }
@@ -113,6 +130,15 @@ struct AppSettingsList: View {
         .modifier(TopBar(title: title, titleY: titleY, top: top))
         .safeAreaPadding(.bottom, foot)
         .frame(height: room, alignment: .top)
+    }
+
+    /// a group's name: a page's section title, larger than its rows, so a title is never read as a row
+    private func heading(_ t: String) -> some View {
+        Text(t).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 20).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func pick(_ id: String) {
