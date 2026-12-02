@@ -185,6 +185,18 @@ extension MapController {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             guard let self, me == ShowJob.n, self.placesCollection == set else { return }
+            // (a place with no outline in its own set takes the one another set has for it: the Caspian, the lakes' first
+            // row, is drawn with the seas, and framed as a point the screen was all water, 2 Dec)
+            if shaped, self.setScenes[set]?.box(it.id) == nil,
+               let other = CollectionStore.shared.all.first(where: { $0.id != set && $0.shapes != nil && $0.items.contains { $0.id == it.id } })?.id {
+                self.loadSetShapes(other)
+                for _ in 0 ..< 30 where self.setScenes[other] == nil {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard me == ShowJob.n else { return }
+                }
+            }
+            let borrowed = self.setScenes[set]?.box(it.id) == nil
+                ? CollectionStore.shared.all.lazy.compactMap { self.setScenes[$0.id]?.box(it.id) }.first : nil
             // (the map goes to the place itself, with room round it: its shape and a third of it again on every side,
             // or a degree round its point; the whole of the United States with 70 marks said nothing of where
             // Yellowstone is)
@@ -192,7 +204,7 @@ extension MapController {
             // degree the Eiffel Tower was one of a blot of marks over Paris)
             let near = set == "landmarks"
             let half: Float = near ? 0.1 : 1
-            var b = self.setScenes[set]?.box(it.id) ?? SIMD4(it.at.x - half, it.at.y - half, it.at.x + half, it.at.y + half)
+            var b = self.setScenes[set]?.box(it.id) ?? borrowed ?? SIMD4(it.at.x - half, it.at.y - half, it.at.x + half, it.at.y + half)
             // (a shape across the map's east-west edge has a box the world's whole width, its middle the other side of
             // the world: the Pacific's card stood over Africa, 2 Dec; such a box goes round the place's own point, as
             // wide as its height fills the room, so the Bering Sea is framed as close as any sea, not the whole world)

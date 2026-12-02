@@ -828,8 +828,9 @@ struct ContentView: View {
             // (its country, when it is one country's: a sea or a range has none, and stamps no country; a place shared
             // by countries is the open country's when that is one of them: the Matterhorn in Switzerland is Switzerland's)
             let place = map.placeOpenID.flatMap { it.ccs.contains($0) ? w.placeIndex[$0] : nil } ?? w.placeIndex[it.cc]
-            // (its card says every country it is in, up to three:)
-            let lands = it.ccs.count > 1 && it.ccs.count <= 3 ? it.ccs.compactMap { cc in w.placeIndex[cc].map { w.places[$0].n } }.joined(separator: ", ") : (place.map { w.places[$0].n } ?? "")
+            // (its card says the countries it is in as its row in the list does; more than three, the
+            // first two and how many more; the Caspian's card said Russia alone under a row of five)
+            let lands = it.ccs.count > 1 ? PlacesSheet.country(it, map: map) : (place.map { w.places[$0].n } ?? "")
             // (darkened while its card is up; with no card, quick add, let go after the press)
             defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if map.thingPressed == id, RegionCardState.shared.key != it.key { map.thingPressed = nil; map.needsFrame = true } } }
             let line = CollectionStore.line(it)
