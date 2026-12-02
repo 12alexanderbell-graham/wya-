@@ -3091,7 +3091,7 @@ struct SourcesRow: View {
             if shards[sh] == nil, case .ok(let d) = await Servers.data.file("credits/\(sh).json"),
                let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { shards[sh] = j }
             if let c = shards[sh]?[f] as? [String: Any] {
-                out[f] = [c["by"] as? String, c["lic"] as? String].compactMap { $0 }.joined(separator: ", ")
+                out[f] = [(c["by"] as? String).map(Self.author), c["lic"] as? String].compactMap { $0 }.joined(separator: ", ")
             }
         }
         // the rest (the World Heritage photos are not in the server's credits) from Commons itself: each file's author and
@@ -3115,10 +3115,26 @@ struct SourcesRow: View {
                 // (an artist's wiki signature keeps its time stamp,: the name alone)
                 let artist = v("Artist")?.replacingOccurrences(of: #"\s*\d{1,2}:\d{2},\s*\d{1,2}\s+\p{L}+\s+\d{4}\s*\(UTC\)"#,
                                                                with: "", options: .regularExpression)
-                out[key] = [artist, v("LicenseShortName")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+                out[key] = [artist.map(Self.author), v("LicenseShortName")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
             }
         }
         return out
+    }
+    /// AN AUTHOR AS A NAME: some Commons authors wrote a note in the field ("This Photo was taken by Wolfgang Moroder .
+    /// Feel free to use my photos, but please mention me ...", the Roman Forum's on Rome's Colosseum, 2 Dec): the name
+    /// it gives, or a long note's first sentence when that is short
+    static func author(_ s: String) -> String {
+        var a = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = a.range(of: #"(?i)\b(?:taken|made|created|shot|photographed)\s+by\s+"#, options: .regularExpression) {
+            let rest = a[r.upperBound...]
+            let end = rest.firstIndex { ".,;(\n".contains($0) } ?? rest.endIndex
+            let name = rest[..<end].trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, name.count <= 40 { return name }
+        }
+        if a.count > 40, let dot = a.range(of: #"\s*\.\s"#, options: .regularExpression), a.distance(from: a.startIndex, to: dot.lowerBound) <= 40 {
+            a = String(a[..<dot.lowerBound])
+        }
+        return a
     }
     /// a Commons field's HTML as plain words
     static func text(_ html: String) -> String {
