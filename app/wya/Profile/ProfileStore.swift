@@ -28,6 +28,10 @@ final class ProfileStore {
         /// THE BACKGROUND'S STRENGTH, 0 calm to 1 strong (nil: the middle, the picture's gradient of the first app);
         /// previewed live on the page as the slider moves
         var groundStrength: Double? = nil
+        /// THE BACKGROUND'S PACE, 0 still to 1 lively (nil: the middle, the field's own pace), and THE SIZE OF ITS
+        /// COLOURS, 0 small to 1 large (nil: the middle, the field's own)
+        var groundPace: Double? = nil
+        var groundSize: Double? = nil
         /// when the handle was changed (seconds since 1970): twice in any 14 days (W06 #42)
         var handleChanges: [Double]? = nil
         /// YOUR HOME BASE (13 Sep, picked by you; 17 Sep, in v1's Profile): the town you live in, picked from the
@@ -165,3 +169,11 @@ final class ProfileStore {
         set { $0.photoFrame = f; if picture { $0.picture = "photo" } }
     }
 }
+
+extension ProfileStore.Me {
+    /// the background's pace as the field's speed: a quarter of its own at still, four times at lively
+    var fieldSpeed: Double { 0.55 * pow(2, ((groundPace ?? 0.5) - 0.5) * 4) }
+    /// the size of its colours as the field's scale: twice as many shapes across at small, half as many at large
+    var fieldScale: Double { 2.4 * pow(2, (0.5 - (groundSize ?? 0.5)) * 2) }
+}
+

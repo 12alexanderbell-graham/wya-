@@ -23,13 +23,15 @@ struct LivingField: View {
     var saturation: Double = 0
     var power: Double = 0
     var wash: Double = 0
+    /// how large its colours' shapes are on the screen: 0 is v's own (2.4 across the short side; less is larger)
+    var scale: Double = 0
 
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         GeometryReader { geo in
             FieldSurface(colours: colours, custom: custom, speed: speed, seed: seed, paused: paused, still: still,
-                         look: SIMD3(Float(saturation), Float(power), Float(wash)))
+                         look: SIMD3(Float(saturation), Float(power), Float(wash)), scale: Float(scale))
                 .frame(width: geo.size.width * 1.08, height: geo.size.height * 1.08)
                 .offset(x: -geo.size.width * 0.04, y: -geo.size.height * 0.04)
                 .blur(radius: blur)
@@ -49,15 +51,16 @@ private struct FieldSurface: UIViewRepresentable {
     let paused: Bool
     let still: Bool
     var look: SIMD3<Float> = .zero
+    var scale: Float = 0
 
     func makeUIView(context: Context) -> FieldView {
         let v = FieldView(frame: .zero)
-        v.saturation = look.x; v.power = look.y; v.wash = look.z
+        v.saturation = look.x; v.power = look.y; v.wash = look.z; v.scale = scale
         v.configure(colours: colours, custom: custom, speed: speed, seed: seed, paused: paused, still: still, first: true)
         return v
     }
     func updateUIView(_ v: FieldView, context: Context) {
-        v.saturation = look.x; v.power = look.y; v.wash = look.z
+        v.saturation = look.x; v.power = look.y; v.wash = look.z; v.scale = scale
         v.configure(colours: colours, custom: custom, speed: speed, seed: seed, paused: paused, still: still, first: false)
     }
     static func dismantleUIView(_ v: FieldView, coordinator: ()) { v.stop() }
@@ -66,7 +69,7 @@ private struct FieldSurface: UIViewRepresentable {
 /// What the shader is given each frame. Everything is a float4 so Swift and Metal lay it out the same.
 private struct FieldUniforms {
     var a: SIMD4<Float>     // width, height, time, saturation (0: v's 1.16)
-    var b: SIMD4<Float>     // power (0: v's 2.0), wash, 0, 0
+    var b: SIMD4<Float>     // power (0: v's 2.0), wash, scale (0: v's 2.4), 0
     var c0: SIMD4<Float>
     var c1: SIMD4<Float>
     var c2: SIMD4<Float>
@@ -96,6 +99,8 @@ final class FieldView: UIView {
     var power: Float = 0
     /// how far toward cream (v's GGRAD_OPT wash)
     var wash: Float = 0
+    /// the size of its colours' shapes (0: v's 2.4)
+    var scale: Float = 0
     /// how many pixels per point it is drawn at before it is stretched: v's canvas was 0.34 of its size and then
     /// blurred by 8 points; the map's lights, blurred by 10 in v, are drawn coarser still, so the stretch blurs them
     var resolution: CGFloat = 0.34
@@ -184,7 +189,7 @@ final class FieldView: UIView {
         let size = metalLayer.drawableSize
         func f4(_ c: SIMD3<Double>) -> SIMD4<Float> { SIMD4(Float(c.x), Float(c.y), Float(c.z), 1) }
         var u = FieldUniforms(a: SIMD4(Float(size.width), Float(size.height), Float(t), saturation),
-                              b: SIMD4(power, wash, 0, 0),
+                              b: SIMD4(power, wash, scale, 0),
                               c0: f4(cur[0]), c1: f4(cur[1]), c2: f4(cur[2]), c3: f4(cur[3]))
         enc.setRenderPipelineState(gpu.pipeline)
         enc.setFragmentBytes(&u, length: MemoryLayout<FieldUniforms>.stride, index: 0)
@@ -272,7 +277,7 @@ private final class FieldGPU {
         float2 frag = float2(in.pos.x, res.y - in.pos.y);
         float2 uv = frag / res;
         float ar = res.x / res.y;
-        float2 q = float2(uv.x * ar, uv.y) * 2.4;
+        float2 q = float2(uv.x * ar, uv.y) * (u.b.z > 0.0 ? u.b.z : 2.4);
         float3 c = field(q, u.a.z, u);
         return float4(c, 1.0);
     }

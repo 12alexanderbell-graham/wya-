@@ -478,6 +478,8 @@ final class TestDriver {
                         ProfileStore.shared.set { $0.ground = g }
                     }
                     if a == "strength", p.count > 2 { ProfileStore.shared.set { $0.groundStrength = Double(p[2]) } }
+                    if a == "pace", p.count > 2 { ProfileStore.shared.set { $0.groundPace = Double(p[2]) } }
+                    if a == "size", p.count > 2 { ProfileStore.shared.set { $0.groundSize = Double(p[2]) } }
                     // profile badge <id> | off: one badge shown alone in your badges
                     if a == "badge" { edit.badge = p.count > 2 && p[2] != "off" ? p[2] : nil }
                     if a == "natsearch" { edit.query = p.dropFirst(2).joined(separator: " ") }

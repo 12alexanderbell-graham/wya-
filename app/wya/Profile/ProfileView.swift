@@ -45,7 +45,7 @@ struct ProfileView: View {
             // the strength from calm to strong, the middle the first app's picture gradient)
             let s = me.groundStrength ?? 0.5
             LivingField(custom: me.ground.map { g in (0 ..< 4).map { g[$0 % max(1, g.count)].srgb } },
-                        saturation: Self.look.x * (0.7 + 0.6 * s), power: Self.look.y * (0.62 + 0.76 * s))
+                        speed: me.fieldSpeed, saturation: Self.look.x * (0.7 + 0.6 * s), power: Self.look.y * (0.62 + 0.76 * s), scale: me.fieldScale)
                 .frame(width: L.W, height: L.H)
             // the ground: a tap on it keeps what is typed and puts a sheet away; with nothing open, it brings the
             // background's colours (the map under the page takes nothing)

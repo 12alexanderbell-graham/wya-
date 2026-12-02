@@ -130,7 +130,7 @@ struct ProfileGroundSheet: View {
     private var four: [ColourPick] { store.me.ground ?? ColourPick.field }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
             // THE BACKGROUND'S OWN COLOURS, one capsule each across the whole width as the picture sheet's row of three
             // (2 Dec: four circles parked at the left said nothing;
             // as the page's colours side by side, the one being changed ringed in black, they read as its parts)
@@ -181,20 +181,31 @@ struct ProfileGroundSheet: View {
                 pick = c
                 set(c, keep: false)
             }), suggested: store.me.picture == nil ? store.me.colour : nil, width: width) { c in set(c, keep: true) }
-            // THE STRENGTH, calm to strong, the page behind following the finger; kept when it lifts
-            Slider(value: Binding(get: { store.me.groundStrength ?? 0.5 }, set: { v in store.set({ $0.groundStrength = v }, keep: false) }),
-                   in: 0 ... 1) { Text("Strength") } minimumValueLabel: {
-                // (two plain words at the ends say what the drag does, as good sliders do, 25 Nov)
-                Text("Calm").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
-            } maximumValueLabel: {
-                Text("Strong").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
-            } onEditingChanged: { on in
-                if !on { store.set({ $0.groundStrength = store.me.groundStrength ?? 0.5 }, keep: true) }
+            // THE STRENGTH, calm to strong; THE PACE, still to lively; THE SIZE of its colours, small to large. Each the
+            // page behind following the finger, kept when it lifts; two plain words at the ends say what the drag does
+            // (the three as one group, close together, so the sheet still ends above the tab buttons at 50%)
+            VStack(spacing: 0) {
+                dial(\.groundStrength, "Strength", "Calm", "Strong")
+                dial(\.groundPace, "Pace", "Still", "Lively")
+                dial(\.groundSize, "Size", "Small", "Large")
             }
-            .tint(Palette.ink)
-            .accessibilityValue("\(Int(((store.me.groundStrength ?? 0.5) * 100).rounded())) percent")
         }
         .frame(width: width, alignment: .leading)
+    }
+    /// one of the background's sliders over the Profile's own value at k (nil reads as the middle)
+    private func dial(_ k: WritableKeyPath<ProfileStore.Me, Double?>, _ name: String, _ lo: String, _ hi: String) -> some View {
+        Slider(value: Binding(get: { store.me[keyPath: k] ?? 0.5 }, set: { v in store.set({ $0[keyPath: k] = v }, keep: false) }),
+               in: 0 ... 1) { Text(name) } minimumValueLabel: {
+            // (the words at both ends one width, so the three tracks start and end on one line)
+            Text(lo).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: 50, alignment: .leading)
+        } maximumValueLabel: {
+            Text(hi).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: 50, alignment: .trailing)
+        } onEditingChanged: { on in
+            if !on { store.set({ $0[keyPath: k] = store.me[keyPath: k] ?? 0.5 }, keep: true) }
+        }
+        .tint(Palette.ink)
+        .controlSize(.small)
+        .accessibilityValue("\(Int(((store.me[keyPath: k] ?? 0.5) * 100).rounded())) percent")
     }
     private func set(_ c: ColourPick, keep: Bool) {
         var g = four

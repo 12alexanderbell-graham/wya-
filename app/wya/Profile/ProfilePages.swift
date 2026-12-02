@@ -24,7 +24,7 @@ struct ProfilePushedPage: View {
         ZStack(alignment: .topLeading) {
             // the Profile's own ground, as it is behind the page
             LivingField(custom: me.ground.map { g in (0 ..< 4).map { g[$0 % max(1, g.count)].srgb } },
-                        saturation: ProfileView.look.x * (0.7 + 0.6 * s), power: ProfileView.look.y * (0.62 + 0.76 * s))
+                        speed: me.fieldSpeed, saturation: ProfileView.look.x * (0.7 + 0.6 * s), power: ProfileView.look.y * (0.62 + 0.76 * s), scale: me.fieldScale)
                 .frame(width: L.W, height: L.H)
             // (the list under the title and the back circle, which float over it)
             Group {
