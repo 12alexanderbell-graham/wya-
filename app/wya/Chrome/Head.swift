@@ -1390,8 +1390,12 @@ struct SearchResults: View {
                                                            ?? countryCities.first { $0.key == k },
                                                            note: townGuess?.key == k ? "Did you mean?" : nil,
                                                            twin: Self.twin(town: k, in: townHits))
-                                case .anyRegion(let k): anyRegionRow(anyRegionHits.first { $0.key == k },
-                                                                     twin: Self.twin(k, in: anyRegionHits))
+                                case .anyRegion(let k):
+                                    let hit = anyRegionHits.first { $0.key == k }
+                                    anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
+                                                 near: hit.map { r in townHits.contains {
+                                                     $0.file.lowercased() == r.place.lowercased()
+                                                         && Self.fold($0.name).prefix(4) == Self.fold(r.name).prefix(4) } } ?? false)
                                 case .pin(let id): pinRow(PinStore.shared.pin(id), twin: Self.twin(pin: id, in: pinHits))
                                 case .set(let p): setRow(p)
                                 }
@@ -1865,10 +1869,12 @@ struct SearchResults: View {
         guard let h = hits.first(where: { $0.key == k }) else { return false }
         return hits.contains { $0.key != k && $0.place == h.place && ($0.row != h.row || !h.parent.isEmpty) && $0.name.townFolded == h.name.townFolded }
     }
-    private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false) -> some View {
+    private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, near: Bool = false) -> some View {
         var country: [String] = countryNotes(h?.place)
         let named = twin && !(h?.parent.isEmpty ?? true) ? (h?.name ?? "") + ", " + (h?.parent ?? "") : (h?.name ?? "")
-        if twin, let h, h.parent.isEmpty, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
+        // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
+        // district of Lisboa over the city of Lisbon, each beside its country alone, read as one place twice)
+        if let h, twin ? h.parent.isEmpty : near, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
             let one = RegionsMenuModel.label(l[h.row - 1].one)
             country = country.map { one + " · " + $0 } + [one]
         }
@@ -2397,6 +2403,11 @@ private struct ResultWords: View {
             if n.count > 0 { line(n[0]) }
             if n.count > 1 { line(n[1]) }
             line(nil)
+            // A NAME TOO LONG FOR ONE ROW (2 Dec): on two, the row's own height holding both, never cut short with an
+            // ellipsis
+            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
