@@ -2644,13 +2644,15 @@ private struct PageLayer: View {
                     g.cancelAll()
                 }
             }
-            withAnimation(Motion.chrome) { shown = true }
+            // (and fetched while the page stood with the logo: the page there in one frame, as from the phone; it
+            // faded in over a quarter second, Provence's page filmed 2 Dec; nothing fades)
+            withTransaction(t) { shown = true }
         }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             waited = true
             try? await Task.sleep(for: .milliseconds(7750))
-            if !shown { withAnimation(Motion.chrome) { shown = true } }
+            if !shown { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shown = true } }
         }
         // THE GROUND: the app's moving gradient behind the whole page, in the flag's or the photo's colours, still
         // while the page scrolls over it; under it white, so the colours stay light behind the words
