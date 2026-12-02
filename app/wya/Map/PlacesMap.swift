@@ -169,7 +169,11 @@ extension MapController {
         let me = ShowJob.n
         // (a kind picked stays when the place is of it: a lake picked from the lakes' own list keeps the lakes)
         if placesCollection != set || (placesType != nil && placesType != it.type) || !placesPicked { showPlacesSet(set) }
-        let home = it.ccs.count == 1 ? (w.placeIndex[it.cc] ?? w.placeIndex[it.cc.uppercased()]) : nil
+        var home = it.ccs.count == 1 ? (w.placeIndex[it.cc] ?? w.placeIndex[it.cc.uppercased()]) : nil
+        // (not a country whose frame it lies outside, 2 Dec: Guam opened the United States, the camera was held to the
+        // mainland's frame and the flight stopped at its edge, over open sea off Cape Verde with Guam's card up)
+        if let h = home, let f = trueFrames[h] ?? w.frame(of: h, whole: true).map({ SIMD4<Double>(Double($0.x), Double($0.y), Double($0.z), Double($0.w)) }),
+           !(f.x ... f.z).contains(Double(it.at.x)) || !(f.y ... f.w).contains(Double(it.at.y)) { home = nil }
         if let home { if placeOpen != home { closePlace(); openPlace(home) } } else { closePlace() }
         let shaped = CollectionStore.shared.collection(set)?.shapes != nil
         Task { @MainActor [weak self] in

@@ -769,7 +769,7 @@ final class MapController {
     /// its own first region level's shapes, gathered as the world's pieces are (kept here once read), and for one
     /// smaller than the closest zoom shows, that zoom goes to twice what its frame needs while the camera is held to
     /// it (its smallest quarter can still be zoomed to), never past five times the usual
-    @ObservationIgnored private var trueFrames: [Int: SIMD4<Double>] = [:]
+    @ObservationIgnored var trueFrames: [Int: SIMD4<Double>] = [:]
     @ObservationIgnored private var closeK: Double?
     /// when the scene came (its borders draw in from then, the renderer)
     @ObservationIgnored private(set) var regionSince: CFTimeInterval = 0
