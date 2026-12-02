@@ -470,6 +470,10 @@ struct ProfileWater: View {
         let fits = form.top <= L.capsule.minY - 134 && !(water.stop == .closed && !water.held)
             // (a sheet up: they give it their place)
             && !(edit.sheet != nil && (water.stop == .half || water.stop == .full))
+        // THE NUMBERS' LINE: with the water's edge as it rises, but never lower than at 25%: pulled down, the edge goes
+        // on over them and its curve takes them, then they roll out (2 Dec: riding down with it they met the straight
+        // line over the tabs and were cut flat by it)
+        let line = min(form.top, L.top(.quarter)) + 76
         ZStack(alignment: .topLeading) {
             if numbers.ready {
                 ForEach(0 ..< 3, id: \.self) { i in
@@ -480,7 +484,7 @@ struct ProfileWater: View {
                         .lineLimit(1)
                         .contentTransition(run < 1 ? .identity : .numericText(value: shown ? Double(v) : -1))
                         .frame(width: column)
-                        .position(x: L.W / 2 + CGFloat(i - 1) * column, y: form.top + 76)
+                        .position(x: L.W / 2 + CGFloat(i - 1) * column, y: line)
                         .accessibilityLabel("\(values[i]) \(names[i])")
                         // (the three numbers are read as their buttons, below)
                         .accessibilityHidden(true)
@@ -492,7 +496,7 @@ struct ProfileWater: View {
                         .lineLimit(1)
                         .contentTransition(.numericText(value: shown ? 1 : 0))
                         .frame(width: column)
-                        .position(x: L.W / 2 + CGFloat(i - 1) * column, y: form.top + 76 + size * 0.59 + 3)
+                        .position(x: L.W / 2 + CGFloat(i - 1) * column, y: line + size * 0.59 + 3)
                         .accessibilityHidden(true)
                 }
             }
@@ -510,7 +514,7 @@ struct ProfileWater: View {
                     .frame(width: column, height: max(44, size + 12))
                     .contentShape(Rectangle())
                     .onTapGesture { Feel.tap(); edit.open(.stats, water: water) }
-                    .position(x: L.W / 2 - column, y: form.top + 76)
+                    .position(x: L.W / 2 - column, y: line)
                     .accessibilityElement()
                     .accessibilityLabel("\(numbers.stats) stats")
                     .accessibilityAddTraits(.isButton)
@@ -520,7 +524,7 @@ struct ProfileWater: View {
                     .frame(width: column, height: max(44, size + 12))
                     .contentShape(Rectangle())
                     .onTapGesture { Feel.tap(); edit.open(.badges, water: water) }
-                    .position(x: L.W / 2 + column, y: form.top + 76)
+                    .position(x: L.W / 2 + column, y: line)
                     .accessibilityElement()
                     .accessibilityLabel("\(numbers.badges) badge levels")
                     .accessibilityAddTraits(.isButton)
@@ -529,7 +533,7 @@ struct ProfileWater: View {
                     .frame(width: column, height: max(44, size + 12))
                     .contentShape(Rectangle())
                     .onTapGesture { openMap() }
-                    .position(x: L.W / 2, y: form.top + 76)
+                    .position(x: L.W / 2, y: line)
                     .accessibilityElement()
                     .accessibilityLabel("\(numbers.stamps) stamps")
                     .accessibilityAddTraits(.isButton)
