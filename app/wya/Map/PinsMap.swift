@@ -2514,33 +2514,48 @@ struct PinSheet: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    /// its kind, one of the twelve (7.3), in a row to slide through; the one chosen filled black, chosen again it
-    /// goes back to none
+    /// its kind, one of the twelve (7.3), the one chosen filled black, chosen again it goes back to none
+    /// (2 Dec: all twelve in sight, three a line, each word over a tab's icon, as Places lays out a set's kinds: in a row
+    /// to slide through, the sixth was cut by the water's edge and the last six were never seen)
     private func kinds(_ p: Pin) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 2) {
-                ForEach(OwnPlaces.kinds, id: \.self) { k in
-                    let on = p.kind == k
-                    Button { Feel.tap(); store.kind(p.id, on ? nil : k) } label: {
-                        Text(k.capitalizedFirst).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(on ? Palette.white : Palette.ink)
-                            .padding(.horizontal, 12).frame(height: 34)
-                            .background { if on { Capsule().fill(Palette.ink) } }
-                            .animation(nil, value: on)
-                            .contentShape(Capsule())
+        let L = water.layout
+        let kinds = OwnPlaces.kinds
+        // (over the tabs when every word fits a tab's part; else three a line across the water, as Places does)
+        let cat = UIApplication.shared.preferredContentSizeCategory
+        let f = UIFont.preferredFont(forTextStyle: .subheadline,
+                                     compatibleWith: UITraitCollection(preferredContentSizeCategory: cat > .extraExtraExtraLarge ? .extraExtraExtraLarge : cat))
+        let bold = UIFont.systemFont(ofSize: f.pointSize, weight: .semibold)
+        let widest = kinds.map { ($0.capitalizedFirst as NSString).size(withAttributes: [.font: bold]).width + 24 }.max() ?? 0
+        let onTabs = widest <= (L.capsule.width - 8) / 3
+        let tab = onTabs ? (L.capsule.width - 8) / 3 : (L.W - 2 * L.sheetInset - 32) / 3
+        let lines = stride(from: 0, to: kinds.count, by: 3).map { Array(kinds[$0 ..< min($0 + 3, kinds.count)]) }
+        return VStack(spacing: 0) {
+            ForEach(lines.indices, id: \.self) { n in
+                HStack(spacing: 0) {
+                    ForEach(lines[n], id: \.self) { k in
+                        let on = p.kind == k
+                        Button { Feel.tap(); store.kind(p.id, on ? nil : k) } label: {
+                            Text(k.capitalizedFirst).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(on ? Palette.white : Palette.ink)
+                                .lineLimit(1).fixedSize()
+                                .padding(.horizontal, 12).frame(height: 34)
+                                .background { if on { Capsule().fill(Palette.ink) } }
+                                // (the chosen one's black and its white ink at once, never faded through grey, 21 Nov)
+                                .transaction { $0.animation = nil }
+                                .frame(width: tab, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.press)
+                        // (no glass round the others: plain words, the chosen one a black chip, as Pins' tools, 14 Nov)
+                        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
             }
-            .padding(.horizontal, 16)
         }
-        .scrollIndicators(.hidden)
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                     .init(color: .black, location: 0.95), .init(color: .clear, location: 1)],
-                             startPoint: .leading, endPoint: .trailing))
-        .padding(.horizontal, -16)
-        .animation(Motion.quick, value: p.kind)
+        .frame(width: 3 * tab)
+        // (the grid's middle on the screen's middle, so its columns stand over the tabs)
+        .frame(maxWidth: .infinity)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func section<C: View>(_ name: String, @ViewBuilder _ c: () -> C) -> some View {
