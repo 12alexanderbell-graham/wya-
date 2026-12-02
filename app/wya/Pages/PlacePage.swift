@@ -2439,7 +2439,18 @@ private struct PageLayer: View {
         // (the facts' photo fetched before the page shows, so it never pops in over a page already laid out)
         .task(id: page.settled) {
             guard !shown, page.settled else { return }
-            if let u = page.facts?.photo.flatMap({ Self.commons($0, width: 1400) }) {
+            // (its photo already on the phone, or none: the page's words are there from its first frame and grow with
+            // it, never faded in over a blank page once it has opened, 2 Dec)
+            let u = page.facts?.photo.flatMap({ Self.commons($0, width: 1400) })
+            var t = Transaction(); t.disablesAnimations = true
+            if u.map({ PagePhoto.cached($0) != nil }) ?? true { withTransaction(t) { shown = true }; return }
+            // (kept on the phone from before: read in, a moment, then there at once as well)
+            if let u, FileManager.default.fileExists(atPath: PagePhoto.disk(u).path) {
+                await PagePhoto.prefetch(u)
+                withTransaction(t) { shown = true }
+                return
+            }
+            if let u {
                 await withTaskGroup(of: Void.self) { g in
                     g.addTask { await PagePhoto.prefetch(u) }
                     g.addTask { try? await Task.sleep(for: .seconds(2.5)) }
