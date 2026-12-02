@@ -499,6 +499,9 @@ final class MapController {
             holdZoom = 0
             // (our own map again: its points are its own, nothing follows Apple's frames)
             if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil }
+            // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
+            // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
+            if appleChosen, continent != nil || drawnContinent != nil { continent = nil; offContinent() }
             if !onApple { updateHome() }
         }
     }
@@ -506,6 +509,13 @@ final class MapController {
     @ObservationIgnored var appleOwner: ObjectIdentifier?
     /// Apple's map is the one on screen (Pins, or the Map setting): the zoom column, Reset and full screen move it
     var onApple: Bool { pinsMode || appleWorld }
+    /// Apple's map because the Map setting chose it (not only come up for a close look at ours): it has only Earth,
+    /// no continent maps
+    var appleChosen: Bool {
+        guard appleWorld, !pinsMode, !MapSettingsRows.notYet.contains("map") else { return false }
+        let s = MapSettingsStore.shared.value
+        return placesMode && s.placesMap != "same" ? s.placesMap.hasPrefix("apple") : s.map == "apple"
+    }
     /// APPLE'S MAP UNDER THE MAP (Map/AppleWorld.swift): a point of ours on its screen and back, through Apple's own
     /// projection, so the names, marks and presses laid over it stand where Apple draws the place. nil: our map is up
     @ObservationIgnored var apple: (toScreen: (SIMD2<Double>) -> CGPoint, toMap: (CGPoint) -> SIMD2<Double>)?
@@ -1588,6 +1598,8 @@ final class MapController {
     /// Verify of the place before goes first
     @ObservationIgnored var leaveCard: (() -> Void)?
     func pick(continent k: String) {
+        // (none on Apple's map: it has only Earth)
+        if appleChosen, k != "World" { return }
         leaveCard?()
         show(continent: k)
     }

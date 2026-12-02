@@ -436,7 +436,7 @@ struct SheetContent: View {
             // a continent, that planet's (Open it, here unavailable, · Its stamped list). The ring follows
             // (only on the world now: on a continent and in Places its one row was the Stamped list, which is gone,
             // and the continent's own row was always unavailable)
-            if captionShown, !map.pinsMode, !map.placesMode, map.continent == nil, !map.sunPicked, !map.moonHeld, !water.settings, !water.details,
+            if captionShown, !map.pinsMode, !map.appleChosen, !map.placesMode, map.continent == nil, !map.sunPicked, !map.moonHeld, !water.settings, !water.details,
                !water.upload, !water.stampedList, !water.pageSheet, region == nil {
                 Color.clear
                     .frame(width: 180, height: 26)

@@ -160,8 +160,11 @@ struct CosmosView: View {
             // system has been seen at 50% since; it sweeps across to its new width (about 0.8 s), never a jump
             let shares = sweep.step(Self.shares(map, now: now), now: now)
             let (th, _) = theta(now)
+            // (on Apple's map only Earth is drawn, on its own orbit: it has no continent maps)
+            let only = map.appleChosen
+            let drawn: [Int] = only ? [2] : Array(0 ..< 8)
             let items = (0 ..< 8).map { place($0, th: th, now: now, r: r) }
-            let host = items[chosen]
+            let host = items[only ? 2 : chosen]
             let sunC = CGPoint(x: r.cx, y: r.cy)
             // the moon: only round the chosen planet, at 50%, while the ring stands still; it grows out of the
             // planet and goes back into it (never fades). Every part follows something continuous, so it is seen
@@ -177,13 +180,13 @@ struct CosmosView: View {
                 // together (at 50%, and just as they part) they are one line, never eight lines stacking into a dark
                 // band. The palette's dark grey, a hairline: never a new see-through black
                 Path { p in
-                    for i in 0 ..< 8 {
+                    for i in drawn {
                         let (rx, ry) = orbitRadii(i, r)
                         p.addEllipse(in: CGRect(x: sunC.x - rx, y: sunC.y - ry, width: rx * 2, height: ry * 2))
                     }
                 }
                 .stroke(FullView.night(form.page) ? Palette.white : Palette.ink.opacity(0.5), lineWidth: 0.7)
-                ForEach(items.filter { $0.depth < 0.5 }.sorted { $0.depth < $1.depth }, id: \.i) { it in
+                ForEach(items.filter { $0.depth < 0.5 && drawn.contains($0.i) }.sorted { $0.depth < $1.depth }, id: \.i) { it in
                     planetView(it, shares: shares, sun: sunC)
                 }
                 // THE SUN IS THE STREAK'S SIZE, always, and only that: picking it only shows the number. From 0.8 of
@@ -218,7 +221,7 @@ struct CosmosView: View {
                     moonTrail(host, from: tail, out: moonOut, disc: moonDisc(host, out: moonOut, held: held))
                     moon(host, out: moonOut, held: held, sun: sunC, now: now)
                 }
-                ForEach(items.filter { $0.depth >= 0.5 }.sorted { $0.depth < $1.depth }, id: \.i) { it in
+                ForEach(items.filter { $0.depth >= 0.5 && drawn.contains($0.i) }.sorted { $0.depth < $1.depth }, id: \.i) { it in
                     planetView(it, shares: shares, sun: sunC)
                 }
                 if moonAngle.sin >= 0 {

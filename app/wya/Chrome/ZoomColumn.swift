@@ -101,7 +101,8 @@ struct ZoomColumn: View {
                     else { map.closePlace(); map.showAround(lon: l.coordinate.longitude, lat: l.coordinate.latitude) }
                 }
             }
-            if !map.pinsMode {
+            // (no continents on Apple's map: it has only Earth)
+            if !map.pinsMode, !map.appleChosen {
                 Section {
                     ForEach(["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America"], id: \.self) { k in
                         Button(k) {
