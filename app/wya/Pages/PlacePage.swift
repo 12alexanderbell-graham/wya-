@@ -3225,7 +3225,12 @@ private struct ActivitiesList: View {
     /// a row's line down to its place: is "Arles"; a line that is only a sentence is nothing
     static func where_(_ line: String) -> String {
         let parts = line.components(separatedBy: " \u{00B7} ")
-        let head = parts[0].trimmingCharacters(in: .whitespaces)
+        var head = parts[0].trimmingCharacters(in: .whitespaces)
+        // (the guide's article for the town, its bracket only telling the guide's same-named towns apart: France's
+        // Basilique de Saint-Denis read "Saint-Denis (Île-de-France)", 2 Dec; the page is already the country's)
+        if head.hasSuffix(")"), let r = head.range(of: "\\s+\\([^()]+\\)$", options: .regularExpression), r.lowerBound > head.startIndex {
+            head.removeSubrange(r)
+        }
         if parts.count > 1 { return head }
         let sentence = head.count > 40 || head.hasSuffix(".") || head.contains(", ") && head.count > 28
             || head.split(separator: " ").count > 5
