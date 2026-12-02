@@ -1316,8 +1316,10 @@ struct SearchResults: View {
                 let ownNamed = cut.filter { $0.name.townFolded == folded }
                 let otherNamed = cut.filter { $0.name.townFolded != folded && TownIndex.shared.otherNames($0.id).contains(folded) }
                 let otherFirst = ownNamed.allSatisfy { $0.people < 50_000 } && !itemHits.prefix(3).contains { $0.item.name.townFolded == folded }
-                let named = otherFirst ? otherNamed.filter { $0.people >= 50_000 } + ownNamed + otherNamed.filter { $0.people < 50_000 }
-                    : ownNamed + otherNamed
+                // (a small town known so only by another name stays with the rest, 2 Dec: a search for lakes put Uniontown,
+                // 3,309 people, one of whose other names is Lake, above Lakewood and its 155,984)
+                let bigOther = otherNamed.filter { $0.people >= 50_000 }
+                let named = otherFirst ? bigOther + ownNamed : ownNamed + bigOther
                 let knownLeads = thingHits.contains { $0.fame >= 3 && !inSets.contains($0.id) && starts($0.name.townFolded) }
                 let smallLater = knownLeads ? named.filter { $0.people < 50_000 } : []
                 let whole = named.filter { $0.people >= 500_000 }.map { ResultKey.town($0.key) }
