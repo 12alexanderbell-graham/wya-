@@ -230,7 +230,6 @@ struct StampCard: View {
                 nameCapsule(w.places[i].n, width: g.bookW)
                     // THE NAME OPENS ITS PAGE (16): as the hold menu's Open its page, grown from the name
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
-                    .contentShape(Rectangle())
                     .onTapGesture {
                         PlacePageState.shared.open(key, name: w.places[i].n, country: w.places[i].id, from: nameFrame)
                     }
@@ -330,6 +329,9 @@ struct StampCard: View {
             .mapHalo(map.onApple)
             // just the name: no glass box round it
             .frame(minHeight: 44)
+            // (its tap is the name's own box, 44 pt tall, never the card's whole width: the map beside a short name
+            // opened the page when the tap should close the card, 2 Dec)
+            .contentShape(Rectangle())
             .frame(maxWidth: width + 32)
     }
 

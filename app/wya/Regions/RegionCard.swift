@@ -137,12 +137,14 @@ struct RegionCard: View {
                 }
                 .mapHalo(map.onApple)
                 .multilineTextAlignment(.center)
+                // (its tap is the words' own box, never the card's whole width: the map beside a short name opened the
+                // page when the tap should close the card, 2 Dec)
+                .contentShape(Rectangle())
                 .frame(width: w + 32)
                 .fixedSize(horizontal: false, vertical: true)
                 // THE NAME OPENS ITS PAGE (16): as the hold menu's Open its page, grown from the name (your own places
                 // have no page)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
-                .contentShape(Rectangle())
                 .onTapGesture { openPage(key) }
                 .frame(width: w + 32, height: 160, alignment: .bottom)
                 .scaleEffect(max(0.001, c), anchor: .bottom)
