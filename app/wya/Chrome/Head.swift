@@ -1087,8 +1087,15 @@ struct SearchResults: View {
         let itemHits = itemTyped.isEmpty && (spotSearch || sightSearch) && typed && spelled != head.query
             ? CollectionStore.shared.find(spelled, first: map.placesCollection) : itemTyped
         // (a near spelling only with nothing else found: found Vinson Massif, then Tinson Pen Aerodrome)
-        let thingHits0 = Self.timed("things") { (spotSearch || sightSearch) && typed
+        let thingHits00 = Self.timed("things") { (spotSearch || sightSearch) && typed
             ? Self.thingHits(head.query, spelled: spelled, open: map.placeOpenID, near: itemHits.isEmpty) : [] }
+        // (but one of the very best known sights a letter off still comes after a set's place: a national park of one
+        // spelling hid the tower of the other; a lesser near match, an aerodrome, still never does)
+        let thingHits0 = !thingHits00.isEmpty || itemHits.isEmpty || !(spotSearch || sightSearch) || !typed
+            || head.query.trimmingCharacters(in: .whitespaces).count < 4 ? thingHits00
+            : Array(ThingIndex.shared.hits(head.query, open: map.placeOpenID, near: true).filter { h in
+                h.fame >= 3 && (1...6).contains(h.kind) && !itemHits.contains { $0.item.name.townFolded == h.name.townFolded }
+            }.prefix(1))
         let typedFolded = head.query.trimmingCharacters(in: .whitespaces).townFolded
         let thingsNearOnly = !thingHits0.isEmpty && !thingHits0.contains { $0.name.townFolded.contains(typedFolded) }
         let townGuess0 = (spotSearch || onCountries) && typed && townHits.isEmpty && hits.isEmpty && itemHits.isEmpty && guess == nil
