@@ -129,6 +129,9 @@ final class PlacePageState {
     /// a reason the page's sheet opens on, at Report a mistake (a hold menu's Report a wrong place)
     var reportAsked: String?
     var isOpen: Bool { !pages.isEmpty }
+    /// where closing the last page takes you back to (a list's place: its list, the page having shrunk into the row's
+    /// spot); not when something else closes the pages (another tab, the Map tab again, a search pick)
+    var back: (() -> Void)?
     /// ONE SEARCH PER SCREEN: the head's field, open over a page, narrows the page's long lists (Activities, what is in
     /// it) to what it holds; empty when search is shut
     var filter = ""
@@ -139,6 +142,7 @@ final class PlacePageState {
     func open(_ key: PlaceKey, name: String, what: String = "", country: String, code: String? = nil, from origin: CGRect) {
         if !pages.isEmpty, pages.allSatisfy(\.closing) { pages.removeAll() }
         guard pages.isEmpty else { return }
+        back = nil
         push(key, name: name, what: what, country: country, code: code, from: origin)
     }
     /// REPORT A WRONG PLACE (11.5's town or thing menu): the page opens as from Open its page, then its sheet rises at
@@ -172,9 +176,19 @@ final class PlacePageState {
             guard let self, page.p < 0.01 else { return }
             self.pages.removeAll { $0 === page }
         }
+        // (the way back once the page is all but in the row's spot, the spring's length: at the spring's end it stood a
+        // faint empty band over the map for a quarter of a second first)
+        if pages.allSatisfy(\.closing), let back {
+            self.back = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+                guard let self, !self.standing else { return }
+                back()
+            }
+        }
     }
     /// every page closed at once (a search result picked, the tab left)
     func closeAll() {
+        back = nil
         guard let first = pages.first else { return }
         pages = [first]
         close()

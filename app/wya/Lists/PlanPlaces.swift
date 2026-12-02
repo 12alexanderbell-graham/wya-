@@ -44,9 +44,21 @@ enum PlanPlaces {
             }
             if url == nil, let cc, !cc.isEmpty { url = URL(string: "wya://country/\(cc.lowercased())") }
             guard let u = url else { Feel.refuse(); return }
+            // (the list as it is now: going to the Map puts it away when the tabs start over, so the way back holds it)
+            let ls = ListsState.shared
+            let was = (kind: ls.kind, open: ls.open, parents: ls.parents, day: ls.showDay)
             NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
             try? await Task.sleep(for: .milliseconds(350))
-            await DeepLink.open(u, map: map, from: from) {}
+            // (closed, the page goes back into the row's spot and the list is there again round it, as it was: it
+            // left you on whatever the map showed, far from the place, 2 Dec)
+            let opened = await DeepLink.open(u, map: map, from: from, close: {})
+            if opened, from != nil, PlacePageState.shared.isOpen {
+                PlacePageState.shared.back = {
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { ls.kind = was.kind; ls.parents = was.parents; ls.open = was.open; ls.showDay = was.day }
+                    NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 1)
+                }
+            }
         }
     }
 }
