@@ -2143,7 +2143,7 @@ struct SearchResults: View {
         // (a thing filed under a country it is not in says where it is: the Alps, filed under Hungary, read "Alps,
         // Hungary" with its flag, 26 Nov walk; only when none of its file's towns is within 60 km of it)
         let file = h.flatMap { Self.isArea($0.id) ? nil : Self.whereThing($0) }
-        var country: [String] = many.count >= 2 ? [manyWords, many[0] + " and \(many.count - 1) more"] : countryNotes(file)
+        var country: [String] = many.count >= 2 ? [manyWords, many[0] + " and \(many.count - 1) more"] + (many.count >= 3 ? ["\(many.count) countries"] : []) : countryNotes(file)
         // (a thing that is a country of the map itself, by its name, says whose it is, as the set's row does: the island
         // Greenland's row said nothing under the territory's)
         if many.count < 2, let h, let f = file, country.first == h.name, let s = Territories.sovereign[f.lowercased()] { country = countryNotes(s) }
@@ -2207,7 +2207,8 @@ struct SearchResults: View {
             : two.count >= 2 ? two.joined(separator: ", ") : cc.flatMap(named) ?? ""
         var itemNotes: [String] = []
         if !((cc != nil && cc == map.placeOpenID) || country.isEmpty) {
-            itemNotes = cc != nil ? countryNotes(cc) : two.count >= 3 ? [country, two[0] + " and \(two.count - 1) more"] : [country]
+            // (and, shortest, how many: the Struve Geodetic Arc's ten had no room beside its name and said nothing, 3 Dec)
+            itemNotes = cc != nil ? countryNotes(cc) : two.count >= 3 ? [country, two[0] + " and \(two.count - 1) more", "\(two.count) countries"] : [country]
         }
         // (a place that is a country of the map itself says whose it is, as its row in the set: the island Greenland's row
         // said nothing under the territory's, 3 Dec)
@@ -2463,6 +2464,7 @@ private struct ResultWords: View {
         ViewThatFits(in: .horizontal) {
             if n.count > 0 { line(n[0]) }
             if n.count > 1 { line(n[1]) }
+            if n.count > 2 { line(n[2]) }
             line(nil)
             // A NAME TOO LONG FOR ONE ROW (2 Dec): on two, the row's own height holding both, never cut short with an
             // ellipsis
