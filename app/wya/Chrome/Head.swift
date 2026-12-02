@@ -1396,8 +1396,11 @@ struct SearchResults: View {
                                 case .anyRegion(let k):
                                     let hit = anyRegionHits.first { $0.key == k }
                                     anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
+                                                 // (only a town that is one of the rows shown: a region beside no town
+                                                 // of its name says no level)
                                                  near: hit.map { r in townHits.contains {
-                                                     $0.file.lowercased() == r.place.lowercased()
+                                                     shown.contains(.town($0.key))
+                                                         && $0.file.lowercased() == r.place.lowercased()
                                                          && Self.fold($0.name).prefix(4) == Self.fold(r.name).prefix(4) } } ?? false)
                                 case .pin(let id): pinRow(PinStore.shared.pin(id), twin: Self.twin(pin: id, in: pinHits))
                                 case .set(let p): setRow(p)
