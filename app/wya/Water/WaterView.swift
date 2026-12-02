@@ -92,8 +92,8 @@ struct WaterView: View {
             // foot): one tab bar shape
             // (only while the water is more than the capsule: drawn in to it, under a page opened from Lists, the water's
             // own glass is the capsule, and this one on it made glass on glass, a dark chrome ball, 26 Nov)
-            // EVERY TAB (2 Dec): the tabs on their own floating capsule on the Map and
-            // the Profile too, the same pill in the same place as on Lists, whatever the water holds above it
+            // EVERY TAB (2 Dec, a floating capsule): the tabs on their own capsule under the sheet on the Map and the
+            // Profile too (the sheet stops above it, Water.form), the same pill in the same place as on Lists
             if f.sheet > 0.001 {
                 let c = L.capsule(mini: water.mini)
                 Color.clear

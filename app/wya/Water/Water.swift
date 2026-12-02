@@ -327,7 +327,9 @@ final class Water {
         let inset = L.sheetInset * (1 - pageEase) - past
         let left = Flow.lerp(A.minX, inset, wide)
         let right = Flow.lerp(A.maxX, L.W - inset, wide)
-        let bottom = Flow.lerp(A.maxY, L.H - inset, wide)
+        // (the sheet stands above the tab capsule, the capsule floating under it on its own glass, never glass on
+        // glass, 2 Dec; past half, on its way to the whole screen, it goes on down past the screen's edge as before)
+        let bottom = Flow.lerp(Flow.lerp(A.maxY, A.minY - Self.tabGap, wide), L.H - inset, pageEase)
         let corner = Flow.lerp(Flow.lerp(L.capsuleCorner, L.sheetCorner, Flow.smooth(0, 0.7, q)), L.screenCorner, pageEase)
         let top = min(lv - past, bottom - 2 * L.capsuleCorner)
         return Form(box: CGRect(x: left, y: top, width: right - left, height: bottom - top),
@@ -337,6 +339,8 @@ final class Water {
 
     /// how far past the screen's edges the glass reaches at full, so its rim and corners are off the screen
     nonisolated static let pastEdge: CGFloat = 60
+    /// between the sheet's foot and the tab capsule's top
+    nonisolated static let tabGap: CGFloat = 12
 
     // MARK: touch
     @ObservationIgnored private var body = Spring1(Layout.placeholder.top(.quarter), response: 0.42, damping: 1)
