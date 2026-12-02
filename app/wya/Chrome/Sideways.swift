@@ -160,7 +160,9 @@ final class Sideways {
                 stopTurn(); turnAt = nil
                 // a camera the turn left part way: back inside the world for portrait
                 // (the least zoom here is the country's own when one is open: Russia is seen from further out than the world)
-                if let m = map { if m.k < m.kMin { m.goHome() } else { m.holdInside() } }
+                if let m = map {
+                    if m.continent == "Antarctica" { m.homeUnderPolar() } else if m.k < m.kMin { m.goHome() } else { m.holdInside() }
+                }
                 withAnimation(Motion.chrome) { chromeOut = false }
                 water?.go(stopBefore)
                 done(); return
@@ -172,6 +174,8 @@ final class Sideways {
             // it was zoomed out further than portrait allows, else the place you were looking at
             let to = m.target(for: portrait) {
                 if let sc = m.regionScene { m.frameRegion(sc.place) }
+                // Antarctica's round map stays up: only the world under it goes back to its home for portrait
+                else if m.continent == "Antarctica" { m.homeUnderPolar() }
                 else if let k = m.continent ?? m.drawnContinent, m.world?.contViews[k] != nil { m.show(continent: k) }
                 else if m.k < m.kMin { m.goHome() } else { m.holdInside() }
             } ?? from

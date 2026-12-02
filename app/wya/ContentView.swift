@@ -68,9 +68,11 @@ struct ContentView: View {
                 if head.mode == .pins { sideways(PinsMapView(map: map, water: water).modifier(AppleLens(searching: head.searching))) }
                 else if map.appleWorld { sideways(AppleWorldView(map: map, water: water).modifier(AppleLens(searching: head.searching))) }
                 // ANTARCTICA picked: its own south-polar map over the world's (Map/AntarcticaPolar.swift)
+                // (in full screen it turns with ours, as Apple's maps do: a polar map is never swapped for the world's flat strip)
                 ZStack {
-                    if map.continent == "Antarctica", head.mode != .pins, !side.on {
-                        AntarcticaPolar(map: map, water: water)
+                    if map.continent == "Antarctica", head.mode != .pins {
+                        sideways(AntarcticaPolar(map: map, water: water, size: sidewaysSize))
+                            .transition(.move(edge: .bottom))
                     }
                 }
                 .animation(Motion.chrome, value: map.continent == "Antarctica")
@@ -1000,13 +1002,18 @@ struct ContentView: View {
     /// so a size change shows the same picture
     private var sidewaysMap: some View { sideways(MapLayer(controller: map)) }
 
-    private func sideways(_ v: some View) -> some View {
+    /// the map's frame: the screen upright, the diagonal square while it turns, landscape at rest sideways
+    private var sidewaysSize: CGSize {
         let L = water.layout
         let D = (L.W * L.W + L.H * L.H).squareRoot().rounded(.up)
-        let w = side.square ? D : (side.landscape ? L.H : L.W)
-        let h = side.square ? D : (side.landscape ? L.W : L.H)
+        return CGSize(width: side.square ? D : (side.landscape ? L.H : L.W), height: side.square ? D : (side.landscape ? L.W : L.H))
+    }
+
+    private func sideways(_ v: some View) -> some View {
+        let L = water.layout
+        let s = sidewaysSize
         return v
-            .frame(width: w, height: h)
+            .frame(width: s.width, height: s.height)
             .rotationEffect(.degrees(side.angle))
             .position(x: L.W / 2, y: L.H / 2)
     }

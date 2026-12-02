@@ -1534,6 +1534,10 @@ final class MapController {
             restVersion &+= 1; needsFrame = true
         }
     }
+    /// Antarctica's round map up (it covers the world): the world under it back to its home, Antarctica kept
+    func homeUnderPolar() {
+        fly(to: clamped(SIMD2(homeX, (Self.north + bottom) / 2), worldKMin), k: worldKMin, dur: Self.flight)
+    }
     /// Apple's map back to the world (Reset, The world): the continent let go with it
     func appleHome() {
         continent = nil

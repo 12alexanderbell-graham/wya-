@@ -11,6 +11,8 @@ import SwiftUI
 struct AntarcticaPolar: View {
     var map: MapController
     var water: Water
+    /// the frame it is drawn into (full screen: the diagonal square while it turns, landscape at rest); nil upright
+    var size: CGSize? = nil
     /// the coast in units round the pole, read once
     static let land: Path = {
         guard let url = Bundle.main.url(forResource: "antarctica-polar", withExtension: "txt"),
@@ -44,9 +46,18 @@ struct AntarcticaPolar: View {
 
     var body: some View {
         let L = water.layout
+        let W = size?.width ?? L.W, H = size?.height ?? L.H
         let room = L.room(sheetTop: water.form().top)
-        let mid = CGPoint(x: L.W / 2, y: (room.lowerBound + room.upperBound) / 2)
-        let fit = min(L.W - 24, room.upperBound - room.lowerBound - 16) / (2 * Self.coast)
+        // FULL SCREEN (1.11): it turns with the world's map; its middle goes from the room above the sheet to the screen's
+        // middle as it turns, at the same zoom (the short side is the screen's width both ways), so nothing jumps
+        let side = Sideways.shared
+        let turn = side.on ? (side.landscape ? 1 : min(1, abs(side.angle) / 90)) : 0
+        let upright = CGPoint(x: L.W / 2 + (W - L.W) / 2, y: (room.lowerBound + room.upperBound) / 2 + (H - L.H) / 2)
+        let mid = CGPoint(x: upright.x + (W / 2 - upright.x) * turn, y: upright.y + (H / 2 - upright.y) * turn)
+        // (sideways the coast keeps clear of the row of marks along the landscape bottom edge, the same room on the other
+        // side so it stays in the middle; the zoom eases there with the turn)
+        let fitUp = min(L.W - 24, room.upperBound - room.lowerBound - 16) / (2 * Self.coast)
+        let fit = fitUp + ((min(L.W, L.H) - 2 * 52) / (2 * Self.coast) - fitUp) * turn
         // zoomed out no further than the whole of the coast at half its fitted size (past the sea picture's edge the
         // open ocean's blue carries on: its last part fades into it)
         let kMin = fit * 0.5
@@ -93,7 +104,7 @@ struct AntarcticaPolar: View {
             }
             .allowsHitTesting(false)
         }
-        .frame(width: L.W, height: L.H)
+        .frame(width: W, height: H)
         .clipped()
         .contentShape(Rectangle())
         .gesture(
@@ -111,6 +122,8 @@ struct AntarcticaPolar: View {
             )
         )
         .onTapGesture(coordinateSpace: .global) { pt in
+            // sideways a tap opens nothing, as on the world's map there
+            if side.on { Feel.refuse(); return }
             let u = CGPoint(x: c.x + (pt.x - mid.x) / kk, y: c.y + (pt.y - mid.y) / kk)
             if let s = spots.min(by: { hypot($0.at.x - u.x, $0.at.y - u.y) < hypot($1.at.x - u.x, $1.at.y - u.y) }),
                hypot(s.at.x - u.x, s.at.y - u.y) * kk < 22 {
@@ -121,7 +134,6 @@ struct AntarcticaPolar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Antarctica, from above the South Pole")
-        .transition(.move(edge: .bottom))
     }
 
     /// the middle kept within the islands' reach of the pole (it can't be dragged off into empty ocean)
