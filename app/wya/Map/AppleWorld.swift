@@ -17,11 +17,14 @@ final class FillOverlay: NSObject, MKOverlay {
     /// even-odd (a country's enclaves are holes), or every ring filled (a set's shapes: a sea's parts can overlap, and
     /// even-odd would leave the overlap empty)
     let evenOdd: Bool
+    /// the lakes inside its places, left out of the colour so Apple's water shows through
+    let lakes: [[MKMapPoint]]
     var coordinate: CLLocationCoordinate2D { MKMapPoint(x: boundingMapRect.midX, y: boundingMapRect.midY).coordinate }
-    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true) {
+    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true, lakes: [[MKMapPoint]] = []) {
         self.colour = colour
         self.places = places
         self.evenOdd = evenOdd
+        self.lakes = lakes
         var r = MKMapRect.null
         for p in places { for ring in p { for q in ring { r = r.union(MKMapRect(origin: q, size: MKMapSize(width: 0, height: 0))) } } }
         boundingMapRect = r.isNull ? MKMapRect(x: 0, y: 0, width: 1, height: 1) : r
@@ -32,6 +35,8 @@ final class FillRenderer: MKOverlayRenderer {
     private let fill: FillOverlay
     /// each place's path in this renderer's points, and its box in map points (made once)
     private let paths: [(path: CGPath, box: MKMapRect)]
+    /// the lakes left out, each with its box
+    private let lakes: [(path: CGPath, box: MKMapRect)]
     /// satellite or hybrid: screened onto the photos (multiplied there, a colour all but vanished)
     let photo: Bool
     init(_ o: FillOverlay, photo: Bool) {
@@ -48,10 +53,26 @@ final class FillRenderer: MKOverlayRenderer {
             }
             return (p, box)
         }
+        lakes = o.lakes.filter { $0.count > 2 }.map { ring in
+            let p = CGMutablePath()
+            p.addLines(between: ring.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) })
+            p.closeSubpath()
+            return (p, ring.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) })
+        }
         super.init(overlay: o)
     }
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in ctx: CGContext) {
         ctx.setBlendMode(.normal)
+        // (never over a lake: Lake Victoria's Kenyan and Tanzanian water went under the colour and only Uganda's showed;
+        // the lakes in this tile are cut out of what is filled)
+        let here = lakes.filter { $0.box.intersects(mapRect) }
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        if !here.isEmpty {
+            ctx.addRect(rect(for: mapRect).insetBy(dx: -1, dy: -1))
+            for l in here { ctx.addPath(l.path) }
+            ctx.clip(using: .evenOdd)
+        }
         ctx.setFillColor(fill.colour.withAlphaComponent(photo ? 0.6 : 0.75).cgColor)
         for (path, box) in paths where box.intersects(mapRect) {
             ctx.addPath(path)
@@ -297,6 +318,34 @@ struct AppleWorldView: UIViewRepresentable {
         private var overlays: [FillOverlay] = []
         /// each place's rings in Apple's map points, worked out once
         private var rings: [Int: [[MKMapPoint]]] = [:]
+        /// the world's lakes in Apple's map points with their boxes, worked out once
+        private var allLakes: [(ring: [MKMapPoint], box: MKMapRect)]?
+        /// the lakes that lie in these places' boxes (a lake shared by two countries is cut out of each: only the colour
+        /// is cut, so the neighbour's half stays Apple's water as it was)
+        func lakes(in places: [[[MKMapPoint]]], _ w: World) -> [[MKMapPoint]] {
+            if allLakes == nil {
+                // (only a big lake with a plain shore: the world's outline of a lake district, Finland's Saimaa, is a blob of
+                // land and water, and cut out it showed Apple's land in patches through the colour; Victoria, Tanganyika,
+                // Ladoga and the Great Lakes are drawn close enough to Apple's shores to meet them)
+                allLakes = w.lakeRings.filter { ri in
+                    let r = w.rings[ri]
+                    var area = 0.0, round = 0.0
+                    for k in 0 ..< r.count {
+                        let a = w.points[r.start + k], b = w.points[r.start + (k + 1) % r.count]
+                        area += Double(a.x * b.y - b.x * a.y); round += Double(simd_distance(a, b))
+                    }
+                    area = abs(area) / 2
+                    // (over about 1,300 km², a map unit squared; a shore no more than 25 times as winding as a circle's)
+                    return area >= 1 && round > 0 && 4 * .pi * area / (round * round) >= 0.04
+                }.map { ri in
+                    let r = w.rings[ri]
+                    let ring = (r.start ..< r.start + r.count).map { Self.apple(w.points[$0]) }
+                    return (ring, ring.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) })
+                }
+            }
+            let boxes = places.map { rings in rings.reduce(MKMapRect.null) { b, ring in ring.reduce(b) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) } } }
+            return (allLakes ?? []).filter { l in boxes.contains { $0.intersects(l.box) } }.map(\.ring)
+        }
         init(map: MapController) {
             self.map = map
             // (a country already open when Apple's map comes is where the camera already is: framing it again flew
@@ -364,7 +413,7 @@ struct AppleWorldView: UIViewRepresentable {
             let old = overlays
             overlays = [(stamped, Palette.lime), (wished, Palette.blue)].compactMap { set, colour in
                 let ps = set.sorted().map { u in sc.unitRings(u).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
-                return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps)
+                return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: map.world.map { lakes(in: ps, $0) } ?? [])
             }
             v.addOverlays(overlays, level: .aboveRoads)
             v.removeOverlays(old)
@@ -522,7 +571,7 @@ struct AppleWorldView: UIViewRepresentable {
             let old = overlays
             overlays = [(stamped, Palette.lime), (wished, Palette.blue)].compactMap { set, colour in
                 let ps = set.sorted().map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
-                return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps)
+                return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: lakes(in: ps, w))
             }
             v.addOverlays(overlays, level: .aboveRoads)
             v.removeOverlays(old)
