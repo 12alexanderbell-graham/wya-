@@ -2293,16 +2293,19 @@ enum ListMapCovers {
             var details: [ReliefDetail] = []
             if ow < MKMapSize.world.width / 9 {
                 let cover = MKMapRect(x: ox, y: oy, width: ow, height: oh)
-                var near = Array(all.prefix(2))
-                for (i, pl) in world.places.enumerated() where near.count < 4 {
+                // (the neighbours filling most of the frame first, not the first found: Spain behind a cover of Lisbon)
+                var near = Array(all.prefix(2)), others: [(cc: String, area: Double)] = []
+                for (i, pl) in world.places.enumerated() {
                     let cc = pl.id.lowercased()
                     guard !near.contains(cc), let f = world.frame(of: i) else { continue }
                     let a = EqualEarth.unproject(SIMD2(Double(f.x), Double(f.y))), b = EqualEarth.unproject(SIMD2(Double(f.z), Double(f.w)))
                     let pa = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, a.lat)), longitude: a.lon))
                     let pb = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, b.lat)), longitude: b.lon))
                     let r = MKMapRect(x: min(pa.x, pb.x), y: min(pa.y, pb.y), width: abs(pb.x - pa.x), height: abs(pb.y - pa.y))
-                    if r.intersects(cover) { near.append(cc) }
+                    let o = r.intersection(cover)
+                    if !o.isNull, o.size.width > 0, o.size.height > 0 { others.append((cc, o.size.width * o.size.height)) }
                 }
+                near += others.sorted { $0.area > $1.area }.prefix(max(0, 4 - near.count)).map(\.cc)
                 for cc in near { if let d = await ReliefDetail.fetch(cc).detail { details.append(d) } }
             }
             let fine = details
