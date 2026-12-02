@@ -127,16 +127,21 @@ struct ProfileGroundSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
+            // THE BACKGROUND'S OWN COLOURS, one capsule each across the whole width as the picture sheet's row of three
+            // (2 Dec: four circles parked at the left said nothing;
+            // as the page's colours side by side, the one being changed ringed in black, they read as its parts)
+            let slots = four.count + (four.count < 4 ? 1 : 0)
+            let w = (width - 8 * CGFloat(slots - 1)) / CGFloat(slots)
+            HStack(spacing: 8) {
                 ForEach(0 ..< four.count, id: \.self) { k in
                     Button {
                         Feel.tap()
                         at = k
                         pick = four[k]
                     } label: {
-                        Circle().fill(four[k].color).frame(width: 44, height: 44)
-                            .overlay { if k == at { Circle().strokeBorder(.white, lineWidth: 2) } }
-                            .overlay(Circle().inset(by: -0.25).stroke(Palette.ink.opacity(k == at ? 0.5 : 0.15), lineWidth: 0.5))
+                        Capsule().fill(four[k].color).frame(width: w, height: 44)
+                            .overlay { if k == at { Capsule().strokeBorder(Palette.ink, lineWidth: 2) } }
+                            .overlay { if k != at { Capsule().strokeBorder(Palette.ink.opacity(0.15), lineWidth: 0.5) } }
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -158,16 +163,16 @@ struct ProfileGroundSheet: View {
                         store.set { $0.ground = g }
                         at = g.count - 1
                     } label: {
-                        // (a glass circle, never an empty outlined one, 12 Nov)
+                        // (a glass capsule, never an empty outlined one, 12 Nov)
                         Icon5(key: "plus", ink: Palette.ink, size: 20)
-                            .frame(width: 44, height: 44)
-                            .glassEffect(.clear.interactive(), in: .circle)
+                            .frame(width: w, height: 44)
+                            .glassEffect(.clear.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Add a colour")
                 }
-                Spacer(minLength: 0)
             }
+            .frame(width: width)
             ColourPicker(colour: Binding(get: { pick }, set: { c in
                 pick = c
                 set(c, keep: false)
@@ -523,18 +528,25 @@ struct ProfilePictureSheet: View {
     /// the picture is
     static let start = ColourPick(hue: 250, light: ColourPick.lightTop, strength: 1)
 
+    /// the letter in the picture: the one typed, else your name's (or handle's) first
+    private var shownLetter: String {
+        let me = store.me
+        let c = me.initial?.first ?? me.name.trimmingCharacters(in: .whitespaces).first ?? me.handle.first(where: { $0.isLetter })
+        return c.map { String($0).uppercased() } ?? ""
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // PICTURE OR LETTER: which of the two the picker colours, while the picture is your letter on a colour
-            // (two chips a third of the row each, the chosen one black, as the app's chosen chips are)
-            if store.me.picture == nil {
-                HStack(spacing: 12) {
-                    target("Picture", on: !letter) { letter = false }
-                    target("Letter", on: letter) { letter = true }
-                    Spacer(minLength: 0)
-                }
-                .frame(width: width)
+        // (2 Dec: one row of three across the whole width, Photo, Colour and Letter, the one in use
+        // black; the wheel on the sheet's middle line with its lightness bar under it; your colours and flags spread
+        // side to side; flags as flags; the letter itself can be changed)
+        let mode = letter ? 2 : store.me.picture == "photo" ? 0 : 1
+        VStack(spacing: 16) {
+            HStack(spacing: 8) {
+                target("Photo", on: mode == 0) { letter = false; edit.choosingPhoto = true }
+                target("Colour", on: mode == 1) { letter = false; if store.me.picture != nil { store.set { $0.picture = nil } } }
+                target("Letter", on: mode == 2) { letter = true; if store.me.picture != nil { store.set { $0.picture = nil } } }
             }
+            .frame(width: width)
             ColourPicker(colour: Binding(get: { letter ? letterPick : pick }, set: { c in
                 if letter { letterPick = c; store.set({ $0.letter = c }, keep: false) }
                 else { pick = c; store.set({ $0.colour = c; $0.picture = nil }, keep: false) }
@@ -542,22 +554,39 @@ struct ProfilePictureSheet: View {
                 if letter { store.set { $0.letter = c } } else { store.set { $0.colour = c; $0.picture = nil } }
             }
             .id(letter)
-            HStack(spacing: 12) {
-                ForEach(edit.nationalities, id: \.self) { cc in
-                    Button {
-                        Feel.tap()
-                        store.set { $0.picture = "flag:" + cc }
-                    } label: { FlagCircle(cc: cc, size: 44) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Flag")
+            if letter {
+                // the letter itself: one character, typed in place; emptied, your name's first letter again
+                // (the letter shows as itself, in the picture's own font: a typed one replaces it, never a placeholder)
+                TextField("", text: Binding(get: { shownLetter }, set: { v in
+                    let c = v.trimmingCharacters(in: .whitespaces).last.map { String($0).uppercased() }
+                    store.set { $0.initial = c }
+                }))
+                    .font(Typeface.nature(36, relativeTo: .title))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityLabel("Letter")
+                    .multilineTextAlignment(.center)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .frame(width: width, height: 44)
+            } else if !edit.nationalities.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(Array(edit.nationalities.enumerated()), id: \.element) { i, cc in
+                        if i > 0 { Spacer(minLength: 8) }
+                        Button {
+                            Feel.tap()
+                            store.set { $0.picture = "flag:" + cc }
+                        } label: { FlagRect(cc: cc, width: 44).frame(height: 44) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Flag")
+                    }
                 }
-                Spacer(minLength: 0)
+                .frame(width: width, height: 44)
             }
-            .frame(width: width, height: 44)
         }
-        .frame(width: width, alignment: .leading)
+        .frame(width: width)
         .animation(Motion.quick, value: letter)
-        // (a photo is chosen by tapping the picture itself while this sheet is up)
+        // (a photo is chosen by the Photo part above or by tapping the picture itself while this sheet is up)
         .photosPicker(isPresented: Bindable(edit).choosingPhoto, selection: $item, matching: .images, photoLibrary: .shared())
         .onChange(of: item) { _, it in
             guard let it else { return }
@@ -571,11 +600,11 @@ struct ProfilePictureSheet: View {
 }
 
 extension ProfilePictureSheet {
-    /// one of the two chips: a third of the row, black when chosen
+    /// one of the three parts: a third of the row each, black when in use
     func target(_ t: String, on: Bool, _ act: @escaping () -> Void) -> some View {
-        Button { if !on { Feel.tap(); act() } } label: {
+        Button { Feel.tap(); act() } label: {
             Text(t).font(.body.weight(.semibold)).foregroundStyle(on ? Palette.white : Palette.ink)
-                .frame(width: (width - 24) / 3, height: 44)
+                .frame(width: (width - 16) / 3, height: 44)
                 .background { if on { Capsule().fill(Palette.ink) } }
                 .glassEffect(on ? .clear : PageGlass.control.interactive(), in: .capsule)
         }

@@ -169,12 +169,12 @@ struct ColourPicker: View {
     static let edge: CGFloat = 11
 
     var body: some View {
+        // (2 Dec: the wheel on the middle
+        // line, its lightness bar the whole width under it, your colours spread side to side under that)
         VStack(spacing: 0) {
-            HStack(spacing: 24) {
-                field
-                strip
-            }
-            .frame(width: width)
+            field
+                .frame(width: width)
+            strip.padding(.top, 16)
             row.padding(.top, 16)
         }
         .frame(width: width)
@@ -184,7 +184,7 @@ struct ColourPicker: View {
     // MARK: the wheel
 
     /// the wheel's size: as tall as the field and its strip were, so the sheets keep their height
-    static var wheelD: CGFloat { fieldH + 12 + stripH }
+    static var wheelD: CGFloat { 156 }
     /// the light-to-deep bar beside it
     static let barW: CGFloat = 32
 
@@ -262,22 +262,22 @@ struct ColourPicker: View {
     // MARK: light to deep (the colour at its palest at the top, its deepest at the foot)
 
     private var strip: some View {
-        let h = Self.wheelD, w = Self.barW
+        let w = width, h = Self.barH
         let top = ColourPick(hue: colour.hue, light: ColourPick.lightTop, strength: colour.strength)
         let mid = ColourPick(hue: colour.hue, light: (ColourPick.lightTop + ColourPick.lightBottom) / 2, strength: colour.strength)
         let foot = ColourPick(hue: colour.hue, light: ColourPick.lightBottom, strength: colour.strength)
         let t = (ColourPick.lightTop - colour.light) / (ColourPick.lightTop - ColourPick.lightBottom)
-        return ZStack(alignment: .top) {
-            Capsule().fill(LinearGradient(colors: [top.color, mid.color, foot.color], startPoint: .top, endPoint: .bottom))
+        return ZStack(alignment: .leading) {
+            Capsule().fill(LinearGradient(colors: [top.color, mid.color, foot.color], startPoint: .leading, endPoint: .trailing))
                 .frame(width: w, height: h)
                 .overlay(Capsule().inset(by: -0.25).stroke(Palette.ink.opacity(0.15), lineWidth: 0.5))
-            disc(22).position(x: w / 2, y: 11 + t * (h - 22)).allowsHitTesting(false)
+            disc(22).position(x: h / 2 + t * (w - h), y: h / 2).allowsHitTesting(false)
         }
         .frame(width: w, height: h)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
-                let f = min(1, max(0, Double((v.location.y - 11) / (h - 22))))
+                let f = min(1, max(0, Double((v.location.x - h / 2) / (w - h))))
                 let end = f <= 0 ? -1 : f >= 1 ? 1 : 0
                 if end != 0, end != stripEnd { Feel.tick() }
                 stripEnd = end
@@ -292,13 +292,18 @@ struct ColourPicker: View {
             Feel.tick(); keep()
         }
     }
+    /// the lightness bar's height, a swatch's
+    static let barH: CGFloat = 32
 
     // MARK: your colours, the suggested one first
 
     private var row: some View {
         let fit = max(1, Int((width + Self.gap) / (Self.circle + Self.gap)))
         let mine = Array(store.recent.filter { c in !(suggested.map { $0.near(c) } ?? false) }.prefix(fit - (suggested == nil ? 0 : 1)))
-        return HStack(spacing: Self.gap) {
+        // (spread side to side at the spacing a full row has, so a full row ends at both edges; a shorter one sits on
+        // the middle line, 2 Dec)
+        let space = fit > 1 ? (width - CGFloat(fit) * Self.circle) / CGFloat(fit - 1) : 0
+        return HStack(spacing: space) {
             if let s = suggested {
                 swatch(s).accessibilityLabel("Suggested")
             }
@@ -307,9 +312,8 @@ struct ColourPicker: View {
                     .contextMenu { Button("Remove", role: .destructive) { Feel.lift(); withAnimation(Motion.quick) { store.remove(c) } } }
                     .transition(.identity)
             }
-            Spacer(minLength: 0)
         }
-        .frame(width: width, height: Self.circle, alignment: .leading)
+        .frame(width: width, height: Self.circle, alignment: .center)
         .animation(Motion.quick, value: store.recent)
     }
 
