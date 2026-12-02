@@ -193,6 +193,12 @@ extension MapController {
             let near = set == "landmarks"
             let half: Float = near ? 0.1 : 1
             var b = self.setScenes[set]?.box(it.id) ?? SIMD4(it.at.x - half, it.at.y - half, it.at.x + half, it.at.y + half)
+            // (a shape across the map's east-west edge has a box the world's whole width, its middle the other side of
+            // the world: the Pacific's card stood over Africa, 2 Dec; such a box goes round the place's own point)
+            if b.z - b.x > w.width / 2 {
+                let span = b.z - b.x
+                b.x = it.at.x - span / 2; b.z = it.at.x + span / 2
+            }
             let least: Float = near ? 0.05 : 0.3
             let pad = SIMD2(max(least, (b.z - b.x) * 0.35), max(least, (b.w - b.y) * 0.35))
             b = SIMD4(b.x - pad.x, b.y - pad.y, b.z + pad.x, b.w + pad.y)
