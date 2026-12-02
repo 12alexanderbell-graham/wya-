@@ -447,6 +447,7 @@ final class MapController {
         }.value
         guard let (w, r) = loaded else { return }
         world = w
+        CollectionStore.shared.world = w
         // who borders whom (D19), worked out once in the background for search's suggestions
         Task.detached(priority: .utility) { _ = w.otherLanguageNames; _ = w.neighbours }
         relief = r

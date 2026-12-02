@@ -11,7 +11,7 @@ final class CollectionStore {
     struct Item: Hashable {
         let id: String
         let name: String
-        let cc: String
+        var cc: String
         let at: SIMD2<Float>
         /// an event stop's day  and its name, or ""
         let date: String
@@ -52,7 +52,7 @@ final class CollectionStore {
         let event: Bool
         let source: String
         /// its places that have a point (the map's marks)
-        let items: [Item]
+        var items: [Item]
         /// its places with no point of their own (a list of sites spread over a country): counted, not on the map
         var offMap = 0
         /// those places' countries, one list each
@@ -269,8 +269,30 @@ final class CollectionStore {
                 for (k, v) in made where me.foldedBytes[k] == nil { me.foldedBytes[k] = v }
                 me.loading = false
                 me.ready = true
+                if let w = me.world { me.giveLands(w) }
             }
         }
+    }
+
+    /// the map's countries, once read (MapController): a set's place its file names no country takes the one it lies in
+    @ObservationIgnored var world: World? { didSet { if let world { giveLands(world) } } }
+    @ObservationIgnored private var landsGiven = false
+    /// a place its file gives no country, the country its point lies in (2 Dec: Greenland, the Faroes, the Wadden islands
+    /// and Saint Helena are filed under a kingdom Wikidata names, not a country of the map, and their rows said nothing,
+    /// their stamps counted for no country); only in a set whose places mostly have one: a sea or a range keeps none
+    func giveLands(_ w: World) {
+        guard ready, !landsGiven else { return }
+        landsGiven = true
+        for ci in all.indices {
+            let empty = all[ci].items.indices.filter { all[ci].items[$0].cc.isEmpty }
+            guard !empty.isEmpty, empty.count * 2 < all[ci].items.count else { continue }
+            for i in empty {
+                guard let p = w.place(at: all[ci].items[i].at, reach: 1.5, tiny: 6) else { continue }
+                let cc = w.places[p].id.lowercased()
+                all[ci].items[i].cc = cc; all[ci].items[i].ccs = [cc]
+            }
+        }
+        cut = [:]; idSets = [:]; narrow = [:]; knownCut = nil; contCuts = [:]
     }
 
     /// a stop's line  a stop of any collection read, by its key

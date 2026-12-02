@@ -830,7 +830,7 @@ struct ContentView: View {
             let place = map.placeOpenID.flatMap { it.ccs.contains($0) ? w.placeIndex[$0] : nil } ?? w.placeIndex[it.cc]
             // (its card says the countries it is in as its row in the list does; more than three, the
             // first two and how many more; the Caspian's card said Russia alone under a row of five)
-            let lands = it.ccs.count > 1 ? PlacesSheet.country(it, map: map) : (place.map { w.places[$0].n } ?? "")
+            let lands = it.ccs.count > 1 || place.map({ w.places[$0].n }) == it.name ? PlacesSheet.country(it, map: map) : (place.map { w.places[$0].n } ?? "")
             // (darkened while its card is up; with no card, quick add, let go after the press)
             defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if map.thingPressed == id, RegionCardState.shared.key != it.key { map.thingPressed = nil; map.needsFrame = true } } }
             let line = CollectionStore.line(it)

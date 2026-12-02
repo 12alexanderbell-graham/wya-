@@ -232,6 +232,10 @@ struct PlacesSheet: View {
         let ccs = (it.ccs.isEmpty ? [it.cc] : it.ccs).compactMap(named)
         // (never a count of one: the one left is named, in the card's own form, 2 Dec: the Dead Sea's row counted its
         // third country where its card named all three)
+        // (a place that is a country of the map itself, by its name, says whose it is, as Guam says the United States:
+        // Greenland's row named Greenland again)
+        let one = it.ccs.count <= 1 ? (it.ccs.first ?? it.cc) : ""
+        if ccs == [it.name], let s = Territories.sovereign[one], let n = named(s) { return n }
         let sorted = ccs.sorted()
         return sorted.count <= 3 ? sorted.joined(separator: ", ") : sorted.prefix(2).joined(separator: ", ") + " and \(sorted.count - 2) more"
     }
