@@ -1068,7 +1068,16 @@ final class MapController {
         let fw = max(0.02, Double(b.z - b.x)), fh = max(0.02, Double(b.w - b.y))
         let nk = min(kMax, max(continentK ?? worldKMin, min((W - 32) / fw, max(80, bottom - top) / fh) * 0.6))
         let mid = SIMD2(Double(b.x + b.z) / 2, Double(b.y + b.w) / 2)
-        let centre = mid + SIMD2(0, (H / 2 - (top + bottom) / 2) / nk)
+        var centre = mid + SIMD2(0, (H / 2 - (top + bottom) / 2) / nk)
+        // (a region map: the country whole across the screen where it fits at that zoom, and where it doesn't, its edge
+        // never brought in to leave the screen empty beyond it; the region found stays in sight, being inside it, and
+        // at the same height, above where its card stands. Tirol found was centred, the screen's left third empty and
+        // the east half of Austria off the screen, 2 Dec)
+        if regionScene != nil, let f = trueFrames[place]
+            ?? world?.frame(of: place, whole: true).map({ SIMD4<Double>(Double($0.x), Double($0.y), Double($0.z), Double($0.w)) }) {
+            let a = (W / 2 - 16) / nk
+            centre.x = min(max(centre.x, min(f.z - a, f.x + a)), max(f.z - a, f.x + a))
+        }
         pressed = place
         // (Apple's map up, close in on Places: it is moved, and ours follows it, as show(place:) does; our camera flown
         // under it was taken straight back, so a town or sight picked while close up left the map where it was, 26 Nov)
