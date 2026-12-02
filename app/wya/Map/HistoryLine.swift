@@ -349,17 +349,20 @@ final class HistoryLineView: UIView {
         guard let track, let first = track.stops.first, let last = track.stops.last else { return nil }
         let after = { (f: @escaping @MainActor () -> Void) in DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: f) }
         let share = UIAction(title: "Share this journey") { [weak self] _ in after { self?.shareJourney(m) } }
-        let start = UIAction(title: "Open the start") { _ in after { Self.openPage(first, m) } }
+        // (each page grows out of its stop's capsule when it is up: from a square in the map's middle, 2 Dec)
+        let cap = { (c: HistoryCapsule) -> CGRect? in c.isShown ? c.convert(c.bounds, to: nil) : nil }
+        let startFrom = cap(startCap), endFrom = cap(endCap)
+        let start = UIAction(title: "Open the start") { _ in after { Self.openPage(first, m, from: startFrom) } }
         let end = UIAction(title: "Open the end", attributes: track.stops.count > 1 ? [] : .disabled) { _ in
-            after { Self.openPage(last, m) }
+            after { Self.openPage(last, m, from: endFrom) }
         }
         return UIMenu(children: [share, start, end])
     }
     /// a stop's place page, through the page link (as Share's links open)
-    private static func openPage(_ s: HistoryTrack.Stop, _ m: MapController) {
+    private static func openPage(_ s: HistoryTrack.Stop, _ m: MapController, from: CGRect? = nil) {
         guard let u = URL(string: "wya://page/\(s.key.description)") else { return }
         Task { @MainActor in
-            if !(await DeepLink.open(u, map: m, close: {})) { Feel.refuse() }
+            if !(await DeepLink.open(u, map: m, from: from, close: {})) { Feel.refuse() }
         }
     }
     /// SHARE THIS JOURNEY: a square picture (no rounded corners) of the map as it is now, the line and its capsules on it,
