@@ -657,8 +657,9 @@ struct ContentView: View {
                 if s != .full {
                     DetailsState.shared.close(water: water); VerifyState.shared.close(water: water); water.go(.full)
                 }
-            } else if water.stampedList, s != .full {
+            } else if water.stampedList, s != .full, !water.pageUp {
                 // the list pulled down: it goes, the water stays where the pull left it (4.6.3)
+                // (not under a page opened from it: the list goes down with the water and is back when the page closes)
                 water.closeList(back: false)
             } else if DetailsState.shared.isOpen, s == .quarter || s == .closed {
                 // Details pulled down below 50% close and keep (4.4.1)

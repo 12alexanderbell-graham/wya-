@@ -18,6 +18,9 @@ struct StampedList: View {
     /// where the caption's bottom is (the rows start 12 pt under it)
     let top: CGFloat
     @State private var marks = MarkStore.shared
+    /// each row's frame on the screen, kept without redrawing anything (its page grows out of it)
+    @State private var frames = RowFrames()
+    final class RowFrames { var byID: [String: CGRect] = [:] }
     /// each place's latest year and verified, from the store
     @State private var info: [String: (year: Int?, verified: Bool)] = [:]
     /// A4.19: the rows whose flag is out, and whose words are
@@ -405,19 +408,21 @@ struct StampedList: View {
         .onAppear { onScreen.insert(r.id) }
         .onDisappear { onScreen.remove(r.id) }
         .contentShape(Rectangle())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] in frames.byID[r.id] = $0 }
         .onTapGesture { open(r) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(r.line.isEmpty ? r.name : "\(r.name), \(r.line)")
         .accessibilityAddTraits(.isButton)
     }
 
-    /// its page (16): the list goes down with the water first, then the page grows from the middle of the map
+    /// its page (16): grown out of its row, the list going down with the water under it and back up when it closes
+    /// (it went down first and the page grew from a square in the map's middle, 2 Dec, as Regions' list now does)
     private func page(_ r: Row) {
-        water.closeList(to: .quarter)
         let cc = map.world.flatMap { w in r.place >= 0 && r.place < w.places.count ? w.places[r.place].id : nil } ?? r.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            PlacePageState.shared.open(r.key, name: r.name, what: r.kind == .country ? "" : r.line, country: cc,
-                                       from: CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
+        let from = frames.byID[r.id] ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44)
+        // (after the hold menu has gone)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            PlacePageState.shared.open(r.key, name: r.name, what: r.kind == .country ? "" : r.line, country: cc, from: from)
         }
     }
 

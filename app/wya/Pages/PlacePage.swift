@@ -2371,9 +2371,9 @@ struct PlacePageView: View {
                 // or its own sheet had it at 50%)
                 if let b, water.stop == .closed || sheet { water.go(b) }
             }
-            // (over Regions' list: the water rises with its rows once the page is back in its row's spot; risen at
+            // (over Regions' list or the stamped list: the water rises with its rows once the page is back in its row's spot; risen at
             // once, the rows rode up across the shrinking page, its words and theirs over each other, 2 Dec)
-            if water.regions, !sheet, !Motion.reduce {
+            if water.regions || water.stampedList, !sheet, !Motion.reduce {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !stack.standing { down() } }
             } else { down() }
         }
