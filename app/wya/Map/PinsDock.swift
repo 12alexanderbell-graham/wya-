@@ -340,7 +340,7 @@ struct WordRow: View {
         } label: {
             Text(it.word)
                 .font(small ? .subheadline.weight(.semibold) : .body.weight(.semibold))
-                .foregroundStyle(Palette.ink.opacity(it.dim ? 0.3 : (it.on || !anyOn ? 1 : 0.5)))
+                .foregroundStyle(Palette.ink.opacity(it.on || !anyOn ? (it.dim ? 0.5 : 1) : 0.5))
                 .lineLimit(1)
                 .frame(width: width / 5, height: small ? 36 : 44)
                 .contentShape(Rectangle())
@@ -359,7 +359,7 @@ struct WordRow: View {
                 } label: {
                     Text(it.word)
                         .font(small ? .subheadline.weight(.semibold) : .body.weight(.semibold))
-                        .foregroundStyle(Palette.ink.opacity(it.dim ? 0.3 : (it.on || !anyOn ? 1 : 0.5)))
+                        .foregroundStyle(Palette.ink.opacity(it.on || !anyOn ? (it.dim ? 0.5 : 1) : 0.5))
                         .lineLimit(1)
                         .frame(width: width / CGFloat(max(5, items.count)), height: small ? 36 : 44)
                         .contentShape(Rectangle())

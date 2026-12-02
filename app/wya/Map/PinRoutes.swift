@@ -42,16 +42,11 @@ struct PinRoute: Codable, Identifiable, Hashable {
     var ink: UIColor { pick.map { UIColor($0.color) } ?? UIColor(Palette.ink) }
 
     var words: String { straight == true ? Self.words(distance: distance) : Self.words(distance: distance, time: time) }
-    /// a straight line's words: only how far
-    static func words(distance: Double) -> String {
-        let km = Measurement(value: distance, unit: UnitLength.meters).converted(to: .kilometers)
-        return km.formatted(.measurement(width: .abbreviated, usage: .road,
-                                         numberFormatStyle: .number.precision(.fractionLength(km.value < 10 ? 1 : 0))))
-    }
+    /// a straight line's words: only how far, in the phone's measures or Settings' Units choice (the locale's own
+    /// formatting ignored that choice, 2 Dec)
+    static func words(distance: Double) -> String { Units.distance(km: distance / 1000) }
     static func words(distance: Double, time: Double) -> String {
-        let km = Measurement(value: distance, unit: UnitLength.meters).converted(to: .kilometers)
-        let d = km.value < 10 ? km.formatted(.measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(1))))
-            : km.formatted(.measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(0))))
+        let d = Units.distance(km: distance / 1000)
         let f = DateComponentsFormatter()
         f.allowedUnits = time >= 3600 ? [.hour, .minute] : [.minute]
         f.unitsStyle = .abbreviated

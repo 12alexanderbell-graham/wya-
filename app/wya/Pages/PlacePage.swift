@@ -514,7 +514,7 @@ extension PlacePageState.OnePage {
         if let v = capitals[cc] ?? s("capital") { out.rows.append(("Capital", v)) }
         let wbPeople = ((j["worldbank"] as? [String: Any])?["population"] as? [Any])?.first as? NSNumber
         if let v = wbPeople ?? (f["population"] as? NSNumber) { out.rows.append(("People", PlacePageState.big(v.doubleValue))) }
-        if let v = PlacePageState.area(f["area"], cc: cc) { out.rows.append(("Area", v + " km²")) }
+        if let v = PlacePageState.area(f["area"], cc: cc) { out.rows.append(("Area", v)) }
         if let z = PlacePageState.zones(f["timezone"], cc: cc) { out.rows.append(z) }
         // (and the currency: the UK's nations, Ascension and Svalbard had none; Zimbabwe's first was the Botswana pula,
         // Cuba's the convertible peso, gone since 2021)
@@ -1010,7 +1010,7 @@ extension PlacePageState.OnePage {
             out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true
         }
         if let p = r["pop"] as? NSNumber { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
-        if let a = r["area"] as? NSNumber { out.rows.append(("Area", PlacePageState.big(a.doubleValue) + " km²")) }
+        if let a = r["area"] as? NSNumber { out.rows.append(("Area", PlacePageState.areaWords(a.doubleValue))) }
         if let c = r["cap"] as? String { out.rows.append(("Capital", c)) }
         // ITS CITIES: the country's cities whose region is this one (by its record's name, its own, or the names its
         // record was matched by), the most peopled first, as a country's page lists them
@@ -2123,7 +2123,13 @@ extension PlacePageState {
         let own: [String: Double] = ["fr": 543_940, "mo": 33.3, "no": 323_781, "nl": 41_543]
         let all = (v as? [NSNumber])?.map(\.doubleValue) ?? (v as? NSNumber).map { [$0.doubleValue] } ?? []
         guard let a = own[cc] ?? all.max(), a > 0 else { return nil }
-        return a < 10 ? String(format: "%.1f", a) : big(a)
+        return areaWords(a)
+    }
+    /// an area with its unit in the phone's measures (Settings' Units): "543,940 km²", "17.1 million km²", "2.1 km²";
+    /// "210,026 sq mi" where areas are read in square miles (it was written "km²" by hand for everyone, 2 Dec)
+    static func areaWords(_ km2: Double) -> String {
+        let v = Units.us ? km2 * 0.386102 : km2
+        return (v < 10 ? String(format: "%.1f", v) : big(v)) + (Units.us ? " sq mi" : " km²")
     }
     /// THE TIME ZONES ROW: offsets only, each once, in order; more than three as a span. A place's zones are the time
     /// zone database's own for it (zone.tab, bundled as place-zones.json: 247 places, 417 zones; public domain), each

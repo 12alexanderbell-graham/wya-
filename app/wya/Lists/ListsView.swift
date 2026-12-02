@@ -646,7 +646,7 @@ struct ListsWater: View {
 
     /// a search that found nothing says so, as the map's search does
     private var noResults: some View {
-        Text("No results").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
+        Text("No results").font(.body).foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: 120)
     }
     /// a kind with nothing in it: its words, quiet, in the middle of the shelf (: no words (R01): an empty kind is

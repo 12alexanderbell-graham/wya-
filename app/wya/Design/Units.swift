@@ -1,7 +1,6 @@
 import Foundation
 
-/// DISTANCES AND AREAS IN THE PHONE'S OWN UNITS (his 14 Oct: units "should just default to your location's ... and then
-/// you edit it in settings"): miles and feet where the phone's region uses them (the US, the UK, Liberia, Myanmar), km
+/// DISTANCES AND AREAS IN THE PHONE'S OWN UNITS (14 Oct: the phone's region by default, changed in Settings): miles and feet where the phone's region uses them (the US, the UK, Liberia, Myanmar), km
 /// and metres everywhere else. The badges' levels stay as they were set, in km (their goals are round numbers).
 nonisolated enum Units {
     /// the phone reads distances in miles
