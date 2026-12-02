@@ -257,10 +257,125 @@ nonisolated final class DetailTile: @unchecked Sendable {
         // their morph start, its distance along the line, its kind.
         var segs: [Float] = []
         let keys = p.keys
-        func addLine(_ line: [SIMD2<Float>], _ start: [SIMD2<Float>], a: Int, b: Int) {
+        // A LAKE among an item's rings, or an island in one: its first point inside another of the item's rings (the
+        // rings run either way round in the data, so which way one runs says nothing)
+        // (each item's edges in rows across its height, made once when the item first has a lake to test, so a lake's
+        // test crosses only the edges in its own row: the densest 100 m tiles hold two thousand lakes in one ring of
+        // twenty thousand points)
+        struct Rows { var y0: Float; var h: Float; var rows: [[SIMD3<Int32>]] }
+        var rowsOf: [Int: Rows] = [:]
+        func rows(_ a: Int) -> Rows {
+            if let r = rowsOf[a] { return r }
+            let rs = p.itemRings[a]
+            var y0 = Float.greatestFiniteMagnitude, y1 = -y0
+            for r in rs { for j in r { y0 = min(y0, pts[j].y); y1 = max(y1, pts[j].y) } }
+            let n = 256, h = max(1e-6, (y1 - y0) / Float(n))
+            var out = [[SIMD3<Int32>]](repeating: [], count: n)
+            for (ri, r) in rs.enumerated() where r.count >= 3 {
+                var j = r.upperBound - 1
+                for i in r {
+                    let lo = min(pts[i].y, pts[j].y), hi = max(pts[i].y, pts[j].y)
+                    let r0 = max(0, min(n - 1, Int((lo - y0) / h))), r1 = max(0, min(n - 1, Int((hi - y0) / h)))
+                    for k in r0 ... r1 { out[k].append(SIMD3(Int32(i), Int32(j), Int32(ri))) }
+                    j = i
+                }
+            }
+            let made = Rows(y0: y0, h: h, rows: out)
+            rowsOf[a] = made
+            return made
+        }
+        // (inside another of its item's rings: a lake, or an island in a lake, its shore the same scratch of line at
+        // the same breadth; an island in the sea keeps its coast, as the world's own level draws it)
+        func inLand(_ a: Int, _ ri: Int) -> Bool {
+            !crossed(a, pts[p.itemRings[a][ri].lowerBound], skip: ri).isEmpty
+        }
+        // (each edge a point, the one before it in its ring, and its ring: a ring crossed an odd number of times
+        // holds the point)
+        func crossed(_ a: Int, _ q: SIMD2<Float>, skip: Int) -> Set<Int32> {
+            let rw = rows(a)
+            let k = max(0, min(rw.rows.count - 1, Int((q.y - rw.y0) / rw.h)))
+            var odd = Set<Int32>()
+            for e in rw.rows[k] where Int(e.z) != skip {
+                let pi = pts[Int(e.x)], pj = pts[Int(e.y)]
+                if (pi.y > q.y) != (pj.y > q.y), q.x < (pj.x - pi.x) * (q.y - pi.y) / (pj.y - pi.y) + pi.x {
+                    if odd.contains(e.z) { odd.remove(e.z) } else { odd.insert(e.z) }
+                }
+            }
+            return odd
+        }
+        // A LAKE ACROSS THE TILE'S CUT (the lakes on 60°N and on the 100th meridian kept their grey scratch at the 500 m
+        // level, 2 Dec): cut in two, it is not a ring of its own but a pocket in its land's outline, its shore a piece of
+        // coast from the cut back to the same side of it. The pocket closed along the cut is measured as a lake is, when
+        // the water is on its inside (a pocket of land, a peninsula from the next tile, keeps its line).
+        func side(_ j: Int) -> Int {
+            guard p.cut[j] else { return 0 }
+            let g = EqualEarth.unproject(SIMD2(Double(pts[j].x), Double(pts[j].y)))
+            let t = 2e-3 * size / 10
+            return (abs(g.lon - x) < t ? 1 : 0) | (abs(g.lon - x - size) < t ? 2 : 0)
+                | (abs(g.lat - y) < t ? 4 : 0) | (abs(g.lat - y - size) < t ? 8 : 0)
+        }
+        // (a lake in the tile's corner: from one side to the next, closed through the corner)
+        func pocket(_ a: Int, _ piece: [SIMD2<Float>], _ s0: Int, _ s1: Int) -> (flag: Float, water: Bool)? {
+            var line = piece
+            if s0 & s1 == 0 {
+                let sides = s0 | s1
+                guard sides & 3 != 0, sides & 12 != 0, sides & 3 != 3, sides & 12 != 12 else { return nil }
+                line.append(EqualEarth.project(lon: sides & 1 != 0 ? x : x + size, lat: sides & 4 != 0 ? y : y + size))
+            }
+            guard line.count >= 3 else { return nil }
+            let o = line[0]
+            var area: Float = 0
+            var prev = line[line.count - 1] - o
+            for q in line { let d = q - o; area += prev.x * d.y - d.x * prev.y; prev = d }
+            // (a point just inside the pocket off the middle of its shore: the inside is on the left going round a
+            // positive area)
+            let i = line.count / 2, p0 = line[i - 1], p1 = line[i]
+            let l = simd_length(p1 - p0)
+            guard l > 0, area != 0 else { return nil }
+            let d = (p1 - p0) / l, left = SIMD2(-d.y, d.x) * (area > 0 ? 1 : -1)
+            let q = (p0 + p1) / 2 + left * min(l * 0.25, 2e-4)
+            return (World.shoreFlag(line[...]), crossed(a, q, skip: -1).count % 2 == 0)
+        }
+        // (the pockets found, each edge's that is one, and its outline: an island in such a lake is in no ring of its
+        // land, as one in the sea, so it is known by the pocket it lies in)
+        var pocketOf: [Int: Float] = [:]
+        var land: [(ei: Int, flag: Float, at: SIMD2<Float>)] = []
+        var pockets: [(lo: SIMD2<Float>, hi: SIMD2<Float>, line: [SIMD2<Float>])] = []
+        for (ei, e) in p.edges.enumerated() where e.count == 5 && e[1].intValue < 0 {
+            let a = e[0].intValue, ri = e[2].intValue, st = e[3].intValue, n = e[4].intValue
+            guard a >= 0, a < p.itemRings.count, ri >= 0, ri < p.itemRings[a].count, n >= 3 else { continue }
+            let r = p.itemRings[a][ri]
+            guard n < r.count else { continue }
+            let s0 = side(r.lowerBound + st % r.count), s1 = side(r.lowerBound + (st + n - 1) % r.count)
+            guard s0 != 0, s1 != 0 else { continue }
+            let line = (0 ..< n).map { pts[r.lowerBound + (st + $0) % r.count] }
+            guard let k = pocket(a, line, s0, s1) else { continue }
+            if k.water {
+                pocketOf[ei] = k.flag
+                pockets.append((line.reduce(line[0], simd_min), line.reduce(line[0], simd_max), line))
+            } else {
+                land.append((ei, k.flag, line[line.count / 2]))
+            }
+        }
+        func inPocket(_ q: SIMD2<Float>) -> Bool {
+            for k in pockets where q.x >= k.lo.x && q.y >= k.lo.y && q.x <= k.hi.x && q.y <= k.hi.y {
+                var c = false
+                var j = k.line.count - 1
+                for i in k.line.indices {
+                    let pi = k.line[i], pj = k.line[j]
+                    if (pi.y > q.y) != (pj.y > q.y), q.x < (pj.x - pi.x) * (q.y - pi.y) / (pj.y - pi.y) + pi.x { c.toggle() }
+                    j = i
+                }
+                if c { return true }
+            }
+            return false
+        }
+        // (and an island in it that is cut too: a pocket of land inside a pocket of water)
+        for k in land where inPocket(k.at) { pocketOf[k.ei] = k.flag }
+        func addLine(_ line: [SIMD2<Float>], _ start: [SIMD2<Float>], a: Int, b: Int, shore: Float = 0) {
             let kind: Float = b < 0 ? 0 : 1
             if b >= 0, b < keys.count, let oa = owners[keys[a]], let ob = owners[keys[b]], oa == ob { return }
-            let dashed: Float = b >= 0 && (Borders.dotted(owners[keys[a]]) || Borders.dotted(owners[keys[b]])) ? 1 : 0
+            let dashed: Float = (b >= 0 && (Borders.dotted(owners[keys[a]]) || Borders.dotted(owners[keys[b]])) ? 1 : 0) + shore
             var dist: Float = 0
             for i in 1 ..< max(1, line.count) {
                 let p0 = line[i - 1], p1 = line[i]
@@ -270,7 +385,15 @@ nonisolated final class DetailTile: @unchecked Sendable {
                 dist += l
             }
         }
+        // (a shore may come in several pieces: a ring is all shore when every piece of it is coast and together they
+        // go all the way round)
+        var coastRound: [SIMD2<Int>: Int] = [:], bordered = Set<SIMD2<Int>>()
         for e in p.edges where e.count == 5 {
+            let key = SIMD2(e[0].intValue, e[2].intValue)
+            if e[1].intValue < 0 { coastRound[key, default: 0] += max(0, e[4].intValue - 1) } else { bordered.insert(key) }
+        }
+        var shoreOf: [SIMD2<Int>: Float] = [:]
+        for (ei, e) in p.edges.enumerated() where e.count == 5 {
             let a = e[0].intValue, b = e[1].intValue, ri = e[2].intValue, st = e[3].intValue, n = e[4].intValue
             guard a >= 0, a < p.itemRings.count, ri >= 0, ri < p.itemRings[a].count else { continue }
             let r = p.itemRings[a][ri]
@@ -278,7 +401,19 @@ nonisolated final class DetailTile: @unchecked Sendable {
             var line: [SIMD2<Float>] = [], start: [SIMD2<Float>] = []
             line.reserveCapacity(n); start.reserveCapacity(n)
             for i in 0 ..< n { let j = r.lowerBound + (st + i) % r.count; line.append(pts[j]); start.append(from[j]) }
-            addLine(line, start, a: a, b: b)
+            // (a lake's shore, or an island's in a lake: its breadth goes with it, as the world's own lakes' does,
+            // World.shoreFlag)
+            var shore: Float = 0
+            let key = SIMD2(a, ri)
+            if b < 0, ri > 0, !bordered.contains(key), (coastRound[key] ?? 0) >= r.count - 1 {
+                if let known = shoreOf[key] { shore = known } else {
+                    shore = inLand(a, ri) || inPocket(pts[r.lowerBound]) ? World.shoreFlag(pts[r]) : 0
+                    shoreOf[key] = shore
+                }
+            } else if let f = pocketOf[ei] {
+                shore = f
+            }
+            addLine(line, start, a: a, b: b, shore: shore)
         }
         for x in p.extra where x.a >= 0 && x.a < keys.count {
             // a line of its own: each point laid on the coarse outline of its place on its own

@@ -372,11 +372,16 @@ vertex LineV lineVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     float2 dir = len > 1e-5 ? d / len : float2(1.0, 0.0);
     float2 nrm = float2(-dir.y, dir.x);
     float hw = ls.width * 0.5 + ls.feather;
+    // a narrow lake's shore (its breadth above the flags' two bits, in thousandths of a map unit): narrower from 3.5 pt
+    // of breadth on screen to nothing at 1 pt, where the lake is a streak of the sea's blue and not a scratch of grey
+    // (World.shoreFlag)
+    float q = floor(g[9] / 4.0);
+    float f = q > 0.5 ? smoothstep(1.0, 3.5, q * 0.001 * cam.k) : 1.0;
     float t = (vid == 1 || vid == 3 || vid == 4) ? 1.0 : 0.0;
     float side = (vid == 2 || vid == 4 || vid == 5) ? 1.0 : -1.0;
-    float2 p = mix(a, b, t) + nrm * side * hw + dir * (t * 2.0 - 1.0) * ls.feather;
+    float2 p = mix(a, b, t) + nrm * side * hw * f + dir * (t * 2.0 - 1.0) * ls.feather * f;
     // a segment shrunk to nothing (a ring growing out of its own centre at the morph's start) draws nothing, not a dot
-    if (len < 0.001) p = a;
+    if (len < 0.001 || f < 0.001) p = a;
     LineV o;
     o.position = toClip(p, cam);
     o.across = side * hw;

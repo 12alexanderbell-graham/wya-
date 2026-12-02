@@ -64,6 +64,28 @@ nonisolated final class World: @unchecked Sendable {
     /// each unit's rings, and the lakes'
     let unitRings: [[Int]]
     let lakeRings: [Int]
+    /// A NARROW LAKE'S SHORE GOES AS THE LAKE GETS NARROW ON SCREEN (2 Dec: at the world's zoom Canada's thousands of
+    /// long thin lakes were each a ring of line wider than the lake inside it, so they read as grey scratches over the
+    /// land, not water; lakes are the sea's colours). A lake's shore carries its breadth in its flags,
+    /// above the dashed and border bits: twice its area over its length round (a long lake's width, a round one's
+    /// radius), in thousandths of a map unit (40 m). The lines' shader draws the shore narrower from 3.5 pt of breadth on
+    /// screen down to nothing at 1 pt, where the lake is a streak of the sea's blue. The same at every level (the slices'
+    /// lakes carry it too), so nothing changes when a level comes in.
+    static func shoreFlag(_ ring: ArraySlice<SIMD2<Float>>) -> Float {
+        guard ring.count >= 3 else { return 0 }
+        // (from its first point: map units run to a thousand, and a small lake's area is lost in products that size)
+        let o = ring[ring.startIndex]
+        var area: Float = 0, round: Float = 0
+        var prev = ring[ring.index(before: ring.endIndex)] - o
+        for p in ring {
+            let q = p - o
+            area += prev.x * q.y - q.x * prev.y
+            round += simd_length(q - prev)
+            prev = q
+        }
+        let breadth = round > 0 ? abs(area) / round : 0
+        return 4 * max(1, min(1_000_000, (breadth * 1000).rounded(.up)))
+    }
     /// THE CONTINENTS (the old geo.js inCont, worked out by tools/conts.py from the old data): each unit's (a country
     /// across two is sliced, and, each piece on its own), each place's, and each continent's view (the old
     /// WorldGeometry.contView, in map units x0 y0 x1 y1)
@@ -299,13 +321,16 @@ nonisolated final class World: @unchecked Sendable {
         // THE LAKES' SHORES at the world's own level too: the world file has the lakes as shapes but no shore lines,
         // while the slices draw every shore, so going in a level made the shores appear at once. Each lake ring's
         // edges are added here as coast (BUILD-BOOK 1.6:).
+        // (each shore carries its lake's size, so the lines' shader thins a small lake's shore away as it gets small on
+        // screen: World.shoreFlag)
         for li in lr {
             let r = rs[li]
             guard r.count >= 3 else { continue }
             var dist: Float = 0
+            let flag = World.shoreFlag(pts[r.start ..< r.start + r.count])
             for j in 0 ..< r.count {
                 let a = pts[r.start + j], b = pts[r.start + (j + 1) % r.count]
-                sg += [a.x, a.y, b.x, b.y, dist, 0]
+                sg += [a.x, a.y, b.x, b.y, dist, flag]
                 dist += simd_length(b - a)
             }
         }
