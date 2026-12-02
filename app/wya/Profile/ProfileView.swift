@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 
 /// THE PROFILE AT REST: one screen that does not scroll. The living gradient edge to edge, and on it one centred
 /// column: your picture, your name in the app's own font, your handle, your code and your bio. Every size is one the
@@ -15,6 +16,8 @@ struct ProfileView: View {
     /// WHAT IS BEING TYPED, past the limit too: the saved name or bio is what fits, the typed words stay on screen
     /// until the line is left
     @State private var draft: String?
+    /// what is typed in the home line
+    @State private var homeDraft = ""
     /// THE PHOTO BEING MOVED OR ZOOMED: its frame under the fingers (kept when they lift), and the one they began on
     @State private var live: [Double]?
     @State private var began: [Double]?
@@ -265,20 +268,89 @@ struct ProfileView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// your home town, under your passports; none yet, the word at 50% (a tap: the towns to pick it from)
+    /// YOUR HOME TOWN, under your passports; none yet, the word at 50%. A tap types it right in its line, as the bio is
+    /// typed, the water staying where it is (2 Dec: it opened a sheet at 50%); the towns that match, up to four, under
+    /// the line to tap; Return keeps the first, or your own words when none matches; emptied and Return, no home
     private func homeLine(_ me: ProfileStore.Me) -> some View {
-        Text(me.home?.name ?? "Home")
-            .font(.subheadline)
-            .foregroundStyle(me.home == nil ? Palette.ink.opacity(0.5) : Palette.ink)
-            .lineLimit(1)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            // (both lines keep their 44 pt touch, overlapping: as two lines of one block, 32 pt apart, not 44)
-            .padding(.top, -12)
-            .onTapGesture { Feel.tap(); edit.open(.home, water: water) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Home")
-            .accessibilityAddTraits(.isButton)
+        Group {
+            if edit.field == .home {
+                VStack(spacing: 2) {
+                    TextField("", text: Binding(get: { homeDraft }, set: { homeDraft = $0 }),
+                              prompt: Text(me.home?.name ?? "Your town").foregroundStyle(Palette.ink.opacity(0.5)))
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .focused($typing, equals: .home)
+                        .onAppear { homeDraft = ""; TownIndex.shared.load(); typing = .home }
+                        .onSubmit { homeDone() }
+                        .frame(minHeight: 44)
+                    ForEach(homeFound, id: \.id) { t in
+                        Button { pickHome(t) } label: {
+                            HStack(spacing: 6) {
+                                Text(t.name).foregroundStyle(Palette.ink)
+                                Text(PlacePageState.countryName(t.file)).foregroundStyle(Palette.ink.opacity(0.5))
+                            }
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, -12)
+            } else {
+                Text(me.home?.name ?? "Home")
+                    .font(.subheadline)
+                    .foregroundStyle(me.home == nil ? Palette.ink.opacity(0.5) : Palette.ink)
+                    .lineLimit(1)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    // (both lines keep their 44 pt touch, overlapping: as two lines of one block, 32 pt apart, not 44)
+                    .padding(.top, -12)
+                    .onTapGesture { Feel.tap(); edit.field = .home }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Home")
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+    }
+    /// the towns for what is typed, the biggest first, a town's own districts only without the town
+    private var homeFound: [TownIndex.Hit] {
+        let q = homeDraft.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, TownIndex.shared.ready else { return [] }
+        let all = TownIndex.shared.hits(q, open: nil, limit: 10)
+        let names = Set(all.map(\.name))
+        return Array(all.filter { t in
+            guard let i = t.name.firstIndex(of: "(") else { return true }
+            return !names.contains(t.name[..<i].trimmingCharacters(in: .whitespaces))
+        }.prefix(4))
+    }
+    private func pickHome(_ t: TownIndex.Hit) {
+        Feel.tap()
+        let cc = t.file.lowercased()
+        withAnimation(Motion.quick) { store.set { $0.home = .init(id: t.id, name: t.name, cc: cc, lat: t.lat, lon: t.lon) } }
+        homeDraft = ""
+        edit.field = nil
+    }
+    private func homeDone() {
+        let q = homeDraft.trimmingCharacters(in: .whitespaces)
+        if let t = homeFound.first { pickHome(t); return }
+        if q.isEmpty { edit.field = nil; return }
+        // (a town the index has not: kept by its name; Apple's map finds where it is when it can)
+        Feel.tap()
+        let cc = ProfileEdit.shared.nationalities.first?.lowercased() ?? ""
+        withAnimation(Motion.quick) { store.set { $0.home = .init(id: "typed:" + q, name: q, cc: cc, lat: 0, lon: 0) } }
+        homeDraft = ""
+        edit.field = nil
+        Task {
+            if let p = try? await CLGeocoder().geocodeAddressString(q).first, let l = p.location {
+                store.set { $0.home = .init(id: "typed:" + q, name: q, cc: (p.isoCountryCode ?? cc).lowercased(),
+                                            lat: l.coordinate.latitude, lon: l.coordinate.longitude) }
+            }
+        }
     }
 
     /// the whole photo in the circle, its frame's middle at the circle's middle and its short side the circle's

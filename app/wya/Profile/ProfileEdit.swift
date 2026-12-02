@@ -10,7 +10,7 @@ import CoreLocation
 @Observable
 final class ProfileEdit {
     static let shared = ProfileEdit()
-    enum Field: Hashable { case name, handle, bio }
+    enum Field: Hashable { case name, handle, bio, home }
     enum Sheet {
         case picture, nationalities, home, ground, stats, badges, settings
         /// its own page pushed over the Profile (the water closed under it), not a sheet in the water
