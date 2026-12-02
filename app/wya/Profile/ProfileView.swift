@@ -24,6 +24,8 @@ struct ProfileView: View {
     /// the photo was moved by this touch: its lift is not a tap (which would open the photos)
     @State private var moved = false
 
+    /// the column's measured height (0 until it is laid out)
+    @State private var columnSeen: CGFloat = 0
     static let picture: CGFloat = 132
     static let gap: CGFloat = 16
     /// the column the page is placed for: the picture, the name's line, the handle's, the code's, two lines of bio
@@ -93,8 +95,10 @@ struct ProfileView: View {
             .multilineTextAlignment(.center)
             .frame(width: L.W - 2 * L.circle)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            // (its real height, so the lines end a set step over the water, not over an estimate's gap)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnSeen = $0 }
             .frame(width: L.W, alignment: .top)
-            .offset(y: top)
+            .modifier(AboveWater(water: water, top: top, column: columnSeen > 0 ? columnSeen : Self.column))
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // SETTINGS: a glass circle at the top right, where the Lists tab has its plus; its page pushed in as Stats' is
@@ -589,5 +593,18 @@ struct ProfileWater: View {
             try? await Task.sleep(for: .milliseconds(1400))
             await ProfileBadgesList.prewarm(width: water.layout.W - 2 * water.layout.side, scale: displayScale)
         }
+    }
+}
+
+/// THE PAGE KEPT ABOVE THE WATER: the Profile's lines sit where they sit until the water comes up to them, then go up
+/// with it, 24 over its edge, so none of them is ever seen through a sheet's clear glass (2 Dec: the bio, Home and the
+/// flags showed through the picture and background sheets and fought their buttons). It follows the water's own level,
+/// so it moves as the water moves, never on its own. Its own view, so only the offset is redrawn as the water moves.
+private struct AboveWater: ViewModifier {
+    let water: Water
+    let top: CGFloat
+    let column: CGFloat
+    func body(content: Content) -> some View {
+        content.offset(y: min(top, (water.level - 24 - column).rounded()))
     }
 }
