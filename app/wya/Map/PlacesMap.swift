@@ -168,7 +168,7 @@ extension MapController {
         ShowJob.n += 1
         let me = ShowJob.n
         // (a kind picked stays when the place is of it: a lake picked from the lakes' own list keeps the lakes)
-        if placesCollection != set || (placesType != nil && placesType != it.type) || !placesPicked { showPlacesSet(set) }
+        if placesCollection != set || (placesType != nil && placesType != it.type) || !placesPicked { showPlacesSet(set, frame: false) }
         var home = it.ccs.count == 1 ? (w.placeIndex[it.cc] ?? w.placeIndex[it.cc.uppercased()]) : nil
         // (not a country whose frame it lies outside, 2 Dec: Guam opened the United States, the camera was held to the
         // mainland's frame and the flight stopped at its edge, over open sea off Cape Verde with Guam's card up)
@@ -504,7 +504,10 @@ extension MapController {
     /// A SET PICKED from Places' menu: its places on the map. The country open stays open (the set narrowed to it); a
     /// short list with no country open is framed whole (a season's circuits); a long one comes onto the map where it
     /// is.
-    func showPlacesSet(_ id: String) {
+    /// `frame` false: one of its places is framed at once (picked from its list or by search), so the set's own framing,
+    /// the world for a big one, is not flown first (2 Dec: Kilimanjaro picked after Mount Everest flew to the world and
+    /// stayed there, the flight to the park never made)
+    func showPlacesSet(_ id: String, frame: Bool = true) {
         guard placesMode else { return }
         CardState.shared.close(map: self); RegionCardState.shared.close(map: self)
         townPressed = nil; thingPressed = nil
@@ -518,7 +521,7 @@ extension MapController {
         placesCollection = id
         loadSetShapes(id)
         // (every set frames its places, a big one too: one spread over the world shows the world)
-        guard placeOpen == nil, placesArea == nil, CollectionStore.shared.collection(id) != nil,
+        guard frame, placeOpen == nil, placesArea == nil, CollectionStore.shared.collection(id) != nil,
               let f = box(of: .collection(id)) else { return }
         if f.z - f.x > (world?.width ?? 1000) * 0.45 { goHome() }
         else { frameArea(SIMD4(Double(f.x), Double(f.y), Double(f.z), Double(f.w))) }
