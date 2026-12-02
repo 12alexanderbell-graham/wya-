@@ -2175,7 +2175,10 @@ extension PlacePageState {
     /// (made once: the pattern was built again for every name tried, many times a page, and opening Big Ben's page held
     /// the screen still for 1.4 s, 26 Nov)
     nonisolated(unsafe) private static let notAPhoto = try! NSRegularExpression(
-        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|collage|\\bflag\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r",
+        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|collage|\\bflag\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
+            // (a road sign is not a picture of the place, 2 Dec: Occitania's was an airport's "Occitanie - La Région"
+            // panel, Minnesota's a welcome sign, Sverdlovsk's and Smolensk's border signs, hundreds of towns' alike)
+            + "|panneau|road ?sign|border sign|welcomes? you|welcome sign|\\bborder\\.jpe?g$|ortsschild|ortstafel|ortseingang|town sign|city sign|entrance sign|city limits",
         options: [.caseInsensitive])
 
     /// where a text starts with its own name and then says what it is (,,) in its first 220 characters, any case and
