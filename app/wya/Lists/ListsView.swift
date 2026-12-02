@@ -967,11 +967,11 @@ struct ListsWater: View {
                     .screenWide(been ? Palette.ink : .clear)
                     .accessibilityValue(t.ref == nil && ListTicks.been(name: t.name, cc: t.cc) == true ? "Been" : "")
                     .contentShape(Rectangle())
-                    .onTapGesture {
+                    .onTapFrame { row in
                         // (a list inside opens, pushed in as any list)
                         if let r = t.ref { Feel.tap(); withAnimation(Motion.quick) { s.openInner(r) }; return }
                         // A PLACE TAPPED OPENS IT (26 Nov: no Open button); a link, its page
-                        if let cc = t.cc, !cc.isEmpty { Feel.tap(); PlanPlaces.open(t.name, cc: cc); return }
+                        if let cc = t.cc, !cc.isEmpty { Feel.tap(); PlanPlaces.open(t.name, cc: cc, from: row); return }
                         if !t.link.isEmpty { Self.openLink(t.link); return }
                         // (a thing that is not a place: its note)
                         guard editable || !t.note.isEmpty else { return }
@@ -1341,7 +1341,7 @@ struct ListsWater: View {
                                 if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
                                     Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                                         .contentShape(Rectangle())
-                                        .onTapGesture { PlanPlaces.open(it.place, cc: it.cc) }
+                                        .onTapFrame { PlanPlaces.open(it.place, cc: it.cc, from: $0) }
                                         .accessibilityAddTraits(.isButton)
                                         .accessibilityHint("Opens it on the map")
                                 }
@@ -1824,7 +1824,7 @@ struct TierPage: View {
             // A PLACE TAPPED OPENS IT (26 Sep), as a list's rows do; held, it is dragged
             .frame(minHeight: 44)
             .contentShape(Rectangle())
-            .onTapGesture { if let cc = t.cc[n] { Feel.tap(); PlanPlaces.open(n, cc: cc) } }
+            .onTapFrame { f in if let cc = t.cc[n] { Feel.tap(); PlanPlaces.open(n, cc: cc, from: f) } }
             .draggable(n)
             .contextMenu {
                 Button("Take out", role: .destructive) { Feel.lift(); withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } } }

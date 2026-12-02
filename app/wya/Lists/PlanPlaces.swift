@@ -1,10 +1,11 @@
-import Foundation
+import SwiftUI
 
 /// A PLACE IN A PLAN, OPENED: the place under a thing tapped goes to the Map and opens it: the town's page when the
 /// town is one of ours (in that country first), else the country on the map. The plan stays as it was in Lists.
 @MainActor
 enum PlanPlaces {
-    static func open(_ place: String, cc: String?) {
+    /// `from`: the tapped row's frame on the screen, the page grows out of it
+    static func open(_ place: String, cc: String?, from: CGRect? = nil) {
         guard let map = AIContext.map else { return }
         Feel.tap()
         Task {
@@ -45,7 +46,23 @@ enum PlanPlaces {
             guard let u = url else { Feel.refuse(); return }
             NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
             try? await Task.sleep(for: .milliseconds(350))
-            await DeepLink.open(u, map: map) {}
+            await DeepLink.open(u, map: map, from: from) {}
         }
     }
+}
+
+/// A TAP THAT KNOWS WHERE IT WAS: the view's frame on the screen handed to the tap, so what it opens grows out of it
+/// (a list's place grew its page from a small square in the map's middle, 2 Dec)
+struct TapFrame: ViewModifier {
+    let action: (CGRect) -> Void
+    @State private var frame: CGRect = .zero
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onTapGesture { action(frame) }
+    }
+}
+
+extension View {
+    func onTapFrame(_ action: @escaping (CGRect) -> Void) -> some View { modifier(TapFrame(action: action)) }
 }

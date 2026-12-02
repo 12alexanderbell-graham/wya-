@@ -21,7 +21,7 @@ enum DeepLink {
 
     /// open it now (the map is ready): `close` puts away whatever is out; true when it was opened
     @discardableResult
-    static func open(_ url: URL, map: MapController, close: () -> Void) async -> Bool {
+    static func open(_ url: URL, map: MapController, from origin: CGRect? = nil, close: () -> Void) async -> Bool {
         guard map.ready else { waiting = url; return false }
         // A LIST'S, PLAN'S, TIER LIST'S OR BOOK'S LINK (`wya://plan/<id>`, the lock screen's plan tapped, PlanLive;
         // `wya://list/<id>`, Siri's Open a list; `wya://tier/<id>`, `wya://book/<id>`): Lists, that kind, that one open
@@ -45,11 +45,11 @@ enum DeepLink {
             return true
         }
         // A PAGE'S LINK (16.6's Share, 19.6): `wya://page/<key>` (c:it, t:de/2925533, m:wd:Q19675): the page opened over
-        // the Map as it is, growing from the screen's middle
+        // the Map as it is, growing from what was tapped (a list's place, its row) or else from the screen's middle
         if url.scheme?.lowercased() == "wya", url.host?.lowercased() == "page" {
             let raw = url.pathComponents.dropFirst().joined(separator: "/")
             guard let key = PlaceKey(raw.removingPercentEncoding ?? raw), let w = map.world else { return false }
-            let from = CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44)
+            let from = origin.flatMap { $0.isEmpty ? nil : $0 } ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44)
             switch key.kind {
             case .country:
                 guard let i = w.placeIndex[key.id.lowercased()] else { return false }

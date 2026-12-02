@@ -31,7 +31,7 @@ struct PlanIdeasSection: View {
                 if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
                     Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         .contentShape(Rectangle())
-                        .onTapGesture { PlanPlaces.open(it.place, cc: it.cc) }
+                        .onTapFrame { PlanPlaces.open(it.place, cc: it.cc, from: $0) }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint("Opens it on the map")
                 }
@@ -112,7 +112,7 @@ private struct PlanSuggestions: View {
                 .padding(.vertical, 6)
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
-                .onTapGesture { if !pk.place.isEmpty { PlanPlaces.open(pk.place, cc: pk.cc) } }
+                .onTapFrame { f in if !pk.place.isEmpty { PlanPlaces.open(pk.place, cc: pk.cc, from: f) } }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
