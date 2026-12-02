@@ -102,10 +102,16 @@ struct PassportBook: View {
                 ?? CGPoint(x: L.W / 2, y: min(max(L.H / 2, room.lowerBound + size.height / 2),
                                               max(room.lowerBound + size.height / 2, room.upperBound - size.height / 2)))
             let spacing = (L.rightX - L.W / 2) / 4
-            let tool = CGPoint(x: L.rightX - 3 * spacing, y: L.headY)
+            // (out of its tool when the tools are out; opened from anywhere else, a list's or card's Show in passport,
+            // a page, Siri, out of the circle that holds the tools and back into it: it came out of an empty spot in
+            // the head's row, where the tool would be, 2 Dec)
+            let inTools = water.head?.toolsOpen == true
+            let tool = inTools ? CGPoint(x: L.rightX - 3 * spacing, y: L.headY) : CGPoint(x: L.rightX, y: L.headY)
             let ctrl = CGPoint(x: tool.x, y: max(tool.y + 24, mid.y - 148))
             book(size)
-                .modifier(BookFlight(t: b.p, from: tool, ctrl: ctrl, to: mid))
+                // (from the circle it starts the circle's height, coming out from under it; it was too small to see
+                // until it was well below it)
+                .modifier(BookFlight(t: b.p, from: tool, ctrl: ctrl, to: mid, start: inTools ? 0 : L.circle * 0.9 / size.height))
                 .allowsHitTesting(b.isOpen && b.p > 0.98)
         }
     }
@@ -310,6 +316,8 @@ struct BookFlight: ViewModifier, Animatable {
     let from: CGPoint
     let ctrl: CGPoint
     let to: CGPoint
+    /// its size at the start (0 out of a tool, which it must not cover; a circle's height out of the circle)
+    var start: CGFloat = 0
     var animatableData: CGFloat {
         get { t }
         set { t = newValue }
@@ -317,7 +325,7 @@ struct BookFlight: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         let k = max(0, min(1, t))
         content
-            .scaleEffect(max(0.001, k * k))
+            .scaleEffect(max(0.001, start + (1 - start) * k * k))
             .position(StampCard.quad(from, ctrl, to, k))
     }
 }
