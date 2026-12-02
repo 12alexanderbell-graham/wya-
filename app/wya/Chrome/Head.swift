@@ -1380,7 +1380,10 @@ struct SearchResults: View {
                         ForEach(Array(shown.enumerated()), id: \.element) { n, k in
                             Group {
                                 switch k {
-                                case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? nil : Self.why(map: map, i))
+                                // (the empty field's reason said once, on the first row of its run: the same word on all
+                                // five rows read as filler; the rows under it are the same kind)
+                                case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? nil
+                                                        : Self.whyOnce(map: map, i, after: n > 0 ? shown[n - 1] : nil))
                                 case .miss: missRow()
                                 case .setting(let id): settingRow(settingHits.first { $0.id == id })
                                 case .region(let k): regionRow(regionHits.first { $0.key == k })
@@ -2272,6 +2275,12 @@ struct SearchResults: View {
         if let h = homes.first(where: { $0 < nb.count && nb[$0].contains(i) }) { return "Next to " + w.places[h].n }
         if let h = homes.first { return "Near " + w.places[h].n }
         return nil
+    }
+    /// the reason, only where it changes from the row above
+    static func whyOnce(map: MapController, _ i: Int, after k: ResultKey?) -> String? {
+        let w = why(map: map, i)
+        if case .place(let j)? = k, why(map: map, j) == w { return nil }
+        return w
     }
     static func suggestions(map: MapController, recentToo: Bool = true) -> [Int] {
         guard let w = map.world else { return [] }
