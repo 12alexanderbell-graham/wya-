@@ -3120,21 +3120,60 @@ struct SourcesRow: View {
         }
         return out
     }
-    /// AN AUTHOR AS A NAME: some Commons authors wrote a note in the field ("This Photo was taken by Wolfgang Moroder .
-    /// Feel free to use my photos, but please mention me ...", the Roman Forum's on Rome's Colosseum, 2 Dec): the name
-    /// it gives, or a long note's first sentence when that is short
+    /// AN AUTHOR AS A NAME: many Commons authors wrote a note in the field, not a name ("This Photo was taken by Wolfgang
+    /// Moroder . Feel free to use my photos ...", "The original uploader was Daniel Case at English Wikipedia .", "No
+    /// machine-readable author provided. X assumed ...", "Adam Raoof from London, UK", "Sardaka ( talk ) 09:09, 29 March
+    /// 2009 (UTC)", a Flickr address; 1,221 of the server's 14,968 credits, 2 Dec): the name the note gives
     static func author(_ s: String) -> String {
-        var a = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let r = a.range(of: #"(?i)\b(?:taken|made|created|shot|photographed)\s+by\s+"#, options: .regularExpression) {
-            let rest = a[r.upperBound...]
-            let end = rest.firstIndex { ".,;(\n".contains($0) } ?? rest.endIndex
-            let name = rest[..<end].trimmingCharacters(in: .whitespaces)
-            if !name.isEmpty, name.count <= 40 { return name }
+        var a = s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "\n", with: " ")
+        let re = { (p: String, w: String) in a = a.replacingOccurrences(of: p, with: w, options: .regularExpression) }
+        // a wiki signature's time stamp, a leading dash
+        re(#"\s*\d{1,2}:\d{2},\s*\d{1,2}\.?\s+\p{L}+\.?\s+\d{4}\s*\((?:UTC|CEST|CET)\)"#, "")
+        re(#"^\s*-+\s*"#, "")
+        // links and talk pages
+        re(#"(?i)\(\s*(?:talk|contribs?|diskussion|discussione|discussion|uploads)\s*\)"#, "")
+        re(#"\(?\s*https?://\S+\s*\)?"#, " ")
+        re(#"\(\s*\)"#, "")
+        re(#"\s+[-–]\s*(?=[.,;]|$)"#, "")
+        re(#"(?i),?\s*some rights reserved"#, "")
+        re(#"\s+,"#, ",")
+        re(#"(?i)^unknown author\b.*"#, "Unknown author")
+        re(#"(?i)\(\s*(?:cropped|edited|retouched|derivative|modified)[^)]*\)"#, "")
+        // the uploader's sentences: the name they give
+        let firsts = [#"(?i)^own work,?\s+by\s+(.+?)(?:[.,;(]|$)"#,
+                      #"(?i)^(?:photo|foto|picture|image)\s*:\s*(.+?)(?:[;(]|$)"#,
+                      #"(?i)no machine-readable author provided\.\s*(.+?)\s+assumed"#,
+                      #"(?i)(?:the\s+)?original\s+uploader\s+was\s+(.+?)\s+at\s+"#,
+                      #"(?i)\b(?:taken|made|created|shot|photographed|uploaded)(?:\s+and\s+uploaded)?\s+by\s+(?:participant/team\s+)?(.+?)(?:\s+(?:as|at|on|in)\s|[.,;(]|$)"#,
+                      #"(?i)^(?:photo|picture|image)\s+by\s+(.+?)(?:\s+(?:as|at|on|in)\s|[.,;(]|$)"#]
+        for p in firsts {
+            if let r = a.range(of: p, options: .regularExpression) {
+                let m = String(a[r])
+                if let g = try? NSRegularExpression(pattern: p), let mm = g.firstMatch(in: m, range: NSRange(m.startIndex..., in: m)),
+                   let gr = Range(mm.range(at: 1), in: m) {
+                    // (a name runs to five words at most: past that the sentence ran on, "Szater Ten plik ...")
+                    let words = m[gr].split(separator: " ")
+                    a = words.count > 5 ? String(words[0]) : String(m[gr]); break
+                }
+            }
         }
-        if a.count > 40, let dot = a.range(of: #"\s*\.\s"#, options: .regularExpression), a.distance(from: a.startIndex, to: dot.lowerBound) <= 40 {
-            a = String(a[..<dot.lowerBound])
+        re(#"(?i)^(?:en:|[a-z]{2}:)?user:"#, "")
+        re(#"(?i)\b(?:en:|[a-z]{2}:)?user:"#, "")
+        // a Flickr name "from" its town: the name
+        if let r = a.range(of: #"\s+from\s+[\p{Lu}]"#, options: .regularExpression), a.distance(from: a.startIndex, to: r.lowerBound) <= 30,
+           a[..<r.lowerBound].split(separator: " ").count <= 4 { a = String(a[..<r.lowerBound]) }
+        // only a Flickr address: its name
+        re(#"\s+"#, " ")
+        a = a.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ".,;:-–")))
+        // a name said twice ("Unknown author Unknown author")
+        let w = a.split(separator: " ")
+        if w.count % 2 == 0, w.count >= 2, w[..<(w.count / 2)] == w[(w.count / 2)...] { a = w[..<(w.count / 2)].joined(separator: " ") }
+        // a long note: its first sentence when that is short (a full stop after a word, never after an initial: "Douglas J.
+        // McLaughlin", "U.S. Army")
+        if a.count > 40, let dot = a.range(of: #"(?<=\p{Ll}{2})\.\s"#, options: .regularExpression), a.distance(from: a.startIndex, to: dot.lowerBound) <= 40 {
+            a = String(a[..<dot.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ",;:-–")))
         }
-        return a
+        return a.isEmpty ? s : a
     }
     /// a Commons field's HTML as plain words
     static func text(_ html: String) -> String {
