@@ -605,6 +605,15 @@ extension PlacePageState.OnePage {
                                                   line: line, code: key(u), photo: img[key(u) ?? ""] ?? ""))
                 namesOf[key(u) ?? u.id, default: []].insert(fold(u.name))
             }
+            // (two rows of one name, the level's word taken off one of them: it keeps its word. Argentina's Buenos Aires
+            // Province and the city of Buenos Aires both read "Buenos Aires", 2 Dec)
+            let counts = Dictionary(rows.map { (fold($0.name), 1) }, uniquingKeysWith: +)
+            for i in rows.indices where counts[fold(rows[i].name), default: 0] > 1 {
+                let r = rows[i]
+                if let full = nameOf[r.code ?? ""], full != r.name {
+                    rows[i] = PlacePageState.Inside(key: r.key, name: full, line: r.line, code: r.code, at: r.at, photo: r.photo, near: r.near)
+                }
+            }
             out.regions = rows
             regionLooks = (capOf, namesOf)
             for r in rows { for n in namesOf[r.code ?? r.key.id] ?? [] where regionShown[n] == nil { regionShown[n] = r.name } }
@@ -665,16 +674,25 @@ extension PlacePageState.OnePage {
             // Tbilisi's and Batumi's own photos over those cities, 2 Dec critic; a region whose own photo is its city's
             // gives it up too. With none left it takes the best known sight inside it, PlacePageState.sightIn)
             let cityPhotos = Set(out.cities.prefix(PlacePageState.rowsFirst).map(\.photo).filter { !$0.isEmpty })
+            // (nor one another region shows: Buenos Aires Province took its capital La Plata's, and the city of Buenos
+            // Aires, its own given to the Cities row, took the first city filed under "Buenos Aires", La Plata again, 2 Dec)
+            var used = Set(out.regions.map(\.photo).filter { !$0.isEmpty && !cityPhotos.contains($0) })
             let borrow = { (r: PlacePageState.Inside) -> String? in
                 let k = r.code ?? r.key.id
                 let names = regionLooks.1[k] ?? [fold(r.name)]
                 let cap = regionLooks.0[k], own = fold(r.name)
-                return raw.first(where: { cap != nil && $0.0 == cap! && !cityPhotos.contains($0.2) })?.2
-                    ?? raw.first(where: { (names.contains($0.1) || $0.1.hasPrefix(own)) && !cityPhotos.contains($0.2) })?.2
+                let free = { (f: String) in !cityPhotos.contains(f) && !used.contains(f) }
+                return raw.first(where: { cap != nil && $0.0 == cap! && free($0.2) })?.2
+                    ?? raw.first(where: { (names.contains($0.1) || $0.1.hasPrefix(own)) && free($0.2) })?.2
             }
             out.regions = out.regions.map { r in
                 guard r.photo.isEmpty || cityPhotos.contains(r.photo) else { return r }
-                var r2 = r; r2.photo = borrow(r) ?? ""; return r2
+                // (a region whose own photo is its city's is that city: never another town's picture, its best known
+                // sight inside it instead, sightIn; the city of Buenos Aires took Avellaneda's)
+                if !r.photo.isEmpty { var r2 = r; r2.photo = ""; return r2 }
+                var r2 = r; r2.photo = borrow(r) ?? ""
+                if !r2.photo.isEmpty { used.insert(r2.photo) }
+                return r2
             }
             // (a city's stand-in, where its region took none: another town's of that region, Sokhumi's in Abkhazia)
             let standIn = Dictionary(out.regions.map { (fold($0.name), $0.photo.isEmpty ? (borrow($0) ?? "") : $0.photo) }) { a, _ in a }
@@ -2065,7 +2083,15 @@ extension PlacePageState {
         // sights: the best known within its bounds, the place it wraps round)
         // (nor a sight the page already shows in its own rows above: Tbilisi's would have been Sameba Cathedral again)
         let shown = shownSights()
-        let ranked = all.filter { !$0.photo.isEmpty && (2...6).contains($0.kind) && !shown.contains($0.id) }
+        // (nor the very photo another region shows as its own: Buenos Aires Province took the Congress, whose photo is
+        // the city of Buenos Aires's own, the two rows one picture, 2 Dec)
+        // nor a sight another region of the page took already: the city of Buenos Aires, its own photo given to the
+        // Cities row, borrowed the same sight the province round it had)
+        let regions = PlacePageState.shared.facts?.regions ?? []
+        let rowPhotos = Set(regions.map { $0.photo.replacingOccurrences(of: "_", with: " ") }.filter { !$0.isEmpty })
+        let taken = Set(regions.filter { $0.key != r.key }.compactMap { sightsNear[$0.key] }.filter { !$0.isEmpty })
+        let ranked = all.filter { !$0.photo.isEmpty && (2...6).contains($0.kind) && !shown.contains($0.id) && !taken.contains($0.id)
+                                  && !rowPhotos.contains($0.photo.replacingOccurrences(of: "_", with: " ")) }
             .sorted { $0.fame > $1.fame }
             .map { t -> (String, SIMD2<Double>) in
                 let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
