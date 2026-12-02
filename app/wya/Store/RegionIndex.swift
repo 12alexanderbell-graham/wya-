@@ -66,9 +66,7 @@ final class RegionIndex {
             if let d = data, let all = try? JSONSerialization.jsonObject(with: d) as? [[Any]] {
                 for r in all {
                     guard r.count >= 4, var n = r[0] as? String, let p = r[1] as? String, let id = r[3] as? String else { continue }
-                    // (Norway's 418 municipalities came with their language's code after the name and some in quote
-                    // marks, "Tromsø nor" and "\"Nedre Eiker\" nor" in search, 2 Dec)
-                    n = Self.tidy(n)
+                    n = Self.tidy(n)  // (Norway's names as people write them)
                     let h = Hit(name: n, place: p, row: (r[2] as? NSNumber)?.intValue ?? 1, id: id, parent: r.count > 4 ? (r[4] as? String ?? "") : "")
                     out.append((n.townFolded, h))
                 }
