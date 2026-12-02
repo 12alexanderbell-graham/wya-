@@ -2097,14 +2097,23 @@ struct SearchResults: View {
     static func whereThing(_ h: ThingIndex.Hit) -> String {
         TownIndex.shared.country(of: h.id, lat: h.lat, lon: h.lon, file: h.file)
     }
+    /// an area set's places with no country of their own (a sea, a range: the Alps, the Sahara)
+    private static var areaPlaces: Set<String> = []
     private static func sharedBy(_ q: String) -> [String] {
         if setCountries == nil, CollectionStore.shared.ready {
             var d: [String: [String]] = [:]
-            for c in CollectionStore.shared.all { for i in c.items where i.ccs.count > 1 { d[i.id] = i.ccs } }
-            setCountries = d
+            var a = Set<String>()
+            for c in CollectionStore.shared.all {
+                for i in c.items where i.ccs.count > 1 { d[i.id] = i.ccs }
+                if c.shapes != nil { for i in c.items where i.cc.isEmpty && i.ccs.allSatisfy(\.isEmpty) { a.insert(i.id) } }
+            }
+            setCountries = d; areaPlaces = a
         }
         return setCountries?[q] ?? []
     }
+    /// a thing that is a sea's or a range's place says no country, as its set's row (2 Dec: in Countries the Alps read
+    /// Switzerland with its flag, the Sahara Libya, the Himalayas Nepal, each the one country its thing is filed under)
+    private static func isArea(_ q: String) -> Bool { _ = sharedBy(q); return areaPlaces.contains(q) }
 
     /// another found of the same name in the same country (each then says where it is)
     static func twin(town k: String, in all: [TownIndex.Hit]) -> Bool {
@@ -2133,7 +2142,7 @@ struct SearchResults: View {
         // (and a shorter form where the whole does not fit beside a long name:)
         // (a thing filed under a country it is not in says where it is: the Alps, filed under Hungary, read "Alps,
         // Hungary" with its flag, 26 Nov walk; only when none of its file's towns is within 60 km of it)
-        let file = h.map { Self.whereThing($0) }
+        let file = h.flatMap { Self.isArea($0.id) ? nil : Self.whereThing($0) }
         var country: [String] = many.count >= 2 ? [manyWords, many[0] + " and \(many.count - 1) more"] : countryNotes(file)
         if many.count < 2, twin, let h, h.file != map.placeOpenID, let town = Self.townOf(h) {
             // (the town and its region; the flag says the country)
