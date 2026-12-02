@@ -125,7 +125,9 @@ struct RegionCard: View {
                 // (two lines each at most, held by their bottom over Stamp | Wishlist: a big type size grows them up,
                 // never down over the buttons)
                 VStack(spacing: 2) {
-                    Text(card.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                    // (at the country card's name size: Tirol's card named it at body size under Austria's title-size
+                    // card, two cards of one app in two hands, 2 Dec walk)
+                    Text(card.name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                     if !card.parents.isEmpty {
                         // (over Apple's map the 50% ink solid, not see-through: its street names showed through the
                         // letters, "STREATHAM" inside Big Ben's line, 25 Nov; the same grey to the eye)
