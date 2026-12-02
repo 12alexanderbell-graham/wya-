@@ -460,8 +460,11 @@ extension MapController {
         // (every park has the mark, its boundary or not: half the parks as shapes and half as marks read as two kinds
         // of thing; the boundary is drawn as well where there is one)
         if scene.outlined { return true }
-        // (a sea has no tint and no line: until it is wide enough for its name, about 6.5 pt a letter, its mark stands for it)
-        return Double(a) * k < (scene.untinted ? Double(it.short.count) * 6.5 + 12 : 8)
+        // (a sea has no tint and no line: its mark stands for it until its name is up on its middle, which every caller
+        // asks after; by the width alone, about 6.5 pt a letter, a lake whose name had no room, Erie under Lake St
+        // Clair's mark, was neither named nor marked, 2 Dec)
+        if scene.untinted { return true }
+        return Double(a) * k < 8
     }
     /// the set looked at ("towns", or a collection's id)
     var placesSet: String { placesCollection == CollectionStore.capitals ? CollectionStore.towns : placesCollection ?? CollectionStore.towns }

@@ -493,7 +493,20 @@ final class TownNamesView: UIView {
         var rects: [String: CGRect] = [:]
         // (the shapes' names first, then the marks' beside them, each kept clear of those already up: the plan keeps
         // them apart on our own map, but over Apple's map the places stand apart differently)
-        func free(_ r: CGRect) -> Bool { !rects.values.contains { $0.intersects(r.insetBy(dx: -3, dy: -1)) } }
+        // (nor over another place's mark: Lake Erie's name was written across Lake St Clair's, 2 Dec)
+        var marked: [(id: String, q: CGPoint)]?
+        func free(_ r: CGRect, _ me: String) -> Bool {
+            if rects.values.contains(where: { $0.intersects(r.insetBy(dx: -3, dy: -1)) }) { return false }
+            if marked == nil {
+                marked = c.items.compactMap { it in
+                    guard m.setMarkShown(it, scene) else { return nil }
+                    let q = m.screenPoint(SIMD2(Double(it.at.x), Double(it.at.y)))
+                    return live.contains(q) ? (it.id, q) : nil
+                }
+            }
+            let near = r.insetBy(dx: -4, dy: -4)
+            return !(marked ?? []).contains { $0.id != me && (rects[$0.id] == nil || setGated.contains($0.id)) && near.contains($0.q) }
+        }
         for pass in 0 ..< 2 {
         for (id, z) in plan.ordered {
             if z > m.k * 1.0001 { break }
@@ -511,13 +524,13 @@ final class TownNamesView: UIView {
             // east end, read; a mark under the zoom column has the screen's edge as its limit)
             if setGated.contains(id) {
                 let lo: CGFloat = 4, hi = q.x <= box.maxX ? box.maxX : bounds.width - 4
-                if r.minX < lo || r.maxX > hi || !free(r) {
+                if r.minX < lo || r.maxX > hi || !free(r, id) {
                     let w = r.width
                     let sides = [CGRect(x: q.x + 8, y: q.y - 9, width: w, height: 18), CGRect(x: q.x - 8 - w, y: q.y - 9, width: w, height: 18),
                                  CGRect(x: q.x - w / 2, y: q.y + 6, width: w, height: 18), CGRect(x: q.x - w / 2, y: q.y - 24, width: w, height: 18)]
                     // (none whole: a mark at the very edge of the screen goes without, never with half a name)
                     guard let side = sides.first(where: { s in
-                        s.minX >= lo && s.maxX <= hi && !rects.values.contains { $0.intersects(s.insetBy(dx: -3, dy: -1)) }
+                        s.minX >= lo && s.maxX <= hi && free(s, id)
                     }) else { continue }
                     r = side
                 }
@@ -526,7 +539,7 @@ final class TownNamesView: UIView {
             // column and the screen's sides, or not shown: was cut by the top edge, stood in the head's row, ran into
             // the column's lock) (a mark under the zoom column keeps the screen's edge as its limit, as above)
             let right = setGated.contains(id) && q.x > box.maxX ? bounds.width - 4 : box.maxX
-            guard r.minX >= 4, r.maxX <= right, r.minY >= box.minY, r.maxY <= box.maxY, free(r) else { continue }
+            guard r.minX >= 4, r.maxX <= right, r.minY >= box.minY, r.maxY <= box.maxY, free(r, id) else { continue }
             rects[id] = r
         }
         }
