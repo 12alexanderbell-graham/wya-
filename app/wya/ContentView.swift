@@ -830,7 +830,12 @@ struct ContentView: View {
             let place = map.placeOpenID.flatMap { it.ccs.contains($0) ? w.placeIndex[$0] : nil } ?? w.placeIndex[it.cc]
             // (its card says the countries it is in as its row in the list does; more than three, the
             // first two and how many more; the Caspian's card said Russia alone under a row of five)
-            let lands = it.ccs.count > 1 || place.map({ w.places[$0].n }) == it.name ? PlacesSheet.country(it, map: map) : (place.map { w.places[$0].n } ?? "")
+            // (one country's: its region before it, as a town's card says "Lazio, Italy", 3 Dec: Pisa's Piazza del Duomo
+            // read Tuscany in the list and Italy alone on its card)
+            let country = place.map { w.places[$0].n } ?? ""
+            let region = it.ccs.count <= 1 && !country.isEmpty ? PlacesSheet.region(it, cc: it.cc.lowercased()) : ""
+            let lands = it.ccs.count > 1 || country == it.name ? PlacesSheet.country(it, map: map)
+                : region.isEmpty ? country : "\(region), \(country)"
             // (darkened while its card is up; with no card, quick add, let go after the press)
             defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if map.thingPressed == id, RegionCardState.shared.key != it.key { map.thingPressed = nil; map.needsFrame = true } } }
             let line = CollectionStore.line(it)

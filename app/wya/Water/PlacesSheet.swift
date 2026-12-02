@@ -238,23 +238,26 @@ struct PlacesSheet: View {
         // (a place that is a country of the map itself, by its name, says whose it is, as Guam says the United States:
         // Greenland's row named Greenland again)
         let one = it.ccs.count <= 1 ? (it.ccs.first ?? it.cc) : ""
+        if ccs == [it.name], let s = Territories.sovereign[one], let n = named(s) { return n }
         // (a country open, a place only in it says its region, not the country the caption already names, 3 Dec: Italy's
         // 62 World Heritage sites each named Italy under their names; Pompei now reads Campania, Rome Lazio)
         if !one.isEmpty, let i = map.placeOpen, let w = map.world, i < w.places.count, w.places[i].id.lowercased() == one.lowercased() {
             return region(it, cc: one.lowercased())
         }
-        if ccs == [it.name], let s = Territories.sovereign[one], let n = named(s) { return n }
         let sorted = ccs.sorted()
         return sorted.count <= 3 ? sorted.joined(separator: ", ") : sorted.prefix(2).joined(separator: ", ") + " and \(sorted.count - 2) more"
     }
-    /// a place's region in its own country, by the nearest town within 60 km (empty when none is known); kept per place
+    /// a place's region in its own country, by the nearest town (empty when none is known); kept per place
     @MainActor private static var regions: [String: String] = [:]
     @MainActor static func region(_ it: CollectionStore.Item, cc: String) -> String {
         if let r = regions[it.id] { return r }
         guard TownIndex.shared.ready else { return "" }
         let lat = EqualEarth.lat(y: Double(it.at.y)), lon = EqualEarth.lon(x: Double(it.at.x), lat: lat)
-        let h = TownIndex.shared.nearest(lat: lat, lon: lon, km: 60)
-        let r = h.map { $0.file.lowercased() == cc ? TownIndex.shared.regionName($0.region, cc: cc) : "" }.flatMap { $0 == it.short ? nil : $0 } ?? ""
+        // (and where no town is that near, the nearest within 250 km of its own country, 3 Dec: the Nicobar Islands,
+        // Disko Island and Kaffeklubben had an empty line among their neighbours' regions)
+        let own = { (h: TownIndex.Hit?) in h.flatMap { $0.file.lowercased() == cc && !$0.region.isEmpty ? $0 : nil } }
+        let h = own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 60)) ?? own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 250))
+        let r = h.map { TownIndex.shared.regionName($0.region, cc: cc) }.flatMap { $0 == it.short ? nil : $0 } ?? ""
         regions[it.id] = r
         return r
     }
