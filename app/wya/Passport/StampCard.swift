@@ -601,6 +601,8 @@ struct PassportPage: View {
     var tap: ((String) -> Void)? = nil
 
     static let fill: [(col: Int, row: Int)] = [(0, 0), (1, 1), (0, 2), (1, 0), (0, 1), (1, 2)]
+    /// each of the book's stamps on the screen, by place (kept without redrawing anything)
+    @MainActor static var frames: [String: CGRect] = [:]
 
     /// the page this place's stamp is on (or would go on)
     static func page(of id: String, order: [String]) -> Int { (order.firstIndex(of: id) ?? order.count) / 6 }
@@ -636,6 +638,8 @@ struct PassportPage: View {
                         .frame(width: at.size.width, height: at.size.height)
                         .rotationEffect(.degrees(at.turn))
                         .modifier(StampHold(items: menu?(pid), title: name?(pid) ?? pid.uppercased()))
+                        // (the book's stamps keep where they are on the screen: a page opened from one grows out of it)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if menu != nil { Self.frames[pid] = $0 } }
                         .modifier(StampTap(act: tap.map { t in { t(pid) } }))
                         .position(at.center)
                 }

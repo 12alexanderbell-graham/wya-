@@ -201,12 +201,13 @@ struct PassportBook: View {
         let place = map.world?.places.firstIndex { $0.id == id }
         let name = place.flatMap { map.world?.places[$0].n } ?? id.uppercased()
         return [
-            // OPEN ITS PAGE (11.5, first): the book closes, then the page grows from the middle of the screen
+            // OPEN ITS PAGE (11.5, first): the page grows out of the stamp, the book open under it; closed, it goes back
+            // into the stamp (the book closed first and the page grew from a square in the screen's middle, 2 Dec)
             StampMenuItem(title: "Open its page") {
-                b.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                // (after the hold menu has gone)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     PlacePageState.shared.open(key, name: name, country: id,
-                                               from: CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
+                                               from: PassportPage.frames[id] ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
                 }
             },
             StampMenuItem(title: "Details") {
