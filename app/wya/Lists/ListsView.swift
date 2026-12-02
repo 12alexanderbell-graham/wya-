@@ -154,6 +154,10 @@ struct ListsWater: View {
         // (24 pt under the row of circles, as a place page's words start 24 under the head; it was 8, the shelf's tiles
         // and a list's map pressed up against the circles, 25 Nov)
         let gap: CGFloat = 24
+        // (pushed by the whole screen's width: moved by their own column's width, edge to edge, a leaving page stopped
+        // with its first letters and tiles still in at the right edge for half a second, then went in one frame, and
+        // a coming one started already showing there, 2 Dec)
+        let fromRight = AnyTransition.offset(x: L.W), fromLeft = AnyTransition.offset(x: -L.W)
         ZStack(alignment: .topLeading) {
             // THE GROUND: the living gradient, the app's own (never the map: the Lists tab is not the map)
             LivingField()
@@ -169,21 +173,21 @@ struct ListsWater: View {
                     if let r = editingItem {
                         PlanItemSheet(planID: r.plan, day: r.day, itemID: r.item) { closeItem() }
                             .frame(width: w)
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+                            .transition(fromRight)
                     } else if let id = infoFor {
                         ListInfoSheet(id: id, close: { withAnimation(Motion.quick) { infoFor = nil } }, rowW: w)
                             .frame(width: w)
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+                            .transition(fromRight)
                     } else if archiveOpen {
                         ListArchiveSheet(open: { id in s.parents = []; withAnimation(Motion.quick) { archiveOpen = false; s.open = id } })
                             .frame(width: w)
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+                            .transition(fromRight)
                     } else if let id = s.open {
                         listPage(id, w: w)
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+                            .transition(fromRight)
                     } else {
                         rows(w)
-                            .transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
+                            .transition(fromLeft)
                     }
                 }
                 .contentMargins(.top, trip == nil ? 0 : 48, for: .scrollContent)
