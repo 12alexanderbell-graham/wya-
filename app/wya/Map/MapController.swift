@@ -1104,7 +1104,12 @@ final class MapController {
         let d = simd_distance(p, c)
         guard d * min(k, nk) > Double(view.width) * 2 else { fly(to: p, k: nk, dur: dur); return }
         let out = max(kMin, min(k, nk, Double(view.width) / (d * 1.3)))
-        fly(to: clamped((c + p) / 2, out), k: out, dur: Self.flight) { [weak self] in self?.fly(to: p, k: nk, dur: dur) }
+        // (its middle inside the world, top to bottom: a country just opened may hold the camera past the world's edge
+        // to frame it whole, and halfway Peru to Russia the top third was the flat blue)
+        var m = (c + p) / 2
+        let hh = Double(view.height) / 2 / out
+        if Self.north + hh < bottom - hh { m.y = min(max(m.y, Self.north + hh), bottom - hh) }
+        fly(to: clamped(m, out), k: out, dur: Self.flight) { [weak self] in self?.fly(to: p, k: nk, dur: dur) }
     }
     /// A LONG WAY FROM APPLE'S CLOSE LOOK (2 Dec): Apple's map, moved half the world in one animated step, stopped short
     /// and drew a wide view of the wrong continent (Lake Ladoga picked after Lake Titicaca came to rest over Asia whole,
