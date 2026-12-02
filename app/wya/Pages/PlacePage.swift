@@ -661,20 +661,27 @@ extension PlacePageState.OnePage {
                 guard let n = t["n"] as? String, let f = photoAt(i) else { return nil }
                 return (fold(n), fold(t["r"] as? String ?? ""), f)
             }
-            out.regions = out.regions.map { r in
-                guard r.photo.isEmpty else { return r }
+            // (never a photo one of the first city rows shows, a screen below: Georgia's Tbilisi and Adjara stood with
+            // Tbilisi's and Batumi's own photos over those cities, 2 Dec critic; a region whose own photo is its city's
+            // gives it up too. With none left it takes the best known sight inside it, PlacePageState.sightIn)
+            let cityPhotos = Set(out.cities.prefix(PlacePageState.rowsFirst).map(\.photo).filter { !$0.isEmpty })
+            let borrow = { (r: PlacePageState.Inside) -> String? in
                 let k = r.code ?? r.key.id
                 let names = regionLooks.1[k] ?? [fold(r.name)]
                 let cap = regionLooks.0[k], own = fold(r.name)
-                guard let f = raw.first(where: { cap != nil && $0.0 == cap! })?.2
-                        ?? raw.first(where: { names.contains($0.1) || $0.1.hasPrefix(own) })?.2 else { return r }
-                var r2 = r; r2.photo = f; return r2
+                return raw.first(where: { cap != nil && $0.0 == cap! && !cityPhotos.contains($0.2) })?.2
+                    ?? raw.first(where: { (names.contains($0.1) || $0.1.hasPrefix(own)) && !cityPhotos.contains($0.2) })?.2
             }
+            out.regions = out.regions.map { r in
+                guard r.photo.isEmpty || cityPhotos.contains(r.photo) else { return r }
+                var r2 = r; r2.photo = borrow(r) ?? ""; return r2
+            }
+            // (a city's stand-in, where its region took none: another town's of that region, Sokhumi's in Abkhazia)
+            let standIn = Dictionary(out.regions.map { (fold($0.name), $0.photo.isEmpty ? (borrow($0) ?? "") : $0.photo) }) { a, _ in a }
             // (a city with no photo of its own: its region's, shown if no sight is near it either; Sokhumi stood as an
             // empty space among Georgia's pictured cities, 2 Dec)
-            let regionPhoto = Dictionary(out.regions.filter { !$0.photo.isEmpty }.map { (fold($0.name), $0.photo) }) { a, _ in a }
             out.cities = out.cities.map { c in
-                guard c.photo.isEmpty, !c.line.isEmpty, let f = regionPhoto[fold(c.line)] else { return c }
+                guard c.photo.isEmpty, !c.line.isEmpty, let f = standIn[fold(c.line)], !f.isEmpty else { return c }
                 var c2 = c; c2.near = f; return c2
             }
         }
@@ -2044,7 +2051,10 @@ extension PlacePageState {
         }
         // (none inside, as Lima Department, which surrounds Lima's own region and holds none of the country's listed
         // sights: the best known within its bounds, the place it wraps round)
-        let ranked = all.filter { !$0.photo.isEmpty && (2...6).contains($0.kind) }.sorted { $0.fame > $1.fame }
+        // (nor a sight the page already shows in its own rows above: Tbilisi's would have been Sameba Cathedral again)
+        let shown = shownSights()
+        let ranked = all.filter { !$0.photo.isEmpty && (2...6).contains($0.kind) && !shown.contains($0.id) }
+            .sorted { $0.fame > $1.fame }
             .map { t -> (String, SIMD2<Double>) in
                 let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
                 return (t.id, SIMD2(ll.lon, ll.lat))
@@ -2054,13 +2064,31 @@ extension PlacePageState {
         sightsNear[r.key] = best
         return best.isEmpty ? nil : best
     }
+    /// the sights the page's own rows show first (its Highlights and Activities before Show more): a row lower down
+    /// never borrows one of their photos (Japan's Osaka stood with Osaka Castle's, the third Activity's, 2 Dec)
+    static func shownSights() -> Set<String> {
+        let f = PlacePageState.shared.facts
+        // (Activities leaves out what Highlights already has, as the page draws it)
+        let lights = Set(f?.highlights.map(\.id) ?? [])
+        let acts = f?.activities.filter { $0.wd.map { !lights.contains($0) } ?? true } ?? []
+        let ids = acts.prefix(rowsFirst).compactMap(\.wd) + (f?.highlights.prefix(rowsFirst).map(\.id) ?? [])
+        return Set(ids.map { $0.hasPrefix("wd:") ? String($0.dropFirst(3)) : $0 })
+    }
+    /// those sights' photos (Osaka's own photo is the very file of Osaka Castle, the third Activity, 2 Dec)
+    static func shownPhotos(cc: String) -> Set<String> {
+        let ids = shownSights()
+        let things = ThingStore.shared.things(cc.lowercased())?.filter { ids.contains($0.id) }.map(\.photo) ?? []
+        let lights = PlacePageState.shared.facts?.highlights.prefix(rowsFirst).compactMap(\.photo) ?? []
+        return Set((things + lights).filter { !$0.isEmpty }.map { $0.replacingOccurrences(of: "_", with: " ") })
+    }
     static func sightNear(_ r: Inside, cc: String) -> String? {
         if let k = sightsNear[r.key] { return k.isEmpty ? nil : k }
         guard let at = r.at, let all = ThingStore.shared.things(cc.lowercased()) else { return nil }
+        let shown = shownSights()
         let me = EqualEarth.unproject(SIMD2(Double(at.x), Double(at.y)))
         let k = cos(me.lat * .pi / 180)
         let near = all.filter { t in
-            guard !t.photo.isEmpty, (2...6).contains(t.kind), t.fame >= 2 else { return false }
+            guard !t.photo.isEmpty, (2...6).contains(t.kind), t.fame >= 2, !shown.contains(t.id) else { return false }
             let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
             let dx = (ll.lon - me.lon) * k * 111.2, dy = (ll.lat - me.lat) * 111.2
             return dx * dx + dy * dy < 100
@@ -2166,6 +2194,8 @@ extension PlacePageState {
         if v >= 1_000_000 { return String(format: "%.1f million", v / 1e6) }
         return Int(v).formatted()
     }
+    /// the rows a list shows before its Show more
+    static let rowsFirst = 5
     /// A ROW'S PEOPLE, two figures as every row of its list ("1.3 million" over "510,000", never "510,741": a country's
     /// regions read the two forms in one column)
     static func rowPeople(_ v: Double) -> String {
@@ -2890,7 +2920,7 @@ private struct InsideList: View {
     let country: String
     let countryName: String
     let map: MapController
-    @State private var shown = 5
+    @State private var shown = PlacePageState.rowsFirst
     /// each row's frame on screen (the page it pushes grows out of it); a plain box, so scrolling redraws nothing
     @State private var frames = Frames()
     final class Frames { var at: [PlaceKey: CGRect] = [:] }
@@ -2927,12 +2957,17 @@ private struct InsideList: View {
     private func row(_ r: PlacePageState.Inside, line: Bool = true, pictured: Bool = false, dropHead: Bool = false) -> some View {
         let s = MarkStore.shared.state(r.key)
         // (asked again once the country's sights have come: Hyderabad was looked at before them and stayed bare)
-        let _ = r.photo.isEmpty ? ThingStore.shared.version : 0
+        // (a town's too, its own photo checked against the page's first sights once they are in)
+        let _ = r.photo.isEmpty || r.key.kind == .town ? ThingStore.shared.version : 0
         return HStack(spacing: 12) {
             if pictured {
-                let thing = !r.photo.isEmpty ? "" : r.key.kind == .town ? (PlacePageState.sightNear(r, cc: country) ?? "")
+                // (a town's own photo that one of the page's first sights shows already: its nearest other sight's)
+                let again = r.key.kind == .town && !r.photo.isEmpty
+                    && PlacePageState.shownPhotos(cc: country).contains(r.photo.replacingOccurrences(of: "_", with: " "))
+                let own = again && PlacePageState.sightNear(r, cc: country) != nil ? "" : r.photo
+                let thing = !own.isEmpty ? "" : r.key.kind == .town ? (PlacePageState.sightNear(r, cc: country) ?? "")
                     : r.key.kind == .region ? (PlacePageState.sightIn(r, cc: country) ?? "") : ""
-                SetPlaceThumb(own: r.photo.isEmpty && thing.isEmpty ? r.near : r.photo, thing: thing,
+                SetPlaceThumb(own: own.isEmpty && thing.isEmpty ? r.near : own, thing: thing,
                               cc: country, flag: false)
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -3132,7 +3167,7 @@ private struct ActivitiesList: View {
     let all: [PlacePageState.Activity]
     /// the page's country (its things' photos, its flag where a sight has none)
     var country = ""
-    @State private var shown = 5
+    @State private var shown = PlacePageState.rowsFirst
 
     var body: some View {
         // (searched by the head's field, one search per screen)
