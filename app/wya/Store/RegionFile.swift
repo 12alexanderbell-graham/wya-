@@ -106,7 +106,7 @@ nonisolated struct RegionFile: Sendable {
                 for r in ring { let a = arc(r); p.append(contentsOf: p.isEmpty ? a : a.dropFirst()) }
                 return p
             }
-            return Unit(id: u.id, name: u.n ?? u.id, code: u.c, parent: u.p, piece: u.q, rings: rs)
+            return Unit(id: u.id, name: u.n.map(RegionIndex.tidy) ?? u.id, code: u.c, parent: u.p, piece: u.q, rings: rs)
         }
     }
 }

@@ -880,7 +880,9 @@ extension PlacePageState.OnePage {
         if CollectionStore.shared.collection(CollectionStore.capitals)?.items.contains(where: { $0.key == key }) == true,
            case let land = PlacePageState.countryName(cc), !land.isEmpty, land != name { out.rows.append(("Capital of", land)) }
         if let p = t["p"] as? NSNumber, p.intValue > 0 { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
-        if let e = t["ele"] as? NSNumber { out.rows.append(("Height", Units.height(m: e.doubleValue))) }
+        // (the towns' file marks a height it doesn't know as -9999: Tromsø's page said "-9,999 m", 2 Dec; the lowest
+        // town on land stands at about -430 m, by the Dead Sea)
+        if let e = t["ele"] as? NSNumber, e.doubleValue > -1000 { out.rows.append(("Height", Units.height(m: e.doubleValue))) }
         var zone = (t["tz"] as? String).flatMap(TimeZone.init(identifier:))
         if zone == nil, let ll = t["ll"] as? [NSNumber], ll.count == 2 { zone = await Self.zone(lat: ll[0].doubleValue, lon: ll[1].doubleValue) }
         if let tz = zone {
@@ -2427,6 +2429,8 @@ private struct PageLayer: View {
     /// quarter second, so a quick page never flashes it.
     @State private var shown = false
     @State private var waited = false
+    /// where the name stands on the photo's dissolve (in the page's own space)
+    @State private var nameAt: CGRect?
 
     var body: some View { pageBody }
 
@@ -2496,7 +2500,11 @@ private struct PageLayer: View {
                         // the dissolve keeps its own height at the bottom
                         .mask { VStack(spacing: 0) { Rectangle().frame(height: pull); PhotoDissolve(seed: page.name) } }
                         // the name on the photo's dissolve, inside its height (the buttons follow the photo at once)
-                        .overlay(alignment: .bottom) { top(key, L: L, under: true).padding(.horizontal, 16).padding(.bottom, 8) }
+                        .overlay(alignment: .bottom) {
+                            top(key, L: L, under: true).padding(.horizontal, 16).padding(.bottom, 8)
+                                // (where it stands, so it can be drawn there while the photo is fetched)
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("pageContent")) } action: { nameAt = $0 }
+                        }
                         .padding(.horizontal, -16)
                         .padding(.bottom, -12)
                         .padding(.top, -pull)
@@ -2563,6 +2571,7 @@ private struct PageLayer: View {
         .onChange(of: ScrollTest.shared.y) { _, y in spot.scrollTo(y: y) }
         #endif
         .opacity(shown ? 1 : 0)
+        .coordinateSpace(.named("pageContent"))
         // at the bottom, under the tabs' capsule, the rows fade out over the ground; none at the end
         .mask {
             let f = Double(min(1, max(0, (endBelow - 40) / 220)))
@@ -2607,6 +2616,25 @@ private struct PageLayer: View {
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 4 }) { _, u in
             if u != under { withAnimation(Motion.quick) { under = u } }
         }
+        }
+        .overlay {
+            // THE NAME YOU TAPPED, while the page's photo is fetched: drawn where it will stand on the photo's dissolve,
+            // so it is there before the photo and the rest arrive round it in one frame (Bretagne's page stood a second
+            // as the turning logo alone, the name gone, 2 Dec)
+            if !shown, page.settled, page.facts?.photo != nil, let r = nameAt {
+                VStack(spacing: 12) {
+                    Text(page.name).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    if !page.what.isEmpty {
+                        Text(page.what).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(width: r.width)
+                .position(x: r.midX, y: r.midY)
+                .allowsHitTesting(false)
+                .transition(.identity)
+            }
         }
         .overlay {
             if !shown {

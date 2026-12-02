@@ -23,6 +23,13 @@ final class RegionIndex {
     @ObservationIgnored private var last: (q: String, towns: Bool, hits: [Hit])?
     /// the folded names as bytes, one after another, and where each row's starts (one more than rows): the search's
     /// pass as strings took 15 to 20 ms a letter
+    /// a region's name as people write it: Norway's 418 municipalities came with their language's code after the
+    /// name and some in quote marks ("Tromsø nor", "\"Nedre Eiker\" nor" in search and on the card, 2 Dec); no other
+    /// region's name ends so
+    nonisolated static func tidy(_ n: String) -> String {
+        guard n.hasSuffix(" nor") else { return n }
+        return String(n.dropLast(4)).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+    }
     @ObservationIgnored private var nameBytes: [UInt8] = []
     @ObservationIgnored private var nameStart: [Int32] = []
 
@@ -58,7 +65,10 @@ final class RegionIndex {
             }
             if let d = data, let all = try? JSONSerialization.jsonObject(with: d) as? [[Any]] {
                 for r in all {
-                    guard r.count >= 4, let n = r[0] as? String, let p = r[1] as? String, let id = r[3] as? String else { continue }
+                    guard r.count >= 4, var n = r[0] as? String, let p = r[1] as? String, let id = r[3] as? String else { continue }
+                    // (Norway's 418 municipalities came with their language's code after the name and some in quote
+                    // marks, "Tromsø nor" and "\"Nedre Eiker\" nor" in search, 2 Dec)
+                    n = Self.tidy(n)
                     let h = Hit(name: n, place: p, row: (r[2] as? NSNumber)?.intValue ?? 1, id: id, parent: r.count > 4 ? (r[4] as? String ?? "") : "")
                     out.append((n.townFolded, h))
                 }
