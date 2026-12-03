@@ -45,7 +45,21 @@ final class CollectionStore {
             // not "The Historic Centre")
             let bare = head.lowercased().replacingOccurrences(of: "the ", with: "")
             let generic = ["historic centre", "historic center", "old town", "historic town", "old city", "historic city"].contains(bare)
-            return head.count >= 5 && !generic ? head : name
+            guard head.count >= 5 && !generic else { return name }
+            // (the town a name ends on is kept: Modena's cathedral was cut to its first word, Reims' to a name shared with
+            // Paris: the first part and the last, where the parts between are one list joined by and and the last is a name
+            // of one to three words; never a list of places)
+            let parts = name.components(separatedBy: ", ")
+            if cut < name.endIndex, name[cut] == ",", parts.count >= 2, !head.contains(" - "), let last = parts.last,
+               parts.dropFirst().dropLast().allSatisfy({ $0.contains(" and ") }), parts.count <= 3 {
+                let small: Set<String> = ["de", "la", "of", "the", "del", "di", "do", "da", "du", "y", "von", "van", "des", "le", "les", "el", "al"]
+                let words = last.split(separator: " ")
+                if (1...3).contains(words.count), words.first?.first?.isUppercase == true,
+                   words.allSatisfy({ $0.first?.isUppercase == true || small.contains(String($0)) }) {
+                    return head + ", " + last
+                }
+            }
+            return head
         }
         var key: PlaceKey { own.flatMap { PlaceKey($0) } ?? PlaceKey(.thing, "wd:" + id) }
     }
