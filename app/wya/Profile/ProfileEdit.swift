@@ -363,6 +363,8 @@ struct ProfileBadgesList: View {
     @State private var numbers = ProfileNumbers.shared
     @State private var edit = ProfileEdit.shared
     @State private var pos = ScrollPosition(edge: .top)
+    /// more of the grid below the capsule's band (its foot fades out above it)
+    @State private var moreBelow = true
     @Environment(\.dynamicTypeSize) private var typeSize
     private var open: String? {
         get { edit.badge }
@@ -432,7 +434,9 @@ struct ProfileBadgesList: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 8).padding(.bottom, 16)
+            // (40 pt under the last row: at the end its names rest clear of the soft band over the capsule, where
+            // they stood grey)
+            .padding(.top, 8).padding(.bottom, foot > 0 ? 40 : 16)
         }
         .scrollTargetBehavior(.viewAligned)
         .scrollBlur(underTabs: foot > 0)
@@ -441,9 +445,24 @@ struct ProfileBadgesList: View {
         .onChange(of: ScrollTest.shared.y) { _, y in pos.scrollTo(y: y) }
         #endif
         .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Bool.self, of: {
+            // (the rows snap to the top, so the scroll can stop short of its very end: within 24 pt of it is the end)
+            $0.contentOffset.y + $0.containerSize.height - $0.contentInsets.bottom < $0.contentSize.height - 24
+        }) { _, v in if v != moreBelow { withAnimation(Motion.quick) { moreBelow = v } } }
         .modifier(TopBar(title: title, titleY: titleY, top: top))
         .modifier(FootBar(foot: foot)).safeAreaPadding(.horizontal, side)
         .frame(width: width + 2 * side, height: room)
+        // THE GRID'S FOOT (3 Dec): the badges' pictures take no part in Apple's soft edge under the capsule's band, so
+        // a row stood cut by a straight line just over the capsule; while more is below
+        // they fade out over the last 36 pt above the band, and the last row rests whole at the end
+        .mask(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, moreBelow && foot > 0 ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 36)
+                (foot > 0 && moreBelow ? Color.clear : Color.black).frame(height: foot)
+            }
+        }
     }
 
     /// A BADGE'S OWN PAGE: the badge as wide as the page lets it be, its name and level, what you have against the
