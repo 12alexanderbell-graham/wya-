@@ -1229,7 +1229,13 @@ struct SearchResults: View {
         // region of that name in its country, Paris, is shown once, as the region)
         // (the cities of 100,000 and more found, as name and country: a region of one's name is never a small one)
         let cityNamed = Dictionary(townHits.filter { $0.people >= 100_000 }.map { ($0.name.townFolded + "|" + $0.file.lowercased(), $0.people) }, uniquingKeysWith: max)
-        let sameAsRegion = { (t: TownIndex.Hit) in anyRegionHits.contains { $0.place.lowercased() == t.file.lowercased() && $0.name.townFolded == t.name.townFolded } }
+        // (only a region about the town's own size is the town: the Lisbon District, two million people in many towns, stood
+        // alone for "lisbon" and the city of Lisbon was never listed, 3 Dec; Paris the département is Paris the city)
+        let sameAsRegion = { (t: TownIndex.Hit) in anyRegionHits.contains { r in
+            guard r.place.lowercased() == t.file.lowercased(), r.name.townFolded == t.name.townFolded else { return false }
+            let p = RegionIndex.shared.people(r)
+            return p == 0 || p <= 2 * t.people
+        } }
         let fullFold = Self.spelledOut(head.query).townFolded
         let sightNames = Set(thingSights.map { $0.name.townFolded + "|" + $0.file.lowercased() })
         // (the best known sights' own quarter too, up to 200,000 people and within 15 km of the sight: "sagrada" listed
@@ -1364,7 +1370,10 @@ struct SearchResults: View {
                 // (but a big one known so goes before small towns of the name, when nothing is named so itself, 26 Nov:
                 // three American villages had come before Luzern; Bali keeps the island before Bari)
                 let ownNamed = cut.filter { $0.name.townFolded == folded }
-                let otherNamed = cut.filter { $0.name.townFolded != folded && TownIndex.shared.otherNames($0.id).contains(folded) }
+                // (none where a town of 50,000 and more bears the name itself, 3 Dec: "porto" in Portugal listed Bordeaux,
+                // Santana and Nehe, each called Porto somewhere in GeoNames, under Porto)
+                let ownBigNamed = ownNamed.contains { $0.people >= 50_000 }
+                let otherNamed = ownBigNamed ? [] : cut.filter { $0.name.townFolded != folded && TownIndex.shared.otherNames($0.id).contains(folded) }
                 let otherFirst = ownNamed.allSatisfy { $0.people < 50_000 } && !itemHits.prefix(3).contains { $0.item.name.townFolded == folded }
                 // (a small town known so only by another name stays with the rest, 2 Dec: a search for lakes put Uniontown,
                 // 3,309 people, one of whose other names is Lake, above Lakewood and its 155,984)
@@ -1480,9 +1489,11 @@ struct SearchResults: View {
                                     let hit = anyRegionHits.first { $0.key == k }
                                     anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
                                                  // (the region that is a city of its name, the finest of its name there)
-                                                 city: hit.map { r in townHits.contains {
-                                                     $0.people >= 100_000 && $0.file.lowercased() == r.place.lowercased()
-                                                         && $0.name.townFolded == r.name.townFolded }
+                                                 // (and about its size: the Lisbon District is no city, 3 Dec)
+                                                 city: hit.map { r in townHits.contains { t in
+                                                     t.people >= 100_000 && t.file.lowercased() == r.place.lowercased()
+                                                         && t.name.townFolded == r.name.townFolded
+                                                         && { let p = RegionIndex.shared.people(r); return p == 0 || p <= 2 * t.people }() }
                                                      && !anyRegionHits.contains { $0.place == r.place && $0.row > r.row
                                                          && $0.name.townFolded == r.name.townFolded } } ?? false,
                                                  // (only a town that is one of the rows shown: a region beside no town
@@ -1490,7 +1501,14 @@ struct SearchResults: View {
                                                  near: hit.map { r in townHits.contains {
                                                      shown.contains(.town($0.key))
                                                          && $0.file.lowercased() == r.place.lowercased()
-                                                         && Self.fold($0.name).prefix(4) == Self.fold(r.name).prefix(4) } } ?? false)
+                                                         && Self.fold($0.name).prefix(4) == Self.fold(r.name).prefix(4) }
+                                                     // (or beside a region of its country of the same name at another
+                                                     // level, 3 Dec: "porto" listed Porto · Portugal and Oporto ·
+                                                     // Portugal, the city's municipality and its district, as one place
+                                                     // twice; the district is Oporto by its English name)
+                                                     || anyRegionHits.contains { o in
+                                                         o.key != r.key && o.place == r.place && o.row != r.row
+                                                             && o.name.townFolded == r.name.townFolded && shown.contains(.anyRegion(o.key)) } } ?? false)
                                 case .pin(let id): pinRow(PinStore.shared.pin(id), twin: Self.twin(pin: id, in: pinHits))
                                 case .set(let p): setRow(p)
                                 }
@@ -1758,7 +1776,13 @@ struct SearchResults: View {
         let cityKey = { (r: RegionIndex.Hit) in r.name.townFolded + "|" + r.place.lowercased() }
         // (of two regions of a city's name, the finer is the city: the state led over the city, 3 Dec)
         let finest = Dictionary(exact.map { (cityKey($0), $0.row) }, uniquingKeysWith: max)
-        let isCity = { (r: RegionIndex.Hit) in finest[cityKey(r)] == r.row }
+        // (and only one about the city's own size, 3 Dec: the Lisbon District, two million people in many towns, led as
+        // "Lisbon · City" over the city itself)
+        let isCity = { (r: RegionIndex.Hit) in
+            guard finest[cityKey(r)] == r.row else { return false }
+            let p = RegionIndex.shared.people(r), c = cityNamed[cityKey(r)] ?? 0
+            return p == 0 || c == 0 || p <= 2 * c
+        }
         let knownRegions = exact.filter { known.contains(cityKey($0)) && isCity($0) }
         out += knownRegions.map(region)
         // (the big towns of the name and the regions that stand for a big city of it, together by people)

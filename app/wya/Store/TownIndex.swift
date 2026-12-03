@@ -450,10 +450,11 @@ final class TownIndex {
             }
         }
         // exact names, biggest first (the rows are in order of size)
-        let exactAll = (exact + exactAlt).sorted { $0.people > $1.people }
+        let ownBig = exact.contains { $0.people >= 50_000 }
+        let exactAll = (ownBig ? exact : exact + exactAlt).sorted { $0.people > $1.people }
         var seen = Set<String>()
         let numbered = !q.contains(where: \.isNumber)
-        let h = Array((exactAll + home + homeIn + away + awayIn + homeAlt + awayAlt)
+        let h = Array((exactAll + home + homeIn + away + awayIn + homeAlt + awayAlt + (ownBig ? exactAlt : []))
             .filter { seen.insert($0.id).inserted && !(numbered && Self.isDistrict($0.name)) }.prefix(limit))
         last = (q, open, h)
         return h
