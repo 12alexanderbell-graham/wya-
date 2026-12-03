@@ -420,9 +420,7 @@ struct BookOpenView: View {
                                     bk.pages[i].words = BookWords(text: "", tx: p.x, ty: p.y) } }
                                 withAnimation(Motion.quick) { placing = nil; placeAt = nil; placeFrom = nil }
                             }
-                            Text("Drag the words where you want them")
-                                .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
-                                .padding(.leading, 8)
+                            // (no line telling you to drag: "Move the words" was what you picked)
                             Spacer(minLength: 0)
                         }
                         .frame(minHeight: 52)
