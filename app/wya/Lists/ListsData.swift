@@ -834,9 +834,14 @@ extension ListsBook {
     }
     /// gone for good, whichever kind (never the wishlist)
     mutating func delete(_ id: String) {
-        lists.removeAll { $0.id == id && !$0.wish }
+        if lists.first(where: { $0.id == id })?.wish == true { return }
+        lists.removeAll { $0.id == id }
         plans.removeAll { $0.id == id }
         tiers.removeAll { $0.id == id }
         books.removeAll { $0.id == id }
+        // (and every trace of it, as the kind's own delete: its place on the shelf, and the rows of other lists that
+        // held it, never left pointing at nothing)
+        rank[id] = nil
+        for i in lists.indices { lists[i].items.removeAll { $0.k == .mine && $0.ref == id } }
     }
 }

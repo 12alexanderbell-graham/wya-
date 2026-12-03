@@ -208,6 +208,17 @@ struct ListsWater: View {
                 .safeAreaPadding(.horizontal, L.sheetInset + 16)
                 .frame(width: L.W, height: L.H, alignment: .top)
             }
+            // THE PAGE GOES OUT JUST ABOVE THE TABS (3 Dec): with the tabs on the water itself, one glass with the
+            // page, words scrolled on under the circle, square and triangle sat on their line with nothing between;
+            // the page now ends in the same 16 pt soft edge the Map's sheets end in, above the tabs
+            .mask(alignment: .top) {
+                VStack(spacing: 0) {
+                    Rectangle().frame(height: max(0, L.capsule.minY - 24))
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                    Spacer(minLength: 0)
+                }
+                .frame(width: L.W, height: L.H, alignment: .top)
+            }
             // (its circles where every tab's head has them, 16 pt in from the screen: in the shelf's own 24 pt they
             // stood 8 pt in from where they are on the Map and Profile, and jumped as the tabs changed, 25 Nov)
             topRow(w + 16)
