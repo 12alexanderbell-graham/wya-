@@ -228,6 +228,10 @@ struct PlacesSheet: View {
             }
             return own
         }
+        // (a continent picked: only its own, as the caption counts them)
+        if !capitals, id == map.placesSet, let k = map.continent, let sc = map.setCollection, sc.scope == k {
+            return Array(sc.items.lazy.filter { kind == nil || $0.type == kind }.prefix(300))
+        }
         return Array(all.prefix(300))
     }
     /// its country, or the two it lies between; a sea or a range says none
