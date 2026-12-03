@@ -683,15 +683,21 @@ extension PlacePageState.OnePage {
             let knownItems = (CollectionStore.shared.collection(CollectionStore.famousCities)?.items ?? [])
                 .filter { $0.cc.lowercased() == cc.lowercased() }
             let known = knownItems.map { fk($0.name) }
-            if !known.isEmpty {
+            // THEN THE GUIDE'S MAIN CITIES (3 Dec: Thailand's five were Bangkok, Samut Prakan, Mueang Nonthaburi, Chon
+            // Buri and Phra Pradaeng, Bangkok's suburbs by people, and never Chiang Mai): the set of cities people know
+            // has only a few a country, so the cities its guide names as its main ones come next, by people among
+            // themselves (Chiang Mai, Nakhon Ratchasima, Hat Yai, Pattaya), and the rest by people after them
+            let main = Set((((j["guide"] as? [String: Any])?["cities"] as? [[String: Any]]) ?? []).compactMap { ($0["n"] as? String).map(fk) })
+            if !known.isEmpty || !main.isEmpty {
                 // (a known name leads once, for its biggest town, the list being by people: every Washington took
                 // Washington's place, so the US listed New York, then Washington in DC, Utah, Illinois and Pennsylvania,
                 // 26 Nov)
                 var taken = Set<String>()
                 let ranks = out.cities.map { c -> Int in
                     let n = fk(c.name)
-                    guard let r = known.firstIndex(of: n), taken.insert(n).inserted else { return Int.max }
-                    return -knownItems[r].fame
+                    guard taken.insert(n).inserted else { return Int.max }
+                    if let r = known.firstIndex(of: n) { return -knownItems[r].fame - 1_000_000 }
+                    return main.contains(n) ? 0 : Int.max
                 }
                 out.cities = out.cities.enumerated().sorted { a, b in
                     let x = ranks[a.offset], y = ranks[b.offset]
@@ -1740,9 +1746,10 @@ extension PlacePageState {
             // A BOROUGH BY ITS OTHER NAMES (Mexico's fourth city was Iztapalapa, a borough of Mexico City,
             // with Gustavo A. Madero and Coyoacán further down): a place that another of its names calls a borough,
             // district or ward ("Delegación Iztapalapa", "Khet Bang Khae", "Ota-ku", "Borough of Brooklyn"), next to a
-            // city at least twice its size; or a plain place inside a capital that is its own region, within 12 km of
-            // its middle and a quarter of its size or less (Coyoacán, Hanoi's wards). A city of its own beside a
-            // bigger one (Niterói, Guarulhos, Omdurman, Amadora) has neither.
+            // city at least twice its size; or a plain place or a district's seat inside a capital that is its own
+            // region, within 12 km of its middle and a quarter of its size or less (Coyoacán; Hanoi's Đống Đa and
+            // Hoàn Kiếm; Bangkok's Chatuchak; Tokyo's Minato and Nakano). A city of its own beside a bigger one
+            // (Niterói, Guarulhos, Omdurman, Amadora, Leganés) has neither.
             let fc = t["fc"] as? String ?? ""
             if !["PPLA", "PPLC"].contains(fc), let ll = t["ll"] as? [NSNumber], ll.count == 2 {
                 let p = (t["p"] as? NSNumber)?.doubleValue ?? 0
@@ -1750,7 +1757,7 @@ extension PlacePageState {
                 if let re = districtName, let alts = t["alt"] as? [String],
                    alts.contains(where: { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }),
                    big.contains(where: { $0.n != f && $0.p >= p * 2 && km(lat, lon, $0.lat, $0.lon) < 20 }) { return false }
-                if fc == "PPL", let r = t["r"] as? String,
+                if fc == "PPL" || fc == "PPLA2", let r = t["r"] as? String,
                    capitals.contains(where: { $0.r == r && $0.p >= p * 4 && km(lat, lon, $0.lat, $0.lon) < 12 }) { return false }
             }
             if (t["fc"] as? String) == "PPL", let p = (t["p"] as? NSNumber)?.doubleValue,
