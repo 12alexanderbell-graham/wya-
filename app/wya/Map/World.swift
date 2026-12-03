@@ -138,15 +138,18 @@ nonisolated final class World: @unchecked Sendable {
         namesLock.lock(); defer { namesLock.unlock() }
         if let n = madeNames { return n }
         var out = [[String]](repeating: [], count: places.count)
+        var raw = [[String]](repeating: [], count: places.count)
         if let url = Bundle.main.url(forResource: "place-names", withExtension: "json"),
            let d = try? Data(contentsOf: url),
            let m = try? JSONDecoder().decode([String: [String]].self, from: d) {
             for (id, names) in m {
                 guard let i = placeIndex[id] else { continue }
                 out[i] = names.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+                raw[i] = names
             }
         }
         madeNames = out
+        madeRaw = raw
         return out
     }
     /// the names above only once worked out: nil while the background task holds the lock or has not run (the main
@@ -156,8 +159,16 @@ nonisolated final class World: @unchecked Sendable {
         defer { namesLock.unlock() }
         return madeNames
     }
+    /// the same names as written (Côte Française des Somalis), side by side with the folded ones, so search can say
+    /// which name found a place; nil until worked out, as above
+    var otherLanguageNamesAsWrittenIfReady: [[String]]? {
+        guard namesLock.try() else { return nil }
+        defer { namesLock.unlock() }
+        return madeRaw
+    }
     private let namesLock = NSLock()
     private var madeNames: [[String]]?
+    private var madeRaw: [[String]]?
 
     /// each place's names folded for search (case and accents gone), made once on first use, not per keystroke:
     /// its own name first, then its official name and other names

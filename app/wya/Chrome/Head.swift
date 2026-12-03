@@ -2507,6 +2507,16 @@ struct SearchResults: View {
         for (k, f) in n.dropFirst().enumerated() where k < originals.count {
             if f.hasPrefix(q) || Self.words(f).contains(where: { $0.hasPrefix(q) }) { return originals[k] }
         }
+        // FOUND BY A NAME IN ANOTHER LANGUAGE OR AN OLD ONE: that name, as written, so the row says why it is there
+        // ("cote" listed Djibouti with no word, found by "Côte Française des Somalis", 3 Dec). The same rule as the
+        // match itself: four letters, or a name in another script; never for a name people type for it (UK)
+        if q.count >= 4 || q.unicodeScalars.contains(where: { $0.value > 0x24F }),
+           w.aliases[q].flatMap({ w.placeIndex[$0] }) != i,
+           let more = w.otherLanguageNamesIfReady, let raw = w.otherLanguageNamesAsWrittenIfReady,
+           i < more.count, i < raw.count,
+           let k = more[i].firstIndex(where: { $0.hasPrefix(q) }), k < raw[i].count {
+            return raw[i][k]
+        }
         return nil
     }
 
