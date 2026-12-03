@@ -68,6 +68,15 @@ final class CollectionStore {
             // not "The Historic Centre")
             let bare = head.lowercased().replacingOccurrences(of: "the ", with: "")
             let generic = ["historic centre", "historic center", "old town", "historic town", "old city", "historic city"].contains(bare)
+            // (a long one whose place is named only at its end: its kind of place and that place, short enough for a card)
+            let kindWith = ["historic centre", "historic center", "old town", "historic town", "old city", "historic city"].first { bare.hasPrefix($0 + " with ") }
+            if let k = generic ? bare : kindWith, name.count > 60,
+               let m = name.range(of: #"\b(on|of|in) (the )?(Island of )?[A-Z][\p{L}'-]+$"#, options: .regularExpression) {
+                let place = name[m].replacingOccurrences(of: #"^(on|of|in) (the )?(Island of )?"#, with: "", options: .regularExpression)
+                // (each word with its capital)
+                let title = k.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+                return title + " of " + place
+            }
             guard head.count >= 5 && !generic else { return name }
             // (the town a name ends on is kept: Modena's cathedral was cut to its first word, Reims' to a name shared with
             // Paris: the first part and the last, where the parts between are one list joined by and and the last is a name
