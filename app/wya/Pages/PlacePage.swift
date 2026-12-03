@@ -1997,7 +1997,23 @@ extension PlacePageState {
            line.range(of: #"\b(tourism|with children|itinerary|cuisine|nightlife|shopping|festivals|travel)$"#, options: [.regularExpression, .caseInsensitive]) != nil {
             return readyLine("", wd: wd)
         }
-        let text = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : line
+        // (a row that is only its town, the guide having no words for it: the town, then the thing's own line)
+        if head == nil, !places.isEmpty, places.contains(line) {
+            let town = line.replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression)
+            guard !wd.isEmpty, let t = ThingStore.shared.thing("wd:" + wd)?.thing, !t.line.isEmpty else { return town }
+            return town + " · " + t.line.prefix(1).uppercased() + t.line.dropFirst()
+        }
+        var text = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : line
+        // (a ready-made row is cut at the guide's first ". ", which may be an abbreviation's: an "e.g." clause goes, its
+        // sentence kept; a line ending on any other short form keeps only the whole sentences before it, else none, so
+        // the thing's own line shows)
+        text = text.replacingOccurrences(of: #"\s*(\s[–—-]|,|\()\s*(e\.g|i\.e)\.$"#, with: ".", options: .regularExpression)
+        if text.range(of: #"(\s(St|Mt|Dr|Mr|Mrs|Prof|No|ca|approx|incl|e\.g|i\.e|[A-HJ-UW-Z]))\.$"#, options: .regularExpression) != nil {
+            // (the last stop that ends a sentence, not another short form's)
+            let ends = (try? NSRegularExpression(pattern: #"(?<!\b(St|Mt|Dr|Mr|Mrs|No|ca|[A-Z]))\.\s"#))?
+                .matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
+            text = ends.last.flatMap { Range($0.range, in: text) }.map { String(text[..<$0.lowerBound]) + "." } ?? ""
+        }
         // (a row with no place is a guide's own words, which may start small where its link was: "depict the stories…")
         var desc = withoutHoles(text)
         if desc.isEmpty, !wd.isEmpty, let t = ThingStore.shared.thing("wd:" + wd)?.thing, !t.line.isEmpty { desc = t.line.prefix(1).uppercased() + t.line.dropFirst() }
