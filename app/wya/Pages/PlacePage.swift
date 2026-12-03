@@ -3461,6 +3461,19 @@ private struct ActivitiesList: View {
     /// the page's country (its things' photos, its flag where a sight has none)
     var country = ""
     @State private var shown = PlacePageState.rowsFirst
+    /// each row's frame on screen, for its page to grow out of (a plain box: scrolling redraws nothing)
+    @State private var frames = RowFrames()
+    final class RowFrames { var at: [String: CGRect] = [:] }
+
+    /// A ROW THAT IS A KNOWN SIGHT OPENS ITS PAGE (3 Dec walk: Kyoto's Daigo-ji did nothing when tapped, where a
+    /// Highlights card, a region or a city pushes its own page, 16.2): pushed on top, growing out of the row
+    private func open(_ a: PlacePageState.Activity) {
+        guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { return }
+        let q = wd.hasPrefix("wd:") ? String(wd.dropFirst(3)) : wd
+        ThingStore.shared.load(country)
+        PlacePageState.shared.push(PlaceKey(.thing, "wd:" + q), name: a.name, what: t.cardLine(""), country: country,
+                                   from: frames.at[a.name] ?? .zero, photo: PlacePageState.photo(t.photo))
+    }
 
     var body: some View {
         // (searched by the head's field, one search per screen)
@@ -3493,6 +3506,10 @@ private struct ActivitiesList: View {
                 // after a two-line one sat 10 pt nearer than the others)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] f in frames.at[a.name] = f }
+                .onTapGesture { open(a) }
+                .accessibilityAddTraits(a.wd != nil ? .isButton : [])
                 .transition(.identity)
             }
             if rows.count > limit {
