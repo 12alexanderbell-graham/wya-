@@ -925,29 +925,55 @@ final class MapController {
         // a small one: its own shapes say where it is and how big (read off the main thread, a few KB)
         // (a middling one too, but only to find land the world's drawing has none of: the Marshall Islands opened on
         // the three atolls the world file knows)
-        guard let asked = continentK, asked >= baseKMax * 0.02 else { return }
+        guard let asked = continentK else { return }
+        let middling = asked >= baseKMax * 0.02
         let small = asked >= baseKMax * 0.1
         let id = w.places[i].id.lowercased()
         // (a place with no regions: Gibraltar, Clipperton, the Cocos Islands; its own shape is the detailed map's,
         // which is on screen once the flight has landed)
-        guard let row = RegionCatalog.shared.first(id)?.row else { frameByDetail(i, world: f, asked: asked, tries: 6); return }
+        guard let row = RegionCatalog.shared.first(id)?.row else {
+            if middling { frameByDetail(i, world: f, asked: asked, tries: 6) }
+            return
+        }
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let file = RegionCatalog.shared.file(id, row: row) else { return }
             var boxes: [SIMD4<Float>] = []
+            // each region's own main land (its biggest piece)
+            var mains: [String: SIMD4<Float>] = [:]
+            func area(_ b: SIMD4<Float>) -> Float { (b.z - b.x) * (b.w - b.y) }
             for u in file.units { for ring in u.rings where ring.count >= 3 {
                 var b = SIMD4<Float>(.greatestFiniteMagnitude, .greatestFiniteMagnitude, -.greatestFiniteMagnitude, -.greatestFiniteMagnitude)
                 for p in RegionScene.project(ring) { b = SIMD4(min(b.x, p.x), min(b.y, p.y), max(b.z, p.x), max(b.w, p.y)) }
                 boxes.append(b)
+                if mains[u.id].map({ area($0) < area(b) }) ?? true { mains[u.id] = b }
             } }
-            guard let g = World.gather(boxes, cut: true) else { return }
-            let box = SIMD4<Double>(Double(g.x), Double(g.y), Double(g.z), Double(g.w))
-            await MainActor.run {
+            // (a middling place: its regions' own shapes say where it is; a big one keeps the world's frame)
+            var box: SIMD4<Double>
+            if middling {
+                guard let g = World.gather(boxes, cut: true) else { return }
+                box = SIMD4<Double>(Double(g.x), Double(g.y), Double(g.z), Double(g.w))
+            } else { box = f }
+            // EVERY REGION ON SCREEN BY ITS MAIN LAND (3 Dec): Japan's frame, the world's, left Okinawa, one of its 47
+            // prefectures, under the water; a region's biggest piece within a third of the country's size of it is
+            // framed too (Okinawa Island, not the Yaeyama or Bonin Islands; Spain's Canaries, farther, stay off)
+            let reach = max(box.z - box.x, box.w - box.y) / 3
+            let base = box
+            var added = false
+            for b in mains.values {
+                let m = SIMD4<Double>(Double(b.x), Double(b.y), Double(b.z), Double(b.w))
+                guard m.x < base.x || m.y < base.y || m.z > base.z || m.w > base.w else { continue }
+                let dx = max(base.x - m.z, 0, m.x - base.z), dy = max(base.y - m.w, 0, m.y - base.w)
+                guard (dx * dx + dy * dy).squareRoot() <= reach else { continue }
+                box = SIMD4(min(box.x, m.x), min(box.y, m.y), max(box.z, m.z), max(box.w, m.w))
+                added = true
+            }
+            await MainActor.run { [box] in
                 // (shapes that lie where the world's drawing does: the two boxes meet)
                 guard let self, box.x < box.z, box.x <= f.z, box.z >= f.x, box.y <= f.w, box.w >= f.y else { return }
-                guard small || box.z - box.x > 1.5 * (f.z - f.x) || box.w - box.y > 1.5 * (f.w - f.y) else { return }
+                guard small || added || (middling && (box.z - box.x > 1.5 * (f.z - f.x) || box.w - box.y > 1.5 * (f.w - f.y))) else { return }
                 self.trueFrames[i] = box
                 #if DEBUG
-                NSLog("wya trueframe %@ world %@ own %@ focus %d k %.0f asked %.0f", id, String(describing: f), String(describing: box), self.focusPlace ?? -1, self.continentK ?? 0, asked)
+                NSLog("wya trueframe %@ world %@ own %@ focus %d k %.0f asked %.0f added %d", id, String(describing: f), String(describing: box), self.focusPlace ?? -1, self.continentK ?? 0, asked, added ? 1 : 0)
                 #endif
                 // (the same box, as near as makes no difference on the screen: the flight under way is the right one)
                 let same = abs(box.x - f.x) + abs(box.z - f.z) + abs(box.y - f.y) + abs(box.w - f.w) < 2 / asked
