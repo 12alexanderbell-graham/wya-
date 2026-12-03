@@ -2772,11 +2772,15 @@ private struct PageLayer: View {
                 // first card was the same Mount Fuji photo as right above it, 26 Nov walk)
                 // (and a card of the sight the top photo is of, another photo of it: a city's top photo of its cathedral
                 // was followed by a first card of the same cathedral)
+                // (the very same photo to the end; one only named in the top photo's file second, after one new card, 3 Dec:
+                // Barcelona's top photo is filed as an aerial view of the Sagrada Família, a speck in a view of the city,
+                // and its best known sight went to the end of the row)
                 if let f = page.facts, !f.highlights.isEmpty {
-                    let again = { (h: PlacePageState.Highlight) in
-                        f.photo != nil && (PlacePageState.photo(h.photo) == f.photo || Self.pictures(f.photo!, h.name, page: page.name))
-                    }
-                    highlights(f.highlights.filter { !again($0) } + f.highlights.filter(again), title: f.highlightsTitle, L: L).id("highlights")
+                    let same = { (h: PlacePageState.Highlight) in f.photo != nil && PlacePageState.photo(h.photo) == f.photo }
+                    let named = { (h: PlacePageState.Highlight) in f.photo != nil && !same(h) && Self.pictures(f.photo!, h.name, page: page.name) }
+                    let fresh = f.highlights.filter { !same($0) && !named($0) }
+                    highlights(Array(fresh.prefix(1)) + f.highlights.filter(named) + fresh.dropFirst() + f.highlights.filter(same),
+                               title: f.highlightsTitle, L: L).id("highlights")
                 }
                 // ("lists": where the head's search takes the page, the first of its long lists) (where the first
                 // long list starts: the head's search brings its title under the field)
