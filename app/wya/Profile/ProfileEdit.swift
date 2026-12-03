@@ -122,6 +122,8 @@ extension ColourPick {
 /// there are more than two; under them the colour picker and the strength, the page behind following the finger
 /// (its suggested colour your picture's)
 struct ProfileGroundSheet: View {
+    /// the words at the sliders' ends: one width, grown with the text size (a fixed 50 pt broke "Strong" into "Stron / g" at the largest sizes, 3 Dec)
+    @ScaledMetric(relativeTo: .subheadline) private var endW: CGFloat = 50
     let width: CGFloat
     @State private var store = ProfileStore.shared
     @State private var at = 0
@@ -197,9 +199,9 @@ struct ProfileGroundSheet: View {
         Slider(value: Binding(get: { store.me[keyPath: k] ?? 0.5 }, set: { v in store.set({ $0[keyPath: k] = v }, keep: false) }),
                in: 0 ... 1) { Text(name) } minimumValueLabel: {
             // (the words at both ends one width, so the three tracks start and end on one line)
-            Text(lo).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: 50, alignment: .leading)
+            Text(lo).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).frame(width: endW, alignment: .leading)
         } maximumValueLabel: {
-            Text(hi).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: 50, alignment: .trailing)
+            Text(hi).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).frame(width: endW, alignment: .trailing)
         } onEditingChanged: { on in
             if !on { store.set({ $0[keyPath: k] = store.me[keyPath: k] ?? 0.5 }, keep: true) }
         }
@@ -352,6 +354,7 @@ struct ProfileBadgesList: View {
     @State private var numbers = ProfileNumbers.shared
     @State private var edit = ProfileEdit.shared
     @State private var pos = ScrollPosition(edge: .top)
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var open: String? {
         get { edit.badge }
         nonmutating set { edit.badge = newValue }
@@ -396,15 +399,17 @@ struct ProfileBadgesList: View {
     }
 
     private var grid: some View {
-        let cols = 3, gap: CGFloat = 12
+        // (two to a row at the accessibility text sizes: in a third of the width the names broke inside words,
+        // "Lan-guages", "Alpha-bets", and "Four hemisp…" was cut, 3 Dec)
+        let cols = typeSize.isAccessibilitySize ? 2 : 3, gap: CGFloat = 12
         let cell = (width - CGFloat(cols - 1) * gap) / CGFloat(cols)
         return ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: gap, alignment: .top), count: cols), spacing: 20) {
                 ForEach(all) { b in
                     VStack(spacing: 8) {
                         BadgeArtView(badge: b, size: min(88, cell - 8), trim: true)
-                        Text(b.name).font(.subheadline).foregroundStyle(Palette.ink)
-                            .multilineTextAlignment(.center).lineLimit(2)
+                        Text(PlacePageState.curled(b.name)).font(.subheadline).foregroundStyle(Palette.ink)
+                            .multilineTextAlignment(.center).lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                             // (a name may use half the gap on each side: "The Mediterranean" went onto two lines in
                             // its 128 pt cell while every other name was one; never smaller type, 25 Nov)
                             .frame(width: cell + gap)
@@ -458,7 +463,22 @@ struct ProfileBadgesList: View {
                     .monospacedDigit()
                     .padding(.top, 20)
                 // THE FIVE LEVELS, each its number over its name: reached in black, still to come at 50%
-                if b.steps.count == 5 {
+                if b.steps.count == 5, typeSize.isAccessibilitySize {
+                    // (at the accessibility text sizes one level a line, its name and its number: five across, a fifth
+                    // of the width broke "10,000 km" inside its digits, 3 Dec)
+                    VStack(spacing: 8) {
+                        ForEach(0..<5, id: \.self) { i in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(Badges.levelName[i + 1]).font(.subheadline)
+                                Spacer(minLength: 8)
+                                Text(Self.value(b, b.steps[i])).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
+                            }
+                            .foregroundStyle(Palette.ink.opacity(b.level > i ? 1 : 0.5))
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .padding(.top, 28)
+                } else if b.steps.count == 5 {
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(0..<5, id: \.self) { i in
                             VStack(spacing: 2) {
@@ -478,10 +498,11 @@ struct ProfileBadgesList: View {
                 }
                 // THE PLACES IT IS ABOUT: yours in black, the rest at 50%
                 if !names.isEmpty, names.count <= 80 {
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                    // (one column at the accessibility text sizes, so a name is never cut short)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2),
                               alignment: .leading, spacing: 12) {
                         ForEach(names, id: \.0) { cc, n in
-                            Text(n).font(.body).lineLimit(1)
+                            Text(n).font(.body).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 .foregroundStyle(Palette.ink.opacity(mine.contains(cc) ? 1 : 0.5))
                                 .accessibilityLabel(n + (mine.contains(cc) ? ", stamped" : ", not yet"))
                         }
