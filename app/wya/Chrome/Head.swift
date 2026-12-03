@@ -1198,8 +1198,12 @@ struct SearchResults: View {
         let kindWords: Set<Substring> = ["islands", "island", "isles", "republic", "united", "states", "kingdom", "federated",
                                          "democratic", "new", "saint", "st", "of", "and", "the", "territory", "territories", "city"]
         let countryWords = typedFold.count < 3 ? [] : hits.filter { i in
-            !countryStarts0.contains(i) && (w0.map { $0.places[i].n.townFolded.split(whereSeparator: { !$0.isLetter }).dropFirst()
-                .contains { !kindWords.contains($0) && $0.hasPrefix(typedFold) } } ?? false)
+            // (its second word, or one straight after "and")
+            guard !countryStarts0.contains(i), let w = w0 else { return false }
+            let ws = w.places[i].n.townFolded.split(whereSeparator: { !$0.isLetter })
+            return ws.indices.dropFirst().contains { k in
+                (k == 1 || ws[k - 1] == "and") && !kindWords.contains(ws[k]) && ws[k].hasPrefix(typedFold)
+            }
         }
         let countryStarts = countryStarts0 + countryWords
         let countryOthers = hits.filter { !countryStarts.contains($0) }
