@@ -816,7 +816,7 @@ extension PlacePageState.OnePage {
             }.sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
             .map(\.element).prefix(2)
             let firsts = lead.map { o in
-                let l = PlacePageState.brief(o.line, 60)
+                let l = PlacePageState.phrase(o.line, 76)
                 return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
             let leadNames = firsts.map { $0.name.townFolded }
@@ -846,7 +846,7 @@ extension PlacePageState.OnePage {
             }.enumerated().sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
             .map(\.element).prefix(8 - out.highlights.count)
             out.highlights += more.map { o in
-                let l = PlacePageState.brief(o.line, 60)
+                let l = PlacePageState.phrase(o.line, 76)
                 return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
         }
@@ -1036,7 +1036,7 @@ extension PlacePageState.OnePage {
         }
         // (after the city's best known sight: Paris opened on the Île de la Cité before the Eiffel Tower)
         var all = picks.map { o in
-            let l = PlacePageState.brief(o.line, 60)
+            let l = PlacePageState.phrase(o.line, 76)
             return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
         }
         all.insert(contentsOf: extra, at: min(1, all.count))
@@ -1171,7 +1171,7 @@ extension PlacePageState.OnePage {
             .prefix(8)
             var all: [PlacePageState.Highlight] = picks.map { o in
                 // (Wikidata's line starts small,: a capital, as a sentence under a name)
-                let l = PlacePageState.brief(o.line, 60)
+                let l = PlacePageState.phrase(o.line, 76)
                 return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
             let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
@@ -2279,6 +2279,18 @@ extension PlacePageState {
         let head = String(s.prefix(n))
         if let r = head.range(of: ". ", options: .backwards) { return String(head[..<r.lowerBound]) + "." }
         return head
+    }
+    /// A line held to n letters (76: two lines of a Highlights card) by ending at its last whole phrase rather than
+    /// cutting it mid-way; only a line with no phrase to end at goes to brief.
+    nonisolated static func phrase(_ s: String, _ n: Int) -> String {
+        guard s.count > n else { return s }
+        let head = String(s.prefix(n))
+        for sep in [". ", ", ", " – ", " - ", " (", " located ", " which ", " that "] {
+            if let r = head.range(of: sep, options: .backwards), head.distance(from: head.startIndex, to: r.lowerBound) >= n / 3 {
+                return String(head[..<r.lowerBound])
+            }
+        }
+        return brief(s, n)
     }
     /// A ROW'S LINE CUT TO WHAT TWO LINES HOLD, AT A SENTENCE OR A WORD (the row cut it itself, in the middle of a
     /// word:): whole sentences while they fit; a first sentence too long is cut at its last whole word, with the mark
