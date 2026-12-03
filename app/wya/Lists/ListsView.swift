@@ -856,7 +856,11 @@ struct ListsWater: View {
             if mark != nil || cc != nil {
                 Group {
                     if let mark { mark }
-                    else if let cc, let f = Flags.row(cc.lowercased()) { f.resizable().interpolation(.high).frame(width: 28, height: 21) } else { Color.clear }
+                    // (the rounded square the lists' own rows have, never a 4:3 beside them: 26 Nov, two shapes on one page)
+                    else if let cc, let f = Flags.square(cc.lowercased()) {
+                        f.resizable().interpolation(.high).scaledToFill().frame(width: 28, height: 28)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    } else { Color.clear }
                 }
                 .frame(width: mark == nil ? 28 : 46, height: 28)
             }
@@ -1876,8 +1880,9 @@ struct TierPage: View {
     private func chip(_ n: String) -> some View {
         HStack(spacing: 6) {
             // (a place keeps its flag in the tier list)
-            if let cc = t.cc[n], let f = Flags.row(cc.lowercased()) {
-                f.resizable().interpolation(.high).frame(width: 20, height: 15)
+            if let cc = t.cc[n], let f = Flags.square(cc.lowercased()) {
+                f.resizable().interpolation(.high).scaledToFill().frame(width: 20, height: 20)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
             Text(n).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
         }
