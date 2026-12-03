@@ -33,7 +33,15 @@ struct RegionsMenu: View {
                 LazyVStack(spacing: 0) {
                     Color.clear.frame(height: 0).id("top")
                     if rows.isEmpty, found.isEmpty, !query.isEmpty { missRow }
-                    ForEach(rows) { r in row(r) }
+                    // (the countries you know first, then every other by name: with nothing between them the list
+                    // read as the alphabet starting again after the United States, Abkhazia under it, 3 Dec; one empty
+                    // row's height where each group starts, as Map settings keeps a gap between its groups, so the
+                    // rows still rest whole)
+                    let starts = query.isEmpty ? Self.groupStarts(rows) : []
+                    ForEach(rows) { r in
+                        if starts.contains(r.id) { Color.clear.frame(height: Self.rowH).accessibilityHidden(true) }
+                        row(r)
+                    }
                     // the regions anywhere whose name matches, under the countries (as the map's own search finds
                     // them): Bavaria from the list opens Germany's map on Bavaria
                     ForEach(found, id: \.key) { h in regionRow(h) }
@@ -94,15 +102,26 @@ struct RegionsMenu: View {
     /// THE COUNTRIES YOU KNOW FIRST: the countries you have stamped regions in lead, the most first; then the
     /// countries you have stamped; then every other, by name. Each group keeps the list's own A to Z within it
     static func yoursFirst(_ rows: [RegionsMenuModel.Row]) -> [RegionsMenuModel.Row] {
-        let rank = { (r: RegionsMenuModel.Row) -> Int in
-            r.count > 0 ? 0 : MarkStore.shared.state(.country(r.id)).stamped ? 1 : 2
-        }
         return rows.enumerated().sorted { a, b in
             let ra = rank(a.element), rb = rank(b.element)
             if ra != rb { return ra < rb }
             if ra == 0, a.element.count != b.element.count { return a.element.count > b.element.count }
             return a.offset < b.offset
         }.map(\.element)
+    }
+
+    /// the first row of each of yoursFirst's groups after the first (where the order starts again)
+    static func groupStarts(_ rows: [RegionsMenuModel.Row]) -> Set<String> {
+        var out = Set<String>(), last: Int?
+        for r in rows {
+            let k = rank(r)
+            if let l = last, l != k { out.insert(r.id) }
+            last = k
+        }
+        return out
+    }
+    static func rank(_ r: RegionsMenuModel.Row) -> Int {
+        r.count > 0 ? 0 : MarkStore.shared.state(.country(r.id)).stamped ? 1 : 2
     }
 
     /// regions of every place whose name matches what was typed (the index the map's search reads)
