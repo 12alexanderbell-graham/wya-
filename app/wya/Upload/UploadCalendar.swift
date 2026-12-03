@@ -381,7 +381,8 @@ struct UploadCalendar: View {
                     }
                     .frame(width: side, height: side)
                     .clipShape(shape)
-                    .opacity(0.25)
+                    // (at the app's one half, as the review's dropped flags)
+                    .opacity(0.5)
                 }
                 if off {
                     // crossed out: one line corner to corner

@@ -592,16 +592,9 @@ struct DetailsSheet: View {
                     .contentTransition(out ? .identity : .interpolate)
                     .accessibilityAddTraits(on ? .isHeader : [])
                 Spacer(minLength: 8)
-                // one mark, not two swapped: the plus turns an eighth into the × while its black circle grows
-                // under it from the middle, the plus white where the circle is (two marks swapped sat apart while
-                // the row moved, the leaving one where the row had been)
-                let disc = Circle().frame(width: 24, height: 24).scaleEffect(on ? 1 : 0.01)
-                ZStack {
-                    disc.foregroundStyle(Palette.ink)
-                    Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
-                    Icon5Still(key: "plus", progress: 0, ink: Palette.white, size: 17).mask(disc)
-                }
-                .scaleEffect(on ? 13 / 17 * 1.25 : 1)
+                // one mark, not two swapped: the plus turns an eighth into the × (two marks swapped sat apart while
+                // the row moved, the leaving one where the row had been); no circle under it, nothing grows from a point
+                Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
                 .rotationEffect(.degrees(on ? 45 : 0))
                 .frame(width: 44, height: 44)
                 .opacity(out ? 0 : 1)

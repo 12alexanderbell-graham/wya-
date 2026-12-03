@@ -226,7 +226,7 @@ struct BookPageView: View {
                     if !words.isEmpty || !place.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             if !place.isEmpty {
-                                Text(place).font(.footnote.weight(.semibold)).foregroundStyle(Palette.white.opacity(0.85))
+                                Text(place).font(.footnote.weight(.semibold)).foregroundStyle(Palette.white)
                             }
                             if !words.isEmpty {
                                 Text(words).font(.body.weight(.semibold)).foregroundStyle(Palette.white)
