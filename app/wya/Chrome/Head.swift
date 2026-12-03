@@ -1121,6 +1121,9 @@ struct SearchResults: View {
         let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? RegionIndex.shared.hits(head.query).filter {
             ($0.row < 2 || regionTyped.count >= 4 || $0.name.townFolded == regionTyped)
                 && !territoryNames.contains($0.name.townFolded + "|" + $0.place.lowercased())
+                // (never a region inside one of its own name, the same place again, 3 Dec: "berlin" listed the state
+                // Berlin and below it "Berlin, Berlin", its one district; Hamburg, Vienna the same)
+                && ($0.parent.isEmpty || $0.parent.townFolded != $0.name.townFolded)
         } : [] }
         // (two sights at most, the known ones, after the countries; a sight found means no country) (sights only:
         // landmarks, mountains, water, nature, spots, never a station, an airport or a hotel; a region named as typed
