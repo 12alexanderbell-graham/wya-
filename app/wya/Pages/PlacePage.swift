@@ -1382,6 +1382,28 @@ extension PlacePageState.OnePage {
                 }
                 return odd
             }
+            // (not on a speck of it far out at sea: a sight more than eight times its main land's width from that land,
+            // and over 500 km, is left out; islands a few widths out stay)
+            let main = rings.max { a, b in
+                func size(_ r: [SIMD2<Double>]) -> Double {
+                    guard r.count > 2 else { return 0 }
+                    var s = 0.0
+                    for i in r.indices { let p = r[i], q = r[(i + 1) % r.count]; s += p.x * q.y - q.x * p.y }
+                    return abs(s)
+                }
+                return size(a) < size(b)
+            } ?? []
+            let lo = main.reduce(SIMD2<Double>(.infinity, .infinity)) { SIMD2(min($0.x, $1.x), min($0.y, $1.y)) }
+            let hi = main.reduce(SIMD2<Double>(-.infinity, -.infinity)) { SIMD2(max($0.x, $1.x), max($0.y, $1.y)) }
+            func farOut(_ p0: SIMD2<Double>) -> Bool {
+                guard main.count > 2 else { return false }
+                let p = east && p0.x < 0 ? SIMD2(p0.x + 360, p0.y) : p0
+                let k = cos((lo.y + hi.y) / 2 * .pi / 180) * 111.2
+                let width = ((hi.x - lo.x) * k * (hi.x - lo.x) * k + (hi.y - lo.y) * 111.2 * (hi.y - lo.y) * 111.2).squareRoot()
+                let dx = max(lo.x - p.x, 0, p.x - hi.x) * k, dy = max(lo.y - p.y, 0, p.y - hi.y) * 111.2
+                let off = (dx * dx + dy * dy).squareRoot()
+                return off > 500 && off > 8 * width
+            }
             let picks = (ThingStore.shared.things(cc) ?? []).enumerated().filter { _, o in
                 !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil && !["station", "stay", "route", "event", "city", "area"].contains(o.kindName)
                     // (no river flowing through, no town filed as a sight, no name a card cannot hold, as a country's)
@@ -1395,7 +1417,7 @@ extension PlacePageState.OnePage {
             .map(\.element)
             .lazy.filter { o in
                 let ll = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
-                return inside(SIMD2(ll.lon, ll.lat))
+                return inside(SIMD2(ll.lon, ll.lat)) && !farOut(SIMD2(ll.lon, ll.lat))
             }
             .prefix(8)
             var all: [PlacePageState.Highlight] = picks.map { o in
@@ -1409,7 +1431,7 @@ extension PlacePageState.OnePage {
                 (CollectionStore.shared.collection(id)?.items ?? []).filter { i in
                     guard i.fame == 3, !i.photo.isEmpty, i.cc == cc.lowercased() || i.ccs.contains(cc.lowercased()) else { return false }
                     let ll = EqualEarth.unproject(SIMD2(Double(i.at.x), Double(i.at.y)))
-                    return inside(SIMD2(ll.lon, ll.lat)) && PlacePageState.photo(i.photo) != nil && ThingStore.shared.thing("wd:" + i.id) == nil
+                    return inside(SIMD2(ll.lon, ll.lat)) && !farOut(SIMD2(ll.lon, ll.lat)) && PlacePageState.photo(i.photo) != nil && ThingStore.shared.thing("wd:" + i.id) == nil
                 }
             }.filter { seen.insert($0.id).inserted }.prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
                 let name: String = PlacePageState.upFirst(i.name)
