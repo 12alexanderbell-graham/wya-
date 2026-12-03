@@ -45,6 +45,9 @@ enum Flags {
     /// and the stars' layouts and could not hold Nepal); the square only where there is no 4:3 one. Circles and
     /// covers keep the square, which they fill.
     static func row(_ id: String) -> Image? { wide(id) ?? square(id) }
+    /// a flag that fills its rectangle, so a hairline at its edge follows its own shape; Nepal's pennants do not, and a
+    /// rectangle drawn round them is a box of nothing (14 Sep: a grey outline of a normal flag with Nepal inside it)
+    static func edged(_ id: String) -> Bool { id.lowercased() != "np" }
 
     /// the place's 4:3 flag (pages, Part 16; cards, Part 7), or nil if there is none
     static func wide(_ id: String) -> Image? {

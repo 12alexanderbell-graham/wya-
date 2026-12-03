@@ -502,7 +502,7 @@ struct FlagRect: View {
             if let f = Flags.row(cc.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
         }
         .frame(width: width, height: width * 0.75)
-        .overlay { Rectangle().strokeBorder((onBand ? Palette.white : Palette.ink).opacity(0.18), lineWidth: 0.5) }
+        .overlay { if Flags.edged(cc) { Rectangle().strokeBorder((onBand ? Palette.white : Palette.ink).opacity(0.18), lineWidth: 0.5) } }
         .accessibilityHidden(true)
     }
 }

@@ -1632,9 +1632,10 @@ struct SearchResults: View {
                     if let f = pl.flatMap({ Flags.row($0.id) }) { f.resizable().interpolation(.high) } else { Color.clear }
                 }
                 .frame(width: 22, height: 16.5)
+                // (a hairline at the flag's own edge, so a flag with white in it keeps its shape on the white box; it
+                // stood on the 22 pt square round the flag, a box with the flag inside it; none round Nepal's pennants)
+                .overlay { if let p = pl, Flags.edged(p.id) { Rectangle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) } }
                 .frame(width: 22, height: 22)
-                // (a hairline edge, so a flag with white in it keeps its shape on the white box)
-                .overlay { if pl != nil { Rectangle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) } }
                 // found by another of its names (: Mexico as United Mexican States): that name says why it is here;
                 // its kind when that does not fit
                 ResultWords(name: pl?.n ?? "", notes: [note ?? map.world.flatMap { Self.otherName($0, i, head.query) } ?? "",
@@ -1898,7 +1899,7 @@ struct SearchResults: View {
             if let f = id.flatMap({ Flags.row($0.lowercased()) }) { f.resizable().interpolation(.high) } else { Color.clear }
         }
         .frame(width: 22, height: 16.5)
-        .overlay { if id.flatMap({ Flags.row($0.lowercased()) }) != nil { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
+        .overlay { if let id, Flags.row(id.lowercased()) != nil, Flags.edged(id) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
         .frame(width: 22, height: 22)
     }
     private func regionRow(_ h: RegionSearch.Hit?) -> some View {
