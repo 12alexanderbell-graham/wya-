@@ -1080,7 +1080,9 @@ struct DetailsSheet: View {
                     }
                 }
             }
-            FlowLayout(spacing: 4) {
+            // 8 pt between capsules both ways, as across the four in one row (4 beside, 12 between lines before;
+            // each capsule already carries 4 pt above and below, so no further line gap)
+            FlowLayout(spacing: 8, lineSpacing: 0) {
                 ForEach(items, id: \.0) { id, word in
                     chip(id, word, picked: chosen == id || on.contains(id), blank: blank, fill: false, tap: tap)
                 }
