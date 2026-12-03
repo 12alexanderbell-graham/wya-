@@ -80,7 +80,6 @@ final class Sideways {
         link?.invalidate(); link = nil; linkTarget = nil; turnStep = nil; turnEnd = nil
     }
     @ObservationIgnored private var job = 0
-    @ObservationIgnored private var stopBefore: Water.Stop = .quarter
     @ObservationIgnored private weak var water: Water?
     @ObservationIgnored private weak var map: MapController?
     @ObservationIgnored private var watching: NSObjectProtocol?
@@ -94,17 +93,17 @@ final class Sideways {
         close()
         head.searching = false; head.toolsOpen = false; head.putAway()
         water = w; map = m
-        stopBefore = w.stop == .closed ? .quarter : w.stop
         let o = UIDevice.current.orientation
         dir = o == .landscapeLeft ? 1 : -1
         on = true
         job += 1
         let me = job
-        w.go(.closed)
+        // (the sheet goes down as it is, its words in it: no folding into the capsule first, so leaving brings it
+        // back whole in the same move as the head and the turn)
         withAnimation(Motion.chrome) { chromeOut = true }
-        // the turn starts when the chrome is half way (0.19 s); the camera frames the world (or your continent)
-        // sideways during the turn itself
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.19) { [self] in
+        // the turn starts as the chrome sets off (0.08 s), so the head, the sheet and the map go as one; the camera
+        // frames the world (or your continent) sideways during the turn itself
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [self] in
             guard me == job else { return }
             let L = w.layout
             let portrait = CGSize(width: L.W, height: L.H)
@@ -140,9 +139,9 @@ final class Sideways {
         job += 1
         let me = job
         stopWatching()
+        // the marks go as the turn starts: no still moment before it (critic 3 Dec)
         withAnimation(Motion.quick) { marks = [false, false, false, false] }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
-            guard me == job else { return }
+        do {
             let done = { [self] in
                 guard me == job else { return }
                 square = false
@@ -164,7 +163,6 @@ final class Sideways {
                     if m.continent == "Antarctica" { m.homeUnderPolar() } else if m.k < m.kMin { m.goHome() } else { m.holdInside() }
                 }
                 withAnimation(Motion.chrome) { chromeOut = false }
-                water?.go(stopBefore)
                 done(); return
             }
             let L = w.layout
@@ -186,11 +184,11 @@ final class Sideways {
             runTurn(step: { [self] p in
                 turnAt = 1 - p
                 m.turnCamera(from: from, to: to, p: p, deg: 90 * (1 - p), screen: portrait)
-                // the chrome comes back as the turn passes half way
-                if p >= 0.5, !chromeBack {
+                // the head, the column and the sheet (its words in it) come back with the turn, landing as it lands:
+                // one move, never the map first and the chrome after
+                if p >= 0.15, !chromeBack {
                     chromeBack = true
                     withAnimation(Motion.chrome) { chromeOut = false }
-                    water?.go(stopBefore)
                 }
             }, end: { [self] in
                 turnAt = nil

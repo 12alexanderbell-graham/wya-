@@ -135,7 +135,7 @@ struct ContentView: View {
                 if tab == 2 { ProfileView(water: water) }
 
                 WaterView(water: water, map: map, tab: $tab)
-                    .offset(y: side.chromeOut ? water.layout.H - water.layout.capsule.minY + 24 : 0)
+                    .offset(y: side.chromeOut ? water.layout.H - water.restTop(water.stop) + 24 : 0)
                     // (the first open's pages over the map hold its card in the sheet's very place; the sheet is
                     // there the moment they are over, no fade)
                     .opacity(onboarding.done ? 1 : 0)
