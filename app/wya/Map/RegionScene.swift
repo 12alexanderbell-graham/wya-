@@ -32,6 +32,10 @@ nonisolated final class RegionScene: @unchecked Sendable {
     private let rings: [[[SIMD2<Float>]]]
     /// the regions' box
     let box: SIMD4<Float>
+    /// how small its regions are: the median region's longer side, and its parents' (that, by how many regions a
+    /// parent holds), in map units; the borders thin out while they stand closer than a few points apart
+    let typical: Float
+    let parentTypical: Float
     /// A REGION THAT CAN BE LOST: one standing alone in the sea (its box touches no other region's), on a level of at
     /// most 200 regions: the middle of its biggest piece (x, y) and how big its land is (z, map units: the width of a
     /// circle with all its pieces' area, so an atoll's thin rim 12 points long counts as the speck it is). Such a
@@ -141,6 +145,15 @@ nonisolated final class RegionScene: @unchecked Sendable {
         unitEntries = ue
         points = pts; fans = fan; runs = rn; segs = sg
         boxes = bx; rings = rs; box = all
+        var ub = [SIMD4<Float>](repeating: SIMD4(.infinity, .infinity, -.infinity, -.infinity), count: ids.count)
+        for (e, u) in eu.enumerated() where e < bx.count && u < ub.count {
+            let b = bx[e]
+            ub[u] = SIMD4(min(ub[u].x, b.x), min(ub[u].y, b.y), max(ub[u].z, b.z), max(ub[u].w, b.w))
+        }
+        let sizes = ub.filter { $0.z >= $0.x }.map { max($0.z - $0.x, $0.w - $0.y) }.sorted()
+        typical = sizes.isEmpty ? .infinity : sizes[sizes.count / 2]
+        let np = Set(parents.compactMap { $0 }).count
+        parentTypical = np > 0 && !sizes.isEmpty ? typical * Float(Double(sizes.count) / Double(np)).squareRoot() : .infinity
         var spots = [SIMD3<Float>](repeating: SIMD3(0, 0, .infinity), count: ids.count)
         if ids.count <= 200 {
             var ub = [SIMD4<Float>?](repeating: nil, count: ids.count)

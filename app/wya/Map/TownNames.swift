@@ -80,6 +80,15 @@ final class TownNamesView: UIView {
         if p.first == "names" {
             let towns = v.nameFrames.keys.compactMap { v.townOf($0) }.compactMap { m.townScenes[$0.cc]?.towns[$0.i].name }.sorted()
             NSLog("wya names %d towns: %@; %d things", towns.count, towns.joined(separator: ", "), v.thingNameFrames.count)
+            // (`names <town>`: that town's place in the plan)
+            if p.count > 1 {
+                let want = p.dropFirst().joined(separator: " ")
+                for (id, pick) in v.townPick where m.townScenes[pick.cc]?.towns[pick.i].name == want {
+                    NSLog("wya names %@ %@: start %.4f zoom %.4f now %.4f choice %d up %@", want, id, v.plan?.start[id] ?? -1,
+                          v.plan?.zoom[id] ?? -1, m.k, v.plan?.choice[id] ?? 0, v.nameFrames[id].map { NSCoder.string(for: $0) } ?? "no")
+                }
+                if !v.townPick.values.contains(where: { m.townScenes[$0.cc]?.towns[$0.i].name == want }) { NSLog("wya names %@: not planned", want) }
+            }
             return
         }
         guard p.count > 2 else { return }
@@ -200,7 +209,10 @@ final class TownNamesView: UIView {
                                               rank: cities ? (t.kind == 2 ? 1e10 : 0) + Double(t.people) : Double(t.kind) * 1e9 + Double(t.people))
                     // (the Towns level: a name kept back by a bigger one's may stand just over or under its town, so
                     // Nice is named beside Marseille, and Nagoya and Yokohama beside Osaka and Tokyo, from the framing zoom)
-                    if m.regionTowns { item.alts = [own.offsetBy(dx: 0, dy: -size.height * 0.8), own.offsetBy(dx: 0, dy: size.height * 0.8)] }
+                    // (or to its left or right, its town still under the name's end: Rio de Janeiro was kept off Brazil's
+                    // Towns level by São Paulo's name, over, on and under it, 3 Dec)
+                    if m.regionTowns { item.alts = [own.offsetBy(dx: 0, dy: -size.height * 0.8), own.offsetBy(dx: 0, dy: size.height * 0.8),
+                                                    own.offsetBy(dx: size.width * 0.4, dy: 0), own.offsetBy(dx: -size.width * 0.4, dy: 0)] }
                     items.append(item)
                 }
             }
@@ -697,6 +709,9 @@ final class TownNamesView: UIView {
         // or pan; it rolls in over the first 8% of zoom past it (by the zoom), whole at rest
         var taken: [CGRect] = own
         var keep: [String: CGFloat] = [:]
+        var moved: [CGRect] = []
+        /// (the Towns level: each name up this frame, so one in a held-back city's way can step aside)
+        var up: [String: (r: CGRect, pt: CGPoint, size: CGSize, name: String)] = [:]
         if let plan {
             for e in plan.ordered {
                 guard e.zoom <= k * 1.0001 else { break }
@@ -709,14 +724,62 @@ final class TownNamesView: UIView {
                 let pt = m.screenPoint(SIMD2(Double(sc.at[pick.i].x), Double(sc.at[pick.i].y)))
                 // (over or under its town where the plan put it there)
                 let alt = plan.choice[e.id] ?? 0
-                let dy: CGFloat = alt == 1 ? -size.height * 0.8 : alt == 2 ? size.height * 0.8 : 0
-                let r = CGRect(x: pt.x - size.width / 2, y: pt.y - size.height / 2 + dy, width: size.width, height: size.height)
-                guard box.contains(r), r.maxY < cardTop else { continue }
+                // (a name that would run into the zoom column's strip or off the side slides in, its town still under
+                // the name's end: Salvador and Recife were never named on Brazil's Towns level, 3 Dec; the plan can't
+                // know the screen's sides, so a slid name keeps clear of every name up, before and after it)
+                guard let (r, slid) = Self.fit(alt, pt, size, box, cardTop) else { continue }
+                if slid, taken.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) { continue }
+                guard !moved.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
+                if slid { moved.append(r) }
                 // (only your own places' marks and the journey's capsules can still be in the way: they are not planned)
                 guard !own.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
                 taken.append(r)
                 keep[e.id] = p
+                if m.regionTowns { up[e.id] = (r, pt, size, sc.towns[pick.i].name) }
                 place(e.id, name: sc.towns[pick.i].name, at: r, progress: p, size: size)
+            }
+        }
+        // (the Towns level: a city of 100,000 the plan held back past the framing zoom, or put where the screen had no
+        // room, takes, biggest first, whichever of
+        // its five places is free on screen now: Rio de Janeiro was never named on Brazil's, São Paulo's name was in
+        // the way over, on and under it, 3 Dec)
+        if m.regionTowns, let plan {
+            var late: [(id: String, pick: Pick, people: Int)] = []
+            // (and one planned that found no room on screen: Rio's name was planned beside it, into the column's strip)
+            for e in plan.ordered where keep[e.id] == nil {
+                guard (plan.start[e.id] ?? .infinity) <= k * 1.0001, let pick = townPick[e.id], let sc = m.townScenes[pick.cc],
+                      pick.i < sc.towns.count, sc.towns[pick.i].people >= 100_000 else { continue }
+                late.append((e.id, pick, sc.towns[pick.i].people))
+            }
+            for l in late.sorted(by: { $0.people > $1.people }) {
+                guard let sc = m.townScenes[l.pick.cc] else { continue }
+                let size = shown[l.id]?.size ?? Self.measure(sc.towns[l.pick.i].name)
+                let pt = m.screenPoint(SIMD2(Double(sc.at[l.pick.i].x), Double(sc.at[l.pick.i].y)))
+                let name = sc.towns[l.pick.i].name
+                let put = { (r: CGRect) in
+                    taken.append(r); keep[l.id] = 1; up[l.id] = (r, pt, size, name)
+                    self.place(l.id, name: name, at: r, progress: 1, size: size)
+                }
+                let free = { (r: CGRect, but: CGRect?) in !taken.contains { $0 != but && $0.intersects(r.insetBy(dx: -4, dy: -4)) } }
+                if let r = (0 ... 4).lazy.compactMap({ Self.fit($0, pt, size, box, cardTop)?.0 }).first(where: { free($0, nil) }) { put(r); continue }
+                // (none free: one town's name in the way steps over, under or beside its own town if that makes the room,
+                // as a map's maker would set them; Rio de Janeiro beside São Paulo, 3 Dec)
+                search: for alt in 0 ... 6 {
+                    guard let r = Self.fit(alt, pt, size, box, cardTop)?.0 else { continue }
+                    let inWay = up.filter { $0.value.r.intersects(r.insetBy(dx: -4, dy: -4)) }
+                    guard inWay.count == 1, let (bid, b) = inWay.first,
+                          !own.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
+                    for balt in 0 ... 6 {
+                        guard let br = Self.fit(balt, b.pt, b.size, box, cardTop)?.0, br != b.r,
+                              !br.intersects(r.insetBy(dx: -4, dy: -4)), free(br, b.r) else { continue }
+                        taken.removeAll { $0 == b.r }
+                        taken.append(br)
+                        up[bid] = (br, b.pt, b.size, b.name)
+                        place(bid, name: b.name, at: br, progress: keep[bid] ?? 1, size: b.size)
+                        put(r)
+                        break search
+                    }
+                }
             }
         }
         for (id, s) in shown where keep[id] == nil { s.holder.removeFromSuperview(); shown[id] = nil }
@@ -752,6 +815,25 @@ final class TownNamesView: UIView {
     }
 
     /// a town of 100,000 people or more with no shape of its own
+    /// a town's name in one of its places (0 on its town, 1 over, 2 under, 3 to the right, 4 to the left, 5 and 6 a
+    /// whole line over and under), slid in from
+    /// the screen's side or the zoom column's strip while its town stays under the name; nil when it can't stand there
+    private static func fit(_ alt: Int, _ pt: CGPoint, _ size: CGSize, _ box: CGRect, _ cardTop: CGFloat) -> (CGRect, Bool)? {
+        // (5 and 6, a whole line over or under, only for a name stepping aside: Rio's and São Paulo's towns are 26 pt
+        // apart on Brazil's Towns level, one over and one under by 0.8 of a line still touched)
+        let dy: CGFloat = alt == 1 ? -size.height * 0.8 : alt == 2 ? size.height * 0.8 : alt == 5 ? -size.height : alt == 6 ? size.height : 0
+        let dx: CGFloat = alt == 3 ? size.width * 0.4 : alt == 4 ? -size.width * 0.4 : 0
+        var r = CGRect(x: pt.x - size.width / 2 + dx, y: pt.y - size.height / 2 + dy, width: size.width, height: size.height)
+        var slid = false
+        if !box.contains(r), r.minY >= box.minY, r.maxY <= box.maxY, r.width < box.width {
+            let inX = min(max(r.minX, box.minX), box.maxX - r.width)
+            // (its town under the name, its last letter at most: Recife stands on the coast at the column's strip)
+            if abs(pt.x - (inX + r.width / 2)) <= r.width / 2 + 6 { r.origin.x = inX; slid = true }
+        }
+        guard box.contains(r), r.maxY < cardTop else { return nil }
+        return (r, slid)
+    }
+
     static func bigShapeless(_ sc: TownScene, _ i: Int) -> Bool { sc.runs[i] == nil && sc.towns[i].people >= 100_000 }
 
     private static func measure(_ name: String) -> CGSize {

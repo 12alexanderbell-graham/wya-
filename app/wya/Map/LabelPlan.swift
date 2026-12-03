@@ -32,6 +32,8 @@ struct LabelPlan {
     private(set) var choice: [String: Int] = [:]
     /// each item's zoom, by id
     private(set) var zoom: [String: Double] = [:]
+    /// each item's own threshold, by id (the zoom from which it may show at all, room or not)
+    private(set) var start: [String: Double] = [:]
     /// the items by their zoom, lowest first (a frame stops at the first one past the camera's zoom)
     private(set) var ordered: [(id: String, zoom: Double)] = []
 
@@ -71,8 +73,12 @@ struct LabelPlan {
             if pick != 0 { choice[B.id] = pick }
             grid[c, default: []].append(b)
         }
-        for i in items.indices { zoom[items[i].id] = placed[i] }
-        ordered = items.indices.map { (items[$0].id, placed[$0]) }.sorted { $0.zoom < $1.zoom }
+        for i in items.indices { zoom[items[i].id] = placed[i]; start[items[i].id] = items[i].threshold }
+        // (on a tie, the plan's own order: its rank, so a bigger town's name is put up first; the sort is not stable,
+        // and Maceió took the room Recife's name needed, 3 Dec)
+        var at = [Int](repeating: 0, count: items.count)
+        for (n, i) in order.enumerated() { at[i] = n }
+        ordered = items.indices.sorted { placed[$0] != placed[$1] ? placed[$0] < placed[$1] : at[$0] < at[$1] }.map { (items[$0].id, placed[$0]) }
     }
 
     /// the zoom past which two labels never overlap again (0 when they never overlap)

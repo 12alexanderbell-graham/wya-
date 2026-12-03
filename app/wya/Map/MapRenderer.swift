@@ -416,6 +416,11 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                   var det = SIMD4<Float>(0, 0, 0, 0); var det2 = SIMD4<Float>(0, 0, 0, 0)
                   /// the real sun (SunPosition): subsolar latitude and longitude in radians, 1 when on, the night's depth
                   var sun = SIMD4<Float>(0, 0, 0, 0) }
+    /// a border set's strength by how far apart its regions stand on screen (`size` points): `least` at `from`, whole at `to`
+    static func thin(_ size: Double, from: Double, to: Double, least: Float) -> Float {
+        guard size.isFinite else { return 1 }
+        return least + (1 - least) * Float(min(1, max(0, (size - from) / (to - from))))
+    }
     struct LineStyle { var colour: SIMD4<Float>; var width: Float; var feather: Float; var dash: Float; var gap: Float }
     struct AuroraU { var yNorth: Float; var ySouth: Float; var bottom: Float; var strength: Float; var pin: Float = 0; var away: Float = 0 }
 
@@ -676,7 +681,10 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 // their ends, old ones undrawing back into them, 0.4 s on the camera curve
                 if let l = controller.regionLines, linesBuilt === l, let rp = regionCoveragePipe {
                     var st = ls
-                    st.colour.w = 1
+                    // (a level whose regions stand only a few points across thins its borders: France's 35,000 communes
+                    // and the cantons' bold lines over them turned the country black at its own size, 3 Dec; whole from
+                    // 24 pt across, a hint at 2, growing as you zoom in)
+                    st.colour.w = Self.thin(controller.regionScene.map { Double($0.typical) * controller.k } ?? .infinity, from: 2, to: 24, least: 0.3)
                     ce.setRenderPipelineState(rp)
                     ce.setVertexBytes(&st, length: MemoryLayout<LineStyle>.stride, index: 2)
                     ce.setFragmentBytes(&st, length: MemoryLayout<LineStyle>.stride, index: 0)
@@ -739,7 +747,8 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             d.colorAttachments[0].storeAction = .store
             if coverageBold != nil, let be = cb.makeRenderCommandEncoder(descriptor: d) {
                 var st = ls
-                st.colour.w = 1
+                // (the parents' lines only once their regions are big enough to read as shapes: none at 6 pt, whole at 24)
+                st.colour.w = Self.thin(Double(sc.parentTypical) * controller.k, from: 6, to: 24, least: 0)
                 st.width = ls.width * 2
                 var q: Float = 1
                 be.setRenderPipelineState(rp)
