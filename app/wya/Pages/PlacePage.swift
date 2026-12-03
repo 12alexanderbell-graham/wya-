@@ -764,6 +764,8 @@ extension PlacePageState.OnePage {
             out.regions = rows
             regionLooks = (capOf, namesOf)
             for r in rows { for n in namesOf[r.code ?? r.key.id] ?? [] where regionShown[n] == nil { regionShown[n] = r.name } }
+            // (and by its bare name, without the level's words, accents aside)
+            for (n, shown) in regionShown { let b = PlacePageState.bareRegion(n); if regionShown[b] == nil { regionShown[b] = shown } }
         }
         // (each city's name, point and region as its own page reads them, for the photo its page opens on)
         var cityAsk: [PlaceKey: CityAsk] = [:]
@@ -782,7 +784,11 @@ extension PlacePageState.OnePage {
                 guard let n = t["n"] as? String, !PlacePageState.notACity(t) else { return nil }
                 // (its region, unless that is its own name again:, on Japan's page)
                 let r0 = t["r"] as? String ?? ""
-                let r1 = regionShown[r0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)] ?? r0
+                let f0 = r0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                // (one no row matches still says no level's word)
+                let r1 = regionShown[f0] ?? regionShown[PlacePageState.bareRegion(f0)]
+                    ?? r0.replacingOccurrences(of: #"^(Region|Province|Department) (of |de la |del |de )?(?=\p{Lu})|\s+(Region|Región|Province|Department|Departamento)$"#,
+                                               with: "", options: .regularExpression)
                 let r = r1.compare(n, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
                     || r1.localizedCaseInsensitiveContains(n) && r1.count <= n.count + 12 ? "" : r1
                 let ll = t["ll"] as? [NSNumber]
@@ -2884,10 +2890,17 @@ extension PlacePageState {
         return String(head[..<sp]).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:\u{2013}\u{2014}-(")) + "\u{2026}"
     }
     /// a region's name without its level's word at its end, when that leaves a name
+    /// a folded region name without the words for its level (before or after the name)
+    nonisolated static func bareRegion(_ folded: String) -> String {
+        folded.replacingOccurrences(of: #"^(region|province|state|department|prefecture|county|district)\s+(of\s+|de\s+la\s+|del\s+|de\s+)?"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+(region|province|state|department|prefecture|county|district)$"#, with: "", options: .regularExpression)
+    }
     nonisolated static func withoutLevel(_ name: String, _ word: String) -> String {
+        // (its accent aside)
         let w = " " + word
-        guard name.count > w.count + 1, name.lowercased().hasSuffix(w.lowercased()) else { return name }
-        return String(name.dropLast(w.count))
+        guard name.count > w.count + 1,
+              let r = name.range(of: w, options: [.caseInsensitive, .diacriticInsensitive, .anchored, .backwards]) else { return name }
+        return String(name[..<r.lowerBound])
     }
     static func big(_ v: Double) -> String {
         if v >= 1_000_000_000 { return String(format: "%.1f billion", v / 1e9) }
