@@ -923,8 +923,8 @@ extension PlacePageState.OnePage {
         if let p = t["p"] as? NSNumber, p.intValue > 0 { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
         // (the towns' file marks a height it doesn't know as -9999: Tromsø's page said "-9,999 m", 2 Dec; the lowest
         // town on land stands at about -430 m, by the Dead Sea)
-        // (a town's is how high it stands, Elevation as Maps says it: Bonn's "64 m · Height" read as a building's
-        // height beside Neuschwanstein's "65 m · Height", the castle's own, 3 Dec walk)
+        // (a town's is how high it stands, shown as Elevation so it is not read as a building's
+        // height beside a castle's own height)
         if let e = t["ele"] as? NSNumber, e.doubleValue > -1000 { out.rows.append(("Elevation", Units.height(m: e.doubleValue))) }
         var zone = (t["tz"] as? String).flatMap(TimeZone.init(identifier:))
         if zone == nil, let ll = t["ll"] as? [NSNumber], ll.count == 2 { zone = await Self.zone(lat: ll[0].doubleValue, lon: ll[1].doubleValue) }
@@ -3465,8 +3465,8 @@ private struct ActivitiesList: View {
     @State private var frames = RowFrames()
     final class RowFrames { var at: [String: CGRect] = [:] }
 
-    /// A ROW THAT IS A KNOWN SIGHT OPENS ITS PAGE (3 Dec walk: Kyoto's Daigo-ji did nothing when tapped, where a
-    /// Highlights card, a region or a city pushes its own page, 16.2): pushed on top, growing out of the row
+    /// A row that is a known sight opens its page, the same way a
+    /// Highlights card, a region or a city pushes its own page: pushed on top, growing out of the row
     private func open(_ a: PlacePageState.Activity) {
         guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { return }
         let q = wd.hasPrefix("wd:") ? String(wd.dropFirst(3)) : wd
