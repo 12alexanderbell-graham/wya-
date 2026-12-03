@@ -693,11 +693,25 @@ extension PlacePageState.OnePage {
                 // Washington's place, so the US listed New York, then Washington in DC, Utah, Illinois and Pennsylvania,
                 // 26 Nov)
                 var taken = Set<String>()
+                // (a guide's city under another spelling, once, for the biggest town that has it; a guide name that is
+                // some town's own name is that town's)
+                let named = Set(out.cities.map { PageLayer.guideForm($0.name) })
+                var altsOf: [String: [String]] = [:]
+                for t in all { if let n = t["n"] as? String, altsOf[fk(n)] == nil { altsOf[fk(n)] = ((t["alt"] as? [String]) ?? []).map(PageLayer.guideForm) } }
+                let guide = Set(main.map(PageLayer.guideForm))
+                let free = guide.subtracting(named)
+                var guideUsed = Set<String>()
                 let ranks = out.cities.map { c -> Int in
                     let n = fk(c.name)
                     guard taken.insert(n).inserted else { return Int.max }
                     if let r = known.firstIndex(of: n) { return -knownItems[r].fame - 1_000_000 }
-                    return main.contains(n) ? 0 : Int.max
+                    let g0 = PageLayer.guideForm(c.name)
+                    if guide.contains(g0) { return 0 }
+                    if let g = free.first(where: { g in !guideUsed.contains(g) && PageLayer.sameGuideCity(g, name: g0, alts: altsOf[n] ?? []) }) {
+                        guideUsed.insert(g)
+                        return 0
+                    }
+                    return Int.max
                 }
                 out.cities = out.cities.enumerated().sorted { a, b in
                     let x = ranks[a.offset], y = ranks[b.offset]
@@ -2979,6 +2993,29 @@ private struct PageLayer: View {
     /// line 15 pt black 50% under it; the plus at the photo's top right wishes it
     /// whether a photo's file name names a sight: every word of the sight's name of four letters or more, but the page's
     /// own name's (a city's cathedral named after the city is "cathedral"), is in the file's name
+    /// a name as a guide's and a town's are compared: no accents, no case, its words only
+    nonisolated static func guideForm(_ s: String) -> String {
+        s.townFolded.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+    }
+    /// whether a guide's city name is this town under another spelling: one of its other names, or one that ends in it
+    /// after words that only say it is a town, or its own name a letter off where the name is five letters or more
+    nonisolated static func sameGuideCity(_ g: String, name: String, alts: [String]) -> Bool {
+        if alts.contains(g) { return true }
+        let gw = g.split(separator: " ")
+        for a in alts {
+            let aw = a.split(separator: " ")
+            guard aw.count > gw.count, Array(aw.suffix(gw.count)) == gw else { continue }
+            if aw.dropLast(gw.count).allSatisfy({ guideFiller.contains(String($0)) }) { return true }
+        }
+        guard g.count >= 5, g.first == name.first, abs(g.count - name.count) <= 1, g != name else { return false }
+        let x = Array(g), y = Array(name)
+        if x.count == y.count { return zip(x, y).filter { $0 != $1 }.count == 1 }
+        let (short, long) = x.count < y.count ? (x, y) : (y, x)
+        return long.indices.contains { i in Array(long[..<i] + long[(i + 1)...]) == short }
+    }
+    nonisolated private static let guideFiller: Set<String> = ["al", "el", "ar", "as", "ash", "at", "ad", "az", "an", "de", "del",
+        "la", "le", "les", "los", "las", "the", "of", "city", "ciudad", "town", "madinat", "cidade", "villa", "ville"]
+
     nonisolated static func pictures(_ file: String, _ sight: String, page: String) -> Bool {
         let words = { (s: String) in Set(s.townFolded.split { !$0.isLetter }.map(String.init)) }
         let own = words(page), have = words((file as NSString).deletingPathExtension)
