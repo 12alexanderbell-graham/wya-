@@ -371,7 +371,9 @@ struct ListsWater: View {
                 }
             }
             .frame(width: w, height: 44)
-            .clipped()
+            // cut only at the row's top edge, where it rolls out: held, the wheel's kinds ride its rim below the row and
+            // its kind's name stands under it (3 Dec: a clip to the row cut the rim's shapes in half and hid the name)
+            .mask(alignment: .top) { Rectangle().frame(width: w, height: 400) }
             HStack(spacing: 0) {
                 // ONE CIRCLE IN THE LEFT CORNER for search and for back (a list open: its way back where search was, in the
                 // same glass, 19 Nov)
