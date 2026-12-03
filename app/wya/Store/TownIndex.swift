@@ -461,6 +461,12 @@ final class TownIndex {
 }
 
 extension String {
+    /// two or more words typed (folded), each starting a word of this folded name, wherever they stand in it
+    nonisolated func hasWordsApart(_ q: String) -> Bool {
+        let words = q.split(separator: " ")
+        guard words.count >= 2 else { return false }
+        return words.allSatisfy { hasPrefix($0) || contains(" " + $0) }
+    }
     /// a name as search compares it: case and accents gone, and German's written-out umlauts read as the plain vowel
     /// on both sides ( finds Zürich, Münster)
     nonisolated var townFolded: String {

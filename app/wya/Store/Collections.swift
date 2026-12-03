@@ -176,6 +176,9 @@ final class CollectionStore {
         if let l = lastFind.first(where: { $0.q == q && $0.first == first }) { return l.hits }
         var hits: [(Found, Int, Bool, Int)] = []   // found, fame (and the set looked at, and a set of shapes), starts with it, its place in its list
         let qb = Array(q.utf8), wb = Array((" " + q).utf8), ql = qb.count
+        // (two or more words typed are also found apart, each starting a word of the name, after the names that hold
+        // them side by side: a cathedral's name and its town's, the town at the name's end)
+        let apart = q.split(separator: " ").map { Array(String($0).utf8) }
         for id in menu {
             guard let c = collection(id) else { continue }
             // (by its tag: a set cut to a continent is another list of places)
@@ -190,10 +193,20 @@ final class CollectionStore {
                 let a = packed.start[n], len = packed.start[n + 1] - a
                 guard len >= ql else { continue }
                 let starts = packed.bytes.withUnsafeBufferPointer { nb in qb.withUnsafeBufferPointer { qp in memcmp(nb.baseAddress! + a, qp.baseAddress!, ql) == 0 } }
-                guard starts || (len > ql && packed.bytes.withUnsafeBufferPointer { nb in wb.withUnsafeBufferPointer { wp in memmem(nb.baseAddress! + a, len, wp.baseAddress!, ql + 1) != nil } }) else { continue }
+                let whole = starts || (len > ql && packed.bytes.withUnsafeBufferPointer { nb in wb.withUnsafeBufferPointer { wp in memmem(nb.baseAddress! + a, len, wp.baseAddress!, ql + 1) != nil } })
+                let scattered = !whole && apart.count >= 2 && packed.bytes.withUnsafeBufferPointer { nb in
+                    apart.allSatisfy { w in
+                        let wl = w.count
+                        guard wl <= len else { return false }
+                        if w.withUnsafeBufferPointer({ memcmp(nb.baseAddress! + a, $0.baseAddress!, wl) == 0 }) { return true }
+                        let sw = Array(" ".utf8) + w
+                        return sw.withUnsafeBufferPointer { memmem(nb.baseAddress! + a, len, $0.baseAddress!, wl + 1) != nil }
+                    }
+                }
+                guard whole || scattered else { continue }
                 // (a place in two sets is found in the one that has its shape: Lake Baikal as the lake, not as a
                 // World Heritage point in the middle of its water)
-                hits.append((Found(list: id, item: it), min(3, it.fame) * 4 + (id == first ? 2 : 0) + (c.shapes != nil ? 1 : 0), starts, n))
+                hits.append((Found(list: id, item: it), min(3, it.fame) * 4 + (id == first ? 2 : 0) + (c.shapes != nil ? 1 : 0) - (scattered ? 100 : 0), starts, n))
             }
         }
         hits.sort { a, b in a.2 != b.2 ? a.2 : a.1 != b.1 ? a.1 > b.1 : a.3 < b.3 }

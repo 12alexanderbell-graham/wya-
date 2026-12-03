@@ -1149,7 +1149,7 @@ struct SearchResults: View {
                 || townHits.contains { $0.file.lowercased() == f.item.cc && $0.name.townFolded == n }
                 // (or a country found of its name, 3 Dec: Greenland the territory and Greenland the island)
                 || hits.contains { i in map.world.map { $0.places[i].id.lowercased() == f.item.cc.lowercased() && $0.places[i].n.townFolded == n } ?? false }
-            return !twin && !sightIDs.contains(f.item.id) && (n.hasPrefix(fold0) || n.contains(" " + fold0)) && (n == fold0 || fold0.count >= 4 || f.item.fame >= 3)
+            return !twin && !sightIDs.contains(f.item.id) && (n.hasPrefix(fold0) || n.contains(" " + fold0) || n.hasWordsApart(fold0)) && (n == fold0 || fold0.count >= 4 || f.item.fame >= 3)
         } : []
         let setNamed = setSights.filter { $0.item.name.townFolded == fold0 }
         // (only when none better known was found: put Kyiv's Golden Gate over the Golden Gate Bridge)
