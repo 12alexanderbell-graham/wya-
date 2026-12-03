@@ -2502,6 +2502,7 @@ private struct ResultWords: View {
     let name: String
     /// the grey words, longest first
     let notes: [String]
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let n = notes.filter { !$0.isEmpty && $0.caseInsensitiveCompare(name) != .orderedSame }
@@ -2509,6 +2510,10 @@ private struct ResultWords: View {
             if n.count > 0 { line(n[0]) }
             if n.count > 1 { line(n[1]) }
             if n.count > 2 { line(n[2]) }
+            // A NAME TOO LONG TO SHARE ITS ROW (a university, an airport, a park: they said nothing of where they
+            // are): its words go under it, as Apple's Maps writes a result's address, in the row's own 44 points (up to
+            // the type size where the two lines still fit them)
+            if !n.isEmpty, type <= .large { under(n) }
             line(nil)
             // A NAME TOO LONG FOR ONE ROW (2 Dec): on two, the row's own height holding both, never cut short with an
             // ellipsis
@@ -2516,6 +2521,18 @@ private struct ResultWords: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func under(_ n: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                ForEach(n.indices, id: \.self) { i in
+                    Text(n[i]).font(.footnote).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func line(_ note: String?) -> some View {
