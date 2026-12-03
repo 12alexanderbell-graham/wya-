@@ -259,8 +259,9 @@ struct AppleWorldView: UIViewRepresentable {
         let look = !map.placesMode || s.placesMap == "same" ? s.style
             : s.placesMap.hasPrefix("apple-") ? String(s.placesMap.dropFirst(6)) : "standard"
         // (a Places set picked: Apple's own points of interest left out, 3 Dec: its green Yellowstone and its peaks'
-        // brown marks stood under ours, each place marked twice)
-        let bare = map.placesMode && map.placesCollection != nil
+        // brown marks stood under ours, each place marked twice; on the cities too, where its parks' and airports' icons
+        // stood among our towns' marks)
+        let bare = map.placesMode
         if c.look != look || c.bare != bare {
             c.look = look
             c.bare = bare
