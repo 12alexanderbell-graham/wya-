@@ -2462,6 +2462,14 @@ private struct PageLayer: View {
     @State private var waited = false
     /// where the name stands on the photo's dissolve (in the page's own space)
     @State private var nameAt: CGRect?
+    /// how much taller the name and its line stand than one line each at the standard text size (a larger text size,
+    /// a name on two lines): the photo's room grows by it, so the words grow down into the page, never up over the photo
+    @State private var nameExtra: CGFloat = 0
+    static let nameBase: CGFloat = {
+        let t = UITraitCollection(preferredContentSizeCategory: .large)
+        return UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: t).lineHeight + 12
+            + UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: t).lineHeight + 8
+    }()
 
     var body: some View { pageBody }
 
@@ -2510,7 +2518,7 @@ private struct PageLayer: View {
                 if let u = hero {
                     // (wider than the page's margins by drawing past them: the margins of everything under it stay)
                     Color.clear
-                        .frame(height: Self.heroH(L) + pull)
+                        .frame(height: Self.heroH(L) + nameExtra + pull)
                         .overlay(alignment: .bottom) {
                             PagePhoto(url: u) { img in
                                 // a town's or a thing's gradient is its photo's colour; a country's stays its flag's
@@ -2529,12 +2537,23 @@ private struct PageLayer: View {
                         // its lower third dissolves into the page along a soft, uneven line, never a straight one (P05 §2)
                         // pulled down past the top, the photo grows up into the gap (never the ground above it);
                         // the dissolve keeps its own height at the bottom
-                        .mask { VStack(spacing: 0) { Rectangle().frame(height: pull); PhotoDissolve(seed: page.name) } }
+                        .mask {
+                            VStack(spacing: 0) {
+                                Rectangle().frame(height: pull)
+                                // (the dissolve keeps the photo's own height; the name's extra room under it is page)
+                                PhotoDissolve(seed: page.name).frame(height: Self.heroH(L))
+                                Color.clear.frame(height: nameExtra)
+                            }
+                        }
                         // the name on the photo's dissolve, inside its height (the buttons follow the photo at once)
                         .overlay(alignment: .bottom) {
                             top(key, L: L, under: true).padding(.horizontal, 16).padding(.bottom, 8)
                                 // (where it stands, so it can be drawn there while the photo is fetched)
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("pageContent")) } action: { nameAt = $0 }
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("pageContent")) } action: {
+                                    nameAt = $0
+                                    let extra = max(0, ($0.height - Self.nameBase).rounded())
+                                    if abs(extra - nameExtra) > 0.5 { nameExtra = extra }
+                                }
                         }
                         .padding(.horizontal, -16)
                         .padding(.bottom, -12)
@@ -2792,7 +2811,7 @@ private struct PageLayer: View {
                 }
             } label: {
                 Text(s.stamped ? "Stamped" : "Stamp").font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
                     .glassEffect(s.stamped ? PageGlass.control.tint(Palette.lime) : PageGlass.control, in: .capsule)
             }
             Button {
@@ -2804,7 +2823,7 @@ private struct PageLayer: View {
                 }
             } label: {
                 Text("Wishlist").font(.body.weight(.semibold)).foregroundStyle(s.wished ? Palette.white : Palette.ink.opacity(s.stamped ? 0.5 : 1)).lineLimit(1)
-                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
                     .glassEffect(s.wished ? PageGlass.control.tint(Palette.blue) : PageGlass.control, in: .capsule)
             }
         }
