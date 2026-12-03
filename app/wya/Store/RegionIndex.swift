@@ -187,10 +187,21 @@ final class RegionIndex {
 /// country's region map opens
 @MainActor
 enum RegionNames {
-    private static var byCountry: [String: [String: String]] = [:]
+    /// (watched, so a search row read before its country's names came is drawn again with them)
+    @MainActor @Observable final class Store {
+        var byCountry: [String: [String: String]] = [:]
+        @ObservationIgnored var asked: Set<String> = []
+    }
+    private static let store = Store()
+    private static var byCountry: [String: [String: String]] {
+        get { store.byCountry }
+        set { store.byCountry = newValue }
+    }
     static func load(_ cc: String) async {
         let c = cc.lowercased()
-        guard byCountry[c] == nil, case .ok(let d) = await Servers.data.file("regions/\(c).json"),
+        guard byCountry[c] == nil, store.asked.insert(c).inserted else { return }
+        defer { if byCountry[c] == nil { store.asked.remove(c) } }
+        guard case .ok(let d) = await Servers.data.file("regions/\(c).json"),
               let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var m: [String: String] = [:]
         for v in all.values {
@@ -214,5 +225,11 @@ enum RegionNames {
     }
     /// its English name where its record has one, else the name as given
     static func english(_ cc: String, _ name: String) -> String { byCountry[cc.lowercased()]?[name.townFolded] ?? name }
+    /// the same where a row is drawn: its country's names asked for when they have not come yet
+    static func englishSoon(_ cc: String, _ name: String) -> String {
+        let c = cc.lowercased()
+        if byCountry[c] == nil, !store.asked.contains(c) { Task { await load(c) } }
+        return english(c, name)
+    }
 }
 

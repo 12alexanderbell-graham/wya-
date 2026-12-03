@@ -1917,7 +1917,11 @@ struct SearchResults: View {
     }
     private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, near: Bool = false) -> some View {
         var country: [String] = countryNotes(h?.place)
-        let named = twin && !(h?.parent.isEmpty ?? true) ? (h?.name ?? "") + ", " + (h?.parent ?? "") : (h?.name ?? "")
+        // (a first-level region in English, as its card says it: Andalusia, not Andalucía; its parent the same, 3 Dec)
+        let first = h.flatMap { RegionCatalog.shared.first($0.place.lowercased())?.row }
+        let name = h.map { $0.row == first ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
+        let parent = h.map { $0.parent.isEmpty ? "" : RegionNames.englishSoon($0.place, $0.parent) } ?? ""
+        let named = twin && !parent.isEmpty ? name + ", " + parent : name
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
         // district of Lisboa over the city of Lisbon, each beside its country alone, read as one place twice)
         if let h, twin ? h.parent.isEmpty : near, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {

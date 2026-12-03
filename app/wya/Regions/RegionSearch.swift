@@ -37,9 +37,14 @@ enum RegionSearch {
                 names[key] = f.units.compactMap { u in seen.insert(u.id).inserted ? (SearchResults.fold(u.name), u.id, u.name) : nil }
             }
             let word = RegionsMenuModel.word(level.one)
+            // (the first level in English, as its card names it, found by either name: its English or its own spelling gives
+            // Andalusia, 3 Dec)
+            let first = row == RegionCatalog.shared.first(id)?.row
             for n in names[key] ?? [] {
-                if n.folded.hasPrefix(q) { starts.append(Hit(row: row, id: n.id, name: n.name, word: word)) }
-                else if q.count >= 3, n.folded.contains(q) { inside.append(Hit(row: row, id: n.id, name: n.name, word: word)) }
+                let said = first ? RegionNames.english(id, n.name) : n.name
+                let other = said == n.name ? n.folded : SearchResults.fold(said)
+                if n.folded.hasPrefix(q) || other.hasPrefix(q) { starts.append(Hit(row: row, id: n.id, name: said, word: word)) }
+                else if q.count >= 3, n.folded.contains(q) || other.contains(q) { inside.append(Hit(row: row, id: n.id, name: said, word: word)) }
                 if starts.count >= 8 { break }
             }
             if starts.count >= 8 { break }
