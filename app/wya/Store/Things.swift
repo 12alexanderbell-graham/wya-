@@ -24,14 +24,25 @@ final class ThingStore {
         var kindName: String { ThingStore.kinds[min(max(kind, 0), 11)] }
         /// A description as a card's line: its first part only (before a semicolon or a second sentence), no full
         /// stop, no continent after its country, and a long one ends at the last whole phrase that fits two lines.
-        nonisolated static func noContinent(_ raw: String) -> String {
+        nonisolated static func noContinent(_ raw: String, name: String = "") -> String {
             let continent = #",\s*(Europe|Africa|Asia|North America|South America|Oceania|Antarctica)$"#
             var d = raw.trimmingCharacters(in: .whitespaces)
             // (Wikidata's own filing, "Wikimedia list article", is no line: the card says its country instead)
             if d.range(of: "Wikimedia", options: .caseInsensitive) != nil { return "" }
+            // (only another or a former name, "ex Thrumshingla National Park", "also known as ...": no line, its country)
+            if d.range(of: #"^(ex|formerly|former name|also known as|aka)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return "" }
             if let r = d.range(of: "; "), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 { d = String(d[..<r.lowerBound]) }
             if let r = d.range(of: #"\.\s+[A-Z]"#, options: .regularExpression), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 {
                 d = String(d[..<r.lowerBound])
+            }
+            // (a sentence naming it first, "The Wisconsin Maritime Museum is a premiere Great Lakes maritime museum ...":
+            // what follows "is a", where the words before it are its own name or start with "The")
+            if let r = d.range(of: #" (is|was) (an?|the) "#, options: .regularExpression),
+               (3 ... 80).contains(d.distance(from: d.startIndex, to: r.lowerBound)) {
+                let before = d[..<r.lowerBound].lowercased(), rest = String(d[r.upperBound...])
+                let first = name.split(separator: " ").first.map { $0.lowercased() } ?? ""
+                let own = (before.hasPrefix("the ") || (!first.isEmpty && before.hasPrefix(first + " "))) && !before.contains(", and ")
+                if own, rest.count >= 8 { d = rest }
             }
             if d.hasSuffix(".") { d.removeLast() }
             d = d.replacingOccurrences(of: continent, with: "", options: .regularExpression)
@@ -39,7 +50,7 @@ final class ThingStore {
             let most = 84
             if d.count > most {
                 let head = String(d.prefix(most))
-                for sep in [", ", " – ", " - ", " ("] {
+                for sep in [", ", " – ", " - ", " (", " located ", " which ", " that "] {
                     if let r = head.range(of: sep, options: .backwards), head.distance(from: head.startIndex, to: r.lowerBound) >= 20 {
                         d = String(head[..<r.lowerBound]); break
                     }
@@ -124,7 +135,7 @@ final class ThingStore {
                           let lat = (r[3] as? NSNumber)?.doubleValue, let lon = (r[4] as? NSNumber)?.doubleValue else { continue }
                     out.append(Thing(id: id, name: n, kind: (r[2] as? NSNumber)?.intValue ?? 11,
                                      at: EqualEarth.project(lon: lon, lat: lat), fame: (r[5] as? NSNumber)?.intValue ?? 0,
-                                     line: Thing.noContinent(r[6] as? String ?? ""), photo: r[7] as? String ?? ""))
+                                     line: Thing.noContinent(r[6] as? String ?? "", name: n), photo: r[7] as? String ?? ""))
                 }
             }
             let found = read ? out : nil
