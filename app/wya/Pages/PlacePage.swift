@@ -433,8 +433,9 @@ extension PlacePageState.OnePage {
             // (and one that opens on the way there from its guide's town, 25 Nov: Lake Baikal's "lies about an hour
             // away by train", from Irkutsk's guide; an airport's "About five minutes away by car")
             // (and a price list, Wikipedia's opening before it where there is one)
+            // (and one that opens on a pronoun with nothing named before it)
             if let x = d, PlacePageState.leadsWithNotice(x) || PlacePageState.leadsFromElsewhere(x) || PlacePageState.leadsAsTip(x)
-                || PlacePageState.isPriceList(x) || PlacePageState.leadsWithCost(x) {
+                || PlacePageState.isPriceList(x) || PlacePageState.leadsWithCost(x) || PlacePageState.leadsWithoutSubject(x) {
                 if let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon) { d = w; fromWikipedia = true }
                 else if PlacePageState.leadsWithNotice(x) { d = PlacePageState.noticeLast(x, name: name) }
             }
@@ -2481,6 +2482,14 @@ extension PlacePageState {
     static func leadsAsTip(_ t: String) -> Bool {
         let s = t.trimmingCharacters(in: .whitespaces)
         return tip.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
+    }
+    /// a listing that opens on a pronoun with nothing named before it (a plain "It is" reads as the page's own name,
+    /// and stays)
+    static func leadsWithoutSubject(_ t: String) -> Bool {
+        let s = t.trimmingCharacters(in: .whitespaces)
+        if s.range(of: #"^(Its|They|Their|These|Those|He|She|His|Her)\b"#, options: .regularExpression) != nil { return true }
+        let first = s.components(separatedBy: ". ").first ?? s
+        return first.range(of: #"^(It|This|The [a-z]+) (also|too)\b"#, options: .regularExpression) != nil
     }
     static func leadsFromElsewhere(_ t: String) -> Bool {
         let first = t.components(separatedBy: ". ").first ?? t
