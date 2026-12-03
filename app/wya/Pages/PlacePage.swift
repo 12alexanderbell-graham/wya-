@@ -371,6 +371,9 @@ extension PlacePageState.OnePage {
             let dy = (p.lat - mine.x) * 111.2, dx = (p.lon - mine.y) * 111.2 * cos(mine.x * .pi / 180)
             let km = (dx * dx + dy * dy).squareRoot()
             guard km <= reach, let ph = PlacePageState.photo(o.photo), !ownPhotos.contains(ph) else { return nil }
+            // (nor the town it stands in, nor the ground it stands on: "Prague" for Charles Bridge, Corcovado for
+            // Christ the Redeemer)
+            guard o.kindName != "city", !o.isTownItself, !(["mountain", "nature"].contains(o.kindName) && km <= 0.3) else { return nil }
             return (o, km)
         }
         // (as well known, a sports ground after the sights, then the nearest, as the other cards)
@@ -383,7 +386,9 @@ extension PlacePageState.OnePage {
         .reduce(into: [(ThingStore.Thing, Double)]()) { kept, e in
             let p = EqualEarth.unproject(SIMD2(Double(e.0.at.x), Double(e.0.at.y)))
             let part = kept.contains { k in
-                guard k.0.fame > e.0.fame else { return false }
+                // (and a mountain under a sight as well known as it: Sugarloaf's had Corcovado right after Christ
+                // the Redeemer, the statue on it)
+                guard k.0.fame > e.0.fame || ["mountain", "nature"].contains(e.0.kindName) else { return false }
                 let q = EqualEarth.unproject(SIMD2(Double(k.0.at.x), Double(k.0.at.y)))
                 let dy = (q.lat - p.lat) * 111.2, dx = (q.lon - p.lon) * 111.2 * cos(p.lat * .pi / 180)
                 return dx * dx + dy * dy <= 0.09
@@ -1135,7 +1140,7 @@ extension PlacePageState.OnePage {
                   // (never an airport, filed as a spot: Lisbon's third highlight was its airport, 26 Nov)
                   !["airport", "aeroporto", "aeropuerto", "aéroport", "flughafen", "aeroport"].contains(where: { o.name.lowercased().contains($0) }),
                   // (nor the water the town stands on: a river, a harbour)
-                  !o.isWaterAround
+                  !o.isWaterAround, !o.isTownItself
             else { return false }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
@@ -4252,6 +4257,11 @@ extension Array where Element == ThingStore.Thing {
 }
 
 extension ThingStore.Thing {
+    /// a town filed as a sight ("Prague", a spot: "capital city of the Czech Republic")
+    var isTownItself: Bool {
+        line.range(of: #"^((the )?(capital|largest|former capital|second[- ]largest) )?(city|town|village|municipality|commune)(?=\s+(of|in|on|and|near)\b|\s*,|\s*$)"#,
+                   options: [.regularExpression, .caseInsensitive]) != nil
+    }
     /// a name with one word longer than a card's line can hold, which a card would cut
     var hasUnbreakableName: Bool { name.split(separator: " ").contains { $0.count > 24 } }
     /// water a place stands on or by rather than a sight of its own: a river, a harbour, a bay, an estuary, a strait or
