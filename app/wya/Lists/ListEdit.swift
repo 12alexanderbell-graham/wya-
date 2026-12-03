@@ -258,7 +258,7 @@ enum ListTicks {
         return t
     }
     /// one word the spelling dictionary knows written small ("pasta", "ramen"; not "positano", "giethoorn")
-    private static func everyday(_ name: String) -> Bool {
+    static func everyday(_ name: String) -> Bool {
         let w = name.trimmingCharacters(in: .whitespaces).lowercased()
         guard !w.isEmpty, !w.contains(" ") else { return false }
         if let k = words[w] { return k }
