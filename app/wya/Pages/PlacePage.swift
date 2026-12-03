@@ -2780,8 +2780,12 @@ private struct PageLayer: View {
                 }
                 // ("lists": where the head's search takes the page, the first of its long lists) (where the first
                 // long list starts: the head's search brings its title under the field)
+                // (by its name too, where the guide's listing carries no id, 3 Dec: Sapporo's page showed the Sapporo TV
+                // Tower as its first card and again as its fourth Activity)
                 if let f = page.facts, case let shown = Set(f.highlights.map(\.id)),
-                   case let acts = f.activities.filter({ $0.wd.map { !shown.contains($0) } ?? true }), !acts.isEmpty {
+                   case let shownNames = Set(f.highlights.map { PlacePageState.fold($0.name) }),
+                   case let acts = f.activities.filter({ ($0.wd.map { !shown.contains($0) } ?? true) && !shownNames.contains(PlacePageState.fold($0.name)) }),
+                   !acts.isEmpty {
                     ActivitiesList(all: acts, country: page.country)
                         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("page")).minY }) { listsY = $0 }
                 }
