@@ -2023,7 +2023,9 @@ extension PlacePageState {
     nonisolated private static let lostSubjectRx = try! NSRegularExpression(pattern: #"^(is|are|was|were|has|have|had|depicts?|showcases?|features|offers|contains|it|its)\b"#)
     /// a word left without what followed it ("of .", "a ;", "at, and", "spectacular , roughly", "( )"); small words
     /// only, so an initial ("Frank A. Vanderlip") and a sentence's own end ("not much to look at.") stay
-    nonisolated private static let holeRx = try! NSRegularExpression(pattern: #"(\b(a|an|the|of|and|or)\s*[.;:](\s|$)|\b(a|an|the|of|at|approximately)\s*,|\s,|\(\s*\)|\b(in|of|at|on) the (is|are|was|were)\b)"#)
+    /// (and an article straight before a small word, the name between them removed; not when the article is part of a
+    /// hyphenated or apostrophed word)
+    nonisolated private static let holeRx = try! NSRegularExpression(pattern: #"(\b(a|an|the|of|and|or)\s*[.;:](\s|$)|\b(a|an|the|of|at|approximately)\s*,|\s,|\(\s*\)|\b(in|of|at|on) the (is|are|was|were)\b|(?<![-'’\w])(a|an|the) (in|of|by|from|with|and|or|is|are|was|were)\b(?![-'’]))"#)
     nonisolated private static let addressRx = try! NSRegularExpression(pattern: #"^\d{1,3}[a-z]?,? [A-Z][\w'’-]*( [A-Z][\w'’-]*){0,3}\.?$"#)
 
     /// "90" ->; the rest as they are written
