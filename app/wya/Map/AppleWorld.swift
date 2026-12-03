@@ -258,12 +258,23 @@ struct AppleWorldView: UIViewRepresentable {
         // (Places set to Native still comes here close up, where ours has nothing to show: then Apple's plain look)
         let look = !map.placesMode || s.placesMap == "same" ? s.style
             : s.placesMap.hasPrefix("apple-") ? String(s.placesMap.dropFirst(6)) : "standard"
-        if c.look != look {
+        // (a Places set picked: Apple's own points of interest left out, 3 Dec: its green Yellowstone and its peaks'
+        // brown marks stood under ours, each place marked twice)
+        let bare = map.placesMode && map.placesCollection != nil
+        if c.look != look || c.bare != bare {
             c.look = look
+            c.bare = bare
+            let poi: MKPointOfInterestFilter? = bare ? .excludingAll : nil
             switch look {
             case "satellite": v.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
-            case "hybrid": v.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .flat)
-            default: v.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
+            case "hybrid":
+                let h = MKHybridMapConfiguration(elevationStyle: .flat)
+                h.pointOfInterestFilter = poi
+                v.preferredConfiguration = h
+            default:
+                let st = MKStandardMapConfiguration(elevationStyle: .flat)
+                st.pointOfInterestFilter = poi
+                v.preferredConfiguration = st
             }
             c.fillsKey = ""
         }
@@ -314,6 +325,7 @@ struct AppleWorldView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         let map: MapController
         var look = ""
+        var bare = false
         var fillsKey = ""
         private var overlays: [FillOverlay] = []
         /// each place's rings in Apple's map points, worked out once
