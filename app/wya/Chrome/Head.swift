@@ -584,8 +584,8 @@ struct HeadView: View {
         let row = [pins ? "Quick route" : head.quickStamp ? "Quick stamping off" : "Quick stamping on",
                    BookState.shared.isOpen ? "Put the passport away" : "Passport",
                    head.history ? "History off" : "History on", "Upload"][i]
-        // the icons (31 Oct 11:47): quick stamping his stamp, the passport his book, history the two ends joined, upload
-        // his arrow up out of a line; on, a filled circle behind it and the icon in the other colour, there at once
+        // the icons: quick stamping a stamp, the passport a book, history the two ends joined, upload an arrow up out
+        // of a line; on, a filled circle behind it and the icon in the other colour, there at once
         // (no grow, no fade)
         let key = [pins ? "route" : "quick", "passport", "history", "cal-out"][i]
         let face = ZStack {

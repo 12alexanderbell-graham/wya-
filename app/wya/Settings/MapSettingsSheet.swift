@@ -298,7 +298,7 @@ private struct SettingsList: View {
         if choices.count == 2, open != row.id {
             // two choices: one tap switches; the value rolls; the map changes behind (notch + click: a two-state switch)
             let next = choices.first { $0.id != row.get(s) }?.id ?? choices[0].id
-            // haptics only: no sound is added anywhere unless he asks
+            // haptics only: no sound is added anywhere unasked
             Feel.notch()
             Task { await MapSettingsRows.set(row.id, next, map: map) }
         } else {

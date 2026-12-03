@@ -129,7 +129,7 @@ struct WaterView: View {
     @AppStorage("tabIconsLogical2") private var logicalTabs = false
 
     private func tabs(_ L: Layout) -> some View {
-        // the logical icons while he tests them (TabIconsTest.swift); off = the circle, square and triangle
+        // the logical icons while they are tried (TabIconsTest.swift); off = the circle, square and triangle
         let keys = logicalTabs ? ["tab-map", "tab-lists-b", "tab-profile-b"] : ["tab-map", "tab-lists", "tab-profile"]
         let names = ["Map", "Lists", "Profile"]
         let spacing: CGFloat = (L.capsule.width - 8) / 3
