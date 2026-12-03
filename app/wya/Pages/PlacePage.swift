@@ -2583,8 +2583,11 @@ private struct PageLayer: View {
             VStack(spacing: 0) {
                 // THE TOP EDGE, scrolled (Apple's soft scroll edge, which never reaches this page drawn over the whole
                 // screen, 25 Nov: "Toulouse" read under the search circle and a row's plus under the share circle): the
-                // rows fade out as they go up under the head's circles; at the top nothing is faded (the photo stays whole)
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.62),
+                // rows fade out as they go up under the head's circles; at the top nothing is faded (the photo stays whole).
+                // Gone the whole height of the circles: the fade started inside them, so a row's plus circle stood half
+                // drawn under the share circle, glass on glass, and a photo under the search circle (critic 3 Dec)
+                LinearGradient(stops: [.init(color: .clear, location: 0),
+                                       .init(color: .clear, location: (L.headBottom + 2) / (L.headBottom + 40)),
                                        .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
                     .frame(height: under ? L.headBottom + 40 : 0)
                 Color.black
