@@ -1115,8 +1115,12 @@ struct SearchResults: View {
         // (a country's finer level, its municipalities or communes, only from four letters typed or named whole: three
         // letters filled four rows of seven with small municipalities of another country)
         let regionTyped = head.query.trimmingCharacters(in: .whitespaces).townFolded
+        // (never a territory found again as a region of its sovereign)
+        let territoryNames = Set(hits.compactMap { i in map.world.flatMap { w in
+            Territories.sovereign[w.places[i].id.lowercased()].map { w.places[i].n.townFolded + "|" + $0 } } })
         let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? RegionIndex.shared.hits(head.query).filter {
-            $0.row < 2 || regionTyped.count >= 4 || $0.name.townFolded == regionTyped
+            ($0.row < 2 || regionTyped.count >= 4 || $0.name.townFolded == regionTyped)
+                && !territoryNames.contains($0.name.townFolded + "|" + $0.place.lowercased())
         } : [] }
         // (two sights at most, the known ones, after the countries; a sight found means no country) (sights only:
         // landmarks, mountains, water, nature, spots, never a station, an airport or a hotel; a region named as typed
@@ -2297,7 +2301,12 @@ struct SearchResults: View {
         // (by the countries the map has: Rome's centre, Italy's and the Holy See's, says Italy)
         let named = { (cc: String) -> String? in map.world.flatMap { w in (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.places[$0].n } } }
         let ccs = (h?.item.ccs ?? []).filter { named($0) != nil }
-        let cc = ccs.count == 1 ? ccs[0] : nil
+        var cc = ccs.count == 1 ? ccs[0] : nil
+        // (a place filed under a sovereign that lies in its territory is the territory's)
+        if let c = cc?.lowercased(), Territories.sovereign.values.contains(c), let it = h?.item, let w = map.world,
+           let i = w.place(at: it.at, reach: 0.3, tiny: 1), Territories.sovereign[w.places[i].id.lowercased()] == c {
+            cc = w.places[i].id
+        }
         let two = ccs.count >= 2 ? ccs.compactMap { cc in Self.shortCountry[cc.lowercased()] ?? named(cc) }.sorted() : []
         let country = two.count >= 4 ? two.prefix(2).joined(separator: ", ") + " and \(two.count - 2) more"
             : two.count >= 2 ? two.joined(separator: ", ") : cc.flatMap(named) ?? ""
