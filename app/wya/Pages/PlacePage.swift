@@ -512,6 +512,31 @@ extension PlacePageState.OnePage {
         facts = out
         settled = true
     }
+    /// A CITY WITH NO PHOTO OF ITS OWN SHOWS THE ONE ITS PAGE OPENS ON (3 Dec walk: Portugal's Lisbon row was an
+    /// office block, the nearest sight's photo, and its page opened on the city over the river, its Wikipedia
+    /// article's; 228 of the countries' first five cities have only a montage, a map or a drawing): the article's
+    /// photo, asked as its page asks it (same name, point and region, so the same kept answer), for the rows shown and
+    /// the next ten, after the page is shown; a city whose article has none keeps its nearest sight's
+    typealias CityAsk = (n: String, lat: Double, lon: Double, r: String)
+    fileprivate func lookCityPhotos(_ cc: String, ask: [PlaceKey: CityAsk]) async {
+        let page = key
+        guard let cities = facts?.cities else { return }
+        let asked = cities.prefix(PlacePageState.rowsFirst + 10).filter { $0.photo.isEmpty }.compactMap { c in ask[c.key].map { (c.key, $0) } }
+        guard !asked.isEmpty else { return }
+        let country = PlacePageState.countryName(cc)
+        var found: [PlaceKey: String] = [:]
+        await withTaskGroup(of: (PlaceKey, String?).self) { g in
+            for (k, a) in asked {
+                g.addTask { @MainActor in (k, await PlacePageState.wikipediaPhoto(wd: nil, name: a.n, lat: a.lat, lon: a.lon, within: [a.r, country])) }
+            }
+            for await (k, f) in g { if let f { found[k] = f } }
+        }
+        guard key == page, !found.isEmpty, let now = facts?.cities else { return }
+        facts?.cities = now.map { c in
+            guard c.photo.isEmpty, let f = found[c.key] else { return c }
+            var c2 = c; c2.photo = f; return c2
+        }
+    }
     fileprivate func loadCountry(_ cc: String) async {
         // (the things' index: the checked spelling of an activity's name, F147)
         ThingIndex.shared.load()
@@ -653,7 +678,7 @@ extension PlacePageState.OnePage {
             for r in rows { for n in namesOf[r.code ?? r.key.id] ?? [] where regionShown[n] == nil { regionShown[n] = r.name } }
         }
         // (each city's name, point and region as its own page reads them, for the photo its page opens on)
-        var cityAsk: [PlaceKey: (n: String, lat: Double, lon: Double, r: String)] = [:]
+        var cityAsk: [PlaceKey: CityAsk] = [:]
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
            let all0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let all = PlacePageState.withoutDistricts(all0)
@@ -910,30 +935,8 @@ extension PlacePageState.OnePage {
         guard key.id.lowercased() == cc else { return }
         facts?.visa = visa
         settled = true
-        // A CITY WITH NO PHOTO OF ITS OWN SHOWS THE ONE ITS PAGE OPENS ON (3 Dec walk: Portugal's Lisbon row was an
-        // office block, the nearest sight's photo, and its page opened on the city over the river, its Wikipedia
-        // article's; 228 of the countries' first five cities have only a montage, a map or a drawing): the article's
-        // photo, asked as its page asks it and kept, for the rows shown and the next ten, the cities far down the page
-        // when it opens; a city whose article has none keeps its nearest sight's
-        let asked = out.cities.prefix(PlacePageState.rowsFirst + 10).filter { $0.photo.isEmpty }.compactMap { c in
-            cityAsk[c.key].map { (c.key, $0) }
-        }
-        if !asked.isEmpty {
-            let country = PlacePageState.countryName(cc)
-            var found: [PlaceKey: String] = [:]
-            await withTaskGroup(of: (PlaceKey, String?).self) { g in
-                for (k, a) in asked {
-                    g.addTask { @MainActor in (k, await PlacePageState.wikipediaPhoto(wd: nil, name: a.n, lat: a.lat, lon: a.lon, within: [a.r, country])) }
-                }
-                for await (k, f) in g { if let f { found[k] = f } }
-            }
-            if key.id.lowercased() == cc, !found.isEmpty, let shown = facts {
-                facts?.cities = shown.cities.map { c in
-                    guard c.photo.isEmpty, let f = found[c.key] else { return c }
-                    var c2 = c; c2.photo = f; return c2
-                }
-            }
-        }
+        // (the cities far down the page: their photos looked for once it is shown)
+        await lookCityPhotos(cc, ask: cityAsk)
     }
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
@@ -1165,6 +1168,7 @@ extension PlacePageState.OnePage {
         if let c = r["cap"] as? String { out.rows.append(("Capital", c)) }
         // ITS CITIES: the country's cities whose region is this one (by its record's name, its own, or the names its
         // record was matched by), the most peopled first, as a country's page lists them
+        var cityAsk: [PlaceKey: CityAsk] = [:]
         var names = Set([me] + ((r["u"] as? [String]) ?? []).map(fold))
         if let n = r["n"] as? String { names.insert(fold(n)) }
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
@@ -1173,6 +1177,7 @@ extension PlacePageState.OnePage {
             out.cities = cities.compactMap { t in
                 guard let n = t["n"] as? String, let rr = t["r"] as? String, names.contains(fold(rr)), !PlacePageState.notACity(t) else { return nil }
                 let ll = t["ll"] as? [NSNumber]
+                if let ll, ll.count == 2 { cityAsk[PlacePageState.cityKey(cc, t, name: n)] = (n, ll[0].doubleValue, ll[1].doubleValue, rr) }
                 return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n), name: n, line: "", code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
                               photo: PlacePageState.photo(t["img"]) ?? "")
@@ -1248,6 +1253,7 @@ extension PlacePageState.OnePage {
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
         facts = out
         settled = true
+        await lookCityPhotos(cc, ask: cityAsk)
     }
 
 }
@@ -2349,9 +2355,12 @@ extension PlacePageState {
     nonisolated static func photo(_ any: Any?) -> String? {
         let all = (any as? [String]) ?? (any as? String).map { [$0] } ?? []
         return all.first { n in
-            !n.lowercased().hasSuffix(".svg") && notAPhoto.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)) == nil
+            !n.lowercased().hasSuffix(".svg") && !notPhotos.contains(n) && notAPhoto.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)) == nil
         }
     }
+    /// files that are maps or drawings though their names say nothing of it, added as they are found (3 Dec walk:
+    /// Madeira's row on Portugal's page was a printed map of the island)
+    nonisolated private static let notPhotos: Set<String> = ["Madeira 71.jpg"]
     /// (made once: the pattern was built again for every name tried, many times a page, and opening Big Ben's page held
     /// the screen still for 1.4 s, 26 Nov)
     nonisolated(unsafe) private static let notAPhoto = try! NSRegularExpression(
