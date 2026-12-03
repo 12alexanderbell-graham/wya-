@@ -1367,13 +1367,13 @@ struct ListsWater: View {
                         // where the timed boxes stand
                         ForEach(d.items.filter { $0.at == nil }) { it in
                             HStack(alignment: .center, spacing: 0) {
-                                Text("All day").font(.footnote).foregroundStyle(Palette.ink.opacity(0.5))
+                                Text("All day").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                                     .lineLimit(1).fixedSize()
                                     .frame(width: 52, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(it.what).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                                     if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
-                                        Text(it.place).font(.footnote).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                                        Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                                     }
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 6)

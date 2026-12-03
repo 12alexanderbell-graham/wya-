@@ -2009,7 +2009,8 @@ struct SearchResults: View {
         // district of Lisboa over the city of Lisbon, each beside its country alone, read as one place twice)
         if let h, twin ? h.parent.isEmpty : near, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
             let one = RegionsMenuModel.label(l[h.row - 1].one)
-            country = country.map { one + " · " + $0 } + [one]
+            // (a name that already says its kind, "San José Province", keeps its country: it read "Province" alone, 3 Dec)
+            if !named.townFolded.contains(one.townFolded) { country = country.map { one + " · " + $0 } + [one] }
         }
         return Button { anyRegionAct(h) } label: {
             HStack(spacing: 12) {
@@ -2635,7 +2636,7 @@ private struct ResultWords: View {
             Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
             ViewThatFits(in: .horizontal) {
                 ForEach(n.indices, id: \.self) { i in
-                    Text(n[i]).font(.footnote).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                    Text(n[i]).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                 }
             }
         }

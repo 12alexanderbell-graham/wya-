@@ -226,7 +226,7 @@ struct BookPageView: View {
                     if !words.isEmpty || !place.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             if !place.isEmpty {
-                                Text(place).font(.footnote.weight(.semibold)).foregroundStyle(Palette.white)
+                                Text(place).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.white)
                             }
                             if !words.isEmpty {
                                 Text(words).font(.body.weight(.semibold)).foregroundStyle(Palette.white)
@@ -242,7 +242,7 @@ struct BookPageView: View {
                     }
                 } else if let place = page.place, !place.isEmpty {
                     // (a page of words or a sketch: where it was, small, in 50% ink at its foot)
-                    Text(place).font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink.opacity(0.5))
+                    Text(place).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink.opacity(0.5))
                         .padding(16).padding(.bottom, foot)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

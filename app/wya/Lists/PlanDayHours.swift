@@ -22,7 +22,7 @@ struct PlanDayHours: View {
             VStack(spacing: 0) {
                 ForEach(hours, id: \.self) { h in
                     HStack(alignment: .top, spacing: 0) {
-                        Text(String(format: "%02d:00", h)).font(.footnote.monospacedDigit())
+                        Text(String(format: "%02d:00", h)).font(.subheadline.monospacedDigit())
                             .foregroundStyle(Palette.ink.opacity(0.5))
                             .frame(width: labelW, alignment: .leading)
                             .offset(y: -8)
@@ -46,7 +46,7 @@ struct PlanDayHours: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(it.what).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(h > 44 ? 2 : 1)
                         if h > 50, !it.place.isEmpty {
-                            Text(it.place).font(.footnote).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                            Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)

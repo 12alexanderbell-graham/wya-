@@ -453,7 +453,7 @@ struct ProfileBadgesList: View {
                         ForEach(0..<5, id: \.self) { i in
                             VStack(spacing: 2) {
                                 Text(Self.value(b, b.steps[i])).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
-                                Text(Badges.levelName[i + 1]).font(.footnote)
+                                Text(Badges.levelName[i + 1]).font(.subheadline)
                             }
                             .foregroundStyle(Palette.ink.opacity(b.level > i ? 1 : 0.5))
                             .frame(maxWidth: .infinity)
@@ -707,7 +707,7 @@ struct NationalitiesSheet: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(n).font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(2)
                 if shown && edit.nationalities.count > 1 {
-                    Text("Passport").font(.subheadline).foregroundStyle(Palette.white.opacity(0.6))
+                    Text("Passport").font(.subheadline).foregroundStyle(Palette.white.opacity(0.5))
                 }
             }
             Spacer(minLength: 8)
