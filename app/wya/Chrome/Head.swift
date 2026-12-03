@@ -1191,7 +1191,17 @@ struct SearchResults: View {
         }.map(\.element) : []
         let bigTowns = Array(rankedTowns.prefix(2))
         let w0 = map.world
-        let countryStarts = hits.filter { i in w0.map { $0.places[i].n.townFolded.hasPrefix(typedFold) || $0.aliases[typedFold] != nil } ?? false }
+        // (a country one of whose later words starts with it counts too, after those that start with it, from three
+        // letters)
+        let countryStarts0 = hits.filter { i in w0.map { $0.places[i].n.townFolded.hasPrefix(typedFold) || $0.aliases[typedFold] != nil } ?? false }
+        // (a word that only says what kind of place it is never counts)
+        let kindWords: Set<Substring> = ["islands", "island", "isles", "republic", "united", "states", "kingdom", "federated",
+                                         "democratic", "new", "saint", "st", "of", "and", "the", "territory", "territories", "city"]
+        let countryWords = typedFold.count < 3 ? [] : hits.filter { i in
+            !countryStarts0.contains(i) && (w0.map { $0.places[i].n.townFolded.split(whereSeparator: { !$0.isLetter }).dropFirst()
+                .contains { !kindWords.contains($0) && $0.hasPrefix(typedFold) } } ?? false)
+        }
+        let countryStarts = countryStarts0 + countryWords
         let countryOthers = hits.filter { !countryStarts.contains($0) }
         let wholeCountry = countryStarts.first { i in w0.map { $0.places[i].n.townFolded == typedFold || $0.aliases[typedFold] == $0.places[i].id } ?? false }
         let countryCities = Self.timed("cities") { countriesSearch && typed ? wholeCountry.flatMap { i in w0.map { Self.citiesOf($0.places[i].id) } } ?? [] : [] }
