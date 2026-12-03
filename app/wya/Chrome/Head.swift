@@ -1767,6 +1767,18 @@ struct SearchResults: View {
         guard r.row == RegionCatalog.shared.first(r.place.lowercased())?.row else { return true }
         return TownIndex.shared.isItsDivision(t)
     }
+    /// whether a region's name is a town's name and words for its kind only (province, prefecture, region), so the
+    /// region is named for the town
+    static func namedFor(_ region: String, town: String) -> Bool {
+        let words = { (s: String) in s.townFolded.split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        let r = words(region), t = words(town)
+        guard !t.isEmpty, r.count > t.count else { return false }
+        let rest = r.filter { !t.contains($0) }
+        return r.count - rest.count == t.count && rest.allSatisfy { regionKinds.contains($0) }
+    }
+    private static let regionKinds: Set<String> = ["province", "provincia", "provincie", "region", "regione", "prefecture",
+        "governorate", "oblast", "krai", "district", "county", "department", "state", "municipality", "il", "ili", "of",
+        "the", "metropolitan", "capital", "city"]
     static func famousCityNames() -> Set<String> {
         guard let c = CollectionStore.shared.collection(CollectionStore.famousCities) else { return [] }
         if famousCache.count == c.items.count { return famousCache.names }
@@ -1866,9 +1878,16 @@ struct SearchResults: View {
             let known = { (r: RegionIndex.Hit) in famous.contains(r.name.townFolded + "|" + r.place.lowercased()) }
             let big = peopled.filter { $0.1 >= 100_000 }
             var weighed = (big.filter { known($0.0) } + big.filter { !known($0.0) }).map { ($0.1, region($0.0)) }
+            // (and a big town before a region of its country named for it, by its name alone or with words for its
+            // kind: a typed start must order them as the whole name does, the city first)
+            let hitOf = Dictionary(peopled.map { (region($0.0), $0.0) }, uniquingKeysWith: { a, _ in a })
             for t in begun {
-                let at = weighed.firstIndex { $0.0 < t.people } ?? weighed.count
-                weighed.insert((t.people, town(t)), at: at)
+                let byPeople = weighed.firstIndex { $0.0 < t.people } ?? weighed.count
+                let named = t.people < 100_000 ? nil : weighed.firstIndex { w in
+                    hitOf[w.1].map { r in r.place.lowercased() == t.file.lowercased()
+                        && (r.name.townFolded == t.name.townFolded || Self.namedFor(r.name, town: t.name)) } ?? false
+                }
+                weighed.insert((t.people, town(t)), at: min(byPeople, named ?? byPeople))
             }
             out += weighed.map(\.1)
             // (a small town of the name after the best known sights and before the less known: the bridge before the
@@ -2083,7 +2102,9 @@ struct SearchResults: View {
         var country: [String] = countryNotes(h?.place)
         // (a first-level region in English, as its card says it: Andalusia, not Andalucía; its parent the same, 3 Dec)
         let first = h.flatMap { RegionCatalog.shared.first($0.place.lowercased())?.row }
-        let name = h.map { $0.row == first && RegionIndex.shared.ownName($0) ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
+        // (but one that is the city of its name by the city's name: where a province is its city's council, the row
+        // names the city, not the province)
+        let name = h.map { !city && $0.row == first && RegionIndex.shared.ownName($0) ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
         let parent = h.map { $0.parent.isEmpty ? "" : RegionNames.englishSoon($0.place, $0.parent) } ?? ""
         let named = twin && !parent.isEmpty ? name + ", " + parent : name
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
