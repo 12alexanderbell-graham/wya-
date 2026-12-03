@@ -1503,6 +1503,9 @@ extension PlacePageState {
                   e.element.name.range(of: #"\b(triple point|tripoint|border|boundary)\b"#, options: [.regularExpression, .caseInsensitive]) == nil,
                   // (never a place that is gone: Paris's page led with La Bastille, a fortress torn down in 1789, 26 Nov walk)
                   (what[wd] ?? "").range(of: #"\b(former|demolished|destroyed|defunct)\b"#, options: [.regularExpression, .caseInsensitive]) == nil,
+                  // (nor a whole river, too long to be a place to go: India's second was the Godavari River, its
+                  // listing one town's name and nothing more; a waterfall on a river is still lifted)
+                  (what[wd] ?? "").range(of: #"^(river|tributary)\b"#, options: [.regularExpression, .caseInsensitive]) == nil,
                   // (a town's page lifts only what is in the town: London's led with Windsor Castle, 35 km out, 26 Nov walk)
                   near.map({ n in
                       let p = EqualEarth.unproject(SIMD2(Double(things[a].at.x), Double(things[a].at.y)))
