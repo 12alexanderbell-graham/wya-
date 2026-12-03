@@ -46,8 +46,10 @@ nonisolated enum Units {
     static var us: Bool { system == .us }
 
     /// a height: "1,085 m" or "3,560 ft"
+    /// (below the sea with a true minus, 3 Dec: Baku's "-28 m" read with a hyphen)
     static func height(m: Double) -> String {
-        us ? "\(Int((m * 3.28084).rounded()).formatted()) ft" : "\(Int(m.rounded()).formatted()) m"
+        let v = us ? Int((m * 3.28084).rounded()) : Int(m.rounded())
+        return (v < 0 ? "\u{2212}" : "") + "\(abs(v).formatted()) " + (us ? "ft" : "m")
     }
     /// a large area in whole numbers: "357,022 km²" or "137,847 sq mi"
     static func area(wholeKm2 a: Double) -> String {

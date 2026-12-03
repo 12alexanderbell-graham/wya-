@@ -78,11 +78,24 @@ final class PlacePageState {
         var drag: CGFloat = 0
         /// on its way back into its origin (the stack is not "up" for the water once every page is)
         var closing = false
+        /// a region that is the place itself, by its name with or without its level's word
+        static func namesItself(_ region: String, _ name: String) -> Bool {
+            func bare(_ s: String) -> String {
+                var t = " " + s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) + " "
+                for w in ["city of", "municipality of", "city", "municipality", "metropolitan", "special", "capital",
+                          "prefecture", "province", "region", "district", "governorate", "county", "territory"] {
+                    t = t.replacingOccurrences(of: " \(w) ", with: " ")
+                }
+                return t.trimmingCharacters(in: .whitespaces)
+            }
+            let b = bare(region)
+            return !b.isEmpty && b == bare(name)
+        }
         /// a line that names the place itself again ( under Tokyo) skips it:
         static func trim(_ what: String, _ name: String, country: String = "") -> String {
             for lead in ["Town in ", "City in "] where what.hasPrefix(lead) {
                 var parts = what.dropFirst(lead.count).components(separatedBy: ", ")
-                if parts[0].caseInsensitiveCompare(name) == .orderedSame {
+                if Self.namesItself(parts[0], name) {
                     // ( under Tokyo: its region has its name; its country instead)
                     if parts.count > 1 { parts.removeFirst() }
                     else if let land = Locale(identifier: "en_GB").localizedString(forRegionCode: country.uppercased()) { parts = [land] }
