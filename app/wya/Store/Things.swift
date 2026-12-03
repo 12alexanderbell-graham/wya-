@@ -22,10 +22,29 @@ final class ThingStore {
         /// `m:wd:Q1234` (Part 0.2.2's thing key, its source's id)
         var key: PlaceKey { PlaceKey(.thing, "wd:" + id) }
         var kindName: String { ThingStore.kinds[min(max(kind, 0), 11)] }
-        /// a description's last words naming only the continent after its country go ("castle in Bavaria, Germany,
-        /// Europe" reads "castle in Bavaria, Germany"): a town's line stops at its country
-        nonisolated static func noContinent(_ d: String) -> String {
-            d.replacingOccurrences(of: #",\s*(Europe|Africa|Asia|North America|South America|Oceania|Antarctica)$"#, with: "", options: .regularExpression)
+        /// A description as a card's line: its first part only (before a semicolon or a second sentence), no full
+        /// stop, no continent after its country, and a long one ends at the last whole phrase that fits two lines.
+        nonisolated static func noContinent(_ raw: String) -> String {
+            let continent = #",\s*(Europe|Africa|Asia|North America|South America|Oceania|Antarctica)$"#
+            var d = raw.trimmingCharacters(in: .whitespaces)
+            if let r = d.range(of: "; "), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 { d = String(d[..<r.lowerBound]) }
+            if let r = d.range(of: #"\.\s+[A-Z]"#, options: .regularExpression), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 {
+                d = String(d[..<r.lowerBound])
+            }
+            if d.hasSuffix(".") { d.removeLast() }
+            d = d.replacingOccurrences(of: continent, with: "", options: .regularExpression)
+            // (two lines of the card's words hold about 84 letters on the narrowest phone)
+            let most = 84
+            if d.count > most {
+                let head = String(d.prefix(most))
+                for sep in [", ", " – ", " - ", " ("] {
+                    if let r = head.range(of: sep, options: .backwards), head.distance(from: head.startIndex, to: r.lowerBound) >= 20 {
+                        d = String(head[..<r.lowerBound]); break
+                    }
+                }
+                d = d.replacingOccurrences(of: continent, with: "", options: .regularExpression)
+            }
+            return d
         }
         func called(_ n: String) -> Thing { Thing(id: id, name: n, kind: kind, at: at, fame: fame, line: line, photo: photo) }
     }
