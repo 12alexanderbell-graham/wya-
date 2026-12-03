@@ -967,9 +967,20 @@ final class MapController {
                 box = SIMD4(min(box.x, m.x), min(box.y, m.y), max(box.z, m.z), max(box.w, m.w))
                 added = true
             }
-            await MainActor.run { [box] in
+            await MainActor.run { [box, base, added] in
+                guard let self else { return }
+                var box = box, added = added
+                // (never farther out than the world's own least zoom for a piece the world's frame left off: the United
+                // States with Alaska framed the contiguous states small with the flat blue past the map's top above them,
+                // 3 Dec; Japan with Okinawa still fits)
+                if added {
+                    let room = self.layout.room(sheetTop: self.layout.top(.quarter))
+                    let fit = min((Double(self.view.width) - 128) / max(0.05, box.z - box.x),
+                                  max(80, Double(room.upperBound - room.lowerBound)) / max(0.05, box.w - box.y))
+                    if fit < self.worldKMin { box = base; added = false }
+                }
                 // (shapes that lie where the world's drawing does: the two boxes meet)
-                guard let self, box.x < box.z, box.x <= f.z, box.z >= f.x, box.y <= f.w, box.w >= f.y else { return }
+                guard box.x < box.z, box.x <= f.z, box.z >= f.x, box.y <= f.w, box.w >= f.y else { return }
                 guard small || added || (middling && (box.z - box.x > 1.5 * (f.z - f.x) || box.w - box.y > 1.5 * (f.w - f.y))) else { return }
                 self.trueFrames[i] = box
                 #if DEBUG
