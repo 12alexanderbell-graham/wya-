@@ -368,17 +368,20 @@ extension PlacePageState.OnePage {
         if let b = out.photo { ownPhotos.insert(b) }
         // (the distance first and the photo's check only for what is near: every sight in the country went through the
         // photo's check, thousands for Britain, and Big Ben's page held the screen still as it opened, 26 Nov)
-        let near = lands.flatMap { ThingStore.shared.things($0) ?? [] }.compactMap { o -> (ThingStore.Thing, Double)? in
+        let candidates = lands.flatMap { ThingStore.shared.things($0) ?? [] }.compactMap { o -> (ThingStore.Thing, Double)? in
             guard o.id != t.id, !o.photo.isEmpty, !["station", "stay", "route", "event"].contains(o.kindName), !o.isWaterAround else { return nil }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - mine.x) * 111.2, dx = (p.lon - mine.y) * 111.2 * cos(mine.x * .pi / 180)
             let km = (dx * dx + dy * dy).squareRoot()
-            guard km <= reach, let ph = PlacePageState.photo(o.photo), !ownPhotos.contains(ph) else { return nil }
+            guard km <= max(reach, 15), let ph = PlacePageState.photo(o.photo), !ownPhotos.contains(ph) else { return nil }
             // (nor the town it stands in, nor the ground it stands on: "Prague" for Charles Bridge, Corcovado for
             // Christ the Redeemer)
             guard o.kindName != "city", !o.isTownItself, !(["mountain", "nature"].contains(o.kindName) && km <= 0.3) else { return nil }
             return (o, km)
         }
+        // (with nothing within its reach, what is within 15 km: a lake out in the mountains had no Nearby at all)
+        let inReach = candidates.filter { $0.1 <= reach }
+        let near = (inReach.isEmpty ? candidates : inReach)
         // (as well known, a sports ground after the sights, then the nearest, as the other cards)
         .sorted { a, b in
             let sa = PlacePageState.isStudy(a.0.name), sb = PlacePageState.isStudy(b.0.name)
