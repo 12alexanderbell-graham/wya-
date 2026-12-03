@@ -1520,7 +1520,7 @@ extension PlacePageState {
         if town == nil, case .ok(let pd) = await Servers.data.file("native/activities/\(cc).json"),
            let j = try? JSONSerialization.jsonObject(with: pd) as? [String: Any], j["first"] as? String == key,
            let rows = j["rows"] as? [[String]] {
-            return Self.settled(rows.compactMap { $0.count == 3 && !isTicket($0[0]) ? activity($0[0], line: $0[2], wd: $0[1].isEmpty ? nil : $0[1]) : nil })
+            return Self.settled(rows.compactMap { $0.count == 3 && !isTicket($0[0]) ? activity($0[0], line: Self.readyLine($0[2], wd: $0[1]), wd: $0[1].isEmpty ? nil : $0[1]) : nil })
         }
         guard case .ok(let d) = await Servers.data.file("listings/\(cc).json") else { return [] }
         // (a town's rows are never kept: its file name has no town in it, and a town's few rows come fast)
@@ -1873,15 +1873,55 @@ extension PlacePageState {
         // the best 400 (five show, ten more a tap, the page's search goes through them), each line cleaned now
         return out.prefix(400).map { r in
             let w = raw[r.name.lowercased()] ?? ("", "")
-            var desc = w.desc.isEmpty ? "" : plain(w.desc)
+            var desc = w.desc.isEmpty ? "" : withoutHoles(plain(w.desc))
             if desc.isEmpty || desc.count < 90 && desc.range(of: #"\b(exit|station|lines? to|bus|metro|subway|take the|tram)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
                let l = r.wd.flatMap({ wdLine[$0] }) {
                 desc = l.prefix(1).uppercased() + l.dropFirst()
             }
-            let line = brief(town != nil || wideOnes.contains(w.city) ? desc : (desc.isEmpty ? w.city : "\(w.city) · \(desc)"), 112)
+            // (the guide's name without its tag)
+            let at = w.city.replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression)
+            let line = brief(town != nil || wideOnes.contains(w.city) ? desc : (desc.isEmpty ? at : "\(at) · \(desc)"), 112)
             return (name: r.name, wd: r.wd, line: line)
         }
     }
+
+    /// A LISTING'S WORDS WITHOUT THE SENTENCES THE GUIDE'S MARKUP LEFT HOLES IN: a number or a link taken out leaves
+    /// "with an elevation of .", "listed as a .", "in Teotihuacan at, and", or a sentence whose subject was the link
+    /// ("depict the stories of Buddhism…", "– 20 km."); a sentence that is only a street address ("11 The Precincts.")
+    /// says nothing either. Such sentences go, wherever they stand (the shown line's `mended` cuts at the first hole);
+    /// "" when none is left (Wikidata's line is then taken)
+    nonisolated static func withoutHoles(_ d: String) -> String {
+        let marked = d.replacingOccurrences(of: #"(?<=[.!?])\s+(?=[A-Z0-9–\-"“(])"#, with: holeSplit, options: .regularExpression)
+        let parts = marked.components(separatedBy: holeSplit)
+        let kept = parts.filter { p in
+            let t = p.trimmingCharacters(in: .whitespaces)
+            guard let c = t.first, c != "–", c != "-", c != "," else { return false }
+            return !matches(lostSubjectRx, t) && !matches(holeRx, t) && !matches(addressRx, t)
+        }
+        let out = kept.count == parts.count ? d : kept.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        // (a phrase the guide starts small, "country house and walled park", as a sentence)
+        return out.prefix(1).uppercased() + out.dropFirst()
+    }
+    /// a ready-made row's line ("Canterbury (England) · 11 The Precincts.") as a worked-out one is: its place without
+    /// the guide's tag, its words without the sentences with holes, Wikidata's line where none is left
+    @MainActor static func readyLine(_ line: String, wd: String) -> String {
+        let parts = line.components(separatedBy: " · ")
+        let head = parts.count > 1 ? parts[0].replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression) : nil
+        let text = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : line
+        // (a row with no place is a guide's own words, which may start small where its link was: "depict the stories…")
+        var desc = withoutHoles(text)
+        if desc.isEmpty, !wd.isEmpty, let t = ThingStore.shared.thing("wd:" + wd)?.thing, !t.line.isEmpty { desc = t.line.prefix(1).uppercased() + t.line.dropFirst() }
+        guard let head else { return desc }
+        return desc.isEmpty ? head : head + " · " + desc
+    }
+    /// the mark sentences are split at (after . ! ? and a space, before a capital, a digit or a dash)
+    nonisolated private static let holeSplit = "\u{1F}"
+    /// a sentence whose subject was the link taken out: "is an older, indoor thermal bath", "depict the stories of…"
+    nonisolated private static let lostSubjectRx = try! NSRegularExpression(pattern: #"^(is|are|was|were|has|have|had|depicts?|showcases?|features|offers|contains|it|its)\b"#)
+    /// a word left without what followed it ("of .", "a ;", "at, and", "spectacular , roughly", "( )"); small words
+    /// only, so an initial ("Frank A. Vanderlip") and a sentence's own end ("not much to look at.") stay
+    nonisolated private static let holeRx = try! NSRegularExpression(pattern: #"(\b(a|an|the|of|and|or)\s*[.;:](\s|$)|\b(a|an|the|of|at|approximately)\s*,|\s,|\(\s*\))"#)
+    nonisolated private static let addressRx = try! NSRegularExpression(pattern: #"^\d{1,3}[a-z]?,? [A-Z][\w'’-]*( [A-Z][\w'’-]*){0,3}\.?$"#)
 
     /// "90" ->; the rest as they are written
     static func visa(_ v: String) -> String {
