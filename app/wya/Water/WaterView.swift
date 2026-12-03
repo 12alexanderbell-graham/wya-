@@ -308,7 +308,9 @@ struct SheetContent: View {
             // PINS (Part 8): its own words where the caption sits: the count, or the chosen pin's name and place
             // (settings, details and the upload take the water as they do in every mode: Pins' words step out)
             // (and only where every map's caption fits: never inside the closed capsule over the tabs)
-            if map.pinsMode, waterFits, !water.pageSheet {
+            // (sent into the capsule: the words roll up out of the water's top edge in the 0.15 s the water waits for
+            // them, as the caption's do, and stay out while it goes down; they were taken away in one frame)
+            if map.pinsMode, waterFitsOpen, !water.pageSheet {
                 let cy = max(L.headBottom + 12 + 52, form.top + 72)
                 // (the water's three contents, the tools, a pin, a colour, give way to each other by rolling through the
                 // water: the one leaving up out of its top edge, the one coming up from below, cut by the water's own
@@ -356,6 +358,8 @@ struct SheetContent: View {
                     .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
                 }
                 }
+                .modifier(RollThrough(phase: waterFits ? 0 : -1, slot: slot, cutY: L.capsule.minY - 2))
+                .animation(Motion.quick, value: waterFits)
                 .clipShape(WaterShape(form: form))
                 .animation(Motion.quick, value: kind)
             }
@@ -583,8 +587,10 @@ struct SheetContent: View {
     /// on its way into the capsule (sent there, not held), so the words go as the water starts down, not after
     private var captionFits: Bool { waterFits && !DrawTool.shared.on }
     /// the water has room for what sits where the caption does (Pins' tools stay while drawing: they become its controls)
-    private var waterFits: Bool {
-        form.top <= water.layout.capsule.minY - 134 && !(water.stop == .closed && !water.held) && !water.settings && !water.details
+    private var waterFits: Bool { waterFitsOpen && !(water.stop == .closed && !water.held) }
+    /// the same, but true still while the water, sent into the capsule, has not yet left the caption's line
+    private var waterFitsOpen: Bool {
+        form.top <= water.layout.capsule.minY - 134 && !water.settings && !water.details
             && !(water.upload && (water.stop != .quarter || uploadRest)) && !water.regions && !water.menuLeaving && !water.pageUp
     }
     /// the solar system shown or not: out, unless it was on show and the water is only sinking by itself (the upload's
