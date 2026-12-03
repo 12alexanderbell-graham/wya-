@@ -75,6 +75,8 @@ final class TownNamesView: UIView {
 
     /// TEST ONLY: `nametap <x> <y>` (a tap on a name there, as the map's confirmed tap hands it over), `names` (the names
     /// up now, logged)
+    /// (the test driver's `names <town>`: the next frame's late pass says what stood in that town's way)
+    static var trace: String?
     static func drive(_ p: [String], map: MapController?) {
         guard let v = current, let m = map else { return }
         if p.first == "names" {
@@ -83,6 +85,7 @@ final class TownNamesView: UIView {
             // (`names <town>`: that town's place in the plan)
             if p.count > 1 {
                 let want = p.dropFirst().joined(separator: " ")
+                trace = want
                 for (id, pick) in v.townPick where m.townScenes[pick.cc]?.towns[pick.i].name == want {
                     NSLog("wya names %@ %@: start %.4f zoom %.4f now %.4f choice %d up %@", want, id, v.plan?.start[id] ?? -1,
                           v.plan?.zoom[id] ?? -1, m.k, v.plan?.choice[id] ?? 0, v.nameFrames[id].map { NSCoder.string(for: $0) } ?? "no")
@@ -812,6 +815,16 @@ final class TownNamesView: UIView {
                     }
                     return false
                 }
+                #if DEBUG
+                if Self.trace == name {
+                    Self.trace = nil
+                    for alt in 0 ... 6 {
+                        guard let r = Self.fit(alt, pt, size, box, cardTop)?.0 else { NSLog("wya late %@ alt %d: off the room", name, alt); continue }
+                        let way = up.filter { $0.value.r.intersects(r.insetBy(dx: -4, dy: -4)) }.map { "\($0.value.name) \($0.value.people)" }
+                        NSLog("wya late %@ alt %d: %@", name, alt, way.joined(separator: ", "))
+                    }
+                }
+                #endif
                 if !attempt(false), !attempt(true) {
                     shadows.append((CGRect(x: pt.x - size.width / 2, y: pt.y - size.height / 2, width: size.width, height: size.height), l.people))
                 }
