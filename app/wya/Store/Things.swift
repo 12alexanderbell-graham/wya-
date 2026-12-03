@@ -22,6 +22,11 @@ final class ThingStore {
         /// `m:wd:Q1234` (Part 0.2.2's thing key, its source's id)
         var key: PlaceKey { PlaceKey(.thing, "wd:" + id) }
         var kindName: String { ThingStore.kinds[min(max(kind, 0), 11)] }
+        /// a description's last words naming only the continent after its country go ("castle in Bavaria, Germany,
+        /// Europe" reads "castle in Bavaria, Germany"): a town's line stops at its country
+        nonisolated static func noContinent(_ d: String) -> String {
+            d.replacingOccurrences(of: #",\s*(Europe|Africa|Asia|North America|South America|Oceania|Antarctica)$"#, with: "", options: .regularExpression)
+        }
         func called(_ n: String) -> Thing { Thing(id: id, name: n, kind: kind, at: at, fame: fame, line: line, photo: photo) }
     }
     private(set) var version = 0
@@ -88,7 +93,7 @@ final class ThingStore {
                           let lat = (r[3] as? NSNumber)?.doubleValue, let lon = (r[4] as? NSNumber)?.doubleValue else { continue }
                     out.append(Thing(id: id, name: n, kind: (r[2] as? NSNumber)?.intValue ?? 11,
                                      at: EqualEarth.project(lon: lon, lat: lat), fame: (r[5] as? NSNumber)?.intValue ?? 0,
-                                     line: r[6] as? String ?? "", photo: r[7] as? String ?? ""))
+                                     line: Thing.noContinent(r[6] as? String ?? ""), photo: r[7] as? String ?? ""))
                 }
             }
             let found = read ? out : nil
