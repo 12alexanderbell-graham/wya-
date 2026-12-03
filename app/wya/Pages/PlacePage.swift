@@ -270,6 +270,19 @@ extension PlacePageState.OnePage {
             }
             whereTown = mine ?? n
         }
+        // (a sight out of town by the town it is known by: a much bigger one, three times the people, within twice the
+        // nearest's distance)
+        if let n = whereTown {
+            let k = cos(ll.lat * .pi / 180)
+            func d2(_ h: TownIndex.Hit) -> Double {
+                let dy = (h.lat - ll.lat) * 111.2, dx = (h.lon - ll.lon) * 111.2 * k
+                return dx * dx + dy * dy
+            }
+            let dn = d2(n)
+            if dn >= 4, let bigger = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 12).filter({ h in
+                h.people >= max(1000, n.people * 3) && d2(h) <= min(dn * 4, 400) && (own.isEmpty || own.contains(h.file.lowercased()))
+            }).max(by: { $0.people < $1.people }) { whereTown = bigger }
+        }
         // (a near town its own line names comes before the nearest one, so the page never names two towns)
         do {
             let k = cos(ll.lat * .pi / 180)
