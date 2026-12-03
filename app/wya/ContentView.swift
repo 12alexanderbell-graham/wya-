@@ -724,7 +724,10 @@ struct ContentView: View {
         map.pinsMode = new == .pins
         // (Places opens on its menu, which stands at 50%: the water is there at once, a mode change moves nothing;
         // out of the capsule it stays in the capsule)
-        if new == .places, water.stop == .quarter { water.jump(.half) }
+        // (never for a sight or a town picked in the Countries map's search: its card stands on the 25% water, and the
+        // water went up to the menu and back down before the card came)
+        let direct = new == .places && (Self.directThing != nil || Self.directTown != nil)
+        if new == .places, water.stop == .quarter, !direct { water.jump(.half) }
         if new != .pins { PinStore.shared.selected = nil; PinStore.shared.colourAsked = false; PinRoutes.shared.close() }
         // turning the wheel closes the tools, and with them history (13.4:); the journey belongs to the map it was
         // drawn on
@@ -760,7 +763,7 @@ struct ContentView: View {
             map.regionsMenu = false
             map.closeRegions(instant: true)
             // (to Places: its menu, which stands at 50%; from the regions' list at full it was left at 25%, empty)
-            water.closeMenu(to: new == .places ? .half : .quarter, instant: true)
+            water.closeMenu(to: new == .places && !direct ? .half : .quarter, instant: true)
         }
         // a hold menu's Its places: that map, once the mode is Places
         if new == .places, let pick = Self.directPlaces {
@@ -770,8 +773,9 @@ struct ContentView: View {
         // a sight picked in the Countries map's search: shown in Places, its card on the 25% water
         if new == .places, let t = Self.directThing {
             Self.directThing = nil
-            water.go(.quarter)
+            // (the thing first: Places' menu stands at 50%, and the water sent to 25% before it was picked went to 50%)
             map.showThing(file: t.file, id: t.id)
+            water.go(.quarter)
         }
         // a kind of place picked in the Countries map's search: that set in Places, at 50% as Places' menu has every set
         if new == .places, let id = Self.directSet {
@@ -784,8 +788,8 @@ struct ContentView: View {
         // a town picked in the Countries map's search: shown in Places too
         if new == .places, let t = Self.directTown {
             Self.directTown = nil
-            water.go(.quarter)
             map.showTown(file: t.file, id: t.id)
+            water.go(.quarter)
         }
     }
     /// A6.7 A COUNTRY PICKED FROM THE LIST: the list goes down with the water to 25% while the camera flies into the
