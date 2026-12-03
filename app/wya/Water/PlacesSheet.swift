@@ -269,7 +269,9 @@ struct PlacesSheet: View {
                 let dy = t.lat - lat, dx = (t.lon - lon) * k
                 return dx * dx + dy * dy < 9 && RegionShapes.shared.unit(cc, lat: t.lat, lon: t.lon).id == u.id
             }
-            let said = town.map { TownIndex.shared.regionName($0.region, cc: cc) } ?? u.name
+            // (in English where the country's records name it, 3 Dec: Germany's list said Bavaria beside
+            // Nordrhein-Westfalen, its towns filed in both languages; without its level's word, Akita not Akita Prefecture)
+            let said = RegionShapes.shared.english(cc, u) ?? town.map { TownIndex.shared.regionName($0.region, cc: cc) } ?? u.name
             let r = said == name ? "" : said
             regions[key] = r
             return r
@@ -296,12 +298,35 @@ struct PlacesSheet: View {
     private(set) var ready: Set<String> = []
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var boxes: [String: [(lo: SIMD2<Double>, hi: SIMD2<Double>)]] = [:]
+    /// each region's English name from the country's records (regions/<cc>.json), by its code and by the names it was
+    /// matched by
+    @ObservationIgnored private var names: [String: (code: [String: String], name: [String: String])] = [:]
+    func english(_ cc: String, _ u: RegionFile.Unit) -> String? {
+        guard let n = names[cc], let e = u.code.flatMap({ n.code[$0] }) ?? n.name[u.name.townFolded] ?? n.name[u.id.townFolded] else { return nil }
+        let word = RegionCatalog.shared.first(cc)?.level.one ?? ""
+        return word.isEmpty || !e.hasSuffix(" " + word) ? e : String(e.dropLast(word.count + 1))
+    }
     enum Answer { case pending, outside, found(RegionFile.Unit)
         var id: String? { if case .found(let u) = self { return u.id }; return nil }
+    }
+    private func took(_ cc: String, boxes b: [(lo: SIMD2<Double>, hi: SIMD2<Double>)]) async {
+        if case .ok(let d) = await Servers.data.file("regions/\(cc).json"),
+           let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            var byCode: [String: String] = [:], byName: [String: String] = [:]
+            for (k, v) in all {
+                guard let r = v as? [String: Any], let n = r["n"] as? String, !n.isEmpty else { continue }
+                byCode[k] = n
+                for u in [n] + ((r["u"] as? [String]) ?? []) { byName[u.townFolded] = n }
+            }
+            names[cc] = (byCode, byName)
+        }
+        boxes[cc] = b
+        ready.insert(cc)
     }
     func unit(_ cc: String, lat: Double, lon: Double) -> Answer {
         guard let row = RegionCatalog.shared.first(cc)?.row else { return .outside }
         guard ready.contains(cc), let f = RegionCatalog.shared.file(cc, row: row) else {
+            if ready.contains(cc) { return .outside }
             if asked.insert(cc).inserted {
                 Task.detached(priority: .userInitiated) {
                     let f = RegionCatalog.shared.file(cc, row: row)
@@ -310,7 +335,7 @@ struct PlacesSheet: View {
                         for r in u.rings { for p in r { lo = simd_min(lo, p); hi = simd_max(hi, p) } }
                         return (lo, hi)
                     } ?? []
-                    await MainActor.run { RegionShapes.shared.boxes[cc] = b; RegionShapes.shared.ready.insert(cc) }
+                    await RegionShapes.shared.took(cc, boxes: b)
                 }
             }
             return .pending
