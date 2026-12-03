@@ -437,7 +437,10 @@ final class TownIndex {
                             from = a + n
                             guard n > bar.count else { continue }
                             let hit = rows[i].hit
-                            if memmem(base + a, n, w, whole.count) != nil {
+                            // (another name of three letters or fewer is often a code: Limão, a district of São Paulo,
+                            // is also LIM, Lima's airport, and as named exactly it pushed Limassol out of lim; such a
+                            // name counts whole only for a big town, nyc, la)
+                            if memmem(base + a, n, w, whole.count) != nil, q.count > 3 || hit.people >= 100_000 {
                                 if exactAlt.count < limit { exactAlt.append(hit) }
                             } else if hit.file == open { if homeAlt.count < limit { homeAlt.append(hit) } } else if awayAlt.count < limit { awayAlt.append(hit) }
                             if exactAlt.count >= limit { break }
