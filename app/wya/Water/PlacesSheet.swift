@@ -1,4 +1,5 @@
 import SwiftUI
+import simd
 
 /// PLACES' WATER. Laid out as Pins' water is, so the two read as one app: - THE MENU: on the name line, where Pins
 /// says its map's name; under it the sets as rows, one under the other: the set's name, and at its right yours of it 
@@ -253,13 +254,81 @@ struct PlacesSheet: View {
         if let r = regions[it.id] { return r }
         guard TownIndex.shared.ready else { return "" }
         let lat = EqualEarth.lat(y: Double(it.at.y)), lon = EqualEarth.lon(x: Double(it.at.x), lat: lat)
+        // the region whose outline holds the place, where the country's outlines are read (3 Dec: Yellowstone said
+        // Montana, its nearest town across the line; the park is in Wyoming), named as its towns inside it name it
+        switch RegionShapes.shared.unit(cc, lat: lat, lon: lon) {
+        case .pending: break
+        case .found(let u):
+            let k = cos(lat * .pi / 180)
+            let town = TownIndex.shared.nearest(lat: lat, lon: lon, count: 40).first { t in
+                guard t.file.lowercased() == cc, !t.region.isEmpty else { return false }
+                let dy = t.lat - lat, dx = (t.lon - lon) * k
+                return dx * dx + dy * dy < 9 && RegionShapes.shared.unit(cc, lat: t.lat, lon: t.lon).id == u.id
+            }
+            let name = town.map { TownIndex.shared.regionName($0.region, cc: cc) } ?? u.name
+            let r = name == it.short ? "" : name
+            regions[it.id] = r
+            return r
+        case .outside:
+            regions[it.id] = town(it, cc: cc, lat: lat, lon: lon)
+            return regions[it.id] ?? ""
+        }
+        return town(it, cc: cc, lat: lat, lon: lon)
+    }
+    /// the region of the nearest town of the country (while its outlines are read, or where none holds the place)
+    @MainActor private static func town(_ it: CollectionStore.Item, cc: String, lat: Double, lon: Double) -> String {
         // (and where no town is that near, the nearest within 250 km of its own country, 3 Dec: the Nicobar Islands,
         // Disko Island and Kaffeklubben had an empty line among their neighbours' regions)
         let own = { (h: TownIndex.Hit?) in h.flatMap { $0.file.lowercased() == cc && !$0.region.isEmpty ? $0 : nil } }
         let h = own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 60)) ?? own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 250))
-        let r = h.map { TownIndex.shared.regionName($0.region, cc: cc) }.flatMap { $0 == it.short ? nil : $0 } ?? ""
-        regions[it.id] = r
-        return r
+        return h.map { TownIndex.shared.regionName($0.region, cc: cc) }.flatMap { $0 == it.short ? nil : $0 } ?? ""
+    }
+}
+
+/// A COUNTRY'S FIRST-LEVEL OUTLINES FOR PLACES' ROWS (3 Dec): read off the main thread the first time a row asks;
+/// `ready` is watched, so rows drawn by the nearest town redraw by the outline once it is read
+@MainActor @Observable final class RegionShapes {
+    static let shared = RegionShapes()
+    private(set) var ready: Set<String> = []
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var boxes: [String: [(lo: SIMD2<Double>, hi: SIMD2<Double>)]] = [:]
+    enum Answer { case pending, outside, found(RegionFile.Unit)
+        var id: String? { if case .found(let u) = self { return u.id }; return nil }
+    }
+    func unit(_ cc: String, lat: Double, lon: Double) -> Answer {
+        guard let row = RegionCatalog.shared.first(cc)?.row else { return .outside }
+        guard ready.contains(cc), let f = RegionCatalog.shared.file(cc, row: row) else {
+            if asked.insert(cc).inserted {
+                Task.detached(priority: .userInitiated) {
+                    let f = RegionCatalog.shared.file(cc, row: row)
+                    let b = f?.units.map { u -> (lo: SIMD2<Double>, hi: SIMD2<Double>) in
+                        var lo = SIMD2(Double.infinity, .infinity), hi = -lo
+                        for r in u.rings { for p in r { lo = simd_min(lo, p); hi = simd_max(hi, p) } }
+                        return (lo, hi)
+                    } ?? []
+                    await MainActor.run { RegionShapes.shared.boxes[cc] = b; RegionShapes.shared.ready.insert(cc) }
+                }
+            }
+            return .pending
+        }
+        // (a country across the date line keeps its longitudes past 180: the United States' run from 172 to 295)
+        let b = boxes[cc] ?? []
+        for (i, u) in f.units.enumerated() where i < b.count {
+            guard lat >= b[i].lo.y, lat <= b[i].hi.y,
+                  let x = [lon, lon + 360, lon - 360].first(where: { $0 >= b[i].lo.x && $0 <= b[i].hi.x }) else { continue }
+            let p = SIMD2(x, lat)
+            var inside = false
+            for r in u.rings where r.count > 2 {
+                var j = r.count - 1
+                for k in 0 ..< r.count {
+                    let a = r[k], c = r[j]
+                    if (a.y > p.y) != (c.y > p.y), p.x < (c.x - a.x) * (p.y - a.y) / (c.y - a.y) + a.x { inside.toggle() }
+                    j = k
+                }
+            }
+            if inside { return .found(u) }
+        }
+        return .outside
     }
 }
 
