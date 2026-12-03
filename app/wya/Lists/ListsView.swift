@@ -119,6 +119,8 @@ struct ListsWater: View {
     @State private var marks = MarkStore.shared
     @FocusState private var typing: Bool
     @FocusState private var naming: Bool
+    /// the row whose note has the keys (a tap on a thing with no note yet puts them there at once)
+    @FocusState private var noteTyping: String?
     /// a calendar file being picked for the open plan
     @State private var importingICS = false
     /// the thing whose sheet is up (PlanItemSheet)
@@ -261,6 +263,8 @@ struct ListsWater: View {
             .font(.subheadline).foregroundStyle(ink.opacity(0.5))
             .lineLimit(1 ... 5)
             .submitLabel(.done)
+            .focused($noteTyping, equals: t.id)
+            .keysLiftField("note|" + t.id, typing: noteTyping == t.id)
     }
     /// A LIST INSIDE A LIST: its own cover, small, rounded as its tile
     private func innerThumb(_ r: String, side: CGFloat = 44, corner: CGFloat = 10) -> some View {
@@ -1024,6 +1028,11 @@ struct ListsWater: View {
                         guard editable || !t.note.isEmpty else { return }
                         Feel.tap()
                         withAnimation(Motion.quick) { s.noted = s.noted == t.id ? nil : t.id }
+                        // (an empty note, yours: the keys at once, as a tap on a reminder writes in it; it took a
+                        // second tap on the bare word Note)
+                        if editable, t.note.isEmpty, s.noted == t.id {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { noteTyping = t.id }
+                        }
                     }
                     // out of the list (yours only: the wishlist is the map's own, changed on the map) SWIPED LEFT, it
                     // comes out (Undo brings it back); the words show behind it as it goes
@@ -1074,6 +1083,8 @@ struct ListsWater: View {
                     ListSuggestions(listID: id, name: title, things: things)
                 }
             }
+            // (its rows found by their ids: a note typed in is brought up over the keys)
+            .scrollTargetLayout()
             .frame(width: w, alignment: .leading)
             .padding(.bottom, 16)
         }
@@ -1088,7 +1099,11 @@ struct ListsWater: View {
             if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
         }
         // ADD TYPED IN: brought up over the keys (Design/KeysLift)
-        .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { _ in pagePos.scrollTo(edge: .bottom) }
+        .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { id in
+            // (a row's note: that row a little over the middle, clear of the keys; Add: the page's foot over them)
+            if id.hasPrefix("note|") { pagePos.scrollTo(id: String(id.dropFirst(5)), anchor: UnitPoint(x: 0.5, y: 0.4)) }
+            else { pagePos.scrollTo(edge: .bottom) }
+        }
         // UNDO, for a few seconds after something is taken out
         .overlay(alignment: .bottom) {
             if let r = removed, r.list == s.open {
