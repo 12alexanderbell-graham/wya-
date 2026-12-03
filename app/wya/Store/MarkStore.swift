@@ -219,6 +219,16 @@ final class MarkStore {
         return (try? await store.badgeRows(account: acc)) ?? []
     }
 
+    /// your places as a spreadsheet's rows (Settings, Export)
+    func exportCSV() async -> String {
+        guard let store else { return "" }
+        let acc = account
+        // (the countries by the map's own names: a country's record keeps no name of its own)
+        var names: [String: String] = [:]
+        if let w = AIContext.map?.world { for p in w.places { names[p.id.lowercased()] = p.n } }
+        return (try? await store.exportCSV(account: acc, names: names)) ?? ""
+    }
+
     /// the Stamped list's second line: latest year and verified, by key ("c:fr")
     func listInfo() async -> [String: (year: Int?, verified: Bool)] {
         guard let store else { return [:] }

@@ -3,6 +3,7 @@ import UIKit
 
 /// YOUR DATA, SAVED WHERE YOU CHOOSE: everything you made in the app (your stamps, wishes and visits; your lists, plans,
 /// pins, routes and drawings; your profile; your map settings and your own photos) as one zip, "wya 2 Dec 2026.zip",
+/// with "Your places.csv" first, the one file in it a person reads,
 /// handed to Apple's share sheet (Save to Files, AirDrop, Mail). Nothing the app can fetch again goes in (the map's
 /// data, page photos, caches). Made away from the screen; the share sheet comes up when it is ready.
 enum DataExport {
@@ -13,22 +14,21 @@ enum DataExport {
 
     @MainActor static func run(done: @escaping @MainActor () -> Void = {}) {
         let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: MarkStore.group)
-        Task.detached(priority: .userInitiated) {
-            let zip = make(group: group)
-            await MainActor.run {
-                done()
-                guard let zip else { Feel.refuse(); return }
-                let vc = UIActivityViewController(activityItems: [zip], applicationActivities: nil)
-                let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-                var top = root
-                while let next = top?.presentedViewController { top = next }
-                top?.present(vc, animated: true)
-            }
+        Task { @MainActor in
+            let places = await MarkStore.shared.exportCSV()
+            let zip = await Task.detached(priority: .userInitiated) { make(group: group, places: places) }.value
+            done()
+            guard let zip else { Feel.refuse(); return }
+            let vc = UIActivityViewController(activityItems: [zip], applicationActivities: nil)
+            let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+            var top = root
+            while let next = top?.presentedViewController { top = next }
+            top?.present(vc, animated: true)
         }
     }
 
     /// the folder of copies, zipped by the system (a folder read "for uploading" comes back as a zip of it)
-    nonisolated static func make(group: URL?) -> URL? {
+    nonisolated static func make(group: URL?, places: String = "") -> URL? {
         let fm = FileManager.default
         let day = Date().formatted(.dateTime.day().month(.abbreviated).year())
         let name = "wya " + day
@@ -36,6 +36,9 @@ enum DataExport {
         try? fm.removeItem(at: work)
         let dir = work.appendingPathComponent(name, isDirectory: true)
         guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return nil }
+        // YOUR PLACES, READABLE: one table a spreadsheet opens, first in the folder (the files after it are the app's own,
+        // kept whole so nothing is lost; they are not for reading)
+        if !places.isEmpty { try? places.data(using: .utf8)?.write(to: dir.appendingPathComponent("Your places.csv")) }
         // the app's own files (lists, profile, pins, routes, drawings, your places, your photos)
         if let own = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
            let items = try? fm.contentsOfDirectory(atPath: own.path) {

@@ -166,6 +166,43 @@ actor TravelStore {
         }
     }
 
+    /// YOUR PLACES AS A TABLE (Settings, Export): every place stamped or wished, one row each, in words a spreadsheet
+    /// opens (Numbers, Excel, Sheets): its name, kind, country, stamped, wishlist, lived there, its visits' dates, stars
+    /// and note. The raw files beside it in the zip keep everything; this is the part a person reads.
+    func exportCSV(account: String, names: [String: String] = [:]) throws -> String {
+        let rs = try modelContext.fetch(FetchDescriptor<StampRecord>(predicate: #Predicate { $0.account == account && ($0.stamped || $0.wished) }))
+        let vs = try modelContext.fetch(FetchDescriptor<VisitRecord>(predicate: #Predicate { $0.account == account }))
+        var visits: [String: [String]] = [:]
+        for v in vs {
+            let a = v.arrived ?? v.rough ?? "", l = v.left ?? ""
+            guard !a.isEmpty || !l.isEmpty else { continue }
+            visits[v.key, default: []].append(l.isEmpty || l == a ? a : a + " to " + l)
+        }
+        let kinds: [String: String] = ["c": "Country", "r": "Region", "t": "Town", "m": "Place", "y": "Your place"]
+        let english = Locale(identifier: "en")
+        func cell(_ s: String) -> String {
+            s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
+        }
+        // (stamped first, then the wishlist, each A to Z)
+        var rows: [(stamped: Bool, name: String, line: String)] = []
+        for r in rs {
+            let kind = kinds[String(r.key.prefix { $0 != ":" })] ?? ""
+            let named = { (cc: String) -> String in names[cc.lowercased()] ?? english.localizedString(forRegionCode: cc.uppercased()) ?? cc.uppercased() }
+            let id = String(r.key.drop { $0 != ":" }.dropFirst())
+            let name = !r.name.isEmpty ? r.name : kind == "Country" ? named(id) : id
+            let country = kind == "Country" ? name : (r.cc.isEmpty ? "" : named(r.cc))
+            let d = StampDetails(json: r.details)
+            var when = (visits[r.key] ?? []).sorted()
+            if when.isEmpty, let w = r.when, !w.isEmpty { when = [w] }
+            let note = [r.note, d.note ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+            rows.append((r.stamped, name.lowercased(), [name, kind, country, r.stamped ? "Yes" : "", r.wished ? "Yes" : "", r.lived ? "Yes" : "",
+                          when.joined(separator: "; "), (d.stars ?? 0) > 0 ? String(d.stars ?? 0) : "", note].map(cell).joined(separator: ",")))
+        }
+        let lines = ["Place,Kind,Country,Stamped,Wishlist,Lived here,Visits,Stars,Note"]
+            + rows.sorted { ($0.stamped ? 0 : 1, $0.name) < ($1.stamped ? 0 : 1, $1.name) }.map(\.line)
+        return lines.joined(separator: "\r\n") + "\r\n"
+    }
+
     /// THE CALENDAR'S ROWS (Part 9.9): every visit record, and the stays kept in stamps' details (Lived here)
     func calendarRows(account: String) throws -> [CalendarIndex.Row] {
         let vs = try modelContext.fetch(FetchDescriptor<VisitRecord>(predicate: #Predicate { $0.account == account }))
