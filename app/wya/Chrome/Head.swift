@@ -2623,12 +2623,16 @@ private struct ResultWords: View {
 
     /// the name on two lines and its note at the end of the second, as a one-line row's note sits at its end
     private func twoLines(_ note: String) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 8) {
-            Text(name).font(.body).foregroundStyle(Palette.ink).lineSpacing(-2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Text(note).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
-        }
+        // (the name keeps the row's whole width on both lines; only its last line keeps room for the note, held by the
+        // note itself drawn clear at the name's end: beside a name, the note took its width from both lines, so a long
+        // name went to three and the row said nothing of where it is, 3 Dec)
+        Text("\(Text(name).font(.body).foregroundStyle(Palette.ink))\(Text("\u{2002}" + note).font(.subheadline).foregroundStyle(.clear))")
+            .lineSpacing(-2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
+                Text(note).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
+            }
     }
 
     private func under(_ n: [String]) -> some View {
