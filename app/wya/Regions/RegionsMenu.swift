@@ -121,8 +121,8 @@ struct RegionsMenu: View {
             .frame(width: 28, height: 21)
             .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(h.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                Text(country).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
+                Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                Text(PlacePageState.curled(country)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
             }
             Spacer(minLength: 0)
         }
@@ -161,7 +161,7 @@ struct RegionsMenu: View {
             VStack(alignment: .leading, spacing: 1) {
                 // (one line, so every row is the list's 56 pt step and none is cut at rest: a long name gets a
                 // little smaller instead of a second line)
-                Text(r.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                Text(PlacePageState.curled(r.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 Text(note ?? r.sub).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
                     .contentTransition(.numericText(value: Double(r.count)))
                     .animation(Motion.quick, value: r.count)

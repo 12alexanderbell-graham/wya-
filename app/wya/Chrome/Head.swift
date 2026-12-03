@@ -2615,7 +2615,7 @@ private struct ResultWords: View {
                 if n.count > 0 { twoLines(n[0]) }
                 if n.count > 1 { twoLines(n[1]) }
                 if n.count > 2 { twoLines(n[2]) }
-                Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
+                Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -2627,21 +2627,21 @@ private struct ResultWords: View {
         // (the name keeps the row's whole width on both lines; only its last line keeps room for the note, held by the
         // note itself drawn clear at the name's end: beside a name, the note took its width from both lines, so a long
         // name went to three and the row said nothing of where it is, 3 Dec)
-        Text("\(Text(name).font(.body).foregroundStyle(Palette.ink))\(Text("\u{2002}" + note).font(.subheadline).foregroundStyle(.clear))")
+        Text("\(Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink))\(Text("\u{2002}" + note).font(.subheadline).foregroundStyle(.clear))")
             .lineSpacing(-2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
-                Text(note).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
+                Text(PlacePageState.curled(note)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
             }
     }
 
     private func under(_ n: [String]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
             ViewThatFits(in: .horizontal) {
                 ForEach(n.indices, id: \.self) { i in
-                    Text(n[i]).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                    Text(PlacePageState.curled(n[i])).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                 }
             }
         }
@@ -2650,10 +2650,10 @@ private struct ResultWords: View {
 
     private func line(_ note: String?) -> some View {
         HStack(spacing: 8) {
-            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
             Spacer(minLength: 8)
             if let note {
-                Text(note).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                Text(PlacePageState.curled(note)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
             }
         }
     }

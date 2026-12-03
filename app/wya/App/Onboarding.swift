@@ -390,7 +390,7 @@ struct OnboardingView: View {
                                     if let f = Flags.row(BordersNames.placeId(c.key)) {
                                         f.resizable().interpolation(.high).frame(width: 28, height: 21)
                                     }
-                                    Text(c.name).font(.body).foregroundStyle(on ? Palette.white : Palette.ink).lineLimit(1)
+                                    Text(PlacePageState.curled(c.name)).font(.body).foregroundStyle(on ? Palette.white : Palette.ink).lineLimit(1)
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 32)

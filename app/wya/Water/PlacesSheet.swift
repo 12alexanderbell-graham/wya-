@@ -76,9 +76,9 @@ struct PlacesSheet: View {
                                                   letter: map.placeOpen == nil ? nil : it.short)
                                     VStack(alignment: .leading, spacing: 2) {
                                         // (a row's name semibold over its grey second line, as Regions' countries and Pins' maps, 25 Nov)
-                                        Text(it.short).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                                        Text(PlacePageState.curled(it.short)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                                         let land = Self.country(it, map: map)
-                                        if !land.isEmpty { Text(land).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1) }
+                                        if !land.isEmpty { Text(PlacePageState.curled(land)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1) }
                                     }
                                 }
                                 // (16 pt inside the water, as Pins' maps, Map settings and Regions: the photos stood
