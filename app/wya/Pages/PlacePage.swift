@@ -1727,6 +1727,7 @@ extension PlacePageState {
         // Wat Pho and Wat Arun, in its Rattanakosin district's guide, have none, and its Activities opened on the
         // National Museum and two parks without them)
         var named: [String: [(q: String, lat: Double, lon: Double, kind: Int, fame: Int)]] = [:]
+        var waterBy = Set<String>()
         if let td = things, let rows = try? JSONSerialization.jsonObject(with: td) as? [[Any]] {
             // (a sports ground after the rest of its tier: Rome's Olympic Stadium stood third)
             for (i, r) in rows.enumerated() where r.count > 6 {
@@ -1738,6 +1739,11 @@ extension PlacePageState {
                     }
                 }
                 if let q = r[0] as? String, let l = r[6] as? String, !l.isEmpty, wdLine[q] == nil { wdLine[q] = l }
+                // (a river or harbour the town stands by is no sight to rank first: Granada's opened on the Genil)
+                if let q = r[0] as? String, (r[2] as? NSNumber)?.intValue == 4, let l = (r[6] as? String)?.lowercased(),
+                   l.range(of: #"^((natural|major|longest) )?(river|tributary|harbou?r|bay|estuary|strait|sound)\b"#, options: .regularExpression) != nil {
+                    waterBy.insert(q)
+                }
                 if let q = r[0] as? String, let f = (r[5] as? NSNumber)?.intValue, fame[q] == nil {
                     let venue = isVenue(r[1] as? String ?? "", r[6] as? String ?? "")
                     fame[q] = (f, (venue ? 1_000_000 : 0) + i)
@@ -1816,7 +1822,7 @@ extension PlacePageState {
                 guard !name.isEmpty, !seen.contains(name.lowercased()), q.map({ !seen.contains($0) }) ?? true else { continue }
                 seen.insert(name.lowercased())
                 if let q { seen.insert(q) }
-                let known = q.flatMap { fame[$0] }
+                let known = q.flatMap { waterBy.contains($0) ? nil : fame[$0] }
                 // A DAY TRIP AFTER THE TOWN'S OWN (3 Dec walk: Nairobi's Activities opened on rafting the Tana River and
                 // Hell's Gate, 70 km out, its own national park and museums after them): a town's listing more than
                 // 30 km out (three times its reach for a big city), by its own place or its thing's, goes with the last
