@@ -1963,6 +1963,10 @@ extension PlacePageState {
             // (a distance taken out before a direction: the direction kept, the leftover word gone)
             .replacingOccurrences(of: #"\b(some|about|around|approximately|roughly|nearly|almost) (?=((north|south)[ -]?(east|west)?|east|west) of\b|away from\b)"#,
                                   with: "", options: .regularExpression)
+            // (a first sentence that is only a height or a distance, or only the way there: the rest kept)
+            .replacingOccurrences(of: #"^\s*[\d,.]+\s*(ft|feet|m|metres|meters|km|mi)\.\s+(?=[A-Z])"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^\s*(Nearest|Closest) (railway |train |metro |MRT |LRT |subway |bus |tram )?(station|stop)s?\b[^.]*\.\s+(?=[A-Z])"#,
+                                  with: "", options: .regularExpression)
             // (and a height taken out at the very start)
             .replacingOccurrences(of: #"^(above|below) sea level,?\s*(and\s+)?"#, with: "", options: [.regularExpression, .caseInsensitive])
             // (a height removed straight after the noun it measured: the noun kept; "below" kept, as a place below the
