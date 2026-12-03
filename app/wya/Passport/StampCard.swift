@@ -227,7 +227,7 @@ struct StampCard: View {
             let ctrl = CGPoint(x: (card.at.x + c.x) / 2, y: (card.at.y + c.y) / 2)
             let half = max((g.bookW - 12) / 2, pillMin)
             VStack(spacing: 12) {
-                nameCapsule(w.places[i].n, width: g.bookW)
+                nameCapsule(w.places[i].n, width: g.nameW)
                     // THE NAME OPENS ITS PAGE (16): as the hold menu's Open its page, grown from the name
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
                     .onTapGesture {
@@ -332,7 +332,9 @@ struct StampCard: View {
             // (its tap is the name's own box, 44 pt tall, never the card's whole width: the map beside a short name
             // opened the page when the tap should close the card, 2 Dec)
             .contentShape(Rectangle())
-            .frame(maxWidth: width + 32)
+            // (the screen's width, wider than the book it stands over: in the book's width a long name was cut,
+            // 'Saint Vincent and the Grena...', 3 Dec)
+            .frame(width: width)
     }
 
     // (the card's buttons are clear Liquid Glass, as the region card's: the map behind a country's card is out of focus,
@@ -477,7 +479,11 @@ struct StampCard: View {
 
     struct Geometry {
         let bookW: CGFloat, bookH: CGFloat, mid: CGPoint
+        /// the name's line: the screen less 16 pt each side (it stands above the book, clear of the head's circles and
+        /// the zoom column), so a long name keeps one line whole at its one size
+        let nameW: CGFloat
         init(L: Layout, sheetTop: CGFloat) {
+            nameW = L.W - 32
             let room = L.room(sheetTop: sheetTop)
             let fixed: CGFloat = 44 + 12 + 44 + 12 + 12 + 44
             var h = min(420, room.upperBound - room.lowerBound - fixed)
