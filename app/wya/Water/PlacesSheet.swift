@@ -251,9 +251,13 @@ struct PlacesSheet: View {
     /// a place's region in its own country, by the nearest town (empty when none is known); kept per place
     @MainActor private static var regions: [String: String] = [:]
     @MainActor static func region(_ it: CollectionStore.Item, cc: String) -> String {
-        if let r = regions[it.id] { return r }
-        guard TownIndex.shared.ready else { return "" }
         let lat = EqualEarth.lat(y: Double(it.at.y)), lon = EqualEarth.lon(x: Double(it.at.x), lat: lat)
+        return region(key: it.id, name: it.short, cc: cc, lat: lat, lon: lon)
+    }
+    /// the same for any place by its point (a thing found in search: its row says its region, as a town's does)
+    @MainActor static func region(key: String, name: String, cc: String, lat: Double, lon: Double) -> String {
+        if let r = regions[key] { return r }
+        guard TownIndex.shared.ready else { return "" }
         // the region whose outline holds the place, where the country's outlines are read (3 Dec: Yellowstone said
         // Montana, its nearest town across the line; the park is in Wyoming), named as its towns inside it name it
         switch RegionShapes.shared.unit(cc, lat: lat, lon: lon) {
@@ -265,23 +269,23 @@ struct PlacesSheet: View {
                 let dy = t.lat - lat, dx = (t.lon - lon) * k
                 return dx * dx + dy * dy < 9 && RegionShapes.shared.unit(cc, lat: t.lat, lon: t.lon).id == u.id
             }
-            let name = town.map { TownIndex.shared.regionName($0.region, cc: cc) } ?? u.name
-            let r = name == it.short ? "" : name
-            regions[it.id] = r
+            let said = town.map { TownIndex.shared.regionName($0.region, cc: cc) } ?? u.name
+            let r = said == name ? "" : said
+            regions[key] = r
             return r
         case .outside:
-            regions[it.id] = town(it, cc: cc, lat: lat, lon: lon)
-            return regions[it.id] ?? ""
+            regions[key] = town(name, cc: cc, lat: lat, lon: lon)
+            return regions[key] ?? ""
         }
-        return town(it, cc: cc, lat: lat, lon: lon)
+        return town(name, cc: cc, lat: lat, lon: lon)
     }
     /// the region of the nearest town of the country (while its outlines are read, or where none holds the place)
-    @MainActor private static func town(_ it: CollectionStore.Item, cc: String, lat: Double, lon: Double) -> String {
+    @MainActor private static func town(_ name: String, cc: String, lat: Double, lon: Double) -> String {
         // (and where no town is that near, the nearest within 250 km of its own country, 3 Dec: the Nicobar Islands,
         // Disko Island and Kaffeklubben had an empty line among their neighbours' regions)
         let own = { (h: TownIndex.Hit?) in h.flatMap { $0.file.lowercased() == cc && !$0.region.isEmpty ? $0 : nil } }
         let h = own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 60)) ?? own(TownIndex.shared.nearest(lat: lat, lon: lon, km: 250))
-        return h.map { TownIndex.shared.regionName($0.region, cc: cc) }.flatMap { $0 == it.short ? nil : $0 } ?? ""
+        return h.map { TownIndex.shared.regionName($0.region, cc: cc) }.flatMap { $0 == name ? nil : $0 } ?? ""
     }
 }
 

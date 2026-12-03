@@ -2162,7 +2162,11 @@ struct SearchResults: View {
                 // its country's flag in the flag's place: every row's name starts on one line (a town under a country
                 // started 34 pt further left)
                 rowFlag(many.count >= 2 ? nil : file)
-                ResultWords(name: h?.name ?? "", notes: many.count < 2 && file == map.placeOpenID ? [] : country)
+                // (in its own country opened, its region, as a town's row says: a search for Yellowstone in the United
+                // States gave West Yellowstone Montana and the lake, the falls and the park nothing)
+                ResultWords(name: h?.name ?? "", notes: many.count < 2 && file == map.placeOpenID
+                            ? h.flatMap { h in file.map { PlacesSheet.region(key: "t:" + h.id, name: h.name, cc: $0.lowercased(), lat: h.lat, lon: h.lon) } }.map { $0.isEmpty ? [] : [$0] } ?? []
+                            : country)
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
@@ -2227,7 +2231,11 @@ struct SearchResults: View {
         let country = two.count >= 4 ? two.prefix(2).joined(separator: ", ") + " and \(two.count - 2) more"
             : two.count >= 2 ? two.joined(separator: ", ") : cc.flatMap(named) ?? ""
         var itemNotes: [String] = []
-        if !((cc != nil && cc == map.placeOpenID) || country.isEmpty) {
+        if let cc, cc == map.placeOpenID, let it = h?.item {
+            // (in its own country opened, its region, as its row in the set says)
+            let r = PlacesSheet.region(it, cc: cc.lowercased())
+            if !r.isEmpty { itemNotes = [r] }
+        } else if !country.isEmpty {
             // (and, shortest, how many: the Struve Geodetic Arc's ten had no room beside its name and said nothing, 3 Dec)
             itemNotes = cc != nil ? countryNotes(cc) : two.count >= 3 ? [country, two[0] + " and \(two.count - 1) more", "\(two.count) countries"] : [country]
         }
