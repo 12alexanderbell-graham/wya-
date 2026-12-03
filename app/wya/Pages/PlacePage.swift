@@ -419,7 +419,10 @@ extension PlacePageState.OnePage {
         let low = (t.name + " " + t.line).range(of: #"\b(fort|fortress|castle|palace|church|cathedral|basilica|chapel|mosque|temple|monastery|abbey|tomb|mausoleum|museum|synagogue|shrine|house|villa|manor|citadel|kasbah)\b"#,
                                                   options: [.regularExpression, .caseInsensitive]) != nil
             && (t.name + " " + t.line).range(of: #"\b(tower|minaret|skyscraper|spire|statue|dam|bridge|mast)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
-        let moreFacts = Task { await PlacePageState.wikidataFacts(wd, landmark: built, low: low) }
+        // (a museum's, library's or zoo's year is the founding of the institution, not of its building)
+        let body = (t.name + " " + t.line).range(of: #"\b(museum|museo|musée|museu|gallery|galleria|library|archives?|university|college|zoo|aquarium|botanical gardens?|institute|academy)\b"#,
+                                                   options: [.regularExpression, .caseInsensitive]) != nil
+        let moreFacts = Task { await PlacePageState.wikidataFacts(wd, landmark: built, low: low, founded: body) }
         let began = CFAbsoluteTimeGetCurrent()
         Task { @MainActor in
             var d = await PlacePageState.listingText(cc, wd: wd, name: name)
@@ -2300,7 +2303,7 @@ extension PlacePageState {
     /// A SIGHT'S FACTS FROM WIKIDATA: its height (P2048, in metres or feet), the year it was built (P571), its
     /// architect (P84) and visitors a year (P1174), as rows; kept for the app's run; nil when there is nothing
     static var wikidataKept: [String: [(String, String)]] = [:]
-    static func wikidataFacts(_ wd: String, landmark built: Bool, low: Bool = false) async -> [(String, String)]? {
+    static func wikidataFacts(_ wd: String, landmark built: Bool, low: Bool = false, founded: Bool = false) async -> [(String, String)]? {
         guard wd.hasPrefix("Q") else { return nil }
         if let had = wikidataKept[wd] { return had.isEmpty ? nil : had }
         func get(_ q: [URLQueryItem]) async -> [String: Any]? {
@@ -2329,7 +2332,7 @@ extension PlacePageState {
             let bc = time.hasPrefix("-")
             let year = time.dropFirst().prefix { $0 != "-" }.drop { $0 == "0" }
             // (a year under a thousand says it is one: the Colosseum's read "82", 26 Nov walk)
-            if !year.isEmpty { out.append((built ? "Built" : "Established", bc ? "\(year) BC" : year.count < 4 ? "AD \(year)" : String(year))) }
+            if !year.isEmpty { out.append((founded ? "Founded" : built ? "Built" : "Established", bc ? "\(year) BC" : year.count < 4 ? "AD \(year)" : String(year))) }
         }
         if let v = value("P1174") as? [String: Any], let a = v["amount"] as? String, let n = Double(a.replacingOccurrences(of: "+", with: "")), n >= 1000 {
             out.append(("Visitors a year", PlacePageState.big(n)))
