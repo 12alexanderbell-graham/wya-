@@ -443,6 +443,8 @@ struct HeadView: View {
         head.toolsOpen = false
         // closed by a touch on the map less than 10 s ago: what was typed comes back (1.10)
         if CACurrentMediaTime() - head.mapClosedSearchAt > 10 || head.mapClosedMode != head.mode { head.query = "" }
+        // (what came in while it was closed is used now)
+        SearchResults.townCalls = ("", [:])
         if let w = map.world { Flags.prewarmRows(w.places.map { $0.id.lowercased() }) }
         head.searching = true
         // the keyboard comes the moment search opens; the field exists from the first frame of the opening
@@ -1130,7 +1132,7 @@ struct SearchResults: View {
                 // Berlin and below it "Berlin, Berlin", its one district; Hamburg, Vienna the same)
                 && ($0.parent.isEmpty || $0.parent.townFolded != $0.name.townFolded)
         } : [] }
-        let _ = Self.readOutlines(anyRegionHits)
+        let _ = Self.readOutlines(anyRegionHits, query: regionTyped)
         // (two sights at most, the known ones, after the countries; a sight found means no country) (sights only:
         // landmarks, mountains, water, nature, spots, never a station, an airport or a hotel; a region named as typed
         // before them, "paris" the city first, the rest after)
@@ -1731,7 +1733,8 @@ struct SearchResults: View {
     }
     /// what the regions found named as a big town of their country hold, asked for now (RegionAreas): read in the
     /// background while the name is being typed
-    static func readOutlines(_ hits: [RegionIndex.Hit]) -> Bool {
+    static func readOutlines(_ hits: [RegionIndex.Hit], query: String) -> Bool {
+        if query != townCalls.query { townCalls = (query, [:]) }
         for r in hits.prefix(6) {
             guard let t = TownIndex.shared.named(r.name, in: r.place), t.people >= 300_000 else { continue }
             _ = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t)
@@ -1745,7 +1748,19 @@ struct SearchResults: View {
     /// km², 3 Dec: "sydney" led with the City of Sydney, the council of 25 km² at its heart, for the city of 5.4 million;
     /// Paris is 20,000 to the km², Manila 44,000, each its own region. Nor one where 15% as many again live more than
     /// 25 km out: "madrid" led with the province, 8,000 km² of towns)
+    /// THE LIST HOLDS STILL (3 Dec): what was decided for each region while these words stay typed. The first search of
+    /// a city decided before its region's outline had come, and a second later the list moved under the finger ("sydney":
+    /// the City of Sydney first, then the city above it); what comes in after is used from the next letter typed, or the
+    /// next time search opens
+    static var townCalls: (query: String, made: [String: Bool]) = ("", [:])
     static func regionIsTown(_ r: RegionIndex.Hit, _ t: TownIndex.Hit) -> Bool {
+        let k = "\(r.place.lowercased())-\(r.row)|\(r.id)|\(t.id)"
+        if let made = townCalls.made[k] { return made }
+        let made = regionIsTownNow(r, t)
+        townCalls.made[k] = made
+        return made
+    }
+    private static func regionIsTownNow(_ r: RegionIndex.Hit, _ t: TownIndex.Hit) -> Bool {
         if t.people >= 300_000, let f = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t), f.km2 > 0 {
             return Double(t.people) / f.km2 <= 60_000 && Double(f.beyond) < 0.15 * Double(t.people)
         }
