@@ -4160,18 +4160,34 @@ extension PageOpening {
     }
     private static func sentences(_ s: String, _ n: Int) -> String {
         guard s.count > n else { return s }
-        let head = String(s.prefix(n))
+        if let whole = lastEnd(String(s.prefix(n))) { return whole }
+        // (a first sentence longer than the opening's letters is said whole up to half again as long, never cut with
+        // dots)
+        if let first = firstEnd(String(s.prefix(n * 3 / 2))) { return first }
+        return PlacePageState.brief(s, n)
+    }
+    /// a sentence's end: past 40 letters, never after an abbreviation
+    private static func ends(_ head: String, at r: Range<String.Index>) -> Bool {
+        let before = head[..<r.lowerBound]
+        let word = before.split(separator: " ").last ?? ""
+        return head.distance(from: head.startIndex, to: r.lowerBound) >= 40 && !word.contains(".")
+            && (word.count > 3 || word.first?.isLowercase == true)
+    }
+    private static func lastEnd(_ head: String) -> String? {
         var end = head.endIndex
         while let r = head.range(of: ". ", options: .backwards, range: head.startIndex ..< end) {
-            let before = head[..<r.lowerBound]
-            let word = before.split(separator: " ").last ?? ""
-            if head.distance(from: head.startIndex, to: r.lowerBound) >= 40, !word.contains("."),
-               word.count > 3 || word.first?.isLowercase == true {
-                return String(before) + "."
-            }
+            if ends(head, at: r) { return String(head[..<r.lowerBound]) + "." }
             end = r.lowerBound
         }
-        return PlacePageState.brief(s, n)
+        return nil
+    }
+    private static func firstEnd(_ head: String) -> String? {
+        var start = head.startIndex
+        while let r = head.range(of: ". ", range: start ..< head.endIndex) {
+            if ends(head, at: r) { return String(head[..<r.lowerBound]) + "." }
+            start = r.upperBound
+        }
+        return nil
     }
 }
 
