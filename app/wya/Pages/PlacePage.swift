@@ -415,7 +415,11 @@ extension PlacePageState.OnePage {
         let landsNow = lands
         // (its Wikidata facts asked for at once, beside its words, not after them: the page waits for both)
         let built = !["nature", "water", "mountain", "area"].contains(t.kindName)
-        let moreFacts = Task { await PlacePageState.wikidataFacts(wd, landmark: built) }
+        // (a building no taller than the tallest church, 161 m: Wikidata gives Agra Fort a height of 214 m)
+        let low = (t.name + " " + t.line).range(of: #"\b(fort|fortress|castle|palace|church|cathedral|basilica|chapel|mosque|temple|monastery|abbey|tomb|mausoleum|museum|synagogue|shrine|house|villa|manor|citadel|kasbah)\b"#,
+                                                  options: [.regularExpression, .caseInsensitive]) != nil
+            && (t.name + " " + t.line).range(of: #"\b(tower|minaret|skyscraper|spire|statue|dam|bridge|mast)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
+        let moreFacts = Task { await PlacePageState.wikidataFacts(wd, landmark: built, low: low) }
         let began = CFAbsoluteTimeGetCurrent()
         Task { @MainActor in
             var d = await PlacePageState.listingText(cc, wd: wd, name: name)
@@ -2296,7 +2300,7 @@ extension PlacePageState {
     /// A SIGHT'S FACTS FROM WIKIDATA: its height (P2048, in metres or feet), the year it was built (P571), its
     /// architect (P84) and visitors a year (P1174), as rows; kept for the app's run; nil when there is nothing
     static var wikidataKept: [String: [(String, String)]] = [:]
-    static func wikidataFacts(_ wd: String, landmark built: Bool) async -> [(String, String)]? {
+    static func wikidataFacts(_ wd: String, landmark built: Bool, low: Bool = false) async -> [(String, String)]? {
         guard wd.hasPrefix("Q") else { return nil }
         if let had = wikidataKept[wd] { return had.isEmpty ? nil : had }
         func get(_ q: [URLQueryItem]) async -> [String: Any]? {
@@ -2319,7 +2323,7 @@ extension PlacePageState {
         var out: [(String, String)] = []
         if let h = value("P2048") as? [String: Any], let a = h["amount"] as? String, var m = Double(a.replacingOccurrences(of: "+", with: "")), m > 0 {
             if (h["unit"] as? String)?.hasSuffix("/Q3710") == true { m *= 0.3048 }
-            out.append(("Height", Units.height(m: m)))
+            if !(low && m > 170) { out.append(("Height", Units.height(m: m))) }
         }
         if let t = value("P571") as? [String: Any], let time = t["time"] as? String {
             let bc = time.hasPrefix("-")
