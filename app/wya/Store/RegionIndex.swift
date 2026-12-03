@@ -224,7 +224,14 @@ enum RegionNames {
         byCountry[c] = m
     }
     /// its English name where its record has one, else the name as given
-    static func english(_ cc: String, _ name: String) -> String { byCountry[cc.lowercased()]?[name.townFolded] ?? name }
+    static func english(_ cc: String, _ name: String) -> String {
+        byCountry[cc.lowercased()]?[name.townFolded] ?? fixed[cc.lowercased()]?[name.townFolded] ?? name
+    }
+    /// the levels whose records carry no English name, as English names them: Italy's five macro-regions
+    private static let fixed: [String: [String: String]] = [
+        "it": ["nord ovest": "Northwest Italy", "nord est": "Northeast Italy", "centro": "Central Italy", "sud": "South Italy",
+               "isole": "Insular Italy"]
+    ]
     /// the same where a row is drawn: its country's names asked for when they have not come yet
     static func englishSoon(_ cc: String, _ name: String) -> String {
         let c = cc.lowercased()

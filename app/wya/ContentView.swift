@@ -930,7 +930,12 @@ struct ContentView: View {
                 guard map.regionScene === sc, map.regionPressed == u else { return }
                 // (its region in English too: under Barcelona's province)
                 let cc = map.world?.places[sc.place].id ?? ""
-                RegionCardState.shared.open(key, name: name, parents: up.map { "\(RegionNames.english(cc, $0)), \(country)" } ?? country, place: sc.place, map: map)
+                // a parent that already names its country stands alone
+                let line = up.map { u -> String in
+                    let e = RegionNames.english(cc, u)
+                    return e.townFolded.hasSuffix(" " + country.townFolded) ? e : "\(e), \(country)"
+                }
+                RegionCardState.shared.open(key, name: name, parents: line ?? country, place: sc.place, map: map)
             }
             return
         }
