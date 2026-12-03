@@ -521,20 +521,32 @@ extension PlacePageState.OnePage {
     fileprivate func lookCityPhotos(_ cc: String, ask: [PlaceKey: CityAsk]) async {
         let page = key
         guard let cities = facts?.cities else { return }
-        let asked = cities.prefix(PlacePageState.rowsFirst + 10).filter { $0.photo.isEmpty }.compactMap { c in ask[c.key].map { (c.key, $0) } }
+        // (and one whose own photo is a montage of small photos, as its page leaves it: Montage)
+        let first = Array(cities.prefix(PlacePageState.rowsFirst + 10))
+        var montage = Set<PlaceKey>()
+        await withTaskGroup(of: (PlaceKey, Bool).self) { g in
+            for c in first where !c.photo.isEmpty { g.addTask { @MainActor in (c.key, await Montage.isMontage(c.photo)) } }
+            for await (k, m) in g where m { montage.insert(k) }
+        }
+        let asked = first.filter { $0.photo.isEmpty || montage.contains($0.key) }.compactMap { c in ask[c.key].map { (c.key, $0) } }
         guard !asked.isEmpty else { return }
         let country = PlacePageState.countryName(cc)
         var found: [PlaceKey: String] = [:]
         await withTaskGroup(of: (PlaceKey, String?).self) { g in
             for (k, a) in asked {
-                g.addTask { @MainActor in (k, await PlacePageState.wikipediaPhoto(wd: nil, name: a.n, lat: a.lat, lon: a.lon, within: [a.r, country])) }
+                g.addTask { @MainActor in
+                    let f = await PlacePageState.wikipediaPhoto(wd: nil, name: a.n, lat: a.lat, lon: a.lon, within: [a.r, country])
+                    if let f, await Montage.isMontage(f) { return (k, nil) }
+                    return (k, f)
+                }
             }
             for await (k, f) in g { if let f { found[k] = f } }
         }
-        guard key == page, !found.isEmpty, let now = facts?.cities else { return }
+        guard key == page, !found.isEmpty || !montage.isEmpty, let now = facts?.cities else { return }
         facts?.cities = now.map { c in
-            guard c.photo.isEmpty, let f = found[c.key] else { return c }
-            var c2 = c; c2.photo = f; return c2
+            guard c.photo.isEmpty || montage.contains(c.key) else { return c }
+            // (a montage with no other photo: none, so the row takes its nearest sight's, as its page opens on)
+            var c2 = c; c2.photo = found[c.key] ?? ""; return c2
         }
     }
     fileprivate func loadCountry(_ cc: String) async {
@@ -1012,6 +1024,8 @@ extension PlacePageState.OnePage {
         // its photo (Wikidata's image of the place with this GeoNames id) and its opening words (its Wikivoyage
         // article's), as a country's page has them
         out.photo = PlacePageState.photo(t["img"])
+        // (a montage of small photos is not its photo: Bursa's and Konya's pages opened on grids of six, 3 Dec walk)
+        if let p = out.photo, await Montage.isMontage(p) { out.photo = nil }
         if let n = t["n"] as? String, let ll = t["ll"] as? [NSNumber], ll.count == 2,
            let intro = await PlacePageState.guideIntro(cc, name: n, lat: ll[0].doubleValue, lon: ll[1].doubleValue,
                                                        others: TownIndex.shared.otherNames(id)) {
@@ -1039,6 +1053,7 @@ extension PlacePageState.OnePage {
             out.photo = await PlacePageState.wikipediaPhoto(wd: nil, name: n, lat: ll[0].doubleValue, lon: ll[1].doubleValue,
                                                             within: [t["r"] as? String ?? "", PlacePageState.countryName(cc)])
         }
+        if let p = out.photo, await Montage.isMontage(p) { out.photo = nil }
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
         guard key.id == id else { return }
         facts = out
