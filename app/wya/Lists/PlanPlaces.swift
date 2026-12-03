@@ -11,7 +11,13 @@ enum PlanPlaces {
         Task {
             var url: URL?
             let name = place.split(separator: ",").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? place
-            if !name.isEmpty {
+            // (a row that is the country itself opens the country: the Wishlist's Iran opened Iranshahr, a town in
+            // Iran's south east, as the first town whose name starts with it)
+            let same = { (a: String, b: String) in a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+            if let cc, !cc.isEmpty, same(name, PlacePageState.countryName(cc)) {
+                url = URL(string: "wya://page/" + (PlaceKey(.country, cc.lowercased()).description.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""))
+            }
+            if url == nil, !name.isEmpty {
                 TownIndex.shared.load()
                 for _ in 0 ..< 50 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
                 let hits = TownIndex.shared.hits(name, open: cc, limit: 12)
