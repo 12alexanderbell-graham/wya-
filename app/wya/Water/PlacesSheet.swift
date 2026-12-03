@@ -24,6 +24,10 @@ struct PlacesSheet: View {
     @State private var cuts: [CGFloat] = []
     /// the list is scrolled (its top goes out softly)
     @State private var scrolled = false
+    /// the list's visible height at rest, kept while it is scrolled: scrolled, a lazy list measures only the rows near
+    /// the view, whose gaps all lie past the room, and the fit fell back to the whole room, a sliver of the next row's
+    /// photo under the soft foot (Mountain peaks scrolled four rows, 3 Dec)
+    @State private var restFit: CGFloat?
 
     var body: some View {
         let L = water.layout
@@ -44,6 +48,7 @@ struct PlacesSheet: View {
             // in from the other side, inside the water's sides, as Lists' shelves do
             ZStack(alignment: .topLeading) {
             if store.ready, !rows.isEmpty || !places.isEmpty, to - from >= 44 {
+                let shown = scrolled ? min(restFit ?? (to - from), to - from) : EdgeRows.fit(to - from, cuts: cuts)
                 ScrollView(.vertical) {
                   VStack(spacing: 8) {
                     if !rows.isEmpty {
@@ -100,7 +105,10 @@ struct PlacesSheet: View {
                     }
                   }
                   .coordinateSpace(name: EdgeRows.space)
-                  .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0) }
+                  .onPreferenceChange(EdgeRows.self) { v in
+                      cuts = Self.steadyCuts(v)
+                      if !scrolled { restFit = EdgeRows.fit(to - from, cuts: cuts) }
+                  }
                 }
                 // WHOLE ROWS ONLY: the visible height ends in the gap between two rows, as Details' does, its 16 pt
                 // soft foot over that gap, and a scroll stops on a gap (it ended part way through under a long fade)
@@ -116,8 +124,8 @@ struct PlacesSheet: View {
                 }
                 .scrollTargetBehavior(GapSnap(cuts: cuts))
                 .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
-                .frame(width: L.W - 2 * L.sheetInset, height: EdgeRows.fit(to - from, cuts: cuts))
-                .position(x: L.W / 2, y: from + EdgeRows.fit(to - from, cuts: cuts) / 2)
+                .frame(width: L.W - 2 * L.sheetInset, height: shown)
+                .position(x: L.W / 2, y: from + shown / 2)
                 .allowsHitTesting(water.stop == .half)
                 .id(map.placesSet)
                 .transition(.asymmetric(insertion: .modifier(active: PlacesSlide(on: true, leaving: false, w: L.W),
@@ -149,6 +157,22 @@ struct PlacesSheet: View {
             guard Self.swipeCaption, store.ready, !map.placesPicked, map.placesMode else { return }
             Self.step(0, map: map)
         }
+    }
+
+    /// the gaps between the rows, from rows that stand where a list's rows stand: a row a lazy list has only just made can
+    /// report itself far below its place for a frame (the fifth of Mountain peaks at 525 under the fourth's 244, 3 Dec),
+    /// and when its true place never came the list was fitted short, two or three rows over empty glass at 50%; a row
+    /// further past the one before than any gap the list has is left out, and the list is taken to go on past it
+    static func steadyCuts(_ rects: [CGRect]) -> [CGFloat] {
+        let all = rects.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
+        var keep: [CGRect] = []
+        for r in all {
+            if let last = keep.last, r.minY > last.maxY + 40 { break }
+            keep.append(r)
+        }
+        var c = EdgeRows.cuts(keep)
+        if keep.count < all.count, let end = c.last { c.append(end + 1000) }
+        return c
     }
 
     /// THE CAPTION IS THE MENU: Places opens on a set and the caption is swiped from set to set. (The test switch can
