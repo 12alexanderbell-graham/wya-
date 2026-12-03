@@ -985,6 +985,15 @@ struct ListsWater: View {
                                 innerLabel(r, name: t.name)
                             } else {
                                 Text(t.link.isEmpty || t.name != t.link ? t.name : Self.linkName(t.link)).font(.body).foregroundStyle(ink).lineLimit(2)
+                                // WHERE IT IS, under its name, as every other row with a place says it (search's, a
+                                // page's Activities): Seoul, South Korea; Ramen, Japan (3 Dec: only the cover's dots said
+                                // where); not on a country, whose name says it already
+                                if let cc = t.cc, !cc.isEmpty {
+                                    let land = PlacePageState.countryName(cc.lowercased())
+                                    if !land.isEmpty, land.townFolded != t.name.townFolded {
+                                        Text(land).font(.subheadline).foregroundStyle(ink.opacity(0.5)).lineLimit(1)
+                                    }
+                                }
                             }
                             // ITS NOTE, opened by a swipe to the right (a tap opens the place itself): a second line
                             // under the name, in the row, never a box of its own (16 Oct: hidden until extended; 26 Nov)
