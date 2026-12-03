@@ -2334,10 +2334,27 @@ extension PlacePageState {
         if let v = value("P1174") as? [String: Any], let a = v["amount"] as? String, let n = Double(a.replacingOccurrences(of: "+", with: "")), n >= 1000 {
             out.append(("Visitors a year", PlacePageState.big(n)))
         }
-        if let a = value("P84") as? [String: Any], let q = a["id"] as? String,
-           let l = ((await get([.init(name: "ids", value: q), .init(name: "props", value: "labels"), .init(name: "languages", value: "en")])?[q]
-                     as? [String: Any])?["labels"] as? [String: Any])?["en"] as? [String: Any], let n = l["value"] as? String {
-            out.append(("Architect", n))
+        // (its architect where Wikidata names one or two, or marks one first; not one picked from many: a cathedral
+        // built over six centuries may list twenty)
+        let architects: [String] = {
+            let all = (claims["P84"] as? [[String: Any]] ?? []).filter { ($0["rank"] as? String) != "deprecated" }
+            func id(_ c: [String: Any]) -> String? { (((c["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"] as? [String: Any])?["id"] as? String }
+            let preferred = all.filter { ($0["rank"] as? String) == "preferred" }
+            let pick = preferred.count == 1 ? preferred : all.count <= 2 ? all : Array(all.prefix(30))
+            return pick.compactMap(id)
+        }()
+        if !architects.isEmpty,
+           let ls = await get([.init(name: "ids", value: architects.joined(separator: "|")), .init(name: "props", value: "labels|sitelinks"), .init(name: "languages", value: "en")]) {
+            func label(_ q: String) -> String? { (((ls[q] as? [String: Any])?["labels"] as? [String: Any])?["en"] as? [String: Any])?["value"] as? String }
+            if architects.count <= 2 {
+                let names = architects.compactMap(label)
+                if names.count == architects.count { out.append((names.count > 1 ? "Architects" : "Architect", names.joined(separator: " and "))) }
+            } else {
+                // (of many, the one twice as written about as any other, by its Wikipedias: the Burj Khalifa's Adrian
+                // Smith of three; Cologne's twenty have none such)
+                let known = architects.map { q in (q, ((ls[q] as? [String: Any])?["sitelinks"] as? [String: Any])?.count ?? 0) }.sorted { $0.1 > $1.1 }
+                if known.count > 1, known[0].1 >= max(4, known[1].1 * 2), let n = label(known[0].0) { out.append(("Architect", n)) }
+            }
         }
         wikidataKept[wd] = out
         return out.isEmpty ? nil : out
