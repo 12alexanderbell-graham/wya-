@@ -1949,6 +1949,11 @@ extension PlacePageState {
         // (a height taken out mid-sentence, the rest of the sentence sound: only the words that held the number go)
         let d = d0.replacingOccurrences(of: #"(\s*,?\s*(at|with|reaching)\s+(an?\s+)?(altitude|elevation|height)\s+of)?\s+(at|of|about|reaching|over|around|some|nearly|almost|approximately|roughly|to)\s+(above|below) sea level\b"#,
                                         with: "", options: .regularExpression)
+            // (a distance taken out before a direction: the direction kept, the leftover word gone)
+            .replacingOccurrences(of: #"\b(some|about|around|approximately|roughly|nearly|almost) (?=((north|south)[ -]?(east|west)?|east|west) of\b|away from\b)"#,
+                                  with: "", options: .regularExpression)
+            // (and a height taken out at the very start)
+            .replacingOccurrences(of: #"^(above|below) sea level,?\s*(and\s+)?"#, with: "", options: [.regularExpression, .caseInsensitive])
         let marked = d.replacingOccurrences(of: #"(?<=[.!?])\s+(?=[A-Z0-9–\-"“(])"#, with: holeSplit, options: .regularExpression)
         let parts = marked.components(separatedBy: holeSplit)
         let kept = parts.filter { p in
