@@ -3053,7 +3053,8 @@ private struct PageLayer: View {
                     Text(PlacePageState.clock(zone, at: c.date)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 }
             } else {
-                Text(f.1).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                // (set as type, as the rows' names are: never the typewriter's apostrophe)
+                Text(PlacePageState.curled(f.1)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             }
             Text(f.0).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
         }
@@ -3207,7 +3208,7 @@ private struct InsideList: View {
                 // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov)
                 Text(PlacePageState.curled(r.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 let said = dropHead ? r.line.components(separatedBy: " · ").dropFirst().joined(separator: " · ") : r.line
-                if line, !said.isEmpty { Text(PlacePageState.mended(said)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2) }
+                if line, !said.isEmpty { Text(PlacePageState.curled(PlacePageState.mended(said))).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2) }
             }
             Spacer(minLength: 8)
             Button {
@@ -3498,7 +3499,7 @@ private struct ActivitiesList: View {
                         // name takes a second row, never cut short with an ellipsis, 2 Dec)
                 Text(PlacePageState.curled(a.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if case let at = Self.where_(a.line), !at.isEmpty {
-                            Text(at).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                            Text(PlacePageState.curled(at)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         }
                     }
                 }
