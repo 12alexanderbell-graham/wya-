@@ -1638,9 +1638,23 @@ extension PlacePageState {
             var aside = String(t[t.index(open.lowerBound, offsetBy: 2)..<t.index(before: t.endIndex)]).trimmingCharacters(in: .whitespaces)
             t = String(t[..<open.lowerBound]).trimmingCharacters(in: .whitespaces)
             if let c = aside.first, c.isLowercase { aside = c.uppercased() + aside.dropFirst() }
+            // (never the name's own initials, which say nothing: Marseille's history museum's line read only "MHM",
+            // 3 Dec; 437 of the 8,184 bracketed names, "RCMP", "SFMOMA", "WPI")
+            if isInitials(aside, of: t) { aside = "" }
             if !aside.isEmpty, !l.localizedCaseInsensitiveContains(aside) { l = l.isEmpty ? aside : "\(aside) · \(l)" }
         }
         return Activity(name: t, line: l, wd: wd)
+    }
+    /// one word that is the first letters of a name's words, of all of them or of its capitalised ones ("MoMA",
+    /// "SFMOMA", "MHM")
+    static func isInitials(_ aside: String, of name: String) -> Bool {
+        guard !aside.contains(" ") else { return false }
+        let a = aside.filter { $0.isLetter || $0.isNumber }.uppercased()
+        guard a.count >= 2 else { return false }
+        let words = name.split { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "\u{2019}" }
+        let all = String(words.compactMap(\.first)).uppercased()
+        let capitals = String(words.compactMap(\.first).filter(\.isUppercase)).uppercased()
+        return a == all || a == capitals
     }
     static func corrected(_ name: String, wd: String?) -> String {
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
