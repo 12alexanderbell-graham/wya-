@@ -272,8 +272,9 @@ nonisolated extension Badges {
         now("microstates", family: "world", what: "Countries under 1,000 km2, out of \(countries { $0.area > 0 && $0.area < microstateArea }).")
         for r in unRegions {
             let n = countries { $0.sub == r }
-            add(slug(r), r == "South-Eastern Asia" ? "South-eastern Asia" : r, setSteps(n),
-                "Countries in \(r == "South-Eastern Asia" ? "South-eastern Asia" : r), out of \(n).", family: "world")
+            // (its id from the UN name, kept; shown as people say it)
+            let shown = r == "South-Eastern Asia" ? "Southeast Asia" : r
+            add(slug(r), shown, setSteps(n), "Countries in \(shown), out of \(n).", family: "world")
         }
         keep("capitals", family: "world")
         add("regional-capitals", "Regional capitals", [1, 5, 15, 40, 100], "Capitals of regions and states you have marked.", family: "world")
