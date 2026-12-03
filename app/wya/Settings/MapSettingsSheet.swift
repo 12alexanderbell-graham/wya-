@@ -546,7 +546,8 @@ struct SourcesPage: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.name).font(.body).foregroundStyle(Palette.ink)
-                        Text("\(s.what) · \(s.licence)").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                        // (a no-break space before the dot: on a wrap the dot stays with the words before it, never opens a line)
+                        Text("\(s.what)\u{00A0}· \(s.licence)").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16).padding(.vertical, 10)
