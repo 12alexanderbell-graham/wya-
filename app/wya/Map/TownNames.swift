@@ -754,6 +754,9 @@ final class TownNamesView: UIView {
             // (a name that gave its room to a bigger one's is back in the queue at its own size, ahead of every smaller
             // town: Antakya's room went to Samandağ, a tenth of its size, once Gaziantep had it, 3 Dec)
             var queue = late.sorted(by: { $0.people > $1.people })
+            // (where a city's name found no room, a town of half its people or fewer is not named in its place:
+            // Iwata, 166,000, stood where Hamamatsu, 790,000 and 10 km off, is, 3 Dec)
+            var shadows: [(r: CGRect, people: Int)] = []
             var turns = 0
             while !queue.isEmpty, turns < 400 {
                 let l = queue.removeFirst()
@@ -766,6 +769,8 @@ final class TownNamesView: UIView {
                     taken.append(r); keep[l.id] = 1; up[l.id] = (r, pt, size, name, l.people)
                     self.place(l.id, name: name, at: r, progress: 1, size: size)
                 }
+                // (a town that stands within such a city's name, not one whose name only crosses it: Okayama beside Kobe)
+                if shadows.contains(where: { $0.people >= l.people * 2 && $0.r.contains(pt) }) { continue }
                 let free = { (r: CGRect, but: CGRect?) in !taken.contains { $0 != but && $0.intersects(r.insetBy(dx: -4, dy: -4)) } }
                 if let r = (0 ... 4).lazy.compactMap({ Self.fit($0, pt, size, box, cardTop)?.0 }).first(where: { free($0, nil) }) { put(r); continue }
                 // (none free: one town's name in the way steps over, under or beside its own town if that makes the room,
@@ -807,7 +812,9 @@ final class TownNamesView: UIView {
                     }
                     return false
                 }
-                if !attempt(false) { _ = attempt(true) }
+                if !attempt(false), !attempt(true) {
+                    shadows.append((CGRect(x: pt.x - size.width / 2, y: pt.y - size.height / 2, width: size.width, height: size.height), l.people))
+                }
             }
         }
         for (id, s) in shown where keep[id] == nil { s.holder.removeFromSuperview(); shown[id] = nil }
