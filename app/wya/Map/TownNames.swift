@@ -711,7 +711,7 @@ final class TownNamesView: UIView {
         var keep: [String: CGFloat] = [:]
         var moved: [CGRect] = []
         /// (the Towns level: each name up this frame, so one in a held-back city's way can step aside)
-        var up: [String: (r: CGRect, pt: CGPoint, size: CGSize, name: String)] = [:]
+        var up: [String: (r: CGRect, pt: CGPoint, size: CGSize, name: String, people: Int)] = [:]
         if let plan {
             for e in plan.ordered {
                 guard e.zoom <= k * 1.0001 else { break }
@@ -735,7 +735,7 @@ final class TownNamesView: UIView {
                 guard !own.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
                 taken.append(r)
                 keep[e.id] = p
-                if m.regionTowns { up[e.id] = (r, pt, size, sc.towns[pick.i].name) }
+                if m.regionTowns { up[e.id] = (r, pt, size, sc.towns[pick.i].name, sc.towns[pick.i].kind == 2 ? .max : sc.towns[pick.i].people) }
                 place(e.id, name: sc.towns[pick.i].name, at: r, progress: p, size: size)
             }
         }
@@ -751,35 +751,63 @@ final class TownNamesView: UIView {
                       pick.i < sc.towns.count, sc.towns[pick.i].people >= 100_000 else { continue }
                 late.append((e.id, pick, sc.towns[pick.i].people))
             }
-            for l in late.sorted(by: { $0.people > $1.people }) {
+            // (a name that gave its room to a bigger one's is back in the queue at its own size, ahead of every smaller
+            // town: Antakya's room went to Samandağ, a tenth of its size, once Gaziantep had it, 3 Dec)
+            var queue = late.sorted(by: { $0.people > $1.people })
+            var turns = 0
+            while !queue.isEmpty, turns < 400 {
+                let l = queue.removeFirst()
+                turns += 1
                 guard let sc = m.townScenes[l.pick.cc] else { continue }
                 let size = shown[l.id]?.size ?? Self.measure(sc.towns[l.pick.i].name)
                 let pt = m.screenPoint(SIMD2(Double(sc.at[l.pick.i].x), Double(sc.at[l.pick.i].y)))
                 let name = sc.towns[l.pick.i].name
                 let put = { (r: CGRect) in
-                    taken.append(r); keep[l.id] = 1; up[l.id] = (r, pt, size, name)
+                    taken.append(r); keep[l.id] = 1; up[l.id] = (r, pt, size, name, l.people)
                     self.place(l.id, name: name, at: r, progress: 1, size: size)
                 }
                 let free = { (r: CGRect, but: CGRect?) in !taken.contains { $0 != but && $0.intersects(r.insetBy(dx: -4, dy: -4)) } }
                 if let r = (0 ... 4).lazy.compactMap({ Self.fit($0, pt, size, box, cardTop)?.0 }).first(where: { free($0, nil) }) { put(r); continue }
                 // (none free: one town's name in the way steps over, under or beside its own town if that makes the room,
                 // as a map's maker would set them; Rio de Janeiro beside São Paulo, 3 Dec)
-                search: for alt in 0 ... 6 {
-                    guard let r = Self.fit(alt, pt, size, box, cardTop)?.0 else { continue }
-                    let inWay = up.filter { $0.value.r.intersects(r.insetBy(dx: -4, dy: -4)) }
-                    guard inWay.count == 1, let (bid, b) = inWay.first,
-                          !own.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
-                    for balt in 0 ... 6 {
-                        guard let br = Self.fit(balt, b.pt, b.size, box, cardTop)?.0, br != b.r,
-                              !br.intersects(r.insetBy(dx: -4, dy: -4)), free(br, b.r) else { continue }
-                        taken.removeAll { $0 == b.r }
-                        taken.append(br)
-                        up[bid] = (br, b.pt, b.size, b.name)
-                        place(bid, name: b.name, at: br, progress: keep[bid] ?? 1, size: b.size)
-                        put(r)
-                        break search
+                // (and if that is not enough, the names of towns of half its people or fewer give it their room, as a
+                // map's maker would drop them for it: Turkey's named Şanlıurfa and Antakya and left out Gaziantep,
+                // 1.7 million, whose name Adana's had kept back, 3 Dec)
+                let attempt = { (yield: Bool) -> Bool in
+                    for alt in 0 ... 6 {
+                        guard let r = Self.fit(alt, pt, size, box, cardTop)?.0,
+                              !own.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -4)) }) else { continue }
+                        let inWay = up.filter { $0.value.r.intersects(r.insetBy(dx: -4, dy: -4)) }
+                        let small = yield ? inWay.filter { $0.value.people <= l.people / 2 } : [:]
+                        let rest = inWay.filter { small[$0.key] == nil }
+                        let gone = small.values.map(\.r)
+                        let drop = {
+                            for (sid, sv) in small {
+                                taken.removeAll { $0 == sv.r }; up[sid] = nil; keep[sid] = nil
+                                if sv.people >= 100_000, let pk = self.townPick[sid] { queue.append((sid, pk, sv.people)) }
+                            }
+                            queue.sort { $0.people > $1.people }
+                        }
+                        // (nothing in the way a whole line over or under it, or only names that give way)
+                        if rest.isEmpty { drop(); put(r); return true }
+                        guard rest.count == 1, let (bid, b) = rest.first else { continue }
+                        for balt in 0 ... 6 {
+                            guard let br = Self.fit(balt, b.pt, b.size, box, cardTop)?.0, br != b.r,
+                                  !br.intersects(r.insetBy(dx: -4, dy: -4)),
+                                  !taken.contains(where: { $0 != b.r && !gone.contains($0) && $0.intersects(br.insetBy(dx: -4, dy: -4)) })
+                            else { continue }
+                            drop()
+                            taken.removeAll { $0 == b.r }
+                            taken.append(br)
+                            up[bid] = (br, b.pt, b.size, b.name, b.people)
+                            self.place(bid, name: b.name, at: br, progress: keep[bid] ?? 1, size: b.size)
+                            put(r)
+                            return true
+                        }
                     }
+                    return false
                 }
+                if !attempt(false) { _ = attempt(true) }
             }
         }
         for (id, s) in shown where keep[id] == nil { s.holder.removeFromSuperview(); shown[id] = nil }
