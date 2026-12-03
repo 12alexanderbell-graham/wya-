@@ -37,6 +37,8 @@ struct StampedList: View {
     @State private var kept: [Row] = []
     /// A4.21: how far the rows have dropped through the list's bottom edge
     @State private var listDrop: CGFloat = 0
+    /// the rows moved off their top: the top's soft edge shows (Details' and Places' own rule)
+    @State private var scrolled = false
     /// closing: where the list stood when it closed, kept while its rows drop out (it no longer rides the water down)
     @State private var pinnedY0: CGFloat?
     /// the continent the list was opened on (nil: the world)
@@ -267,23 +269,25 @@ struct StampedList: View {
         .compositingGroup()
         .offset(y: listDrop)
         // the list's bottom soft edge (P3): rows scrolling and leaving go out through it, never cut by a hard line;
-        // and its top under the caption the same (a row resting part way up was sliced straight through its flag and
-        // name there, or left a thin strip of a flag); 12 pt, clear of the first row's flag and name at rest
+        // and once scrolled its top under the caption the same, as Details and Places have it (a row part way up was
+        // sliced straight through its flag and name there, or left a thin strip of a flag)
         .mask(alignment: .top) {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
-                Rectangle().frame(height: max(0, vh - 28))
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: scrolled ? 20 : 0)
+                Rectangle().frame(height: max(0, vh - 16 - (scrolled ? 20 : 0)))
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
             }
         }
         // a row going or coming: the rows below move by its height (A4.20; A4.19's own motion does the row itself)
         .animation(Motion.quick, value: listed.map(\.id))
         .scrollContentBackground(.hidden)
+        .scrollBlur()
         .scrollIndicators(.hidden)
         .environment(\.defaultMinListRowHeight, 56)
         .contentMargins(.top, 0, for: .scrollContent)
         .contentMargins(.bottom, 8, for: .scrollContent)
         .scrollTargetBehavior(RowSnap(row: 56))
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 1 }) { _, v in scrolled = v }
         .task(id: marks.changes) { info = await MarkStore.shared.listInfo() }
         .frame(width: L.W - 2 * L.sheetInset, height: vh)
         .position(x: L.W / 2, y: y0 + vh / 2)
