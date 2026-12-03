@@ -86,24 +86,8 @@ struct WaterView: View {
             // (not over Apple's map in Pins: Apple's own credit is on it)
             if !map.pinsMode, !water.profile, !water.lists { StartCredit(water: water, form: f) }
 
-            // the tabs sit on the water itself; at full the night leaves the capsule's place clear, so they are still
-            // on that same glass ON LISTS the water is the whole screen, so the tabs get the capsule's own glass
-            // under them (on the Map and the Profile the water itself draws in to that capsule, or holds them at its
-            // foot): one tab bar shape
-            // (only while the water is more than the capsule: drawn in to it, under a page opened from Lists, the water's
-            // own glass is the capsule, and this one on it made glass on glass, a dark chrome ball, 26 Nov)
-            // (only on the whole-screen waters, Lists, Regions' list of countries and the stamped list: on the Map and
-            // the Profile the tabs sit on the water itself, one glass with the sheet, never a pill of their own on top
-            // of it; on those lists they stood bare on the relief with no glass at all)
-            let stampedWhole = water.stampedList && !water.details && !water.settings && !water.pageSheet && !water.upload
-            if water.lists || water.menuShown || stampedWhole, f.sheet > 0.001 {
-                let c = L.capsule(mini: water.mini)
-                Color.clear
-                    .frame(width: c.width, height: c.height)
-                    .glassEffect(.clear, in: .capsule)
-                    .position(x: c.midX, y: c.midY)
-                    .allowsHitTesting(false)
-            }
+            // the tabs sit on the water itself, one glass with the sheet, on every tab and at every height: never a
+            // capsule of glass of their own laid over the water (that was glass on glass)
             if !Perf.shared.off.contains("tabs") { tabs(L) }
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)

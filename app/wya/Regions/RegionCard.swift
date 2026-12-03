@@ -127,11 +127,12 @@ struct RegionCard: View {
                 VStack(spacing: 2) {
                     // (at the country card's name size: Tirol's card named it at body size under Austria's title-size
                     // card, two cards of one app in two hands, 2 Dec walk)
-                    // (never cut with dots: a long heritage name lost its town; a third line and a little smaller
-                    // first, and a name past a hundred letters its short form, its page saying it whole)
+                    // (never cut with dots: a long heritage name lost its town; never smaller either, a long name
+                    // takes more lines at the one size, and a name past a hundred letters its short form, its page
+                    // saying it whole)
                     Text(card.name.count > 100 ? CollectionStore.Item.short(card.name) : card.name)
                         .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .lineLimit(3).minimumScaleFactor(0.8)
+                        .lineLimit(5)
                     if !card.parents.isEmpty {
                         // (over Apple's map the 50% ink solid, not see-through: its street names showed through the
                         // letters, "STREATHAM" inside Big Ben's line, 25 Nov; the same grey to the eye)

@@ -255,7 +255,7 @@ struct ColourPicker: View {
     private func disc(_ d: CGFloat) -> some View {
         Circle().fill(colour.color)
             .frame(width: d, height: d)
-            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+            // (flat, no white ring: only the hairline that keeps a pale colour from melting into its strip)
             .overlay(Circle().inset(by: -0.5).stroke(Palette.ink.opacity(0.5), lineWidth: 0.5))
     }
 
