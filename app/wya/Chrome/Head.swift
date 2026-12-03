@@ -1125,7 +1125,7 @@ struct SearchResults: View {
         // (never a territory found again as a region of its sovereign)
         let territoryNames = Set(hits.compactMap { i in map.world.flatMap { w in
             Territories.sovereign[w.places[i].id.lowercased()].map { w.places[i].n.townFolded + "|" + $0 } } })
-        let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? RegionIndex.shared.hits(head.query).filter {
+        let anyRegionHits = Self.timed("regions") { countriesSearch && typed ? Self.regionHits(head.query).filter {
             ($0.row < 2 || regionTyped.count >= 4 || $0.name.townFolded == regionTyped)
                 && !territoryNames.contains($0.name.townFolded + "|" + $0.place.lowercased())
                 // (never a region inside one of its own name, the same place again, 3 Dec: "berlin" listed the state
@@ -1141,7 +1141,9 @@ struct SearchResults: View {
         // University among the city's sights; "harvard" still finds Harvard University)
         let cityTyped = townHits.contains { t in
             let n = t.name.townFolded
-            return (n == whole0 || n == whole0 + " city") && Self.famousCityNames().contains(n + "|" + t.file.lowercased())
+            // (or begun, from four letters: a university is no sight of a known city whose name is being typed)
+            return (n == whole0 || n == whole0 + " city" || whole0.count >= 4 && n.hasPrefix(whole0))
+                && Self.famousCityNames().contains(n + "|" + t.file.lowercased())
         }
         // (a sight found only by a near spelling stays out when several places that really start with what was typed
         // were found: five letters led with a stadium one letter off, above three places that start with them; a
@@ -1515,7 +1517,10 @@ struct SearchResults: View {
                                                      // twice; the district is Oporto by its English name)
                                                      || anyRegionHits.contains { o in
                                                          o.key != r.key && o.place == r.place && o.row != r.row
-                                                             && o.name.townFolded == r.name.townFolded && shown.contains(.anyRegion(o.key)) } } ?? false)
+                                                             && o.name.townFolded == r.name.townFolded && shown.contains(.anyRegion(o.key)) }
+                                                     // (or found by more than the row shows: its kind said, so a
+                                                     // region shown by a shorter English name is not read as the city)
+                                                     || Self.typedPast(head.query, r) } ?? false)
                                 case .pin(let id): pinRow(PinStore.shared.pin(id), twin: Self.twin(pin: id, in: pinHits))
                                 case .set(let p): setRow(p)
                                 }
@@ -1883,12 +1888,14 @@ struct SearchResults: View {
             var weighed = (big.filter { known($0.0) } + big.filter { !known($0.0) }).map { ($0.1, region($0.0)) }
             // (and a big town before a region of its country named for it, by its name alone or with words for its
             // kind: a typed start must order them as the whole name does, the city first)
+            // (and a city named "<region> City" before that region, as when typed whole)
             let hitOf = Dictionary(peopled.map { (region($0.0), $0.0) }, uniquingKeysWith: { a, _ in a })
             for t in begun {
                 let byPeople = weighed.firstIndex { $0.0 < t.people } ?? weighed.count
                 let named = t.people < 100_000 ? nil : weighed.firstIndex { w in
                     hitOf[w.1].map { r in r.place.lowercased() == t.file.lowercased()
-                        && (r.name.townFolded == t.name.townFolded || Self.namedFor(r.name, town: t.name)) } ?? false
+                        && (r.name.townFolded == t.name.townFolded || r.name.townFolded + " city" == t.name.townFolded
+                            || Self.namedFor(r.name, town: t.name)) } ?? false
                 }
                 weighed.insert((t.people, town(t)), at: min(byPeople, named ?? byPeople))
             }
@@ -2095,6 +2102,25 @@ struct SearchResults: View {
         // (by the names the rows show: a first-level region shown by its English name can match a town-level one)
         let shown = shownName(h)
         return hits.contains { $0.key != k && $0.place == h.place && ($0.row != h.row || !h.parent.isEmpty) && shownName($0) == shown }
+    }
+    /// the regions found, and with none, a region named as typed with its kind after it, where the index has its bare
+    /// name only: the kind's word, whole or
+    /// begun, taken off, and only a region of the very name before it kept
+    static func regionHits(_ query: String) -> [RegionIndex.Hit] {
+        let found = RegionIndex.shared.hits(query)
+        guard found.isEmpty else { return found }
+        let words = query.trimmingCharacters(in: .whitespaces).townFolded.split(separator: " ").map(String.init)
+        guard words.count >= 2, let last = words.last, last.count >= 2,
+              kindWords.contains(where: { $0.hasPrefix(last) }) else { return [] }
+        let rest = words.dropLast().joined(separator: " ")
+        return RegionIndex.shared.hits(rest).filter { $0.name.townFolded == rest }
+    }
+    private static let kindWords = ["state", "province", "prefecture", "region", "district", "department", "county",
+                                    "governorate", "oblast", "canton", "municipality", "territory"]
+    /// whether what was typed runs on past the name the row shows (a kind word typed after a shorter English name)
+    static func typedPast(_ query: String, _ h: RegionIndex.Hit) -> Bool {
+        let t = query.trimmingCharacters(in: .whitespaces).townFolded, shown = shownName(h)
+        return t.count > shown.count + 1 && t.hasPrefix(shown + " ")
     }
     /// a region's name as its row shows it, folded: a first-level region by its English name
     private static func shownName(_ h: RegionIndex.Hit) -> String {
