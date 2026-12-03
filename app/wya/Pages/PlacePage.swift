@@ -1580,9 +1580,13 @@ extension PlacePageState {
         var fame: [String: (fame: Int, at: Int)] = [:]
         // each thing's own line (Wikidata's), for a listing whose words are only how to get there
         var wdLine: [String: String] = [:]
+        // each thing's place, for a town's listing that gives none of its own
+        var spot: [String: (lat: Double, lon: Double)] = [:]
         if let td = things, let rows = try? JSONSerialization.jsonObject(with: td) as? [[Any]] {
             // (a sports ground after the rest of its tier: Rome's Olympic Stadium stood third)
             for (i, r) in rows.enumerated() where r.count > 6 {
+                if town != nil, let q = r[0] as? String, spot[q] == nil, let la = (r[3] as? NSNumber)?.doubleValue,
+                   let lo = (r[4] as? NSNumber)?.doubleValue { spot[q] = (la, lo) }
                 if let q = r[0] as? String, let l = r[6] as? String, !l.isEmpty, wdLine[q] == nil { wdLine[q] = l }
                 if let q = r[0] as? String, let f = (r[5] as? NSNumber)?.intValue, fame[q] == nil {
                     let venue = isVenue(r[1] as? String ?? "", r[6] as? String ?? "")
@@ -1646,8 +1650,18 @@ extension PlacePageState {
                 seen.insert(name.lowercased())
                 if let q { seen.insert(q) }
                 let known = q.flatMap { fame[$0] }
+                // A DAY TRIP AFTER THE TOWN'S OWN (3 Dec walk: Nairobi's Activities opened on rafting the Tana River and
+                // Hell's Gate, 70 km out, its own national park and museums after them): a town's listing more than
+                // 30 km out (three times its reach for a big city), by its own place or its thing's, goes with the last
+                let where_ = (l["ll"] as? [NSNumber]).flatMap { $0.count == 2 ? (lat: $0[0].doubleValue, lon: $0[1].doubleValue) : nil }
+                    ?? q.flatMap { spot[$0] }
+                let away = near.flatMap { n in where_.map { w in
+                    let dy = (w.lat - n.lat) * 111.2, dx = (w.lon - n.lon) * 111.2 * cos(n.lat * .pi / 180)
+                    return (dx * dx + dy * dy).squareRoot() > max(30, n.km * 3)
+                } } ?? false
                 let r: Int
-                if let known { r = (known.fame >= 3 ? 0 : known.fame == 2 ? 2 : 4) + (k == "see" ? 0 : 1) }
+                if town != nil, away { r = k == "see" ? 8 : 9 }
+                else if let known { r = (known.fame >= 3 ? 0 : known.fame == 2 ? 2 : 4) + (k == "see" ? 0 : 1) }
                 else if q != nil || l["wp"] != nil { r = k == "see" ? 6 : 7 }
                 else { r = k == "see" ? 8 : 9 }
                 raw[name.lowercased()] = ((l["d"] as? String) ?? "", c)
