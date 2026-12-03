@@ -38,7 +38,7 @@ struct RegionLevels: View {
                 // before and after it either side, going out softly at the edges when they don't all fit. A tap on
                 // another level, or a swipe along the line, turns it: the line slides so the new level stands in the
                 // middle. All of them fitting, the line simply stands centred.
-                let words = levels.map { $0.row == notReady ? (failed ? "Couldn't load" : "Not ready") : $0.word }
+                let words = levels.map { $0.row == notReady ? (failed ? "Couldn’t load" : "Not ready") : $0.word }
                 let ws = words.enumerated().map { Self.chipWidth($0.element, size: typeSize) + (levels[$0.offset].row == loading ? 26 : 0) }
                 let gap: CGFloat = 2
                 let total = ws.reduce(0, +) + gap * CGFloat(max(0, ws.count - 1))

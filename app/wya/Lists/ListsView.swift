@@ -247,7 +247,7 @@ struct ListsWater: View {
                 if s.open == id { s.open = nil }
                 deleting = nil
             }
-        } message: { Text("This can't be undone.") }
+        } message: { Text("This can’t be undone.") }
     }
 
     /// the name of what is being deleted
@@ -1506,7 +1506,7 @@ struct ListsWater: View {
             guard case .success(let url) = r else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can't read it"); Feel.refuse(); return }
+            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can’t read it"); Feel.refuse(); return }
             let evs = PlanICS.read(t)
             var res = (added: 0, outside: 0)
             withAnimation(Motion.chrome) { changePlan(p.id) { res = $0.merge(evs) } }

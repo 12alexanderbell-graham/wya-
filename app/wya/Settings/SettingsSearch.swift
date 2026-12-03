@@ -26,10 +26,14 @@ enum SettingsSearch {
     }
 
     static func hits(_ query: String, map: MapController) -> [Hit] {
-        let q = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        // (either apostrophe is the same letter: the words are set with ’, a keyboard may type ')
+        func fold(_ s: String) -> String {
+            s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).replacingOccurrences(of: "\u{2019}", with: "'")
+        }
+        let q = fold(query.trimmingCharacters(in: .whitespaces))
         guard !q.isEmpty else { return [] }
-        func has(_ s: String) -> Bool { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(q) }
-        func starts(_ s: String) -> Bool { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).hasPrefix(q) }
+        func has(_ s: String) -> Bool { fold(s).contains(q) }
+        func starts(_ s: String) -> Bool { fold(s).hasPrefix(q) }
         let s = MapSettingsStore.shared.value
         var out: [(Hit, Int)] = []
         // (as All settings, the rows not followed yet are not offered: they refuse)

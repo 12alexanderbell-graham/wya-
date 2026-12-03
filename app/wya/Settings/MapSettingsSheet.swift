@@ -501,10 +501,10 @@ private struct SettingsPage: View {
 struct SourcesPage: View {
     struct Source: Hashable { let name: String; let what: String; let licence: String; let url: String }
     static let all: [Source] = [
-        .init(name: "Natural Earth", what: "Countries' outlines", licence: "Public domain", url: "https://www.naturalearthdata.com"),
+        .init(name: "Natural Earth", what: "Countries’ outlines", licence: "Public domain", url: "https://www.naturalearthdata.com"),
         .init(name: "OpenStreetMap contributors", what: "Coasts and borders up close, time zones", licence: "ODbL",
               url: "https://www.openstreetmap.org/copyright"),
-        .init(name: "NOAA ETOPO", what: "The land's height and the sea's depth", licence: "Public domain",
+        .init(name: "NOAA ETOPO", what: "The land’s height and the sea’s depth", licence: "Public domain",
               url: "https://www.ncei.noaa.gov/products/etopo-global-relief-model"),
         .init(name: "geoBoundaries", what: "Regions", licence: "CC BY 4.0", url: "https://www.geoboundaries.org"),
         .init(name: "GeoNames", what: "Towns and their names", licence: "CC BY 4.0", url: "https://www.geonames.org"),
@@ -512,7 +512,7 @@ struct SourcesPage: View {
         .init(name: "Wikivoyage", what: "Guides and things to do", licence: "CC BY-SA 4.0", url: "https://www.wikivoyage.org"),
         .init(name: "flag-icons, Panayiotis Lipiridis", what: "The flags", licence: "MIT", url: "https://github.com/lipis/flag-icons"),
         .init(name: "Wikimedia Commons", what: "Photos and passport covers, each credited where it shows, and ten flags flag-icons has not got",
-              licence: "Each picture's own", url: "https://commons.wikimedia.org"),
+              licence: "Each picture’s own", url: "https://commons.wikimedia.org"),
         .init(name: "World Bank", what: "Country figures", licence: "CC BY 4.0", url: "https://data.worldbank.org"),
         .init(name: "CHELSA (Karger et al. 2017)", what: "Climate", licence: "CC BY 4.0", url: "https://chelsa-climate.org"),
         .init(name: "NASA POWER", what: "Rain days", licence: "Public domain", url: "https://power.larc.nasa.gov"),
@@ -522,18 +522,18 @@ struct SourcesPage: View {
         .init(name: "OpenFlights", what: "Flight routes", licence: "ODbL", url: "https://openflights.org"),
         .init(name: "UN M49, via lukes/ISO-3166", what: "Which region each country is in", licence: "CC BY-SA 4.0",
               url: "https://github.com/lukes/ISO-3166-Countries-with-Regional-Codes"),
-        .init(name: "IANA tz database", what: "Each country's clocks", licence: "Public domain", url: "https://www.iana.org/time-zones"),
-        .init(name: "Solar System Scope", what: "The planets' surfaces, from NASA's data, resized", licence: "CC BY 4.0",
+        .init(name: "IANA tz database", what: "Each country’s clocks", licence: "Public domain", url: "https://www.iana.org/time-zones"),
+        .init(name: "Solar System Scope", what: "The planets’ surfaces, from NASA’s data, resized", licence: "CC BY 4.0",
               url: "https://www.solarsystemscope.com/textures/"),
-        .init(name: "Squiresy92, on Wikimedia Commons", what: "Norfolk Island's arms, on its stamp", licence: "CC BY-SA 4.0",
+        .init(name: "Squiresy92, on Wikimedia Commons", what: "Norfolk Island’s arms, on its stamp", licence: "CC BY-SA 4.0",
               url: "https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_Norfolk_Island.svg"),
         // the app's own type and the stamps' type (their licences ship beside them in Resources/Fonts)
-        .init(name: "Tellus, wya's own type", what: "Its letters traced from rivers and lakes on NASA/USGS Landsat, Esri World Imagery (Esri, Maxar, Earthstar Geographics) and OpenStreetMap",
-              licence: "Public domain, Esri's terms, ODbL", url: "https://science.nasa.gov/specials/your-name-in-landsat/"),
-        .init(name: "Barlow Condensed, Noto Serif, Noto Sans Arabic, Caveat", what: "The stamps' letters",
+        .init(name: "Tellus, wya’s own type", what: "Its letters traced from rivers and lakes on NASA/USGS Landsat, Esri World Imagery (Esri, Maxar, Earthstar Geographics) and OpenStreetMap",
+              licence: "Public domain, Esri’s terms, ODbL", url: "https://science.nasa.gov/specials/your-name-in-landsat/"),
+        .init(name: "Barlow Condensed, Noto Serif, Noto Sans Arabic, Caveat", what: "The stamps’ letters",
               licence: "SIL Open Font License 1.1", url: "https://openfontlicense.org"),
-        .init(name: "I.fekry, on Freesound", what: "The stamp's sound", licence: "CC0", url: "https://freesound.org/s/470710/"),
-        .init(name: "SpaceJoe, on Freesound", what: "The page's sound", licence: "CC0", url: "https://freesound.org/s/484968/"),
+        .init(name: "I.fekry, on Freesound", what: "The stamp’s sound", licence: "CC0", url: "https://freesound.org/s/470710/"),
+        .init(name: "SpaceJoe, on Freesound", what: "The page’s sound", licence: "CC0", url: "https://freesound.org/s/484968/"),
         .init(name: "qubodup, on Freesound", what: "The passport closing", licence: "CC0", url: "https://freesound.org/s/862315/"),
     ]
     @Environment(\.openURL) private var openURL

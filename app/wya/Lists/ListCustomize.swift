@@ -133,7 +133,7 @@ struct ListInfoSheet: View {
                                 .submitLabel(.done)
                                 // (a new list: its name first, the keyboard up for it)
                                 .onAppear { if l.name.isEmpty { naming = true } }
-                            TextField("", text: text(\.what, limit: 140), prompt: Text("What it's for").foregroundStyle(Palette.ink.opacity(0.5)),
+                            TextField("", text: text(\.what, limit: 140), prompt: Text("What it’s for").foregroundStyle(Palette.ink.opacity(0.5)),
                                       axis: .vertical)
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
                         }
@@ -204,7 +204,7 @@ struct ListInfoSheet: View {
                 ListsState.shared.open = nil
                 close()
             }
-        } message: { Text("This can't be undone.") }
+        } message: { Text("This can’t be undone.") }
     }
 
     // MARK: the cover: its map, your photo, or one made from what is in it (its countries' flags, its places' photos)
