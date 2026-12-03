@@ -302,7 +302,7 @@ extension PlacePageState.OnePage {
             if let named = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 40).first(where: { (h: TownIndex.Hit) -> Bool in
                 let dy: Double = (h.lat - ll.lat) * 111.2, dx: Double = (h.lon - ll.lon) * 111.2 * k
                 return dx * dx + dy * dy <= 1600 && h.name.count >= 4 && (own.isEmpty || own.contains(h.file.lowercased()))
-                    && what.range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b",
+                    && (what + " " + self.name).range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b",
                                   options: [.regularExpression, .caseInsensitive]) != nil
             }) { whereTown = named }
         }
