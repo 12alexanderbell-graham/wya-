@@ -3321,7 +3321,9 @@ private struct PageLayer: View {
         var use = coloured.isEmpty ? order : coloured
         // a flag of one colour and white (Switzerland, Japan, Canada): its white stays in, so the ground flows
         // between the two and is never one plain colour
-        if !photo, coloured.count == 1, let w = order.first(where: { plain.contains(entries[$0].key) }) { use.append(w) }
+        // (white, never the flag's black: Egypt's third is black, and its page went a dark grey-brown, 3 Dec walk;
+        // Albania's and Estonia's the same)
+        if !photo, coloured.count == 1, let w = entries.firstIndex(where: { $0.key == "white" }) { use.append(w) }
         return use.prefix(3).map { names[$0].1 }
     }
 }
