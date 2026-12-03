@@ -942,7 +942,23 @@ struct TopBar: ViewModifier {
     let top: CGFloat
     func body(content: Content) -> some View {
         if let title {
-            content.safeAreaBar(edge: .top, spacing: 0) {
+            // (rows gone above the list's top: the soft edge alone left them readable beside the title and through
+            // the back circle; clear over the head's row, coming in over the room under it, as a place page's rows
+            // under its circles)
+            // (measured on the screen: the list's own frame does not start at the screen's top)
+            content.mask(alignment: .top) {
+                GeometryReader { g in
+                    let y0 = g.frame(in: .global).minY
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: max(0, titleY + 22 - y0))
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            .frame(height: max(0, top - max(titleY + 22, y0)))
+                        Color.black
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .safeAreaBar(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: max(0, titleY - 22))
                     Text(title)
