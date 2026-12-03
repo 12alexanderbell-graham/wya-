@@ -34,7 +34,12 @@ final class CollectionStore {
         /// a long official name down to its first part, before a comma or colon; a first part under 5 letters keeps the whole
         nonisolated static func short(_ name: String) -> String {
             guard name.count > 30 else { return name }
-            let cut = name.firstIndex { ",:(–".contains($0) } ?? name.endIndex
+            // (a dash with no spaces joins two names, and a spaced one before a park's own name too: Phong Nha - Ke Bang
+            // National Park was cut to Phong Nha among whole national park names, and read as a town)
+            let dash = name.range(of: " – ").flatMap { r -> String.Index? in
+                name[r.upperBound...].hasSuffix("Park") && !name[..<r.lowerBound].contains("Park") ? nil : r.lowerBound
+            }
+            let cut = [name.firstIndex { ",:(".contains($0) }, dash].compactMap { $0 }.min() ?? name.endIndex
             let head = name[..<cut].trimmingCharacters(in: .whitespaces)
             // (never a first part that names no place: Patmos's "The Historic Centre (Chora) with the Monastery ..." is
             // not "The Historic Centre")
