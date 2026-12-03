@@ -887,6 +887,8 @@ struct ListsWater: View {
             }
             Spacer(minLength: 0)
         }
+        // (never touching the next row at the larger text sizes)
+        .padding(.vertical, 4)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
@@ -1028,7 +1030,9 @@ struct ListsWater: View {
                                 }
                             }
                         }
-                        .padding(.vertical, s.noted == t.id ? 8 : 0)
+                        // (4 pt above and below at least: at the larger text sizes a place and its country fill more
+                        // than 56 pt and rows ran into each other, 3 Dec; inside the row, so been bars still join)
+                        .padding(.vertical, s.noted == t.id ? 8 : 4)
                         Spacer(minLength: 0)
                     }
                     // A PLACE YOU HAVE BEEN TO: its row a black bar, side to side across the screen, joined to the
