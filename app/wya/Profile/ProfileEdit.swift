@@ -243,6 +243,7 @@ struct ProfileStatsList: View {
     @State private var cuts: [CGFloat] = []
     /// the list is scrolled (its top goes out softly)
     @State private var scrolled = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let all = numbers.groups.map { ($0.title, $0.rows) } + numbers.sections.map { ($0.name, $0.rows) }
@@ -257,13 +258,20 @@ struct ProfileStatsList: View {
                         .edgeRow()
                         .accessibilityAddTraits(.isHeader)
                     ForEach(g.1) { r in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(r.label).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
+                        // (at the accessibility text sizes the name over its value, the value to the right: side by side
+                        // the value took the width and cut the name short)
+                        let stacked = typeSize.isAccessibilitySize
+                        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                        layout {
+                            // (set as type: the stored name stays as the badges read it)
+                            Text(PlacePageState.curled(r.label)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                                .lineLimit(stacked ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: stacked ? 0 : 8)
                             // (a long value goes onto a second line, never cut off:)
-                            value(r.value).lineLimit(3).multilineTextAlignment(.trailing)
+                            value(r.value).lineLimit(stacked ? nil : 3).multilineTextAlignment(.trailing)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: stacked ? .infinity : nil, alignment: .trailing)
                                 .layoutPriority(1)
                         }
                         .padding(.vertical, 6)
@@ -300,6 +308,8 @@ struct ProfileStatsList: View {
     }
     /// : the count in black, "of 58" at 50%; anything else as it is; never bold (the stat's name is)
     private func value(_ v: String) -> Text {
+        // (a place's name set as type sets it: Saint-Symphorien-d’Ozon, not the typewriter's d'Ozon)
+        let v = PlacePageState.curled(v)
         if let r = v.range(of: " of "), v[..<r.lowerBound].allSatisfy({ $0.isNumber || $0 == "," }) {
             return Text(v[..<r.lowerBound]).font(.body.monospacedDigit()).foregroundStyle(Palette.ink)
                 + Text(" of " + v[r.upperBound...]).font(.body.monospacedDigit()).foregroundStyle(Palette.ink.opacity(0.5))
