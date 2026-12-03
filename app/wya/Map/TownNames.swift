@@ -91,6 +91,7 @@ final class TownNamesView: UIView {
                           v.plan?.zoom[id] ?? -1, m.k, v.plan?.choice[id] ?? 0, v.nameFrames[id].map { NSCoder.string(for: $0) } ?? "no")
                 }
                 if !v.townPick.values.contains(where: { m.townScenes[$0.cc]?.towns[$0.i].name == want }) { NSLog("wya names %@: not planned", want) }
+                v.update(m, moving: false)
             }
             return
         }
@@ -742,8 +743,8 @@ final class TownNamesView: UIView {
                 place(e.id, name: sc.towns[pick.i].name, at: r, progress: p, size: size)
             }
         }
-        // (the Towns level: a city of 100,000 the plan held back past the framing zoom, or put where the screen had no
-        // room, takes, biggest first, whichever of
+        // (the Towns level: a city of 100,000, or a capital (Venice, held back by Verona's and Trieste's names, 3 Dec),
+        // the plan held back past the framing zoom, or put where the screen had no room, takes, biggest first, whichever of
         // its five places is free on screen now: Rio de Janeiro was never named on Brazil's, São Paulo's name was in
         // the way over, on and under it, 3 Dec)
         if m.regionTowns, let plan {
@@ -751,7 +752,7 @@ final class TownNamesView: UIView {
             // (and one planned that found no room on screen: Rio's name was planned beside it, into the column's strip)
             for e in plan.ordered where keep[e.id] == nil {
                 guard (plan.start[e.id] ?? .infinity) <= k * 1.0001, let pick = townPick[e.id], let sc = m.townScenes[pick.cc],
-                      pick.i < sc.towns.count, sc.towns[pick.i].people >= 100_000 else { continue }
+                      pick.i < sc.towns.count, sc.towns[pick.i].people >= 100_000 || sc.towns[pick.i].kind >= 1 else { continue }
                 late.append((e.id, pick, sc.towns[pick.i].people))
             }
             // (a name that gave its room to a bigger one's is back in the queue at its own size, ahead of every smaller
@@ -882,7 +883,9 @@ final class TownNamesView: UIView {
         return (r, slid)
     }
 
-    static func bigShapeless(_ sc: TownScene, _ i: Int) -> Bool { sc.runs[i] == nil && sc.towns[i].people >= 100_000 }
+    // (a capital too, whatever its size: Venice, the Veneto's capital, has no shape and 51,000 people, and was left off
+    // Italy's Towns level while Mestre across its lagoon was named, 3 Dec)
+    static func bigShapeless(_ sc: TownScene, _ i: Int) -> Bool { sc.runs[i] == nil && (sc.towns[i].people >= 100_000 || sc.towns[i].kind >= 1) }
 
     private static func measure(_ name: String) -> CGSize {
         let z = (name as NSString).size(withAttributes: [.font: font])
