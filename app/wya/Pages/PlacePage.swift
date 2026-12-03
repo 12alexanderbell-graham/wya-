@@ -1357,6 +1357,8 @@ extension PlacePageState.OnePage {
             }
             let picks = (ThingStore.shared.things(cc) ?? []).enumerated().filter { _, o in
                 !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil && !["station", "stay", "route", "event", "city", "area"].contains(o.kindName)
+                    // (no river flowing through, no town filed as a sight, no name a card cannot hold, as a country's)
+                    && !o.isWaterAround && !o.isTownItself && !o.hasUnbreakableName
             }
             .sorted { a, b in
                 let sa = PlacePageState.isStudy(a.element.name), sb = PlacePageState.isStudy(b.element.name)
@@ -1388,6 +1390,20 @@ extension PlacePageState.OnePage {
                 return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
             }
             all.insert(contentsOf: extra, at: min(1, all.count))
+            // (one card a place: a name whose words, the World Heritage label aside, are all in a kept card's or hold
+            // all of them reads as that card again)
+            all = all.reduce(into: []) { kept, h in
+                func words(_ n: String) -> Set<String> {
+                    Set(n.townFolded.split(whereSeparator: { !$0.isLetter }).map(String.init)).subtracting(["world", "heritage", "site", "sites"])
+                }
+                let w = words(h.name)
+                if w.count >= 2, kept.contains(where: { k in let v = words(k.name); return v.count >= 2 && (w.isSubset(of: v) || v.isSubset(of: w)) }) { return }
+                // (its name without the World Heritage label)
+                let n = h.name.replacingOccurrences(of: #" (World Heritage Site|UNESCO World Heritage Site)$"#, with: "", options: .regularExpression)
+                var h2 = PlacePageState.Highlight(id: h.id, name: n.isEmpty ? h.name : n, line: h.line, photo: h.photo)
+                h2.shared = h.shared
+                kept.append(h2)
+            }
             out.highlights = Array(all.prefix(8))
         }
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
