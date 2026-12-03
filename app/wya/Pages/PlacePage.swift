@@ -900,7 +900,8 @@ extension PlacePageState.OnePage {
             let skip = "border|between|universit|college|school|stadium|arena|airport|station|territory|concentration|camp\\b|memorial|genocide|cemetery|prison"
             let lead = (ThingStore.shared.things(cc) ?? []).enumerated().filter { _, o in
                 // (never a river or a lake: the Mississippi led the USA's, the Nile Egypt's)
-                o.fame >= 3 && (2...6).contains(o.kind) && o.kind != 4 && !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil
+                // (nor a name a card cannot hold whole, 3 Dec walk: New Zealand's first was the hill of the 85-letter name)
+                o.fame >= 3 && (2...6).contains(o.kind) && o.kind != 4 && !o.hasUnbreakableName && !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil
                     && !PlacePageState.isStudy(o.name) && !PlacePageState.isVenue(o.name, o.line)
                     && (o.name + " " + o.line).range(of: skip, options: [.regularExpression, .caseInsensitive]) == nil
             }.sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
@@ -929,8 +930,9 @@ extension PlacePageState.OnePage {
             ThingStore.shared.load(cc)
             for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
             let have = Set(out.highlights.map { $0.name.townFolded })
+            // (never a river, 3 Dec walk: Nigeria's had the Ogun and the Gongola, Ethiopia's the Omo)
             let more = (ThingStore.shared.things(cc) ?? []).filter { o in
-                o.fame >= 1 && (2...6).contains(o.kind) && !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil
+                o.fame >= 1 && (2...6).contains(o.kind) && !o.isWaterAround && !o.hasUnbreakableName && !o.photo.isEmpty && PlacePageState.photo(o.photo) != nil
                     && !PlacePageState.isStudy(o.name) && !PlacePageState.isVenue(o.name, o.line)
                     && !have.contains(where: { $0.contains(o.name.townFolded) || o.name.townFolded.contains($0) })
             }.enumerated().sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
@@ -4195,6 +4197,8 @@ extension Array where Element == ThingStore.Thing {
 }
 
 extension ThingStore.Thing {
+    /// a name with one word longer than a card's line can hold, which a card would cut
+    var hasUnbreakableName: Bool { name.split(separator: " ").contains { $0.count > 24 } }
     /// water a place stands on or by rather than a sight of its own: a river, a harbour, a bay, an estuary, a strait or
     /// a sound (lakes, lagoons, waterfalls, reservoirs and canals are sights)
     var isWaterAround: Bool {
