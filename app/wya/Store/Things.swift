@@ -27,6 +27,8 @@ final class ThingStore {
         nonisolated static func noContinent(_ raw: String) -> String {
             let continent = #",\s*(Europe|Africa|Asia|North America|South America|Oceania|Antarctica)$"#
             var d = raw.trimmingCharacters(in: .whitespaces)
+            // (Wikidata's own filing, "Wikimedia list article", is no line: the card says its country instead)
+            if d.range(of: "Wikimedia", options: .caseInsensitive) != nil { return "" }
             if let r = d.range(of: "; "), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 { d = String(d[..<r.lowerBound]) }
             if let r = d.range(of: #"\.\s+[A-Z]"#, options: .regularExpression), d.distance(from: d.startIndex, to: r.lowerBound) >= 12 {
                 d = String(d[..<r.lowerBound])
