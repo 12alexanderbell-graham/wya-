@@ -78,7 +78,15 @@ struct RegionsMenu: View {
     /// the rows as the search leaves them: what matches, names starting with what you typed first (the head's own
     /// search order), only countries of the list
     private var shownRows: [RegionsMenuModel.Row] {
-        guard !query.isEmpty else { return Self.yoursFirst(model.rows) }
+        guard !query.isEmpty else {
+            // (a continent picked from the zoom column's menu: its own countries, as the map shows only it; the whole
+            // list again where it has none with regions)
+            if let k = map.continent, MapController.continents.contains(k), let w = map.world {
+                let own = model.rows.filter { w.inCont($0.place, k) }
+                if !own.isEmpty { return Self.yoursFirst(own) }
+            }
+            return Self.yoursFirst(model.rows)
+        }
         let byPlace = Dictionary(model.rows.map { ($0.place, $0) }, uniquingKeysWith: { a, _ in a })
         return SearchResults.matches(map: map, query: query).compactMap { byPlace[$0] }
     }
