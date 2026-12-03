@@ -86,6 +86,7 @@ struct PinsDock: View {
     var store = PinStore.shared
     @State private var dock = PinsDockState.shared
     @State private var routes = PinRoutes.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// the first row's middle from the dock's top (the draw tool's own controls sit here too)
     static func rowY(_ top: CGFloat) -> CGFloat { top + 74 }
@@ -136,7 +137,10 @@ struct PinsDock: View {
                 }) { _ in Text("Files") },
             ]
         VStack(spacing: 0) {
-            ChipRow(width: w, items: tools)
+            // (each tool in the middle of its own fifth of the row, so where it sits never depends on its word: with even
+            // gaps the words' middles stood 71, 79 and 89 pt apart, 3 Dec critic; at the big type sizes, where the words
+            // outgrow a fifth, the even gaps again)
+            ChipRow(width: w, items: tools, part: typeSize <= .xLarge ? w / CGFloat(tools.count) : nil)
             // A TOOL'S CHOICES OPEN AS A DRAWER under the tools (26 Nov: nothing fades): they slide down out from under the
             // row, cut at its foot, and back up under it
             VStack(spacing: 0) {
@@ -431,7 +435,7 @@ struct ChipRow: View {
     private func chips(spread: Bool) -> some View {
         // (spread: EvenRow, the gaps between the chips all one size and the outer chips on the row's ends; an HStack
         // of infinite frames gave the longest word the most room, so the gaps ran 44, 36, 32, 33 pt, 25 Nov)
-        let row = spread && !columns ? AnyLayout(EvenRow()) : AnyLayout(HStackLayout(spacing: part != nil && spread ? 0 : 20))
+        let row = spread && !columns && part == nil ? AnyLayout(EvenRow()) : AnyLayout(HStackLayout(spacing: part != nil && spread ? 0 : 20))
         return row {
             ForEach(Array(items.enumerated()), id: \.offset) { k, it in
                 Button {
