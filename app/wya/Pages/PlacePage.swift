@@ -933,7 +933,7 @@ extension PlacePageState.OnePage {
                 let year = h["year"] as? String
                 // (the short of a long official name, as Places' lists have it)
                 let sn = CollectionStore.Item.short(n)
-                return PlacePageState.Highlight(id: q, name: sn.prefix(1).uppercased() + sn.dropFirst(), line: year.map { "World Heritage since \($0)" } ?? "World Heritage",
+                return PlacePageState.Highlight(id: q, name: PlacePageState.upFirst(sn), line: year.map { "World Heritage since \($0)" } ?? "World Heritage",
                                  photo: PlacePageState.photo(h["img"]) ?? (h["img"] as? [String])?.first, shared: ((h["cc"] as? [String])?.count ?? 1) > 1)
             }
         }
@@ -954,7 +954,7 @@ extension PlacePageState.OnePage {
             .map(\.element).prefix(2)
             let firsts = lead.map { o in
                 let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
             let leadNames = firsts.map { $0.name.townFolded }
             // (and not the same place again by its World Heritage name, within 5 km of a lead: Mount Fuji and "Fujisan",
@@ -985,7 +985,7 @@ extension PlacePageState.OnePage {
             .map(\.element).prefix(8 - out.highlights.count)
             out.highlights += more.map { o in
                 let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
         }
         // the guide's own main cities first (Rome, then Bologna ... for Italy), the rest after
@@ -1247,14 +1247,14 @@ extension PlacePageState.OnePage {
             return d(a) < d(b)
         }
         .prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
-            let name: String = i.name.prefix(1).uppercased() + i.name.dropFirst()
+            let name: String = PlacePageState.upFirst(i.name)
             let high: String = i.height > 0 ? (f.string(from: i.height as NSNumber) ?? "") + " m high" : ""
             return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
         }
         // (after the city's best known sight: Paris opened on the Île de la Cité before the Eiffel Tower)
         var all = picks.map { o in
             let l = PlacePageState.phrase(o.line, 76)
-            return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+            return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
         }
         all.insert(contentsOf: extra, at: min(1, all.count))
         // (never the place itself: Prague's first highlight was Prague, 26 Nov)
@@ -1401,7 +1401,7 @@ extension PlacePageState.OnePage {
             var all: [PlacePageState.Highlight] = picks.map { o in
                 // (Wikidata's line starts small,: a capital, as a sentence under a name)
                 let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: o.name.prefix(1).uppercased() + o.name.dropFirst(), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
             }
             let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
             var seen = Set(all.map(\.id))
@@ -1412,7 +1412,7 @@ extension PlacePageState.OnePage {
                     return inside(SIMD2(ll.lon, ll.lat)) && PlacePageState.photo(i.photo) != nil && ThingStore.shared.thing("wd:" + i.id) == nil
                 }
             }.filter { seen.insert($0.id).inserted }.prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
-                let name: String = i.name.prefix(1).uppercased() + i.name.dropFirst()
+                let name: String = PlacePageState.upFirst(i.name)
                 let high: String = i.height > 0 ? (f.string(from: i.height as NSNumber) ?? "") + " m high" : ""
                 return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
             }
@@ -1909,7 +1909,16 @@ extension PlacePageState {
     /// ("depict the stories of Buddhism…", "– 20 km."); a sentence that is only a street address ("11 The Precincts.")
     /// says nothing either. Such sentences go, wherever they stand (the shown line's `mended` cuts at the first hole);
     /// "" when none is left (Wikidata's line is then taken)
-    nonisolated static func withoutHoles(_ d: String) -> String {
+    /// a name with its first letter a capital, unless its second is one already: iSimangaliso, eThekwini keep their own
+    nonisolated static func upFirst(_ n: String) -> String {
+        let a = Array(n)
+        if a.count > 1, a[0].isLowercase, a[1].isUppercase { return n }
+        return n.prefix(1).uppercased() + n.dropFirst()
+    }
+    nonisolated static func withoutHoles(_ d0: String) -> String {
+        // (a height taken out mid-sentence, the rest of the sentence sound: only the words that held the number go)
+        let d = d0.replacingOccurrences(of: #"(\s*,?\s*(at|with|reaching)\s+(an?\s+)?(altitude|elevation|height)\s+of)?\s+(at|of|about|reaching|over|around|some|nearly|almost|approximately|roughly|to)\s+(above|below) sea level\b"#,
+                                        with: "", options: .regularExpression)
         let marked = d.replacingOccurrences(of: #"(?<=[.!?])\s+(?=[A-Z0-9–\-"“(])"#, with: holeSplit, options: .regularExpression)
         let parts = marked.components(separatedBy: holeSplit)
         let kept = parts.filter { p in
