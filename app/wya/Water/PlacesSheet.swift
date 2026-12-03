@@ -257,7 +257,14 @@ struct PlacesSheet: View {
     /// the same for any place by its point (a thing found in search: its row says its region, as a town's does)
     @MainActor static func region(key: String, name: String, cc: String, lat: Double, lon: Double) -> String {
         if let r = regions[key] { return r }
-        guard TownIndex.shared.ready else { return "" }
+        // (before the towns are read: the region its outline names in English, at once, so a row never comes up bare
+        // and fills a moment later where the outline alone can say it; kept only once the towns can check it)
+        guard TownIndex.shared.ready else {
+            if case .found(let u) = RegionShapes.shared.unit(cc, lat: lat, lon: lon), let e = RegionShapes.shared.english(cc, u) {
+                return e == name ? "" : e
+            }
+            return ""
+        }
         // the region whose outline holds the place, where the country's outlines are read (3 Dec: Yellowstone said
         // Montana, its nearest town across the line; the park is in Wyoming), named as its towns inside it name it
         switch RegionShapes.shared.unit(cc, lat: lat, lon: lon) {
