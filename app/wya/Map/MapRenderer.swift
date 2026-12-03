@@ -590,7 +590,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         // the Places map's names (7.4), placed for this frame's camera
         // (Apple's map up: its own names' layer is over it, Map/AppleWorld.swift; ours under it rests)
         if let names = (view as? MapMTKView)?.townNames {
-            if controller.appleWorld { if !names.isHidden { names.isHidden = true } }
+            if controller.appleWorld, controller.appleDrawn { if !names.isHidden { names.isHidden = true } }
             else {
                 if names.isHidden { names.isHidden = false }
                 // (the names go out of focus with the map they name: they recede as the lens pulls in behind a card or

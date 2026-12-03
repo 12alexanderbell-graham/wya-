@@ -238,7 +238,7 @@ struct AppleWorldView: UIViewRepresentable {
         PinsMapState.shared.map = map
         // unseen until its first picture is whole (never empty squares while its tiles come in), three seconds at most
         v.alpha = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v] in v?.alpha = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v, weak map] in v?.alpha = 1; map?.appleDrawn = true }
         DispatchQueue.main.async { PinsMapState.shared.limits() }
         return v
     }
@@ -648,7 +648,10 @@ struct AppleWorldView: UIViewRepresentable {
         func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true }
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; follow(v); PinsMapState.shared.limits(); map.appleSettled() }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
-        func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) { if fullyRendered, v.alpha < 1 { v.alpha = 1 } }
+        func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
+            if fullyRendered, v.alpha < 1 { v.alpha = 1 }
+            if fullyRendered { map.appleDrawn = true }
+        }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
             if o === PinsDeepen.world {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.world)

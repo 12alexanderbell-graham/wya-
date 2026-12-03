@@ -98,7 +98,7 @@ extension MapController {
             let free = max(120, room.upperBound - room.lowerBound - 240)
             b.w += (b.w - b.y) * Float((room.upperBound - room.lowerBound) / free - 1)
             self.showBox(b, place: i)
-            try? await Task.sleep(for: .milliseconds(1100))
+            await self.untilLanded(after: 1100)
             guard me == ShowJob.n, self.placeOpen == i else { return }
             self.needsFrame = true
             self.onTownFound?(cc, t)
@@ -153,7 +153,7 @@ extension MapController {
             let free = max(120, room.upperBound - room.lowerBound - 240)
             b.w += (b.w - b.y) * Float((room.upperBound - room.lowerBound) / free - 1)
             self.showBox(b, place: i)
-            try? await Task.sleep(for: .milliseconds(1100))
+            await self.untilLanded(after: 1100)
             guard me == ShowJob.n, self.placeOpen == i, self.thingPressed == id else { return }
             self.needsFrame = true
             self.onThingFound?(id)
@@ -224,7 +224,7 @@ extension MapController {
             // so the place itself is framed in the room above the card)
             b.w += (b.w - b.y) * Float((room.upperBound - room.lowerBound) / free - 1)
             if let home { self.showBox(b, place: home) } else { self.showFree(b) }
-            try? await Task.sleep(for: .milliseconds(1100))
+            await self.untilLanded(after: 1100)
             guard me == ShowJob.n, self.placesCollection == set else { return }
             self.thingPressed = id
             self.needsFrame = true

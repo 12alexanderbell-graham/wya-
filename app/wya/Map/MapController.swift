@@ -500,12 +500,16 @@ final class MapController {
             holdZoom = 0
             // (our own map again: its points are its own, nothing follows Apple's frames)
             if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil }
+            appleDrawn = false
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
             if appleChosen, continent != nil || drawnContinent != nil { continent = nil; offContinent() }
             if !onApple { updateHome() }
         }
     }
+    /// APPLE'S MAP HAS DRAWN (it is unseen until its first picture is whole): our names and marks stay until then, so
+    /// the place a card was found for is never a bare blocky field with no name and no mark while its tiles come in
+    @ObservationIgnored var appleDrawn = false { didSet { if appleDrawn != oldValue { needsFrame = true } } }
     /// which Apple map view set `apple` and `onFrame`
     @ObservationIgnored var appleOwner: ObjectIdentifier?
     /// Apple's map is the one on screen (Pins, or the Map setting): the zoom column, Reset and full screen move it
@@ -1874,6 +1878,18 @@ final class MapController {
     }
     /// what happens when this flight lands (the second half of a continent-to-continent move)
     @ObservationIgnored private var afterFlight: (() -> Void)?
+    /// A CARD FOUND BY SEARCH RISES OVER ITS PLACE: at least `ms` after the flight set off, and never while the camera is
+    /// still on its way (a sight in Japan picked over America rose over the Pacific, the flight out and in being longer
+    /// than the wait, and longer still while a first launch drew slowly); at most three seconds more
+    func untilLanded(after ms: Int) async {
+        try? await Task.sleep(for: .milliseconds(ms))
+        var waited = 0
+        while flight != nil || afterFlight != nil, waited < 3000 {
+            try? await Task.sleep(for: .milliseconds(50))
+            waited += 50
+        }
+        if waited > 0 { try? await Task.sleep(for: .milliseconds(250)) }
+    }
 
     /// PINS: the zoom column's dimmed marks follow Apple's map, the one on screen (set as its camera moves)
     func pinsLimits(out: Bool, close: Bool) {
