@@ -652,6 +652,8 @@ extension PlacePageState.OnePage {
             regionLooks = (capOf, namesOf)
             for r in rows { for n in namesOf[r.code ?? r.key.id] ?? [] where regionShown[n] == nil { regionShown[n] = r.name } }
         }
+        // (each city's name, point and region as its own page reads them, for the photo its page opens on)
+        var cityAsk: [PlaceKey: (n: String, lat: Double, lon: Double, r: String)] = [:]
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
            let all0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let all = PlacePageState.withoutDistricts(all0)
@@ -671,6 +673,9 @@ extension PlacePageState.OnePage {
                 let r = r1.compare(n, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
                     || r1.localizedCaseInsensitiveContains(n) && r1.count <= n.count + 12 ? "" : r1
                 let ll = t["ll"] as? [NSNumber]
+                if let ll, ll.count == 2 {
+                    cityAsk[PlacePageState.cityKey(cc, t, name: n)] = (n, ll[0].doubleValue, ll[1].doubleValue, t["r"] as? String ?? "")
+                }
                 return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n), name: n, line: r, code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
                               photo: photoAt(i) ?? "")
@@ -905,6 +910,30 @@ extension PlacePageState.OnePage {
         guard key.id.lowercased() == cc else { return }
         facts?.visa = visa
         settled = true
+        // A CITY WITH NO PHOTO OF ITS OWN SHOWS THE ONE ITS PAGE OPENS ON (3 Dec walk: Portugal's Lisbon row was an
+        // office block, the nearest sight's photo, and its page opened on the city over the river, its Wikipedia
+        // article's; 228 of the countries' first five cities have only a montage, a map or a drawing): the article's
+        // photo, asked as its page asks it and kept, for the rows shown and the next ten, the cities far down the page
+        // when it opens; a city whose article has none keeps its nearest sight's
+        let asked = out.cities.prefix(PlacePageState.rowsFirst + 10).filter { $0.photo.isEmpty }.compactMap { c in
+            cityAsk[c.key].map { (c.key, $0) }
+        }
+        if !asked.isEmpty {
+            let country = PlacePageState.countryName(cc)
+            var found: [PlaceKey: String] = [:]
+            await withTaskGroup(of: (PlaceKey, String?).self) { g in
+                for (k, a) in asked {
+                    g.addTask { @MainActor in (k, await PlacePageState.wikipediaPhoto(wd: nil, name: a.n, lat: a.lat, lon: a.lon, within: [a.r, country])) }
+                }
+                for await (k, f) in g { if let f { found[k] = f } }
+            }
+            if key.id.lowercased() == cc, !found.isEmpty, let shown = facts {
+                facts?.cities = shown.cities.map { c in
+                    guard c.photo.isEmpty, let f = found[c.key] else { return c }
+                    var c2 = c; c2.photo = f; return c2
+                }
+            }
+        }
     }
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
