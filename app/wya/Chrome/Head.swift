@@ -1979,7 +1979,14 @@ struct SearchResults: View {
     /// whether another region found has the same name in the same country (: the state and the city)
     static func twin(_ k: String, in hits: [RegionIndex.Hit]) -> Bool {
         guard let h = hits.first(where: { $0.key == k }) else { return false }
-        return hits.contains { $0.key != k && $0.place == h.place && ($0.row != h.row || !h.parent.isEmpty) && $0.name.townFolded == h.name.townFolded }
+        // (by the names the rows show: a first-level region shown by its English name can match a town-level one)
+        let shown = shownName(h)
+        return hits.contains { $0.key != k && $0.place == h.place && ($0.row != h.row || !h.parent.isEmpty) && shownName($0) == shown }
+    }
+    /// a region's name as its row shows it, folded: a first-level region by its English name
+    private static func shownName(_ h: RegionIndex.Hit) -> String {
+        let first = RegionCatalog.shared.first(h.place.lowercased())?.row
+        return (h.row == first ? RegionNames.english(h.place, h.name) : h.name).townFolded
     }
     private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, near: Bool = false) -> some View {
         var country: [String] = countryNotes(h?.place)
@@ -2581,10 +2588,25 @@ private struct ResultWords: View {
             if !n.isEmpty, type <= .large { under(n) }
             line(nil)
             // A NAME TOO LONG FOR ONE ROW (2 Dec): on two, the row's own height holding both, never cut short with an
-            // ellipsis
-            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
+            // ellipsis; where it is stays on the second line's end when the two lines still hold it, else the name alone
+            ViewThatFits(in: .vertical) {
+                if n.count > 0 { twoLines(n[0]) }
+                if n.count > 1 { twoLines(n[1]) }
+                if n.count > 2 { twoLines(n[2]) }
+                Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// the name on two lines and its note at the end of the second, as a one-line row's note sits at its end
+    private func twoLines(_ note: String) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 8) {
+            Text(name).font(.body).foregroundStyle(Palette.ink).lineSpacing(-2)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+            Text(note).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
         }
     }
 
