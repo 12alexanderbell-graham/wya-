@@ -2696,8 +2696,8 @@ enum PinsDeepen {
 }
 
 
-/// A MAP OF YOURS DRAWN SMALL: Apple's map (its standard look, no labels) round where its pins are, each pin a small
-/// black dot; no pins, the whole world. Made once per set of pins and kept.
+/// A MAP OF YOURS DRAWN SMALL: the app's own map round where its pins are (Apple's with the Map set to Apple), each
+/// pin a small black dot; no pins, the whole world. Made once per set of pins and kept.
 struct PinMapThumb: View {
     let pins: [CLLocationCoordinate2D]
     @State private var image: UIImage?
@@ -2730,6 +2730,15 @@ struct PinMapThumb: View {
     private func make() async {
         let k = key as NSString
         if Self.kept.object(forKey: k) != nil { return }
+        // THE APP'S OWN MAP, AS THE LISTS' COVERS (3 Dec): Apple's map at this size wrote city names across it and
+        // its own name in the corner, beside the lists' covers with no words at all; Apple's map can't leave
+        // its city names or its name out. Drawn from the Map tab's own relief instead, with each country's finer relief
+        // close up; with the Map set to Apple, Apple's map as before
+        if MapSettingsStore.shared.value.map != "apple", let own = await ownMap() {
+            Self.kept.setObject(own, forKey: k)
+            image = own
+            return
+        }
         let o = MKMapSnapshotter.Options()
         o.region = region()
         o.size = CGSize(width: 112, height: 112)
@@ -2748,6 +2757,47 @@ struct PinMapThumb: View {
         }
         Self.kept.setObject(out, forKey: k)
         image = out
+    }
+
+    /// the same frame as Apple's (the pins' box, half as wide again, at least about 5 km: a city's pins stand apart; the whole world with
+    /// none), square, in Apple's map points as the lists' covers draw
+    private func ownMap() async -> UIImage? {
+        let size = CGSize(width: 112, height: 112), scale: CGFloat = 3
+        let world = MKMapSize.world
+        let pts = pins.map { MKMapPoint($0) }
+        var frame: SIMD4<Double>
+        if pts.isEmpty {
+            frame = SIMD4(0, (world.height - world.width) / 2, world.width, world.width)
+            frame.y = max(0, frame.y); frame.w = min(world.height, frame.w); frame.z = frame.w
+            frame.x = (world.width - frame.z) / 2
+        } else {
+            let x0 = pts.map(\.x).min()!, x1 = pts.map(\.x).max()!, y0 = pts.map(\.y).min()!, y1 = pts.map(\.y).max()!
+            var side = max(x1 - x0, y1 - y0) * 1.6
+            side = min(world.width, max(side, world.width / 8000))
+            frame = SIMD4(min(max(0, (x0 + x1) / 2 - side / 2), world.width - side),
+                          min(max(0, (y0 + y1) / 2 - side / 2), world.height - side), side, side)
+        }
+        // close up, the finer relief of the (at most four) countries filling most of the frame, as the Map tab draws
+        var details: [ReliefDetail] = []
+        if frame.z < world.width / 9, let w = BadgeArt.shared.world {
+            let cover = MKMapRect(x: frame.x, y: frame.y, width: frame.z, height: frame.w)
+            var near: [(cc: String, area: Double)] = []
+            for (i, pl) in w.places.enumerated() {
+                guard let f = w.frame(of: i) else { continue }
+                let a = EqualEarth.unproject(SIMD2(Double(f.x), Double(f.y))), b = EqualEarth.unproject(SIMD2(Double(f.z), Double(f.w)))
+                let pa = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, a.lat)), longitude: a.lon))
+                let pb = MKMapPoint(CLLocationCoordinate2D(latitude: max(-80, min(80, b.lat)), longitude: b.lon))
+                let o = MKMapRect(x: min(pa.x, pb.x), y: min(pa.y, pb.y), width: abs(pb.x - pa.x), height: abs(pb.y - pa.y)).intersection(cover)
+                if !o.isNull, o.size.width > 0, o.size.height > 0 { near.append((pl.id.lowercased(), o.size.width * o.size.height)) }
+            }
+            for c in near.sorted(by: { $0.area > $1.area }).prefix(4) {
+                if let d = await ReliefDetail.fetch(c.cc).detail { details.append(d) }
+            }
+        }
+        let dots = pts.map { SIMD2($0.x, $0.y) }, fine = details, fr = frame
+        return await Task.detached(priority: .userInitiated) {
+            ListOwnMap.draw(fr, dots: dots, size: size, scale: scale, details: fine)
+        }.value
     }
 }
 
