@@ -577,7 +577,8 @@ struct ContentView: View {
         .onChange(of: water.stop) { _, _ in saveSession(after: 0) }
         .onChange(of: map.locked) { _, _ in saveSession(after: 0) }
         .onChange(of: head.mode) { _, _ in saveSession(after: 0) }
-        #if DEBUG
+        // (a tab asked for by the app itself: a list's place or "view on the map" to the Map, a link to Lists, Map
+        // settings' All settings to the Profile; in every build, not only the test builds)
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("wyaTestTab"))) { n in if let t = n.object as? Int { tab = t } }
         // Map settings' All settings: the map's settings put away, the Profile's tab, its Settings page pushed once the
         // tab has changed (the water settles at the Profile's 25% first, as the Profile's settings circle finds it)
@@ -586,7 +587,6 @@ struct ContentView: View {
             tab = 2
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { ProfileEdit.shared.open(.settings, water: water) }
         }
-        #endif
         // THE MODES (6.1): Regions always restarts at its selection menu, the camera flying to the world home under
         // it; leaving it, the water goes to 25%
         .onChange(of: head.mode) { old, new in modeChanged(from: old, to: new) }

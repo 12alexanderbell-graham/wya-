@@ -42,7 +42,11 @@ enum PlanPlaces {
                 map.showSetPlace(f.list, id: f.item.id)
                 return
             }
-            if url == nil, let cc, !cc.isEmpty { url = URL(string: "wya://country/\(cc.lowercased())") }
+            // (else its country's own page, grown from the row as every other place's: a dish filed under a country
+            // used to only fly the map there, with no card and no page)
+            if url == nil, let cc, !cc.isEmpty {
+                url = URL(string: "wya://page/" + (PlaceKey(.country, cc.lowercased()).description.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""))
+            }
             guard let u = url else { Feel.refuse(); return }
             // (the list as it is now: going to the Map puts it away when the tabs start over, so the way back holds it)
             let ls = ListsState.shared
