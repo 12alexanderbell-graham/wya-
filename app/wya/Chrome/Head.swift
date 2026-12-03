@@ -2683,9 +2683,11 @@ private struct ResultWords: View {
             let name = part.components(separatedBy: " and ").first ?? part
             return SearchResults.shortCountry.values.contains(name)
         }
+        // When the shorter note is only the kind word, put the whole note (kind and country) under the name.
+        let kindOnly = n.count > 1 && n[0].hasPrefix(n[1] + " · ")
         ViewThatFits(in: .horizontal) {
             if n.count > 0 { line(n[0]) }
-            if shortened, type <= .large { under([n[0]]) }
+            if shortened || kindOnly, type <= .large { under([n[0]]) }
             if n.count > 1 { line(n[1]) }
             if n.count > 2 { line(n[2]) }
             // A NAME TOO LONG TO SHARE ITS ROW (a university, an airport, a park: they said nothing of where they
