@@ -952,6 +952,10 @@ extension PlacePageState.OnePage {
             ThingStore.shared.load(cc)
             for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
             let skip = "border|between|universit|college|school|stadium|arena|airport|station|territory|concentration|camp\\b|memorial|genocide|cemetery|prison"
+            // (nor one whose point is in another country on the map, 3 Dec walk: Poland's opened on Usedom, an island
+            // shared with Germany, its point on the German side)
+            let world = AIContext.map?.world
+            let me = world.flatMap { $0.placeIndex[cc.lowercased()] ?? $0.placeIndex[cc.uppercased()] }
             let lead = (ThingStore.shared.things(cc) ?? []).enumerated().filter { _, o in
                 // (never a river or a lake: the Mississippi led the USA's, the Nile Egypt's)
                 // (nor a name a card cannot hold whole, 3 Dec walk: New Zealand's first was the hill of the 85-letter name)
@@ -959,7 +963,12 @@ extension PlacePageState.OnePage {
                     && !PlacePageState.isStudy(o.name) && !PlacePageState.isVenue(o.name, o.line)
                     && (o.name + " " + o.line).range(of: skip, options: [.regularExpression, .caseInsensitive]) == nil
             }.sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
-            .map(\.element).prefix(2)
+            .map(\.element)
+            .filter { o in
+                guard let world, let me, let at = world.place(at: SIMD2(Float(o.at.x), Float(o.at.y))) else { return true }
+                return at == me
+            }
+            .prefix(2)
             let firsts = lead.map { o in
                 let l = PlacePageState.phrase(o.line, 76)
                 return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
