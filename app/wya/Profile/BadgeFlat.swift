@@ -142,7 +142,9 @@ nonisolated enum BadgeFlat {
                 // (a unit, after a line break, printed under the number a third its size in the 50% ink)
                 let parts = all.split(separator: "\n", maxSplits: 1).map(String.init)
                 let number = parts[0], unit = parts.count > 1 ? parts[1] : nil
-                let size = side * (number.count <= 2 ? 0.40 : number.count == 3 ? 0.31 : number.count <= 5 ? 0.24 : 0.2) * (level == .diamond ? 0.84 : 1)
+                // ONE SIZE AND ONE SMALLER: a number is never shrunk by its length as far as it needs. Up to three
+                // characters at one size; longer, one smaller size, which holds a five-digit number across the face
+                let size = side * (number.count <= 3 ? 0.34 : 0.22) * (level == .diamond ? 0.84 : 1)
                 func font(_ size: CGFloat) -> UIFont {
                     let base = UIFont.systemFont(ofSize: size, weight: .semibold)
                     return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
