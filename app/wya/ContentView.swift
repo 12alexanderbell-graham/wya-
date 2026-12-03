@@ -333,7 +333,7 @@ struct ContentView: View {
             map.onThingFound = { [map] id in
                 guard map.placesMode, let (cc, t) = ThingStore.shared.thing(id), let w = map.world,
                       let place = w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()] else { return }
-                let line = t.line.isEmpty ? w.places[place].n : t.line.prefix(1).uppercased() + t.line.dropFirst()
+                let line = t.cardLine(w.places[place].n)
                 RegionCardState.shared.open(t.key, name: t.name, parents: line, place: place, map: map)
             }
             map.onTownFound = { [map] cc, i in
@@ -881,7 +881,7 @@ struct ContentView: View {
               let w = map.world, let place = w.placeIndex[cc] else { return }
         defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if map.thingPressed == id { map.thingPressed = nil } } }
         guard head.quickStamp else {
-            let line = t.line.isEmpty ? w.places[place].n : t.line.prefix(1).uppercased() + t.line.dropFirst()
+            let line = t.cardLine(w.places[place].n)
             RegionCardState.shared.open(t.key, name: t.name, parents: line, place: place, map: map)
             return
         }
@@ -1495,7 +1495,7 @@ struct ContentView: View {
         let st = MarkStore.shared.state(key)
         let after = { (f: @escaping @MainActor () -> Void) in DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: f) }
         let country = map.world.map { $0.places[place].n } ?? ""
-        let line = t.line.isEmpty ? country : t.line.prefix(1).uppercased() + t.line.dropFirst()
+        let line = t.cardLine(country)
         let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
         let stamp = UIAction(title: st.stamped ? "Unstamp" : "Stamp", attributes: st.stamped ? .destructive : []) { _ in
             if st.stamped { Feel.lift() } else { Feel.stamp() }

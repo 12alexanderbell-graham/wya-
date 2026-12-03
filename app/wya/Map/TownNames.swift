@@ -250,7 +250,7 @@ final class TownNamesView: UIView {
             return true
         }
         if let id = hit.thing, let (cc, t) = ThingStore.shared.thing(id) {
-            let line = t.line.isEmpty ? country(cc) : t.line.prefix(1).uppercased() + t.line.dropFirst()
+            let line = t.cardLine(country(cc))
             Feel.tap()
             PlacePageState.shared.open(t.key, name: t.name, what: line, country: cc, from: thingNameFrames[id] ?? .zero)
             return true

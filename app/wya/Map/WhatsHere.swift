@@ -112,7 +112,7 @@ final class WhatsHere {
             let d = d2(ll.lat, ll.lon)
             // only those within reach that could be among the three
             guard d <= far, found.count < 3 || d < found.map(\.0).max()! else { continue }
-            let line = t.line.isEmpty ? country : t.line.prefix(1).uppercased() + t.line.dropFirst()
+            let line = t.cardLine(country)
             found.append((d, Item(id: "wd:" + t.id, name: t.name) {
                 RegionCardState.shared.open(t.key, name: t.name, parents: line, place: land, map: map)
             }))

@@ -48,6 +48,16 @@ final class ThingStore {
             }
             return d
         }
+        /// its line as a card or page says it: capitalised, its country where it is empty, and "in <country>" after a
+        /// line that names no place at all ("fortress", "railway station": Goryokaku's card read only "Fortress" where
+        /// a town's says its region and country, 3 Dec walk)
+        func cardLine(_ country: String) -> String {
+            guard !line.isEmpty else { return country }
+            let said = line.prefix(1).uppercased() + line.dropFirst()
+            let placeless = line == line.lowercased()
+                && line.range(of: #"\b(in|of|on|at|near|from|between|across|along|by|within|off|above|below|under|around|outside|inside)\b"#, options: .regularExpression) == nil
+            return placeless && !country.isEmpty ? "\(said) in \(country)" : said
+        }
         func called(_ n: String) -> Thing { Thing(id: id, name: n, kind: kind, at: at, fame: fame, line: line, photo: photo) }
     }
     private(set) var version = 0
