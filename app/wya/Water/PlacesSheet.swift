@@ -232,6 +232,11 @@ struct PlacesSheet: View {
         if !capitals, id == map.placesSet, let k = map.continent, let sc = map.setCollection, sc.scope == k {
             return Array(sc.items.lazy.filter { kind == nil || $0.type == kind }.prefix(300))
         }
+        // (Cities, the capitals, or a set with no countries to cut by: its places in that continent, by their country)
+        if let k = map.continent, MapController.continents.contains(k), let w = map.world {
+            let inK = { (cc: String) in (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.inCont($0, k) } ?? false }
+            return Array(all.filter { inK($0.cc) || $0.ccs.contains(where: inK) }.prefix(300))
+        }
         return Array(all.prefix(300))
     }
     /// its country, or the two it lies between; a sea or a range says none

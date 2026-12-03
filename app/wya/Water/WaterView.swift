@@ -563,7 +563,10 @@ struct SheetContent: View {
             let total = map.townScenes[cc]?.towns.count ?? 0
             return (cities, n, total > 0 ? "of " + Self.number(total) + " in " + place : "in " + place)
         }
-        if let a = map.placesArea { return (cities, n, "in " + a) }
+        // (a continent picked from the zoom column's menu: your cities there, as a set counts its own there)
+        if let a = map.placesArea ?? map.continent.flatMap({ MapController.continents.contains($0) ? $0 : nil }) {
+            return (cities, map.placesArea == nil ? map.stampedTowns(on: .continent(a)) : n, "in " + a)
+        }
         return (cities, n, "")
     }
 
