@@ -1517,16 +1517,18 @@ extension PlacePageState {
         // a country's rows ready-made by the data server (its file a few hundred rows, not the whole guide: the United
         // States' guide is 11.5 MB and took 2.5 s to read and rank the first time): taken when it was made for the
         // same main cities
+        // (the guides that are places, by the guide index: a topic's title is no place to put on a row)
+        let places = town == nil ? await placeTitles(cc) : []
         if town == nil, case .ok(let pd) = await Servers.data.file("native/activities/\(cc).json"),
            let j = try? JSONSerialization.jsonObject(with: pd) as? [String: Any], j["first"] as? String == key,
            let rows = j["rows"] as? [[String]] {
-            return Self.settled(rows.compactMap { $0.count == 3 && !isTicket($0[0]) ? activity($0[0], line: Self.readyLine($0[2], wd: $0[1]), wd: $0[1].isEmpty ? nil : $0[1]) : nil })
+            return Self.settled(rows.compactMap { $0.count == 3 && !isTicket($0[0]) ? activity($0[0], line: Self.readyLine($0[2], wd: $0[1], places: places), wd: $0[1].isEmpty ? nil : $0[1]) : nil })
         }
         guard case .ok(let d) = await Servers.data.file("listings/\(cc).json") else { return [] }
         // (a town's rows are never kept: its file name has no town in it, and a town's few rows come fast)
         if town == nil, let k = try? Data(contentsOf: keep), let j = try? JSONSerialization.jsonObject(with: k) as? [String: Any],
            (j["bytes"] as? NSNumber)?.intValue == d.count, let rows = j["rows"] as? [[String]] {
-            return rows.compactMap { $0.count == 2 ? activity($0[0], line: $0[1], wd: nil) : nil }
+            return rows.compactMap { $0.count == 2 ? activity($0[0], line: Self.readyLine($0[1], wd: "", places: places), wd: nil) : nil }
         }
         var things: Data?
         if case .ok(let td) = await Servers.data.file(ThingStore.file(cc)) { things = td }
@@ -1542,7 +1544,7 @@ extension PlacePageState {
         let rows = await Task.detached(priority: .userInitiated) { [parent] in
             Self.activityRows(d, things, town: town, first: first, near: near, others: others, parent: parent)
         }.value
-        let out = Self.settled(rows.map { Self.activity($0.name, line: $0.line, wd: $0.wd) })
+        let out = Self.settled(rows.map { Self.activity($0.name, line: town == nil ? Self.readyLine($0.line, wd: "", places: places) : $0.line, wd: $0.wd) })
         // (kept only when worked out whole: ranked by the things file, the spellings checked; a list made without
         // them was kept for good)
         if town == nil, out.count > 50, things != nil, ThingIndex.shared.ready,
@@ -1904,15 +1906,37 @@ extension PlacePageState {
     }
     /// a ready-made row's line ("Canterbury (England) · 11 The Precincts.") as a worked-out one is: its place without
     /// the guide's tag, its words without the sentences with holes, Wikidata's line where none is left
-    @MainActor static func readyLine(_ line: String, wd: String) -> String {
+    @MainActor static func readyLine(_ line: String, wd: String, places: Set<String> = []) -> String {
         let parts = line.components(separatedBy: " · ")
         let head = parts.count > 1 ? parts[0].replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression) : nil
+        // (a guide that is no place, a topic, puts no title on its rows)
+        if let h = head, !places.isEmpty, !places.contains(h), !places.contains(parts[0]) {
+            return readyLine(parts.dropFirst().joined(separator: " · "), wd: wd)
+        }
+        // (a row whose guide had no words for it carries only the guide's title: a topic's says nothing)
+        if head == nil, !places.isEmpty, !places.contains(line), !line.contains("."),
+           line.range(of: #"\b(tourism|with children|itinerary|cuisine|nightlife|shopping|festivals|travel)$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            return readyLine("", wd: wd)
+        }
         let text = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : line
         // (a row with no place is a guide's own words, which may start small where its link was: "depict the stories…")
         var desc = withoutHoles(text)
         if desc.isEmpty, !wd.isEmpty, let t = ThingStore.shared.thing("wd:" + wd)?.thing, !t.line.isEmpty { desc = t.line.prefix(1).uppercased() + t.line.dropFirst() }
         guard let head else { return desc }
         return desc.isEmpty ? head : head + " · " + desc
+    }
+    /// the titles of a country's guides that are places (towns, regions, parks), each also without its tag; empty where
+    /// the guide index has none
+    static func placeTitles(_ cc: String) async -> Set<String> {
+        var out = Set<String>()
+        for file in cc == "gb" ? ["gb", "gb-eng", "gb-sct", "gb-wls", "gb-nir"] : [cc] {
+            guard case .ok(let pd) = await Servers.data.file("placeindex/\(file).json"),
+                  let rows = try? JSONSerialization.jsonObject(with: pd) as? [[Any]] else { continue }
+            for r in rows { if let t = r.first as? String {
+                out.insert(t); out.insert(t.replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression))
+            } }
+        }
+        return out
     }
     /// the mark sentences are split at (after . ! ? and a space, before a capital, a digit or a dash)
     nonisolated private static let holeSplit = "\u{1F}"
