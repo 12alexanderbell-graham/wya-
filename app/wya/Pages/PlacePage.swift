@@ -321,7 +321,8 @@ extension PlacePageState.OnePage {
         let size = Double(setArea())
         // (a mountain's 25 km round its summit, 26 Nov: Mount Fuji's had none at 10, its lakes and the Chureito pagoda
         // 15 to 25 km off)
-        let reach = size > 0 ? min(90, max(2, size.squareRoot() / 2)) : kind == "mountain" ? 25 : 2
+        // (a sight's 3 km, so a famous neighbour just past 2 km is not missed)
+        let reach = size > 0 ? min(90, max(2, size.squareRoot() / 2)) : kind == "mountain" ? 25 : 3
         var lands = [cc.lowercased()]
         for c in CollectionStore.shared.all { if let i = c.items.first(where: { $0.key == key }) { lands += i.ccs } }
         if let f = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, km: max(40, reach))?.file { lands.append(f.lowercased()) }
@@ -342,7 +343,7 @@ extension PlacePageState.OnePage {
         // (the distance first and the photo's check only for what is near: every sight in the country went through the
         // photo's check, thousands for Britain, and Big Ben's page held the screen still as it opened, 26 Nov)
         let near = lands.flatMap { ThingStore.shared.things($0) ?? [] }.compactMap { o -> (ThingStore.Thing, Double)? in
-            guard o.id != t.id, !o.photo.isEmpty, !["station", "stay", "route", "event"].contains(o.kindName) else { return nil }
+            guard o.id != t.id, !o.photo.isEmpty, !["station", "stay", "route", "event"].contains(o.kindName), !o.isWaterAround else { return nil }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - mine.x) * 111.2, dx = (p.lon - mine.y) * 111.2 * cos(mine.x * .pi / 180)
             let km = (dx * dx + dy * dy).squareRoot()
@@ -354,6 +355,17 @@ extension PlacePageState.OnePage {
             let sa = PlacePageState.isStudy(a.0.name), sb = PlacePageState.isStudy(b.0.name)
             let va = PlacePageState.isVenue(a.0.name, a.0.line), vb = PlacePageState.isVenue(b.0.name, b.0.line)
             return sa != sb ? !sa : va != vb ? !va : a.0.fame != b.0.fame ? a.0.fame > b.0.fame : a.1 < b.1
+        }
+        // (a lesser thing within 300 m of a better known card is most often a part of it)
+        .reduce(into: [(ThingStore.Thing, Double)]()) { kept, e in
+            let p = EqualEarth.unproject(SIMD2(Double(e.0.at.x), Double(e.0.at.y)))
+            let part = kept.contains { k in
+                guard k.0.fame > e.0.fame else { return false }
+                let q = EqualEarth.unproject(SIMD2(Double(k.0.at.x), Double(k.0.at.y)))
+                let dy = (q.lat - p.lat) * 111.2, dx = (q.lon - p.lon) * 111.2 * cos(p.lat * .pi / 180)
+                return dx * dx + dy * dy <= 0.09
+            }
+            if !part { kept.append(e) }
         }
         .prefix(6)
         if !near.isEmpty {
@@ -1090,13 +1102,8 @@ extension PlacePageState.OnePage {
                   !["station", "stay", "route", "event", "city", "area"].contains(o.kindName),
                   // (never an airport, filed as a spot: Lisbon's third highlight was its airport, 26 Nov)
                   !["airport", "aeroporto", "aeropuerto", "aéroport", "flughafen", "aeroport"].contains(where: { o.name.lowercased().contains($0) }),
-                  // (nor the water the town stands on, a river running through or its harbour, 3 Dec walk: New York's
-                  // fourth was the Hudson River, Sydney's third Port Jackson; lakes and waterfalls stay)
-                  o.line.range(of: #"^((natural|major) )?(river|tributary|harbou?r|bay|estuary|strait|sound|watercourse)\b"#,
-                               options: [.regularExpression, .caseInsensitive]) == nil,
-                  // (a river told by what it is, not by its kind word first)
-                  !(o.kindName == "water" && o.line.range(of: #"\b(river|bight|inland waterway)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-                    && o.line.range(of: #"\b(lake|lagoon|waterfalls?|falls|reservoir|canal)\b"#, options: [.regularExpression, .caseInsensitive]) == nil)
+                  // (nor the water the town stands on: a river, a harbour)
+                  !o.isWaterAround
             else { return false }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
@@ -4139,5 +4146,17 @@ extension Array where Element == ThingStore.Thing {
             if towers > 3 || o.name.first?.isNumber == true { after.append(o) } else { first.append(o) }
         }
         return first + after
+    }
+}
+
+extension ThingStore.Thing {
+    /// water a place stands on or by rather than a sight of its own: a river, a harbour, a bay, an estuary, a strait or
+    /// a sound (lakes, lagoons, waterfalls, reservoirs and canals are sights)
+    var isWaterAround: Bool {
+        if line.range(of: #"^((natural|major) )?(river|tributary|harbou?r|bay|estuary|strait|sound|watercourse)\b"#,
+                      options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        return kindName == "water"
+            && line.range(of: #"\b(river|bight|inland waterway)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+            && line.range(of: #"\b(lake|lagoon|waterfalls?|falls|reservoir|canal)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
     }
 }
