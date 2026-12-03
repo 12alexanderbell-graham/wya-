@@ -2486,7 +2486,9 @@ extension PlacePageState {
             return every.isEmpty ? nil : (every.count == 1 ? "Time zone" : "Time zones", every.prefix(3).joined(separator: ", "))
         }
         if m.count == 1 { return ("Time zone", text(first)) }
-        return ("Time zones", m.count <= 3 ? text(first) + ", " + m.dropFirst().map(off).joined(separator: ", ") : "\(text(first)) to \(off(last))")
+        // (UTC itself after a minus offset is written whole, so a bare "+0" never follows a minus)
+        let next = { (m: Int) in m == 0 ? text(0) : off(m) }
+        return ("Time zones", m.count <= 3 ? text(first) + ", " + m.dropFirst().map(next).joined(separator: ", ") : "\(text(first)) to \(next(last))")
     }
     /// THE PLUGS BY THEIR LETTERS, as travellers and adapters name them. The server's words are Wikidata's labels, a
     /// mix of trade names and standards ( on Monaco's page). The British family's label alone is the old round-pin D
