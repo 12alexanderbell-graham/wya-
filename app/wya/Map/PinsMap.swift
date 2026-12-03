@@ -368,7 +368,7 @@ final class PinStore {
         guard let cc = p.cc else { return nil }
         let country = world?.placeIndex[cc].map { world!.places[$0].n } ?? ""
         if let t = TownIndex.shared.nearest(lat: p.lat, lon: p.lon), t.file.lowercased() == cc.lowercased() {
-            let parents = [t.region, country].filter { !$0.isEmpty }.joined(separator: ", ")
+            let parents = [TownIndex.shared.regionName(t.region, cc: t.file), country].filter { !$0.isEmpty }.joined(separator: ", ")
             return { PlacePageState.shared.open(PlaceKey(.town, t.id), name: t.name, what: "Town in \(parents)", country: t.file, from: Self.from) }
         }
         return { PlacePageState.shared.open(.country(cc), name: country, country: cc, from: Self.from) }

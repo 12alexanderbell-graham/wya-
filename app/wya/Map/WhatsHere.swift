@@ -101,7 +101,7 @@ final class WhatsHere {
         let far = reach <= 0.28 ? reach * reach : -1
         for h in TownIndex.shared.nearest(lat: lat, lon: lon, count: 3) where d2(h.lat, h.lon) <= far {
             let place = w.placeIndex[h.file] ?? w.placeIndex[h.file.uppercased()] ?? land
-            let parents = [h.region, w.places[place].n].filter { !$0.isEmpty }.joined(separator: ", ")
+            let parents = [TownIndex.shared.regionName(h.region, cc: h.file), w.places[place].n].filter { !$0.isEmpty }.joined(separator: ", ")
             found.append((d2(h.lat, h.lon), Item(id: h.key, name: place == land ? h.name : "\(h.name), \(w.places[place].n)") {
                 RegionCardState.shared.open(PlaceKey(.town, h.id), name: h.name, parents: parents, place: place, map: map)
             }))

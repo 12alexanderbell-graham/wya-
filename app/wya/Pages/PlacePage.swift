@@ -883,7 +883,24 @@ extension PlacePageState.OnePage {
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
     /// GeoNames id
+    /// ITS REGION IN ENGLISH, as its card says it (3 Dec: Frankfurt opened by its link read "City in Hessen, Germany",
+    /// the country's outlines not read yet): the outlines are asked for and waited on a moment, before the page shows
+    fileprivate func englishRegion(_ cc: String, id: String) async {
+        for _ in 0 ..< 60 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let h = TownIndex.shared.hit(id), !h.region.isEmpty else { return }
+        _ = RegionShapes.shared.english(towns: h.region, cc: cc)
+        for _ in 0 ..< 30 where !RegionShapes.shared.ready.contains(cc) { try? await Task.sleep(for: .milliseconds(50)) }
+        let e = TownIndex.shared.regionName(h.region, cc: cc)
+        for lead in ["Town in ", "City in "] where what.hasPrefix(lead) {
+            var parts = what.dropFirst(lead.count).components(separatedBy: ", ")
+            // (only a line of its region and its country; one that skipped its region keeps its form)
+            guard parts.count == 2, !e.isEmpty, parts[0] != e, !Self.namesItself(e, name) else { return }
+            parts[0] = e
+            what = lead + parts.joined(separator: ", ")
+        }
+    }
     fileprivate func loadTown(_ cc: String, id: String) async {
+        await englishRegion(cc, id: id)
         // (a town with no GeoNames id is keyed by its name,: found by it, the most peopled of that name; London's and
         // New York's pages had no facts at all)
         let last = String(id.split(separator: "/", maxSplits: 1).last ?? "")

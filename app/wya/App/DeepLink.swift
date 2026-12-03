@@ -60,8 +60,10 @@ enum DeepLink {
                 for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
                 guard let t = TownIndex.shared.hit(key.id) else { return false }
                 let country = w.placeIndex[t.file].map { w.places[$0].n } ?? ""
+                // (its region in English, as its card says it, 3 Dec)
+                let region = TownIndex.shared.regionName(t.region, cc: t.file)
                 close(); await PlacePageState.shared.closeAllAndWait()
-                PlacePageState.shared.open(key, name: t.name, what: t.region.isEmpty ? "Town in \(country)" : "Town in \(t.region), \(country)",
+                PlacePageState.shared.open(key, name: t.name, what: region.isEmpty ? "Town in \(country)" : "Town in \(region), \(country)",
                                            country: t.file, from: from)
             case .thing:
                 ThingIndex.shared.load()

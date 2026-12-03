@@ -692,7 +692,9 @@ struct BookOpenView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(h.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                         if !c.isEmpty {
-                            Text(h.region.isEmpty ? c : "\(h.region), \(c)").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                            // (its region in English, as a town's card says it, 3 Dec)
+                            let r = TownIndex.shared.regionName(h.region, cc: h.file)
+                            Text(r.isEmpty ? c : "\(r), \(c)").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)

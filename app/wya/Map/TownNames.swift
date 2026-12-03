@@ -226,7 +226,9 @@ final class TownNamesView: UIView {
         let country = { (cc: String) -> String in m.world.flatMap { w in w.placeIndex[cc].map { w.places[$0].n } } ?? "" }
         if let id = hit.town, let (cc, i) = townOf(id), let sc = m.townScenes[cc], i < sc.towns.count {
             let t = sc.towns[i]
-            let parents = t.region.isEmpty ? country(cc) : "\(t.region), \(country(cc))"
+            // (its region in English, as its card says it, 3 Dec)
+            let region = TownIndex.shared.regionName(t.region, cc: cc)
+            let parents = region.isEmpty ? country(cc) : "\(region), \(country(cc))"
             Feel.tap()
             PlacePageState.shared.open(t.key, name: t.name, what: "Town in \(parents)", country: cc, from: nameFrames[id] ?? .zero)
             return true

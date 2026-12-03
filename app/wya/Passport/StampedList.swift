@@ -177,6 +177,8 @@ struct StampedList: View {
                 else { return nil }
                 // a region named in two languages: the first
                 region = String(region.prefix { $0 != "/" })
+                // (in English, as the town's card says it, 3 Dec: a stamped Bonn read Nordrhein-Westfalen)
+                region = TownIndex.shared.regionName(region, cc: cc)
                 let wherePart = cc == open ? region : [region, w.places[i].n].filter { !$0.isEmpty }.joined(separator: ", ")
                 return Row(id: k.id, name: name, place: i, line: Self.line([wherePart], s),
                            kind: .town, flag: cc)
