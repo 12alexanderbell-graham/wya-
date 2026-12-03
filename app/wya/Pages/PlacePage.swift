@@ -2701,8 +2701,12 @@ private struct PageLayer: View {
                 if let f = page.facts, !f.rows.isEmpty { factsGrid(f.rows) }
                 // (a card with the page's own top photo goes to the row's end, so the row opens on something new: Japan's
                 // first card was the same Mount Fuji photo as right above it, 26 Nov walk)
+                // (and a card of the sight the top photo is of, another photo of it: a city's top photo of its cathedral
+                // was followed by a first card of the same cathedral)
                 if let f = page.facts, !f.highlights.isEmpty {
-                    let again = { (h: PlacePageState.Highlight) in f.photo != nil && PlacePageState.photo(h.photo) == f.photo }
+                    let again = { (h: PlacePageState.Highlight) in
+                        f.photo != nil && (PlacePageState.photo(h.photo) == f.photo || Self.pictures(f.photo!, h.name, page: page.name))
+                    }
                     highlights(f.highlights.filter { !again($0) } + f.highlights.filter(again), title: f.highlightsTitle, L: L).id("highlights")
                 }
                 // ("lists": where the head's search takes the page, the first of its long lists) (where the first
@@ -2973,6 +2977,15 @@ private struct PageLayer: View {
     /// HIGHLIGHTS (16.4.6): a sideways row, one card wide with the next peeking 24 pt; the photo fills the card's top
     /// (square corners, 16:10; real photos from Wikimedia Commons, credited in Sources), its name 17 pt semibold and one
     /// line 15 pt black 50% under it; the plus at the photo's top right wishes it
+    /// whether a photo's file name names a sight: every word of the sight's name of four letters or more, but the page's
+    /// own name's (a city's cathedral named after the city is "cathedral"), is in the file's name
+    nonisolated static func pictures(_ file: String, _ sight: String, page: String) -> Bool {
+        let words = { (s: String) in Set(s.townFolded.split { !$0.isLetter }.map(String.init)) }
+        let own = words(page), have = words((file as NSString).deletingPathExtension)
+        let need = words(sight).subtracting(own).filter { $0.count >= 4 }
+        return !need.isEmpty && need.isSubset(of: have)
+    }
+
     private func highlights(_ all: [PlacePageState.Highlight], title: String = "Highlights", L: Layout) -> some View {
         let w = L.W - 32 - 24
         return VStack(alignment: .leading, spacing: 12) {
