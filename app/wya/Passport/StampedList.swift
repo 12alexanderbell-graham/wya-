@@ -266,10 +266,13 @@ struct StampedList: View {
         // List's own cell layout moved the rows over each other on the way)
         .compositingGroup()
         .offset(y: listDrop)
-        // the list's bottom soft edge (P3): rows scrolling and leaving go out through it, never cut by a hard line
+        // the list's bottom soft edge (P3): rows scrolling and leaving go out through it, never cut by a hard line;
+        // and its top under the caption the same (a row resting part way up was sliced straight through its flag and
+        // name there, or left a thin strip of a flag); 12 pt, clear of the first row's flag and name at rest
         .mask(alignment: .top) {
             VStack(spacing: 0) {
-                Rectangle().frame(height: vh - 16)
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                Rectangle().frame(height: max(0, vh - 28))
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
             }
         }
