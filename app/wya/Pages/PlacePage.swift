@@ -2506,8 +2506,9 @@ extension PlacePageState {
         + "(walk|drive|ride) (from|away))|from (here|the (city|town) (centre|center)))", options: [.caseInsensitive])
     /// AS A TIP: a listing that opens talking to the reader ("If you have a car, it is worth driving up", "Take a stroll
     /// around this park", "You can find out about"), a guide's advice rather than what the place is (346 of 57,818)
+    /// (and one that opens on the reader's own budget or plans)
     static let tip = try! NSRegularExpression(pattern:
-        "^(if you\\b|you\\b|you'll\\b|you're\\b|your\\b|visitors (can|may|should|must)\\b|don't\\b|do not\\b|make sure\\b|be sure\\b|try\\b|"
+        "^(if (you|your|you're|you've)\\b|you\\b|you'll\\b|you're\\b|your\\b|visitors (can|may|should|must)\\b|don't\\b|do not\\b|make sure\\b|be sure\\b|try\\b|"
         + "take (the|a|bus)\\b|get there\\b)", options: [.caseInsensitive])
     /// A PRICE LIST, not words about the place (a refuge's page read "Serves French fries (€5), ice cream (€5), dinner
     /// (€20)..."): three prices or more
