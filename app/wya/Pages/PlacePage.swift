@@ -1090,8 +1090,13 @@ extension PlacePageState.OnePage {
                   !["station", "stay", "route", "event", "city", "area"].contains(o.kindName),
                   // (never an airport, filed as a spot: Lisbon's third highlight was its airport, 26 Nov)
                   !["airport", "aeroporto", "aeropuerto", "aéroport", "flughafen", "aeroport"].contains(where: { o.name.lowercased().contains($0) }),
-                  // (nor a river running through, 3 Dec walk: New York's fourth was the Hudson River)
-                  o.line.range(of: #"^(river|tributary)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
+                  // (nor the water the town stands on, a river running through or its harbour, 3 Dec walk: New York's
+                  // fourth was the Hudson River, Sydney's third Port Jackson; lakes and waterfalls stay)
+                  o.line.range(of: #"^((natural|major) )?(river|tributary|harbou?r|bay|estuary|strait|sound|watercourse)\b"#,
+                               options: [.regularExpression, .caseInsensitive]) == nil,
+                  // (a river told by what it is, not by its kind word first)
+                  !(o.kindName == "water" && o.line.range(of: #"\b(river|bight|inland waterway)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+                    && o.line.range(of: #"\b(lake|lagoon|waterfalls?|falls|reservoir|canal)\b"#, options: [.regularExpression, .caseInsensitive]) == nil)
             else { return false }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
@@ -1104,6 +1109,22 @@ extension PlacePageState.OnePage {
             return sa != sb ? !sa : va != vb ? !va : a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset
         }
         .map(\.element)
+        // (one card a place, 3 Dec walk: Rio's Corcovado came right after Christ the Redeemer, which stands on it, and
+        // Beijing's Tiananmen after Tiananmen Square): a mountain or a piece of nature within 300 m of a sight already
+        // kept is that sight's ground, and a name all of whose words are in a kept one's within 1 km reads as it again
+        .reduce(into: [ThingStore.Thing]()) { kept, o in
+            func words(_ n: String) -> Set<String> { Set(n.townFolded.split(whereSeparator: { !$0.isLetter }).map(String.init)) }
+            let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y))), w = words(o.name)
+            let again = kept.contains { k in
+                let q = EqualEarth.unproject(SIMD2(Double(k.at.x), Double(k.at.y)))
+                let dy = (q.lat - p.lat) * 111.2, dx = (q.lon - p.lon) * 111.2 * cos(p.lat * .pi / 180), d2 = dx * dx + dy * dy
+                return (["mountain", "nature"].contains(o.kindName) && d2 <= 0.09) || (d2 <= 1 && !w.isEmpty && w.isSubset(of: words(k.name)))
+            }
+            if !again { kept.append(o) }
+        }
+        // (three towers at most, and none named by its street address, before the town's other sights, 3 Dec walk:
+        // a city's list could otherwise be mostly office towers)
+        .towersLast
         .prefix(8)
         let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
         var seen = Set(picks.map(\.id))
@@ -4103,4 +4124,20 @@ extension PageOpening {
 /// a rectangle cut at the top and bottom only: open to the sides, so a row's glass circle and its light are never cut
 struct SideOpenRect: Shape {
     func path(in r: CGRect) -> Path { Path(r.insetBy(dx: -80, dy: 0)) }
+}
+
+extension Array where Element == ThingStore.Thing {
+    /// a town's sights with three towers at most, and none named by its street address, before its other sights (an
+    /// office tower is a sight in few towns)
+    var towersLast: [ThingStore.Thing] {
+        var towers = 0, first: [ThingStore.Thing] = [], after: [ThingStore.Thing] = []
+        for o in self {
+            let tower = o.line.range(of: #"\b(skyscraper|skysracper|tower block|office building|office tower)\b"#,
+                                     options: [.regularExpression, .caseInsensitive]) != nil
+            guard tower else { first.append(o); continue }
+            towers += 1
+            if towers > 3 || o.name.first?.isNumber == true { after.append(o) } else { first.append(o) }
+        }
+        return first + after
+    }
 }
