@@ -1963,6 +1963,13 @@ extension PlacePageState {
                                   with: "", options: .regularExpression)
             // (and a height taken out at the very start)
             .replacingOccurrences(of: #"^(above|below) sea level,?\s*(and\s+)?"#, with: "", options: [.regularExpression, .caseInsensitive])
+            // (a height removed straight after the noun it measured: the noun kept; "below" kept, as a place below the
+            // sea is described without a number)
+            .replacingOccurrences(of: #"\b(basin|lake|peak|walkway|stratovolcano|volcano|mountains?|hills?|cliff|plateau|summit)\s+above sea level\b"#,
+                                  with: "$1", options: .regularExpression)
+            // (a link removed at the very start: a leading stop, or an article left before a comma)
+            .replacingOccurrences(of: #"^\s*[.;:]\s+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^(A|An|The)\s*,\s+"#, with: "", options: .regularExpression)
         let marked = d.replacingOccurrences(of: #"(?<=[.!?])\s+(?=[A-Z0-9–\-"“(])"#, with: holeSplit, options: .regularExpression)
         let parts = marked.components(separatedBy: holeSplit)
         let kept = parts.filter { p in
@@ -2014,7 +2021,7 @@ extension PlacePageState {
     nonisolated private static let lostSubjectRx = try! NSRegularExpression(pattern: #"^(is|are|was|were|has|have|had|depicts?|showcases?|features|offers|contains|it|its)\b"#)
     /// a word left without what followed it ("of .", "a ;", "at, and", "spectacular , roughly", "( )"); small words
     /// only, so an initial ("Frank A. Vanderlip") and a sentence's own end ("not much to look at.") stay
-    nonisolated private static let holeRx = try! NSRegularExpression(pattern: #"(\b(a|an|the|of|and|or)\s*[.;:](\s|$)|\b(a|an|the|of|at|approximately)\s*,|\s,|\(\s*\))"#)
+    nonisolated private static let holeRx = try! NSRegularExpression(pattern: #"(\b(a|an|the|of|and|or)\s*[.;:](\s|$)|\b(a|an|the|of|at|approximately)\s*,|\s,|\(\s*\)|\b(in|of|at|on) the (is|are|was|were)\b)"#)
     nonisolated private static let addressRx = try! NSRegularExpression(pattern: #"^\d{1,3}[a-z]?,? [A-Z][\w'’-]*( [A-Z][\w'’-]*){0,3}\.?$"#)
 
     /// "90" ->; the rest as they are written
