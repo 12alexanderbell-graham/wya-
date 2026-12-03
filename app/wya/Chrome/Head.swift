@@ -1292,9 +1292,12 @@ struct SearchResults: View {
                 // a country typed by a name people use for it ("UK",) or by its own whole name leads; then the towns;
                 // then the other countries found
                 let q = head.query.trimmingCharacters(in: .whitespaces).lowercased()
+                // (and a country that is also a town of its name in it leads it, as when typed whole)
                 let lead = hits.filter { i in
                     guard let w = map.world else { return false }
-                    return w.aliases[q].flatMap { w.placeIndex[$0] } == i || w.places[i].n.lowercased() == q
+                    let p = w.places[i], n = p.n.townFolded
+                    return w.aliases[q].flatMap { w.placeIndex[$0] } == i || p.n.lowercased() == q
+                        || townHits.prefix(3).contains { $0.name.townFolded == n && $0.file.lowercased() == p.id.lowercased() }
                 }
                 let rest = hits.filter { !lead.contains($0) }
                 // a thing found by its code ("JFK") leads too; then the towns, the things, the other countries
@@ -1305,7 +1308,14 @@ struct SearchResults: View {
                 // (and a set's place that is a country found too, by name and country, is that country's row, 3 Dec:
                 // a search for Greenland listed Greenland the territory and Greenland the island, one under the other)
                 let placeKeys = Set(hits.compactMap { i in map.world.map { $0.places[i].n.townFolded + "|" + $0.places[i].id.lowercased() } })
-                let twin = { (f: CollectionStore.Found) in placeKeys.contains(f.item.name.townFolded + "|" + f.item.cc.lowercased()) }
+                // (or a town found of its name there, its territory's sovereign counted as there)
+                let twin = { (f: CollectionStore.Found) in
+                    let n = f.item.name.townFolded, cc = f.item.cc.lowercased()
+                    return placeKeys.contains(n + "|" + cc) || townHits.contains { t in
+                        let tf = t.file.lowercased()
+                        return t.name.townFolded == n && (tf == cc || Territories.sovereign[tf] == cc)
+                    }
+                }
                 let items = itemHits.prefix(3).filter { !twin($0) }.map { ResultKey.item($0.key) }
                 let inSets = Set(itemHits.prefix(3).map(\.item.id))
                 let things = thingHits.filter { !inSets.contains($0.id) }.map { ResultKey.thing($0.key) }
@@ -1337,7 +1347,11 @@ struct SearchResults: View {
                 let otherFirst = ownNamed.allSatisfy { $0.people < 50_000 } && !itemHits.prefix(3).contains { $0.item.name.townFolded == folded }
                 // (a small town known so only by another name stays with the rest, 2 Dec: a search for lakes put Uniontown,
                 // 3,309 people, one of whose other names is Lake, above Lakewood and its 155,984)
-                let bigOther = otherNamed.filter { $0.people >= 50_000 }
+                // (three letters that are only another name of a town, its airport's code, wait behind the big towns whose
+                // own name starts with them)
+                let codeStart = folded.count <= 3 && cut.contains { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(folded) && $0.name.townFolded != folded }
+                let codeOnly = codeStart ? otherNamed.filter { $0.people >= 50_000 } : []
+                let bigOther = otherNamed.filter { $0.people >= 50_000 && !codeOnly.contains($0) }
                 let named = otherFirst ? bigOther + ownNamed : ownNamed + bigOther
                 let knownLeads = thingHits.contains { $0.fame >= 3 && !inSets.contains($0.id) && starts($0.name.townFolded) }
                 // (and behind the big towns that start with it)
@@ -1354,7 +1368,7 @@ struct SearchResults: View {
                 let big = cut.filter { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(folded) }.prefix(2).map { ResultKey.town($0.key) }
                 let lands = rest.filter { i in map.world.map { $0.places[i].n.townFolded.hasPrefix(folded) } ?? false }.prefix(2)
                 let k = Array(sets) + lead.map { ResultKey.place($0) } + (coded && !things.isEmpty ? [things[0]] : []) + whole + Array(big)
-                    + lands.map { ResultKey.place($0) } + Array(items) + Array(known) + smallLater.map { ResultKey.town($0.key) }
+                    + codeOnly.map { ResultKey.town($0.key) } + lands.map { ResultKey.place($0) } + Array(items) + Array(known) + smallLater.map { ResultKey.town($0.key) }
                     + towns + things.filter(thingStarts) + others + things.filter { !thingStarts($0) }
                     + rest.prefix(max(2, 8 - cut.count - things.count - lead.count)).map { ResultKey.place($0) }
                 // nothing found: the nearest town by spelling first, else the nearest country
@@ -2108,6 +2122,10 @@ struct SearchResults: View {
         if note == nil, let h { country = h.file == map.placeOpenID && !region.isEmpty ? [region] : countryNotes(h.file) }
         if note == nil, twin, let h, !region.isEmpty, h.file != map.placeOpenID {
             country = country.map { "\(region), \($0)" } + [region]
+        }
+        // (a town named as its country says what it is, as the country's row says Territory)
+        if note == nil, let h, !country.isEmpty, country.allSatisfy({ $0.townFolded == h.name.townFolded }) {
+            country = [h.people >= 100_000 ? "City" : "Town"]
         }
         return Button { townAct(h) } label: {
             HStack(spacing: 12) {
