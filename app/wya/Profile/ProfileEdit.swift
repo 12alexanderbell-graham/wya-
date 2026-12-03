@@ -43,6 +43,8 @@ final class ProfileEdit {
     /// when a page (Stats, Badges, Settings) last went or came back: the numbers it covers are simply there or gone, as
     /// on a tab's opening, never rolled out and in again (nothing changed while the page was up)
     @ObservationIgnored var pageMovedAt: CFTimeInterval = 0
+    /// how far a swipe back has taken a page (0 at rest): the page and the Profile's words under it move together
+    var pagePull: CGFloat = 0
     var pageMoving: Bool { CACurrentMediaTime() - pageMovedAt < 0.9 }
 
     func open(_ s: Sheet, water: Water) {
@@ -62,7 +64,7 @@ final class ProfileEdit {
     /// the sheet put away; `move: false` when the water has already gone down by itself
     func close(water: Water, move: Bool = true) {
         guard let was = sheet else { return }
-        if was.page { pageMovedAt = CACurrentMediaTime() }
+        if was.page { pageMovedAt = CACurrentMediaTime(); pagePull = 0 }
         sheet = nil
         searching = false
         query = ""

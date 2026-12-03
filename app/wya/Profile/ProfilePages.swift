@@ -9,23 +9,25 @@ struct ProfilePushedPage: View {
     let kind: ProfileEdit.Sheet
     let water: Water
     @State private var edit = ProfileEdit.shared
-    @State private var store = ProfileStore.shared
-    /// how far a swipe back has taken the page (0 at rest)
-    @State private var pull: CGFloat = 0
+    /// how far a swipe back has taken the page (0 at rest), shared with the Profile's words, which come back with it
+    private var pull: CGFloat {
+        get { edit.pagePull }
+        nonmutating set { edit.pagePull = newValue }
+    }
 
     var body: some View {
         let L = water.layout
-        let me = store.me
-        let s = me.groundStrength ?? 0.5
         let w = L.W - 2 * L.side
         // (the page's name in the top row, in the middle, between the back circle and the far side, 19 Oct; it stood
         // large under the back circle)
         let listTop = L.headBottom + 12
         ZStack(alignment: .topLeading) {
-            // the Profile's own ground, as it is behind the page
-            LivingField(custom: me.ground.map { g in (0 ..< 4).map { g[$0 % max(1, g.count)].srgb } },
-                        speed: me.fieldSpeed, saturation: ProfileView.look.x * (0.7 + 0.6 * s), power: ProfileView.look.y * (0.62 + 0.76 * s), scale: me.fieldScale)
+            // the Profile's own ground, not a copy: the page brings only its words and its back circle, and the Profile's
+            // words go out to the left as they come in (a copy of the field slid in with the page and met the one behind
+            // it in a hard upright edge). It takes the taps on its empty parts, so none reaches the Profile's ground
+            Color.clear
                 .frame(width: L.W, height: L.H)
+                .contentShape(Rectangle())
             // (the list under the title and the back circle, which float over it)
             Group {
                 // THE WHOLE SCREEN'S HEIGHT (26 Nov): resting where it did, it scrolls up under the title and the back
@@ -79,7 +81,6 @@ struct ProfilePushedPage: View {
             withAnimation(Motion.settle) { pull = 0 }
             return
         }
-        withAnimation(Motion.chrome) { edit.close(water: water) }
-        pull = 0
+        withAnimation(Motion.chrome) { edit.close(water: water); pull = 0 }
     }
 }

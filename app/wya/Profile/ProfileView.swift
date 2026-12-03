@@ -99,6 +99,8 @@ struct ProfileView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnSeen = $0 }
             .frame(width: L.W, alignment: .top)
             .modifier(AboveWater(water: water, top: top, column: columnSeen > 0 ? columnSeen : Self.column))
+            // (a page pushed: the Profile's words go out to the left as its words come in, over the one ground)
+            .offset(x: pageShift(L))
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // SETTINGS: a glass circle at the top right, where the Lists tab has its plus; its page pushed in as Stats' is
@@ -112,6 +114,7 @@ struct ProfileView: View {
                 edit.open(.settings, water: water)
             }
             .position(x: L.W - L.side - 22, y: L.headY)
+            .offset(x: pageShift(L))
             // (a badge's moment up: the circle goes up out of the screen as the head's do, never left under the moment's
             // own glass, where the two glasses bent each other into a doubled gear, 2 Dec)
             .offset(y: BadgeMoment.shared.current != nil ? -(L.headBottom + 24) : 0)
@@ -132,6 +135,11 @@ struct ProfileView: View {
         // (leaving the tab: typing kept, a sheet put away)
         .onDisappear { edit.field = nil; edit.close(water: water, move: false) }
         .accessibilityElement(children: .contain)
+    }
+
+    /// where the Profile's words stand while a page is pushed over them: a screen to the left, back with a swipe back
+    private func pageShift(_ L: Layout) -> CGFloat {
+        edit.sheet?.page == true ? -L.W + edit.pagePull : 0
     }
 
     // MARK: the lines, each its own text box when tapped
@@ -481,7 +489,10 @@ struct ProfileWater: View {
         // THE NUMBERS' LINE: with the water's edge as it rises, but never lower than at 25%: pulled down, the edge goes
         // on over them and its curve takes them, then they roll out (2 Dec: riding down with it they met the straight
         // line over the tabs and were cut flat by it)
-        let line = min(form.top, L.top(.quarter)) + 76
+        // (a page going or coming back: they stay on their line and go out left with the Profile's words, and come
+        // back in from the left with them, never rolled out and in again, nothing having changed)
+        let paged = edit.sheet?.page == true || edit.pageMoving
+        let line = paged ? L.top(.quarter) + 76 : min(form.top, L.top(.quarter)) + 76
         ZStack(alignment: .topLeading) {
             if numbers.ready {
                 ForEach(0 ..< 3, id: \.self) { i in
@@ -510,13 +521,15 @@ struct ProfileWater: View {
             }
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
+        .offset(x: edit.sheet?.page == true ? -L.W + edit.pagePull : 0)
         // (never drawn over the tabs)
         .softAboveTabs(L)
         .allowsHitTesting(false)
         // THE STAMPS NUMBER OPENS YOUR MAP, as you left it (each number opens what it counts; the stats and the badge
         // levels have no pages yet, so they take no tap)
         .overlay(alignment: .topLeading) {
-            if numbers.ready, shown {
+            // (none under a page: the numbers wait off to the left under it)
+            if numbers.ready, shown, edit.sheet?.page != true {
                 // YOUR STATS: the left number opens their list (the water at full)
                 Color.clear
                     .frame(width: column, height: max(44, size + 12))
@@ -580,8 +593,10 @@ struct ProfileWater: View {
         }
         .onChange(of: fits, initial: true) { was, f in
             guard shown != f else { return }
-            // (the tab opening, or a page going and coming back: the numbers are simply there; the water pulled: they roll
-            // out and in at its edge)
+            // (a page over them: they stay, out to the left with the Profile's words, and are there when it goes)
+            if !f, edit.sheet?.page == true { return }
+            // (the tab opening, or a page coming back: the numbers are simply there; the water pulled: they roll out and
+            // in at its edge)
             if was == f || water.tabSwitching || edit.pageMoving { withTransaction(Transaction(animation: nil)) { shown = f } }
             else { withAnimation(f ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { shown = f } }
         }
