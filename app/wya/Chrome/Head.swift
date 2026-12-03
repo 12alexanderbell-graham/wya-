@@ -1090,8 +1090,13 @@ struct SearchResults: View {
         let itemHits = itemTyped.isEmpty && (spotSearch || sightSearch) && typed && spelled != head.query
             ? CollectionStore.shared.find(spelled, first: map.placesCollection) : itemTyped
         // (a near spelling only with nothing else found: found Vinson Massif, then Tinson Pen Aerodrome)
+        // (a sight that bears the very name of a city of its country, 100,000 and more, is that city, 3 Dec: "prague"
+        // listed Prague the city, Prague the region, and again "Prague · Czechia", Wikidata's entry for the city)
+        let isCityItself = { (h: ThingIndex.Hit) in
+            townHits.contains { t in t.people >= 100_000 && t.file.lowercased() == h.file.lowercased() && t.name.townFolded == h.name.townFolded }
+        }
         let thingHits00 = Self.timed("things") { (spotSearch || sightSearch) && typed
-            ? Self.thingHits(head.query, spelled: spelled, open: map.placeOpenID, near: itemHits.isEmpty) : [] }
+            ? Self.thingHits(head.query, spelled: spelled, open: map.placeOpenID, near: itemHits.isEmpty).filter { !isCityItself($0) } : [] }
         // (but one of the very best known sights a letter off still comes after a set's place: a national park of one
         // spelling hid the tower of the other; a lesser near match, an aerodrome, still never does)
         let thingHits0 = !thingHits00.isEmpty || itemHits.isEmpty || !(spotSearch || sightSearch) || !typed
@@ -1229,12 +1234,11 @@ struct SearchResults: View {
         // region of that name in its country, Paris, is shown once, as the region)
         // (the cities of 100,000 and more found, as name and country: a region of one's name is never a small one)
         let cityNamed = Dictionary(townHits.filter { $0.people >= 100_000 }.map { ($0.name.townFolded + "|" + $0.file.lowercased(), $0.people) }, uniquingKeysWith: max)
-        // (only a region about the town's own size is the town: the Lisbon District, two million people in many towns, stood
+        // (only a region that is the town itself is the town: the Lisbon District, two million people in many towns, stood
         // alone for "lisbon" and the city of Lisbon was never listed, 3 Dec; Paris the département is Paris the city)
         let sameAsRegion = { (t: TownIndex.Hit) in anyRegionHits.contains { r in
             guard r.place.lowercased() == t.file.lowercased(), r.name.townFolded == t.name.townFolded else { return false }
-            let p = RegionIndex.shared.people(r)
-            return p == 0 || p <= 2 * t.people
+            return Self.regionIsTown(r, t)
         } }
         let fullFold = Self.spelledOut(head.query).townFolded
         let sightNames = Set(thingSights.map { $0.name.townFolded + "|" + $0.file.lowercased() })
@@ -1489,11 +1493,11 @@ struct SearchResults: View {
                                     let hit = anyRegionHits.first { $0.key == k }
                                     anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
                                                  // (the region that is a city of its name, the finest of its name there)
-                                                 // (and about its size: the Lisbon District is no city, 3 Dec)
+                                                 // (and only one that is the city itself: the Lisbon District is no city, 3 Dec)
                                                  city: hit.map { r in townHits.contains { t in
                                                      t.people >= 100_000 && t.file.lowercased() == r.place.lowercased()
                                                          && t.name.townFolded == r.name.townFolded
-                                                         && { let p = RegionIndex.shared.people(r); return p == 0 || p <= 2 * t.people }() }
+                                                         && Self.regionIsTown(r, t) }
                                                      && !anyRegionHits.contains { $0.place == r.place && $0.row > r.row
                                                          && $0.name.townFolded == r.name.townFolded } } ?? false,
                                                  // (only a town that is one of the rows shown: a region beside no town
@@ -1724,6 +1728,13 @@ struct SearchResults: View {
         NSLog("wya searchnames %@", names.joined(separator: " ; "))
         #endif
     }
+    /// A REGION OF A TOWN'S NAME IS THAT TOWN: below the first level always (a municipality, a département, a city
+    /// region); at the first level only where hardly anyone in it lives beyond 25 km of the town (Prague, Berlin, Seoul
+    /// are their regions; the Lisbon District and Madrid's Comunidad are not, 3 Dec)
+    static func regionIsTown(_ r: RegionIndex.Hit, _ t: TownIndex.Hit) -> Bool {
+        guard r.row == RegionCatalog.shared.first(r.place.lowercased())?.row else { return true }
+        return TownIndex.shared.isItsDivision(t)
+    }
     static func famousCityNames() -> Set<String> {
         guard let c = CollectionStore.shared.collection(CollectionStore.famousCities) else { return [] }
         if famousCache.count == c.items.count { return famousCache.names }
@@ -1776,12 +1787,13 @@ struct SearchResults: View {
         let cityKey = { (r: RegionIndex.Hit) in r.name.townFolded + "|" + r.place.lowercased() }
         // (of two regions of a city's name, the finer is the city: the state led over the city, 3 Dec)
         let finest = Dictionary(exact.map { (cityKey($0), $0.row) }, uniquingKeysWith: max)
-        // (and only one about the city's own size, 3 Dec: the Lisbon District, two million people in many towns, led as
+        // (and only one that is the city itself, 3 Dec: the Lisbon District, two million people in many towns, led as
         // "Lisbon · City" over the city itself)
         let isCity = { (r: RegionIndex.Hit) in
             guard finest[cityKey(r)] == r.row else { return false }
-            let p = RegionIndex.shared.people(r), c = cityNamed[cityKey(r)] ?? 0
-            return p == 0 || c == 0 || p <= 2 * c
+            guard let t = (cities + towns + otherTowns).first(where: { $0.file.lowercased() == r.place.lowercased() && $0.name.townFolded == r.name.townFolded })
+            else { return true }
+            return regionIsTown(r, t)
         }
         let knownRegions = exact.filter { known.contains(cityKey($0)) && isCity($0) }
         out += knownRegions.map(region)

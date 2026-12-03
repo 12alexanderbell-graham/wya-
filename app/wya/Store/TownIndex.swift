@@ -363,6 +363,25 @@ final class TownIndex {
         guard isDistrict(h.name), let d = h.name.range(of: " [0-9]{1,2}( |$)", options: .regularExpression) else { return h }
         return Hit(name: String(h.name[..<d.lowerBound]), file: h.file, id: h.id, people: h.people, lat: h.lat, lon: h.lon, region: h.region)
     }
+    /// how many people live in a town's first-level division more than 25 km from it (kept per town)
+    func peopleBeyond(_ t: Hit) -> Int {
+        if let n = beyond[t.id] { return n }
+        guard ready, !t.region.isEmpty else { return 0 }
+        let f = t.region.townFolded, cosLat = cos(t.lat * .pi / 180)
+        var n = 0
+        for i in byCC[t.file.lowercased()] ?? [] {
+            let h = rows[i].hit
+            guard h.id != t.id, h.region.townFolded == f else { continue }
+            let dy = (h.lat - t.lat) * 111, dx = (h.lon - t.lon) * 111 * cosLat
+            if dx * dx + dy * dy > 25 * 25 { n += h.people }
+        }
+        beyond[t.id] = n
+        return n
+    }
+    @ObservationIgnored private var beyond: [String: Int] = [:]
+    /// the town is its first-level division: under 15% of its own people live in the division beyond 25 km of it
+    func isItsDivision(_ t: Hit) -> Bool { t.people > 0 && Double(peopleBeyond(t)) < 0.15 * Double(t.people) }
+
     /// a city's numbered district (,,)
     nonisolated static func isDistrict(_ n: String) -> Bool {
         n.range(of: "^[^0-9]+ [0-9]{1,2}( .*)?$", options: .regularExpression) != nil
