@@ -270,6 +270,16 @@ extension PlacePageState.OnePage {
             }
             whereTown = mine ?? n
         }
+        // (a near town its own line names comes before the nearest one, so the page never names two towns)
+        do {
+            let k = cos(ll.lat * .pi / 180)
+            if let named = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 12).first(where: { (h: TownIndex.Hit) -> Bool in
+                let dy: Double = (h.lat - ll.lat) * 111.2, dx: Double = (h.lon - ll.lon) * 111.2 * k
+                return dx * dx + dy * dy <= 1600 && h.name.count >= 4 && (own.isEmpty || own.contains(h.file.lowercased()))
+                    && what.range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b",
+                                  options: [.regularExpression, .caseInsensitive]) != nil
+            }) { whereTown = named }
+        }
         if let town = whereTown {
             let land = PlacePageState.countryName(town.file)
             // (and an island or a lake by its region whatever its size, 26 Nov: Corfu had named Kompitsion, a
