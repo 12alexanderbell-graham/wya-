@@ -319,7 +319,8 @@ struct StampCard: View {
     // MARK: the controls
 
     private func nameCapsule(_ name: String, width: CGFloat) -> some View {
-        Text(name)
+        // (set as type: Côte d’Ivoire, the stored name unchanged)
+        Text(PlacePageState.curled(name))
             .font(.title2.weight(.semibold))
             .foregroundStyle(Palette.ink)
             .multilineTextAlignment(.center)

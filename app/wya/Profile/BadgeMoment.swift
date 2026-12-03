@@ -141,7 +141,7 @@ struct BadgeMomentView: View {
             Color.clear.contentShape(Rectangle())
             VStack(spacing: 0) {
                 BadgeLiveView(badge: b, size: size, intro: true, hug: true)
-                Text(b.name).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text(PlacePageState.curled(b.name)).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center).padding(.top, 16)
                 // (no level word under it: the badge's own look says its level, 10 Oct)
             }

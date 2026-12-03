@@ -130,13 +130,13 @@ struct RegionCard: View {
                     // (never cut with dots: a long heritage name lost its town; never smaller either, a long name
                     // takes more lines at the one size, and a name past a hundred letters its short form, its page
                     // saying it whole)
-                    Text(card.name.count > 100 ? CollectionStore.Item.short(card.name) : card.name)
+                    Text(PlacePageState.curled(card.name.count > 100 ? CollectionStore.Item.short(card.name) : card.name))
                         .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(5)
                     if !card.parents.isEmpty {
                         // (over Apple's map the 50% ink solid, not see-through: its street names showed through the
                         // letters, "STREATHAM" inside Big Ben's line, 25 Nov; the same grey to the eye)
-                        Text(card.parents).font(.subheadline)
+                        Text(PlacePageState.curled(card.parents)).font(.subheadline)
                             .foregroundStyle(map.onApple ? Color(white: 0.5) : Palette.ink.opacity(0.5)).lineLimit(2)
                     }
                 }

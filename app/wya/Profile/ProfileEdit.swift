@@ -450,7 +450,7 @@ struct ProfileBadgesList: View {
             VStack(spacing: 0) {
                 BadgeLiveView(badge: b, size: min(width - 40, 300), hug: true)
                     .padding(.top, 4)
-                Text(b.name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text(PlacePageState.curled(b.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center).padding(.top, 20)
                 // its level, and the day it was reached where the app saw it
                 Text(Badges.levelName[min(b.level, 5)] + (BadgeMoment.day(b.id, b.level).map { " on " + $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? ""))
@@ -493,7 +493,7 @@ struct ProfileBadgesList: View {
                 }
                 // (a set's own sentence named every place again, with no word of which ones are yours)
                 if names.isEmpty || b.family != "groups" {
-                    Text(b.what).font(.body).foregroundStyle(Palette.ink)
+                    Text(PlacePageState.curled(b.what)).font(.body).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center).padding(.top, 28)
                 }
                 // THE PLACES IT IS ABOUT: yours in black, the rest at 50%

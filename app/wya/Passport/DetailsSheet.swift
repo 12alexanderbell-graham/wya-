@@ -183,7 +183,7 @@ struct DetailsSheet: View {
                 VStack(alignment: .leading, spacing: 28) {
                     // the place's name heads the sheet only when no card shows above it (at full the card has gone)
                     if form.page > 0.5 || !CardState.shared.isOpen {
-                        Text(sheetGone || s.rollingOut ? Caption.blank(s.name, "\u{2002}") : s.name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(sheetGone || s.rollingOut ? Caption.blank(s.name, "\u{2002}") : PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                             .contentTransition(.identity)
                             .edgeRow()
                             .accessibilityAddTraits(.isHeader)
