@@ -142,6 +142,9 @@ struct ListsWater: View {
     #endif
     /// the archive sheet is up (archived and hidden lists)
     @State private var archiveOpen = false
+    /// the search field's growth out of its circle (0 shut, 1 open), and the wheel rolled out of the row for it
+    @State private var searchP: CGFloat = 0
+    @State private var wheelAway = false
     /// the tile whose Delete was picked in its hold menu: asked once before it goes
     @State private var deleting: String?
 
@@ -348,66 +351,99 @@ struct ListsWater: View {
         // ONE CIRCLE IN EACH CORNER THAT STAYS: the circle stays where it is and its mark changes; the wheel in the
         // middle shrinks away while a list is open and grows back
         let open = s.open
-        let viewL = open.flatMap { viewable($0) }
         // (a list open: nothing in the right corner, 25 Nov; it was View on map, the Map tab's circle in a glass circle;
         // the list's own cover at its top is now what you tap to see it on the map)
         // (a list's own page or the archive pushed in: back, as for a list)
         let inner = infoFor != nil || archiveOpen || editingItem != nil
         let rightKey: String? = open == nil && !inner ? "plus" : nil
-        return HStack(spacing: 0) {
-            circle(open != nil || inner ? "back" : "search") {
-                Feel.tap()
-                if editingItem != nil { closeItem() }
-                else if infoFor != nil { withAnimation(Motion.quick) { infoFor = nil } }
-                else if archiveOpen { withAnimation(Motion.quick) { archiveOpen = false } }
-                else if open != nil { withAnimation(Motion.quick) { s.close() } }
-                else { withAnimation(Motion.quick) { s.searching.toggle() }; if !s.searching { s.query = "" } }
-            }
-            .accessibilityLabel(open != nil || inner ? "Back" : s.searching ? "Close search" : "Search")
-            Spacer(minLength: 8)
-            // THE ROW'S MIDDLE ROLLS (26 Nov: nothing fades one thing into another, nothing grows from a point): the wheel and
-            // the search field come and go up through the row, the one leaving out of its top edge and the one coming in
-            // from below, clipped to the row, as the first open's card words do
+        let shut = open != nil || inner
+        // SEARCH AS ON THE MAP (3 Dec: here it was bare words between the circles, no field, and its own circle was
+        // the only way out while the plus stayed a plus): its circle grows to the right into one capsule of the same
+        // clear glass, up to the plus, the glyph staying where it is and the words uncovered as it grows; the plus is
+        // the cross meanwhile, and closes it. The wheel rolls out of the row first and comes back once the field has
+        // drawn back, so the two never overlap (as the map's dot goes into the island)
+        let fieldW = w - 44 - 8
+        return ZStack(alignment: .leading) {
             ZStack {
-                if open == nil && !inner {
-                    if s.searching {
-                        TextField("", text: $s.query, prompt: Text("Search").foregroundStyle(Palette.ink.opacity(0.5)))
-                            .font(.body).foregroundStyle(Palette.ink)
-                            .autocorrectionDisabled()
-                            .focused($typing)
-                            .submitLabel(.done)
-                            .onAppear { typing = true }
-                            .frame(height: 44)
-                            .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
-                    } else {
-                        ListsWheel(s: s)
-                            .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
-                    }
+                if !shut && !wheelAway {
+                    ListsWheel(s: s)
+                        .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
                 }
             }
-            // (the slot the whole room between the circles, so it never widens as the field comes: the field wiped in
-            // from the left when the slot grew from the wheel's width to its own)
-            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .frame(width: w, height: 44)
             .clipped()
-            Spacer(minLength: 8)
-            // the plus makes one of the kind the wheel is on (books' making comes with their page); a list open with
-            // places: SEE IT ON THE MAP, on the Map tab's own mark
-            if let key = rightKey {
-                circle(key) {
-                    if let l = viewL { viewOnMap(l); return }
-                    Feel.tap()
-                    withAnimation(Motion.quick) { [s.newList, s.newPlan, s.newTier, s.newBook][min(s.kind, 3)]() }
-                    // A NEW LIST STARTS ON ITS OWN PAGE OF INFORMATION (you can always just continue): its sheet,
-                    // name first, over the empty list
-                    if s.kind == 0, let id = s.open { s.naming = false; withAnimation(Motion.quick) { infoFor = id } }
+            HStack(spacing: 0) {
+                // ONE CIRCLE IN THE LEFT CORNER for search and for back (a list open: its way back where search was, in the
+                // same glass, 19 Nov)
+                Animated(p: searchP) { p in
+                    ZStack(alignment: .leading) {
+                        if p > 0.001 || (s.searching && !shut) {
+                            TextField("", text: $s.query, prompt: Text("Search").foregroundStyle(Palette.ink.opacity(0.5)))
+                                .font(.body).foregroundStyle(Palette.ink)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .focused($typing)
+                                .submitLabel(.done)
+                                .padding(.leading, 44)
+                                .padding(.trailing, 14)
+                                .frame(width: fieldW, height: 44, alignment: .leading)
+                                .allowsHitTesting(s.searching)
+                        }
+                        Button {
+                            Feel.tap()
+                            if editingItem != nil { closeItem() }
+                            else if infoFor != nil { withAnimation(Motion.quick) { infoFor = nil } }
+                            else if archiveOpen { withAnimation(Motion.quick) { archiveOpen = false } }
+                            else if open != nil { withAnimation(Motion.quick) { s.close() } }
+                            else if !s.searching { s.searching = true }
+                            // (open, the glyph is the field's own: it puts the keyboard back)
+                            else { typing = true }
+                        } label: {
+                            Icon5(key: shut ? "back" : "search", ink: Palette.ink, size: 22)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(width: 44 + (fieldW - 44) * p, height: 44, alignment: .leading)
+                    .clipShape(Capsule())
+                    .glassEffect(PageGlass.head.interactive(), in: .capsule)
                 }
-                .accessibilityLabel(open != nil ? "View on map" : ["New list", "New plan", "New tier list", "New book"][s.kind])
-                // (a list opened: the plus goes off its own side of the screen whole, glass and all, and comes back in
-                // from there; never blurred away in place, 26 Nov)
-                .transition(.offset(x: 16 + 44 + 40))
+                .accessibilityLabel(shut ? "Back" : "Search")
+                Spacer(minLength: 0)
+                // the plus makes one of the kind the wheel is on (books' making comes with their page); with search open
+                // it is the cross, as the map's three dots are
+                if let key = rightKey {
+                    circle(s.searching ? "cross" : key) {
+                        Feel.tap()
+                        if s.searching { s.searching = false; s.query = ""; return }
+                        withAnimation(Motion.quick) { [s.newList, s.newPlan, s.newTier, s.newBook][min(s.kind, 3)]() }
+                        // A NEW LIST STARTS ON ITS OWN PAGE OF INFORMATION (you can always just continue): its sheet,
+                        // name first, over the empty list
+                        if s.kind == 0, let id = s.open { s.naming = false; withAnimation(Motion.quick) { infoFor = id } }
+                    }
+                    .accessibilityLabel(s.searching ? "Close search" : ["New list", "New plan", "New tier list", "New book"][s.kind])
+                    // (a list opened: the plus goes off its own side of the screen whole, glass and all, and comes back in
+                    // from there; never blurred away in place, 26 Nov)
+                    .transition(.offset(x: 16 + 44 + 40))
+                }
             }
         }
         .frame(width: w, height: 44)
+        .onChange(of: s.searching && !shut) { _, on in
+            if on {
+                withAnimation(Motion.tight) { wheelAway = true }
+                withAnimation(Motion.chrome.delay(0.06)) { searchP = 1 }
+                DispatchQueue.main.async { typing = true }
+            } else {
+                typing = false
+                withAnimation(Motion.chrome) { searchP = 0 } completion: {
+                    guard !(s.searching && s.open == nil) else { return }
+                    withAnimation(Motion.quick) { wheelAway = false }
+                }
+            }
+        }
         // (the wishlist's things and the towns named by the indexes, read once)
         .onAppear { ThingIndex.shared.load(); TownIndex.shared.load() }
     }
