@@ -8,6 +8,8 @@ import UIKit
 enum KeysLift {
     /// which low field has the keys, if any (set by the field as it takes and loses them)
     nonisolated(unsafe) static var field: String?
+    /// what is under the field changed while it has the keys (its suggestions came or went): brought up over them again
+    static let again = Notification.Name("wyaKeysLiftAgain")
 }
 
 struct KeysLiftRoom: ViewModifier {
@@ -25,6 +27,12 @@ struct KeysLiftRoom: ViewModifier {
                 let h = max(0, UIScreen.main.bounds.height - f.minY - kept + 12)
                 withAnimation(Motion.quick) { keys = h }
                 if h > 0 { DispatchQueue.main.async { withAnimation(Motion.quick) { show(id) } } }
+            }
+            // (a list's Add typed in: Kyoto and the rest came under the field, behind the keys, the page lifted only for
+            // the field itself when the keys rose)
+            .onReceive(NotificationCenter.default.publisher(for: KeysLift.again)) { _ in
+                guard keys > 0, let id = KeysLift.field else { return }
+                DispatchQueue.main.async { withAnimation(Motion.quick) { show(id) } }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 if keys > 0 { withAnimation(Motion.quick) { keys = 0 } }

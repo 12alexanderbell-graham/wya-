@@ -42,6 +42,8 @@ struct ListAddRow: View {
                     .autocorrectionDisabled()
                     .onSubmit(submit)
                     .keysLiftField("listadd", typing: typing)
+                    // (what it finds comes under it: the page lifts again so they stand over the keys)
+                    .onChange(of: text) { if typing { NotificationCenter.default.post(name: KeysLift.again, object: nil) } }
             }
             .frame(minHeight: 52)
             ForEach(found, id: \.self) { f in
