@@ -420,8 +420,12 @@ extension PlacePageState.OnePage {
                                                   options: [.regularExpression, .caseInsensitive]) != nil
             && (t.name + " " + t.line).range(of: #"\b(tower|minaret|skyscraper|spire|statue|dam|bridge|mast)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
         // (a museum's, library's or zoo's year is the founding of the institution, not of its building)
-        let body = (t.name + " " + t.line).range(of: #"\b(museum|museo|musée|museu|gallery|galleria|library|archives?|university|college|zoo|aquarium|botanical gardens?|institute|academy)\b"#,
-                                                   options: [.regularExpression, .caseInsensitive]) != nil
+        // (by its name, or by what its line says it is, the words before " in ": "Art and archeology museum in Paris";
+        // not a museum among other things, Hagia Sophia's "Mosque, museum, and former church")
+        let bodyWord = #"\b(museum|museo|musée|museu|gallery|galleria|library|archives?|university|college|zoo|aquarium|botanical gardens?|institute|academy)\b"#
+        let what = t.line.components(separatedBy: " in ").first ?? t.line
+        let body = t.name.range(of: bodyWord, options: [.regularExpression, .caseInsensitive]) != nil
+            || what.range(of: bodyWord + #"\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
         let moreFacts = Task { await PlacePageState.wikidataFacts(wd, landmark: built, low: low, founded: body) }
         let began = CFAbsoluteTimeGetCurrent()
         Task { @MainActor in
@@ -477,6 +481,8 @@ extension PlacePageState.OnePage {
                     }
                 }
             }
+            // (Wikipedia's opening on the thing itself before a guide article on the area round it)
+            if d == nil, let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon) { d = w; fromWikipedia = true }
             // (or the article that lists it, where that article is named for it: Angkor Wat is listed, without words,
             // in)
             if d == nil, let art = await PlacePageState.listingArticle(cc, wd: wd),
@@ -2338,13 +2344,13 @@ extension PlacePageState {
         if let v = value("P1174") as? [String: Any], let a = v["amount"] as? String, let n = Double(a.replacingOccurrences(of: "+", with: "")), n >= 1000 {
             out.append(("Visitors a year", PlacePageState.big(n)))
         }
-        // (its architect where Wikidata names one or two, or marks one first; not one picked from many: a cathedral
+        // (its architect where Wikidata names one or two, or marks one or two first; not one picked from many: a cathedral
         // built over six centuries may list twenty)
         let architects: [String] = {
             let all = (claims["P84"] as? [[String: Any]] ?? []).filter { ($0["rank"] as? String) != "deprecated" }
             func id(_ c: [String: Any]) -> String? { (((c["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"] as? [String: Any])?["id"] as? String }
             let preferred = all.filter { ($0["rank"] as? String) == "preferred" }
-            let pick = preferred.count == 1 ? preferred : all.count <= 2 ? all : Array(all.prefix(30))
+            let pick = (1 ... 2).contains(preferred.count) ? preferred : all.count <= 2 ? all : Array(all.prefix(30))
             return pick.compactMap(id)
         }()
         if !architects.isEmpty,
