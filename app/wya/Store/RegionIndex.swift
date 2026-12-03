@@ -197,6 +197,19 @@ enum RegionNames {
             guard let r = v as? [String: Any], let n = r["n"] as? String, !n.isEmpty else { continue }
             for u in (r["u"] as? [String]) ?? [] where u.townFolded != n.townFolded { m[u.townFolded] = n }
         }
+        // the first level's own names by their codes too, where the records were matched by code alone (Germany's
+        // DE-BY has its English name and no local name beside it)
+        if let first = RegionCatalog.shared.first(c) {
+            let units = await Task.detached(priority: .userInitiated) {
+                RegionCatalog.shared.file(c, row: first.row)?.units.map { ($0.code, $0.name) } ?? []
+            }.value
+            let word = " " + first.level.one
+            for (code, name) in units {
+                guard let code, let r = all[code] as? [String: Any], var n = r["n"] as? String, !n.isEmpty else { continue }
+                if n.hasSuffix(word) && n.count > word.count { n = String(n.dropLast(word.count)) }
+                if name.townFolded != n.townFolded, m[name.townFolded] == nil { m[name.townFolded] = n }
+            }
+        }
         byCountry[c] = m
     }
     /// its English name where its record has one, else the name as given
