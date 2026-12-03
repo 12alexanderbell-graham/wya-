@@ -1989,13 +1989,13 @@ struct SearchResults: View {
     /// a region's name as its row shows it, folded: a first-level region by its English name
     private static func shownName(_ h: RegionIndex.Hit) -> String {
         let first = RegionCatalog.shared.first(h.place.lowercased())?.row
-        return (h.row == first ? RegionNames.english(h.place, h.name) : h.name).townFolded
+        return (h.row == first && RegionIndex.shared.ownName(h) ? RegionNames.english(h.place, h.name) : h.name).townFolded
     }
     private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, near: Bool = false) -> some View {
         var country: [String] = countryNotes(h?.place)
         // (a first-level region in English, as its card says it: Andalusia, not Andalucía; its parent the same, 3 Dec)
         let first = h.flatMap { RegionCatalog.shared.first($0.place.lowercased())?.row }
-        let name = h.map { $0.row == first ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
+        let name = h.map { $0.row == first && RegionIndex.shared.ownName($0) ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
         let parent = h.map { $0.parent.isEmpty ? "" : RegionNames.englishSoon($0.place, $0.parent) } ?? ""
         let named = twin && !parent.isEmpty ? name + ", " + parent : name
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the

@@ -57,6 +57,10 @@ final class RegionIndex {
         loading = true
         Task.detached(priority: .userInitiated) {
             var out: [(String, Hit)] = []
+            // (each region's first name in the file, its own: the others are its English names)
+            var own: [String: String] = [:]
+            // (and its English name by its own, where it has one: a card's title from the map's file is its own name)
+            var english: [String: String] = [:]
             var data: Data?
             // (-4: and the region each lies in, one level up, for two of one name:; -5: that region found by the
             // shapes where the file names none, 1,655 of 1,808 such pairs told apart)
@@ -69,6 +73,8 @@ final class RegionIndex {
                     n = Self.tidy(n)  // (Norway's names as people write them)
                     let h = Hit(name: n, place: p, row: (r[2] as? NSNumber)?.intValue ?? 1, id: id, parent: r.count > 4 ? (r[4] as? String ?? "") : "")
                     out.append((n.townFolded, h))
+                    if own[h.key] == nil { own[h.key] = n }
+                    else if let o = own[h.key], o != n, english[p.lowercased() + "|" + o.townFolded] == nil { english[p.lowercased() + "|" + o.townFolded] = n }
                 }
             }
             var bytes: [UInt8] = [], start: [Int32] = [0]
@@ -78,6 +84,8 @@ final class RegionIndex {
             await MainActor.run {
                 let me = RegionIndex.shared
                 me.rows = out
+                me.own = own
+                me.english = english
                 (me.nameBytes, me.nameStart) = (bytes, start)
                 me.loading = false
                 me.ready = !out.isEmpty
@@ -127,6 +135,14 @@ final class RegionIndex {
         }
     }
     @ObservationIgnored private var peopleByID: [String: Int]?
+    @ObservationIgnored private var own: [String: String] = [:]
+    /// whether a region was found by its own name, not by an English one: only its own is turned into English (Lima's
+    /// city region, found as "Lima", was shown as "Lima Department", the name of the department round it, twice over)
+    func ownName(_ h: Hit) -> Bool { own[h.key].map { $0 == h.name } ?? true }
+    @ObservationIgnored private var english: [String: String] = [:]
+    /// a region's English name by its own name in its country, where the index has one: Lima's city region is
+    /// "Municipalidad Metropolitana de Lima" in the map's file, and its card said so in Spanish
+    func english(_ place: String, _ own: String) -> String? { ready ? english[place.lowercased() + "|" + own.townFolded] : nil }
     /// how many people live in a region found, where the towns' index tells (0: not known)
     func people(_ h: Hit) -> Int { people()[h.place + "|\(h.row)|" + h.id] ?? 0 }
 
@@ -199,6 +215,8 @@ enum RegionNames {
     }
     static func load(_ cc: String) async {
         let c = cc.lowercased()
+        // (the regions' index too: it holds the English names the records lack)
+        RegionIndex.shared.load()
         guard byCountry[c] == nil, store.asked.insert(c).inserted else { return }
         defer { if byCountry[c] == nil { store.asked.remove(c) } }
         guard case .ok(let d) = await Servers.data.file("regions/\(c).json"),
@@ -225,7 +243,8 @@ enum RegionNames {
     }
     /// its English name where its record has one, else the name as given
     static func english(_ cc: String, _ name: String) -> String {
-        byCountry[cc.lowercased()]?[name.townFolded] ?? fixed[cc.lowercased()]?[name.townFolded] ?? name
+        byCountry[cc.lowercased()]?[name.townFolded] ?? fixed[cc.lowercased()]?[name.townFolded]
+            ?? RegionIndex.shared.english(cc, name) ?? name
     }
     /// the levels whose records carry no English name, as English names them: Italy's five macro-regions
     private static let fixed: [String: [String: String]] = [
