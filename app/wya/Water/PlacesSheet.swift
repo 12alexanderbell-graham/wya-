@@ -533,11 +533,13 @@ struct SetPlaceThumb: View {
     @State private var photo: UIImage?
     /// its photo was asked for and never came
     @State private var failed = false
+    /// where the data has no photo for its thing: Wikidata's (P18), once asked
+    @State private var wdFile: String?
 
     var body: some View {
         let _ = things.version
         let cc = cc.lowercased()
-        let file = Self.file(own: own, thing: thing)
+        let file = Self.file(own: own, thing: thing) ?? wdFile
         let url = file.flatMap { Self.commons($0) }
         // (fetched and kept as the pages' photos are: AsyncImage keeps nothing, and a list scrolled back blinked)
         let shot = url.flatMap { photo ?? PagePhoto.cached($0) }
@@ -556,6 +558,11 @@ struct SetPlaceThumb: View {
                     .glassEffect(Glass.see, in: .rect(cornerRadius: corner))
             }
         }
+        // (a sight the data has no photo for: Wikidata's, where it has one)
+        .task(id: thing) {
+            guard letter != nil, Self.file(own: own, thing: thing) == nil, let q = Self.wikidataID(thing) else { return }
+            wdFile = await Self.wikidataPhoto(q)
+        }
         .task(id: url) {
             guard let url, shot == nil else { return }
             await PagePhoto.prefetch(url, focus: false); photo = PagePhoto.cached(url)
@@ -565,6 +572,28 @@ struct SetPlaceThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .onAppear { if !cc.isEmpty { things.load(cc) } }
         .accessibilityHidden(true)
+    }
+    /// a thing's Wikidata id ("wd:Q123" or "Q123"), or nil
+    static func wikidataID(_ thing: String) -> String? {
+        let q = thing.hasPrefix("wd:") ? String(thing.dropFirst(3)) : thing
+        return q.range(of: #"^Q\d+$"#, options: .regularExpression) != nil ? q : nil
+    }
+    /// each id's Wikidata photo (its first P18 the pages' photo rule takes), kept for the app's run
+    @MainActor private static var wdPhotos: [String: String?] = [:]
+    @MainActor static func wikidataPhoto(_ q: String) async -> String? {
+        if let had = wdPhotos[q] { return had }
+        var c = URLComponents(string: "https://www.wikidata.org/w/api.php")!
+        c.queryItems = [.init(name: "action", value: "wbgetclaims"), .init(name: "entity", value: q),
+                        .init(name: "property", value: "P18"), .init(name: "format", value: "json")]
+        guard let u = c.url else { return nil }
+        var r = URLRequest(url: u); r.timeoutInterval = 4
+        guard let (d, _) = try? await URLSession.shared.data(for: r),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let claims = (j["claims"] as? [String: Any])?["P18"] as? [[String: Any]] else { return nil }
+        let files = claims.compactMap { ((($0["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"]) as? String }
+        let pick = files.lazy.compactMap { PlacePageState.photo($0) }.first
+        wdPhotos[q] = .some(pick)
+        return pick
     }
     /// a name's first letter, from its first word that begins with one (18th-Century Royal Palace is R)
     static func initial(_ name: String) -> String {
