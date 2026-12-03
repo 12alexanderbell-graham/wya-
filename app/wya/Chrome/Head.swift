@@ -1479,6 +1479,12 @@ struct SearchResults: View {
                                 case .anyRegion(let k):
                                     let hit = anyRegionHits.first { $0.key == k }
                                     anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
+                                                 // (the region that is a city of its name, the finest of its name there)
+                                                 city: hit.map { r in townHits.contains {
+                                                     $0.people >= 100_000 && $0.file.lowercased() == r.place.lowercased()
+                                                         && $0.name.townFolded == r.name.townFolded }
+                                                     && !anyRegionHits.contains { $0.place == r.place && $0.row > r.row
+                                                         && $0.name.townFolded == r.name.townFolded } } ?? false,
                                                  // (only a town that is one of the rows shown: a region beside no town
                                                  // of its name says no level)
                                                  near: hit.map { r in townHits.contains {
@@ -1750,10 +1756,13 @@ struct SearchResults: View {
         // in England and in Missouri, and a parish in Jamaica, before St. Peter's Basilica; a city of it still leads)
         // (a region that is a city people know, named as typed, first: the city shown as its region)
         let cityKey = { (r: RegionIndex.Hit) in r.name.townFolded + "|" + r.place.lowercased() }
-        let knownRegions = exact.filter { known.contains(cityKey($0)) }
+        // (of two regions of a city's name, the finer is the city: the state led over the city, 3 Dec)
+        let finest = Dictionary(exact.map { (cityKey($0), $0.row) }, uniquingKeysWith: max)
+        let isCity = { (r: RegionIndex.Hit) in finest[cityKey(r)] == r.row }
+        let knownRegions = exact.filter { known.contains(cityKey($0)) && isCity($0) }
         out += knownRegions.map(region)
         // (the big towns of the name and the regions that stand for a big city of it, together by people)
-        let bigCityRegions = exact.filter { !knownRegions.contains($0) && cityNamed[cityKey($0)] != nil }
+        let bigCityRegions = exact.filter { !knownRegions.contains($0) && cityNamed[cityKey($0)] != nil && isCity($0) }
         // (a city people know counts as big whatever its own count, 26 Nov: the Lido had led over Venice, whose
         // historic city counts 51,000; known first, then by people)
         let big = { (t: TownIndex.Hit) in t.people >= 100_000 || isKnown(t) }
@@ -2002,7 +2011,7 @@ struct SearchResults: View {
         let first = RegionCatalog.shared.first(h.place.lowercased())?.row
         return (h.row == first && RegionIndex.shared.ownName(h) ? RegionNames.english(h.place, h.name) : h.name).townFolded
     }
-    private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, near: Bool = false) -> some View {
+    private func anyRegionRow(_ h: RegionIndex.Hit?, twin: Bool = false, city: Bool = false, near: Bool = false) -> some View {
         var country: [String] = countryNotes(h?.place)
         // (a first-level region in English, as its card says it: Andalusia, not Andalucía; its parent the same, 3 Dec)
         let first = h.flatMap { RegionCatalog.shared.first($0.place.lowercased())?.row }
@@ -2015,7 +2024,9 @@ struct SearchResults: View {
             // (one region is one of the two its level names: "State or territory" read beside New York; Northern
             // Territory, by its name, is a territory, the rest the first word, 3 Dec)
             let either = RegionsMenuModel.label(l[h.row - 1].one).components(separatedBy: " or ")
-            let one = either.count == 2 && h.name.lowercased().contains(either[1].lowercased()) ? either[1].prefix(1).uppercased() + either[1].dropFirst()
+            // (a region that is the city of its name is called a city: "Kyoto · Municipality" read as an office beside
+            // the prefecture, 3 Dec)
+            let one = city ? "City" : either.count == 2 && h.name.lowercased().contains(either[1].lowercased()) ? either[1].prefix(1).uppercased() + either[1].dropFirst()
                 : either[0]
             // (a name that already says its kind, "San José Province", keeps its country: it read "Province" alone, 3 Dec)
             if !named.townFolded.contains(one.townFolded) { country = country.map { one + " · " + $0 } + [one] }
