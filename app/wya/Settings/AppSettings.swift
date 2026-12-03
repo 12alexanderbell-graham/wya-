@@ -45,10 +45,10 @@ struct AppSettingsList: View {
         ZStack(alignment: .top) {
             if sources {
                 ScrollView { SourcesPage().padding(.top, 8) }
-                    .scrollBlur()
+                    .scrollBlur(underTabs: true)
                     .scrollIndicators(.hidden)
                     .modifier(TopBar(title: "Sources", titleY: titleY, top: top))
-                    .safeAreaPadding(.bottom, foot)
+                    .modifier(FootBar(foot: foot))
                     .transition(.move(edge: .trailing))
             } else {
                 list.transition(.move(edge: .leading))
@@ -125,10 +125,10 @@ struct AppSettingsList: View {
             }
             .padding(.top, 8)
         }
-        .scrollBlur()
+        .scrollBlur(underTabs: true)
         .scrollIndicators(.hidden)
         .modifier(TopBar(title: title, titleY: titleY, top: top))
-        .safeAreaPadding(.bottom, foot)
+        .modifier(FootBar(foot: foot))
         .frame(height: room, alignment: .top)
     }
 

@@ -279,12 +279,12 @@ struct ProfileStatsList: View {
             .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0) }
         }
         .scrollTargetBehavior(GapSnap(cuts: cuts, off: foot > 0))
-        .scrollBlur()
+        .scrollBlur(underTabs: foot > 0)
         .scrollIndicators(.hidden)
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
         // (the whole screen's height: its own room as the scroll's insets, and the page's own edge, not this mask)
         .modifier(TopBar(title: title, titleY: titleY, top: top))
-        .safeAreaPadding(.bottom, foot).safeAreaPadding(.horizontal, side)
+        .modifier(FootBar(foot: foot)).safeAreaPadding(.horizontal, side)
         .mask(alignment: .top) {
             if top > 0 { Color.black } else {
             VStack(spacing: 0) {
@@ -411,14 +411,14 @@ struct ProfileBadgesList: View {
             .padding(.top, 8).padding(.bottom, 16)
         }
         .scrollTargetBehavior(.viewAligned)
-        .scrollBlur()
+        .scrollBlur(underTabs: foot > 0)
         .scrollPosition($pos)
         #if DEBUG
         .onChange(of: ScrollTest.shared.y) { _, y in pos.scrollTo(y: y) }
         #endif
         .scrollIndicators(.hidden)
         .modifier(TopBar(title: title, titleY: titleY, top: top))
-        .safeAreaPadding(.bottom, foot).safeAreaPadding(.horizontal, side)
+        .modifier(FootBar(foot: foot)).safeAreaPadding(.horizontal, side)
         .frame(width: width + 2 * side, height: room)
     }
 
@@ -482,10 +482,10 @@ struct ProfileBadgesList: View {
             .frame(width: width)
             .padding(.bottom, 24)
         }
-        .scrollBlur()
+        .scrollBlur(underTabs: foot > 0)
         .scrollIndicators(.hidden)
         .modifier(TopBar(title: title, titleY: titleY, top: top))
-        .safeAreaPadding(.bottom, foot).safeAreaPadding(.horizontal, side)
+        .modifier(FootBar(foot: foot)).safeAreaPadding(.horizontal, side)
         .frame(width: width + 2 * side, height: room, alignment: .top)
     }
 }
@@ -917,6 +917,25 @@ struct TopBar: ViewModifier {
             }
         } else {
             content.safeAreaPadding(.top, top)
+        }
+    }
+}
+
+/// THE ROOM UNDER A PAGE THAT RUNS ON UNDER THE TABS (3 Dec): a clear bar the capsule's height, so the rows rest above
+/// the capsule, scroll on under its glass, and take Apple's soft edge there, as under the head's title row (as
+/// padding it had none: the rows stood sharp beside the capsule, cut by its rim)
+struct FootBar: ViewModifier {
+    let foot: CGFloat
+    func body(content: Content) -> some View {
+        if foot > 0 {
+            content.safeAreaBar(edge: .bottom, spacing: 0) {
+                // (iOS draws its soft edge only under a bar with something in it: a clear one got none; this one is
+                // there and not seen, and as wide as the screen, past the page's side margins)
+                Rectangle().fill(Palette.white.opacity(0.002)).frame(height: foot).frame(maxWidth: .infinity)
+                    .padding(.horizontal, -40).allowsHitTesting(false)
+            }
+        } else {
+            content
         }
     }
 }

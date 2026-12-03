@@ -4,6 +4,9 @@ import SwiftUI
 /// nothing is blurred and no line is drawn), and at its bottom once scrolled while more is below. Every vertical
 /// scroll in the app takes it.
 struct ScrollBlur: ViewModifier {
+    /// (a page that runs on under the tab capsule's glass: its foot is soft from the start while more is below, as
+    /// Apple's own lists under a tab bar; at rest its rows stood sharp beside the capsule, cut by its rim, 3 Dec)
+    var underTabs = false
     @State private var above = false
     @State private var below = false
     func body(content: Content) -> some View {
@@ -15,13 +18,13 @@ struct ScrollBlur: ViewModifier {
                 [g.contentOffset.y + g.contentInsets.top > 1,
                  g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom < g.contentSize.height - 1]
             } action: { _, now in
-                above = now[0]; below = now[0] && now[1]
+                above = now[0]; below = (underTabs || now[0]) && now[1]
             }
     }
 }
 
 extension View {
-    func scrollBlur() -> some View { modifier(ScrollBlur()) }
+    func scrollBlur(underTabs: Bool = false) -> some View { modifier(ScrollBlur(underTabs: underTabs)) }
 }
 
 #if DEBUG
