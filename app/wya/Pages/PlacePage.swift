@@ -1088,11 +1088,13 @@ extension PlacePageState.OnePage {
             let h = hi.map(\.doubleValue), l = lo.map(\.doubleValue)
             let hm = h.indices.max { h[$0] < h[$1] } ?? 6, lm = l.indices.min { l[$0] < l[$1] } ?? 0
             let mf = DateFormatter(); mf.locale = Locale(identifier: "en_GB")
-            let mon = mf.shortMonthSymbols ?? []
+            let mon = mf.monthSymbols ?? []
             if mon.count == 12 {
                 // (a true minus, 3 Dec: Annecy's January read "-4°" with a hyphen)
                 let deg = { (v: Double) -> String in let d = Units.degrees(c: v); return d < 0 ? "\u{2212}\(-d)" : "\(d)" }
-                out.rows.append(("Climate", "\(deg(h[hm]))° \(mon[hm]) · \(deg(l[lm]))° \(mon[lm])"))
+                // (two facts, each saying what it is: the warmest month's high and the coldest month's low)
+                out.rows.append(("High in " + mon[hm], "\(deg(h[hm]))°"))
+                out.rows.append(("Low in " + mon[lm], "\(deg(l[lm]))°"))
             }
         }
         if let n = t["n"] as? String {
@@ -2401,7 +2403,26 @@ extension PlacePageState {
             // (a year under a thousand says it is one: the Colosseum's read "82", 26 Nov walk)
             if !year.isEmpty { out.append((founded ? "Founded" : built ? "Built" : "Established", bc ? "\(year) BC" : year.count < 4 ? "AD \(year)" : String(year))) }
         }
-        if let v = value("P1174") as? [String: Any], let a = v["amount"] as? String, let n = Double(a.replacingOccurrences(of: "+", with: "")), n >= 1000 {
+        // (visitors: the newest year's count, not the one marked first; 2020 and 2021, the years museums stood shut, only
+        // when no other year is given)
+        let visitors: Double? = {
+            let all = (claims["P1174"] as? [[String: Any]] ?? []).filter { ($0["rank"] as? String) != "deprecated" }
+            let counted: [(year: Int, n: Double)] = all.compactMap { c in
+                guard let v = ((c["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"] as? [String: Any],
+                      let a = v["amount"] as? String, let n = Double(a.replacingOccurrences(of: "+", with: "")) else { return nil }
+                let t = (((c["qualifiers"] as? [String: Any])?["P585"] as? [[String: Any]])?.first?["datavalue"] as? [String: Any])?["value"] as? [String: Any]
+                let year = (t?["time"] as? String).flatMap { Int($0.dropFirst().prefix(4)) } ?? 0
+                return (year, n)
+            }
+            guard !counted.isEmpty else { return nil }
+            let open = counted.filter { !(2020 ... 2021).contains($0.year) }
+            let pool = open.isEmpty ? counted : open
+            // (a year given twice by two sources: the larger)
+            let newest = pool.map(\.year).max() ?? 0
+            if newest == 0, let v = value("P1174") as? [String: Any], let a = v["amount"] as? String { return Double(a.replacingOccurrences(of: "+", with: "")) }
+            return pool.filter { $0.year == newest }.map(\.n).max()
+        }()
+        if let n = visitors, n >= 1000 {
             out.append(("Visitors a year", PlacePageState.big(n)))
         }
         // (its architect where Wikidata names one or two, or marks one or two first; not one picked from many: a cathedral
