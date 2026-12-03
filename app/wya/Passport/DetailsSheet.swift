@@ -1008,14 +1008,26 @@ struct DetailsSheet: View {
         }
     }
 
-    /// a row: its name on the left, its value on the right, 52 pt
+    /// a row: its name on the left, its value on the right, 52 pt; at the accessibility text sizes its value on the
+    /// right under its name (the two no longer fit side by side), and 4 pt above and below so rows never touch
     private func row<V: View>(_ name: String, blank: Bool = false, @ViewBuilder _ value: () -> V) -> some View {
-        HStack(spacing: 12) {
-            Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body).foregroundStyle(Palette.ink)
-                .contentTransition(.identity)
-            Spacer(minLength: 8)
-            value()
+        let label = Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body).foregroundStyle(Palette.ink)
+            .contentTransition(.identity)
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    label
+                    HStack(spacing: 0) { Spacer(minLength: 0); value() }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    label
+                    Spacer(minLength: 8)
+                    value()
+                }
+            }
         }
+        .padding(.vertical, 4)
         .frame(minHeight: 52).edgeRow()
     }
 
@@ -1119,6 +1131,10 @@ struct DetailsSheet: View {
     /// white glyphs); the number rolls; refuse at the floor
     @State private var dragFrom: Int?
     static let valueSlot: CGFloat = 72
+    /// the slot grows with the text size (3 Dec: at the accessibility sizes "0 days" broke onto two lines in 72 pt and
+    /// pushed How long's minus out of Times' column)
+    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = DetailsSheet.valueSlot
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var atFloor = false
     /// the visit's length in days: minus, the number, plus; minus at one day clears it (nothing picked)
     private func longStepper(_ i: Int, blank: Bool) -> some View {
@@ -1137,7 +1153,8 @@ struct DetailsSheet: View {
                 .animation(Motion.quick, value: n)
                 // (one 72 pt slot for the value in both steppers, so Times' and How long's circles share their
                 // columns: "1" and "0 days" put the minuses 28 pt apart, 25 Nov)
-                .frame(minWidth: Self.valueSlot, minHeight: 44)
+                .lineLimit(1).fixedSize()
+                .frame(minWidth: slot, minHeight: 44)
             circle("plus", blank: blank) { Feel.tap(); s.d[keyPath: k] = String((n ?? 0) + 1) }
         }
         .padding(.trailing, -4)
@@ -1156,7 +1173,7 @@ struct DetailsSheet: View {
             Text(out ? Caption.blank("\(s.times)", "\u{2002}") : "\(s.times)").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .contentTransition(.numericText(value: out ? -1 : Double(s.times)))
                 .animation(Motion.quick, value: s.times)
-                .frame(minWidth: Self.valueSlot, minHeight: 44).edgeRow()
+                .frame(minWidth: slot, minHeight: 44).edgeRow()
                 .contentShape(Rectangle())
                 .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { g in
                     let base = dragFrom ?? s.times
