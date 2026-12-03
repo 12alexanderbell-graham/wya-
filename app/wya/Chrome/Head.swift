@@ -2670,11 +2670,14 @@ private struct ResultWords: View {
     private func under(_ n: [String]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+            // (at the row's end, where every other row's note stands: under at the left, "Mexico" stood in two places in
+            // one list, beside a two-line name at the right and under a one-line name at the left, 3 Dec)
             ViewThatFits(in: .horizontal) {
                 ForEach(n.indices, id: \.self) { i in
                     Text(PlacePageState.curled(n[i])).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
