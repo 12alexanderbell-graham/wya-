@@ -34,6 +34,29 @@ final class CollectionStore {
         /// a long official name down to its first part, before a comma or colon; a first part under 5 letters keeps the whole
         nonisolated static func short(_ name: String) -> String {
             guard name.count > 30 else { return name }
+            // (a bracket inside a name is left out, not cut at, so the words after it stay)
+            if let r = name.range(of: #"\s*\([^)]*\)(?=\s+\S)"#, options: .regularExpression) {
+                return short(name.replacingCharacters(in: r, with: ""))
+            }
+            let head0 = name[..<(name.firstIndex { ",:(".contains($0) } ?? name.endIndex)].trimmingCharacters(in: .whitespaces)
+            // (never a first part that is only a kind of place or a theme: what follows a colon, the whole name where it
+            // is short, or the first part in the town the name ends on)
+            let kinds: Set<String> = ["cathedral", "collegiate church", "citadel", "church", "chapel", "basilica", "castle", "fortress",
+                                      "forts and castles", "roman monuments", "architectural", "pitons", "human rights", "jesus",
+                                      "monastery", "abbey", "palace", "mosque", "temple", "old town", "walls", "ramparts"]
+            if kinds.contains(head0.lowercased()) {
+                if let c = name.firstIndex(of: ":") {
+                    let after = name[name.index(after: c)...].trimmingCharacters(in: .whitespaces)
+                    if after.split(separator: " ").count >= 2 { return short(after) }
+                }
+                if name.count <= 60 { return name }
+                let trimmed = name.replacingOccurrences(of: #"\s*UNESCO World Heritage Site$"#, with: "", options: .regularExpression)
+                if let m = trimmed.range(of: #" (in|of|at) ([A-Z][\p{L}'-]+( [A-Z][\p{L}'-]+){0,2})$"#, options: .regularExpression),
+                   head0.lowercased() != "architectural" {
+                    return head0 + trimmed[m]
+                }
+                return name
+            }
             // (a dash with no spaces joins two names, and a spaced one before a park's own name too: Phong Nha - Ke Bang
             // National Park was cut to Phong Nha among whole national park names, and read as a town)
             let dash = name.range(of: " – ").flatMap { r -> String.Index? in
