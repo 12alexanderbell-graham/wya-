@@ -31,7 +31,7 @@ struct ListAddRow: View {
                     c.stroke(p, with: .color(Palette.ink.opacity(0.5)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 }
                 .frame(width: side, height: side)
-                .glassEffect(.clear, in: .rect(cornerRadius: ListsWater.picStyle == 2 ? 0 : 10))
+                .glassEffect(Glass.see, in: .rect(cornerRadius: ListsWater.picStyle == 2 ? 0 : 10))
                 .contentShape(Rectangle())
                 .onTapGesture { typing = true }
                 .accessibilityHidden(true)
@@ -52,7 +52,7 @@ struct ListAddRow: View {
                         Text("\(f.count)").font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Palette.ink.opacity(0.5))
                             .frame(width: 44, height: 44)
-                            .glassEffect(.clear, in: .rect(cornerRadius: 10))
+                            .glassEffect(Glass.see, in: .rect(cornerRadius: 10))
                     } else if let r = f.ref, let l = ListsStore.shared.book.lists.first(where: { $0.id == r }) {
                         Color.clear.frame(width: 44, height: 44)
                             .overlay { listCoverOrGlass(l) }

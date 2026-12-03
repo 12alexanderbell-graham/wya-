@@ -272,7 +272,7 @@ struct ListInfoSheet: View {
                 .padding(.horizontal, rowW > 0 ? 0 : 16)
                 .frame(width: rowW > 0 ? (rowW - 24) / 3 : nil, height: 44)
                 .background { if on { Capsule().fill(Palette.ink) } }
-                .glassEffect(on ? .clear : PageGlass.control.interactive(), in: .capsule)
+                .glassEffect(on ? Glass.see : PageGlass.control.interactive(), in: .capsule)
         }
         .buttonStyle(.press)
     }
@@ -314,7 +314,7 @@ struct ListArchiveSheet: View {
                             .overlay { cover(a.id, kind: a.kind) }
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             // (clear glass under it: a plan with no days yet has no cover, and left a hole)
-                            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             Text(a.hid && a.arch ? "Archived, hidden" : a.hid ? "Hidden" : "Archived")

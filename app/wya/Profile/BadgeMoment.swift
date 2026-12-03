@@ -114,7 +114,7 @@ struct BadgeMomentView: View {
                 // one is sent away
                 let sheet = RoundedRectangle(cornerRadius: L.sheetCorner, style: .continuous)
                 Color.clear
-                    .glassEffect(.clear, in: sheet)
+                    .glassEffect(Glass.see, in: sheet)
                     .frame(width: L.W - 2 * L.sheetInset, height: L.H - 2 * L.sheetInset)
                     .position(x: L.W / 2, y: L.H / 2)
                     .frame(width: L.W, height: L.H)

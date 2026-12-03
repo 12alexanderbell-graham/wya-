@@ -529,7 +529,7 @@ struct SetPlaceThumb: View {
                 Text(url == nil || failed ? letter.map(Self.initial) ?? "" : "")
                     .font(.body.weight(.semibold)).foregroundStyle(Palette.ink.opacity(0.5))
                     .frame(width: side, height: side)
-                    .glassEffect(.clear, in: .rect(cornerRadius: corner))
+                    .glassEffect(Glass.see, in: .rect(cornerRadius: corner))
             }
         }
         .task(id: url) {

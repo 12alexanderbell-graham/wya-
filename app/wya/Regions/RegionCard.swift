@@ -179,7 +179,7 @@ struct RegionCard: View {
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .glassEffect(Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -250,7 +250,7 @@ struct RegionCard: View {
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect((s.stamped ? Glass.clear.tint(Palette.lime) : .clear).interactive(), in: .capsule)
+                .glassEffect((s.stamped ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -279,7 +279,7 @@ struct RegionCard: View {
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect((s.wished ? Glass.clear.tint(Palette.blue) : .clear).interactive(), in: .capsule)
+                .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }

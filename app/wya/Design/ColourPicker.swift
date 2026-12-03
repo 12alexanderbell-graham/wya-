@@ -398,7 +398,7 @@ struct PickerTestHost: View {
             }
             .padding(16)
             .frame(width: w)
-            .glassEffect(.clear, in: .rect(cornerRadius: L.sheetCorner))
+            .glassEffect(Glass.see, in: .rect(cornerRadius: L.sheetCorner))
             .position(x: L.W / 2, y: L.capsule.minY - 220)
         }
     }

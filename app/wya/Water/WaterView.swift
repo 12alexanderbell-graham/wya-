@@ -48,7 +48,7 @@ struct WaterView: View {
                             // The page's own sheet takes the regular frost: its words lie over the page's words.
                             // (the Profile's own sheets stay clear glass when they land, as while they move: frost
                             // there was taken back, 2 Dec; the Profile's lines under them are the Profile's own work)
-                            .glassEffect(water.pageSheet || Self.frostTrial(water) ? PageGlass.surface : .clear, in: shape)
+                            .glassEffect(water.pageSheet || Self.frostTrial(water) ? PageGlass.surface : Glass.see, in: shape)
                             .allowsHitTesting(false)
                     }
                     UndoDrop(water: water, form: f)

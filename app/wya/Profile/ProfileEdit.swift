@@ -170,7 +170,7 @@ struct ProfileGroundSheet: View {
                         // (a glass capsule, never an empty outlined one, 12 Nov)
                         Icon5(key: "plus", ink: Palette.ink, size: 20)
                             .frame(width: w, height: 44)
-                            .glassEffect(.clear.interactive(), in: .capsule)
+                            .glassEffect(Glass.see.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Add a colour")
@@ -316,7 +316,7 @@ struct BadgeDisc: View {
     static func colour(_ l: Int) -> Color { [Palette.lime, Palette.lime, Palette.blue, Palette.grey, Palette.yellow, Palette.white][min(max(l, 0), 5)] }
     var body: some View {
         Circle().fill(Self.colour(level))
-            .overlay { if level >= 5 { Circle().fill(.clear).glassEffect(.clear, in: .circle) } }
+            .overlay { if level >= 5 { Circle().fill(.clear).glassEffect(Glass.see, in: .circle) } }
             .overlay(Circle().inset(by: -0.25).stroke(Palette.ink.opacity(0.15), lineWidth: 0.5))
             .frame(width: size, height: size)
     }
@@ -621,7 +621,7 @@ extension ProfilePictureSheet {
             Text(t).font(.body.weight(.semibold)).foregroundStyle(on ? Palette.white : Palette.ink)
                 .frame(width: (width - 16) / 3, height: 44)
                 .background { if on { Capsule().fill(Palette.ink) } }
-                .glassEffect(on ? .clear : PageGlass.control.interactive(), in: .capsule)
+                .glassEffect(on ? Glass.see : PageGlass.control.interactive(), in: .capsule)
         }
         .buttonStyle(.press)
         .accessibilityAddTraits(on ? .isSelected : [])

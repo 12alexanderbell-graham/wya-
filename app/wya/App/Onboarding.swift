@@ -236,7 +236,7 @@ struct OnboardingView: View {
                     .foregroundStyle(Palette.ink)
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: W * 2 / 3, height: 44)
-                    .glassEffect(Glass.clear.interactive(), in: .capsule)
+                    .glassEffect(Glass.see.interactive(), in: .capsule)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel("Continue with Apple")
@@ -329,7 +329,7 @@ struct OnboardingView: View {
         return ZStack(alignment: .topLeading) {
             WaterShape(form: water.form(level: top))
                 .fill(Color.clear)
-                .glassEffect(.clear, in: WaterShape(form: water.form(level: top)))
+                .glassEffect(Glass.see, in: WaterShape(form: water.form(level: top)))
                 .frame(width: W, height: H)
                 .allowsHitTesting(false)
             ZStack(alignment: .top) {
@@ -482,7 +482,7 @@ struct OnboardingView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .frame(width: width, height: 44)
                 .background { if on { Capsule().fill(Palette.ink) } }
-                .glassEffect(on ? .clear : Glass.clear.interactive(), in: .capsule)
+                .glassEffect(on ? Glass.see : Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.press)
     }

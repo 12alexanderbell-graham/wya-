@@ -336,7 +336,7 @@ struct ListsWater: View {
                     Text(String((t.link.isEmpty ? t.name : Self.linkName(t.link)).trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                         .font(.body.weight(.semibold)).foregroundStyle((been ? Palette.white : Palette.ink).opacity(0.5))
                         .frame(width: side, height: side)
-                        .glassEffect(.clear, in: .rect(cornerRadius: corner))
+                        .glassEffect(Glass.see, in: .rect(cornerRadius: corner))
                 }
             }
             .frame(width: side, height: side)
@@ -814,7 +814,7 @@ struct ListsWater: View {
                 .overlay { if let cover { cover } else { ListCover(ccs: ccs, world: map.world, spots: spots) } }
                 .clipShape(shape)
                 // (clear glass on every tile, a blank one too: frost only where words must be read, 25 Nov)
-                .glassEffect(.clear, in: shape)
+                .glassEffect(Glass.see, in: shape)
                 .padding(.bottom, 6)
             // (a list's name may take two lines, never cut mid-word, 14 Oct)
             Text(name).font(.body.weight(.semibold))
@@ -1080,7 +1080,7 @@ struct ListsWater: View {
                     .draggable(t.id) {
                         Text(t.name).font(.body).foregroundStyle(Palette.ink)
                             .padding(.horizontal, 16).frame(height: 44)
-                            .glassEffect(.clear, in: .capsule)
+                            .glassEffect(Glass.see, in: .capsule)
                     }
                     .dropDestination(for: String.self) { ids, _ in
                         guard editable, let id = ids.first, id != t.id else { return false }
@@ -1135,7 +1135,7 @@ struct ListsWater: View {
                 } label: {
                     Text("Undo").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                         .padding(.horizontal, 24).frame(height: 44)
-                        .glassEffect(.clear.interactive(), in: .capsule)
+                        .glassEffect(Glass.see.interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .padding(.bottom, 12)
@@ -1380,7 +1380,7 @@ struct ListsWater: View {
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .background(p.ai ? Color.clear : (it.c.isEmpty ? Palette.white.opacity(0.7) : PlanItemSheet.colour(it.c).opacity(0.85)),
                                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .glassEffect(p.ai ? .clear.tint(Palette.lime.opacity(0.55)) : .identity,
+                                .glassEffect(p.ai ? Glass.see.tint(Palette.lime.opacity(0.55)) : .identity,
                                              in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .padding(.bottom, 6)
@@ -1449,7 +1449,7 @@ struct ListsWater: View {
                         }
                         // MADE BY THE AI, NOT KEPT YET: each thing on lime glass until Keep
                         .padding(.leading, p.ai ? 14 : 0)
-                        .glassEffect(p.ai ? .clear.tint(Palette.lime.opacity(0.55)) : .identity,
+                        .glassEffect(p.ai ? Glass.see.tint(Palette.lime.opacity(0.55)) : .identity,
                                      in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .padding(.vertical, p.ai ? 3 : 0)
                     }

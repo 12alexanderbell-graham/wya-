@@ -349,7 +349,7 @@ struct StampCard: View {
                 .foregroundStyle(Palette.ink)
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
-                .glassEffect((s.stamped ? Glass.clear.tint(Palette.lime) : .clear).interactive(), in: .capsule)
+                .glassEffect((s.stamped ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         #if DEBUG
@@ -411,7 +411,7 @@ struct StampCard: View {
                 .lineLimit(1)
                 .foregroundStyle(s.wished ? Color.white : blocked ? Palette.ink.opacity(0.5) : Palette.ink)
                 .frame(width: w, height: 44)
-                .glassEffect((s.wished ? Glass.clear.tint(Palette.blue) : .clear).interactive(), in: .capsule)
+                .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -426,7 +426,7 @@ struct StampCard: View {
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .glassEffect(Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -446,7 +446,7 @@ struct StampCard: View {
                 .animation(Motion.quick, value: words)
                 .animation(Motion.quick, value: proofWord)
                 .frame(width: w, height: 44)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .glassEffect(Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         .task(id: "\(key)-\(marks.changes)-\(s.stamped)") {
@@ -470,7 +470,7 @@ struct StampCard: View {
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .glassEffect(Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -662,7 +662,7 @@ struct PassportPage: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .glassEffect(.clear, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+        .glassEffect(Glass.see, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
                                                          bottomTrailingRadius: corner, topTrailingRadius: corner,
                                                          style: .continuous))
     }

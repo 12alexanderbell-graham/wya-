@@ -1519,7 +1519,7 @@ struct UploadSheet: View {
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .padding(.horizontal, 16)
                 .frame(height: 44)
-                .glassEffect(.clear, in: .capsule)
+                .glassEffect(Glass.see, in: .capsule)
                 .contentShape(Capsule())
                 .onTapGesture { u.openCalendar() }
                 .frame(width: 120, height: 44, alignment: .leading)
@@ -1535,7 +1535,7 @@ struct UploadSheet: View {
                     .foregroundStyle(Palette.ink.opacity(u.count == 0 ? 0.5 : 1))
                     .padding(.horizontal, 16)
                     .frame(height: 44)
-                    .glassEffect(.clear, in: .capsule)
+                    .glassEffect(Glass.see, in: .capsule)
                     .transition(.identity)
             } else {
                 Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 22)

@@ -3309,9 +3309,9 @@ enum PageGlass {
     /// a page's surfaces and its text fields (frosted, so typed words read over the page)
     static let on: SwiftUI.Glass = .regular
     /// a page's buttons and chips
-    static var control: SwiftUI.Glass { clearControls ? .clear : .regular }
+    @MainActor static var control: SwiftUI.Glass { clearControls ? Glass.see : .regular }
     /// the head's circles (search, the plus and its tools): navigation, clear on the map and over a page
-    @MainActor static var head: SwiftUI.Glass { clearControls ? .clear : surface }
+    @MainActor static var head: SwiftUI.Glass { clearControls ? Glass.see : surface }
     /// the water and what rises out of it, search's results box, the map's word capsules: the system's own frosted
     /// glass everywhere, so it follows iOS 27's Liquid Glass slider and its legibility.
     @MainActor static var surface: SwiftUI.Glass { .regular }
