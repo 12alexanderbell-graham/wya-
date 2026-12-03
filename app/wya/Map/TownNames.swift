@@ -491,7 +491,7 @@ final class TownNamesView: UIView {
             setOn = seen > 0 && seen <= 30 && named == seen
         }
         // (a card up: it stands on the 25% water, its name about 220 pt above it; no name of the map's under it)
-        let cardTop: CGFloat = card ? m.layout.top(.quarter) - 240 : .greatestFiniteMagnitude
+        let cardTop: CGFloat = card ? m.layout.top(.quarter) - 240 - RegionCard.lift(m) : .greatestFiniteMagnitude
         let live = bounds.insetBy(dx: -80, dy: -20)
         var rects: [String: CGRect] = [:]
         // (the shapes' names first, then the marks' beside them, each kept clear of those already up: the plan keeps
@@ -692,7 +692,7 @@ final class TownNamesView: UIView {
         let box = CGRect(x: 6, y: room.lowerBound, width: W - 6 - 64, height: room.upperBound - room.lowerBound)
         // (a card up: it stands on the 25% water, its name about 220 pt above it; no town's name under it, as the sets'
         // names: they ran through the card's own name and its buttons)
-        let cardTop: CGFloat = RegionCardState.shared.isOpen ? m.layout.top(.quarter) - 240 : .greatestFiniteMagnitude
+        let cardTop: CGFloat = RegionCardState.shared.isOpen ? m.layout.top(.quarter) - 240 - RegionCard.lift(m) : .greatestFiniteMagnitude
         // FROM THE PLAN: a name is up once the zoom is past its own (LabelPlan), so names never swap while you zoom
         // or pan; it rolls in over the first 8% of zoom past it (by the zoom), whole at rest
         var taken: [CGRect] = own

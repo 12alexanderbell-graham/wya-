@@ -96,7 +96,7 @@ struct RegionCard: View {
             let half = (w - 12) / 2
             let s = marks.state(key)
             // (over the water at history height when the journey is up, never on it)
-            let base = (water.historyUp ? water.restTop(.quarter) : L.top(.quarter)) - 12
+            let base = (water.historyUp ? water.restTop(.quarter) : L.top(.quarter)) - 12 - Self.lift(map)
             let p = card.p
             // each piece's own share of the opening, lowest first (0.4 of the way apart)
             let a = Self.part(p, 0), b = Self.part(p, 1), c = Self.part(p, 2)
@@ -156,6 +156,8 @@ struct RegionCard: View {
                 .position(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 80)
             }
             .frame(width: L.W, height: L.H, alignment: .topLeading)
+            // (up and down with Apple's map as the camera flies, never a jump)
+            .animation(Motion.quick, value: map.onApple)
             // the card's words up to the size its 44 pt buttons still hold on one line
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .allowsHitTesting(p > 0.98)
@@ -163,6 +165,10 @@ struct RegionCard: View {
             .accessibilityLabel("\(card.name), \(card.parents)")
         }
     }
+
+    /// APPLE'S CREDIT CLEAR (3 Dec): over Apple's map its Maps mark and Legal stand just above the water, and the card's
+    /// Details | Verify? stood on them, Legal half hidden; the card stands that much higher there, nothing over the credit
+    static func lift(_ map: MapController) -> CGFloat { map.onApple ? 22 : 0 }
 
     /// piece n's progress inside the card's (each starts 0.3 of the way after the one under it)
     static func part(_ p: CGFloat, _ n: Int) -> CGFloat {
