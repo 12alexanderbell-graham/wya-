@@ -2232,12 +2232,13 @@ extension PlacePageState {
 
     /// THE PROSE'S QUOTES AND APOSTROPHES AS TYPE SETS THEM (3 Dec: Annecy's page read 'is called "the Venice of
     /// Savoie"' in typewriter marks): a quote after a space or a bracket opens, any other closes; an apostrophe inside
-    /// or after a word is the closing one. Only where it is read: names stay as written, as they are matched
+    /// or after a word is the closing one. Only where it is drawn: the stored words stay as written, as they are matched
     nonisolated static func curled(_ s: String) -> String {
         guard s.contains("\"") || s.contains("'") else { return s }
         var t = s.replacingOccurrences(of: "(^|[\\s(\\[\u{2013}\u{2014}])\"", with: "$1\u{201C}", options: .regularExpression)
         t = t.replacingOccurrences(of: "\"", with: "\u{201D}")
-        t = t.replacingOccurrences(of: "(^|[\\s(\\[\u{201C}])'(?=\\p{L})", with: "$1\u{2018}", options: .regularExpression)
+        // (never the Dutch elision a name starts with, "'s-Hertogenbosch", "'t Hooft": that is an apostrophe)
+        t = t.replacingOccurrences(of: "(^|[\\s(\\[\u{201C}])'(?![st][\\s-])(?=\\p{L})", with: "$1\u{2018}", options: .regularExpression)
         return t.replacingOccurrences(of: "'", with: "\u{2019}")
     }
     /// up to n characters, cut at a whole sentence (16.4: prose)
@@ -2643,10 +2644,10 @@ private struct PageLayer: View {
             // as the turning logo alone, the name gone, 2 Dec)
             if !shown, page.settled, page.facts?.photo != nil, let r = nameAt {
                 VStack(spacing: 12) {
-                    Text(page.name).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+                    Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     if !page.what.isEmpty {
-                        Text(page.what).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                        Text(PlacePageState.curled(page.what)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -2726,7 +2727,7 @@ private struct PageLayer: View {
             } else if let f = Flags.square(page.country) {
                 f.resizable().frame(width: 29, height: 29)
             }
-            Text(page.name).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+            Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // THE NAME'S HOLD MENU (16.7), the same actions as the page's sheet: Show in passport (a stamped country),
                 // Share (Its book and Add to a list wait for the books and Lists)
@@ -2745,7 +2746,7 @@ private struct PageLayer: View {
                 }
             if !page.what.isEmpty {
                 // (centred under the centred name: a long line wrapped left-aligned under it, 26 Nov)
-                Text(page.what).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                Text(PlacePageState.curled(page.what)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -2851,9 +2852,9 @@ private struct PageLayer: View {
                 .accessibilityLabel(st.wished ? "Remove \(h.name) from your wishlist" : "Add \(h.name) to your wishlist")
                 .padding(8)
             }
-            Text(h.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+            Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-            Text(h.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+            Text(PlacePageState.curled(h.line)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
         }
         .frame(width: w, alignment: .leading)
         .contentShape(Rectangle())
@@ -3095,7 +3096,7 @@ private struct InsideList: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov)
-                Text(r.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                Text(PlacePageState.curled(r.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 let said = dropHead ? r.line.components(separatedBy: " · ").dropFirst().joined(separator: " · ") : r.line
                 if line, !said.isEmpty { Text(PlacePageState.mended(said)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2) }
             }
@@ -3373,7 +3374,7 @@ private struct ActivitiesList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov; a long
                         // name takes a second row, never cut short with an ellipsis, 2 Dec)
-                Text(a.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(PlacePageState.curled(a.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if case let at = Self.where_(a.line), !at.isEmpty {
                             Text(at).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         }
@@ -3602,7 +3603,7 @@ private struct PageSuggestions: View {
                         HStack(alignment: .top, spacing: 12) {
                             if pictured { SetPlaceThumb(own: r.photo, thing: "", cc: country, flag: false) }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(r.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                                Text(PlacePageState.curled(r.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                                 Text(why).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
