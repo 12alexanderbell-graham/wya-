@@ -3833,7 +3833,7 @@ struct PageOpening: View {
     @State private var open = false
 
     var body: some View {
-        let short = PlacePageState.brief(text, 240)
+        let short = Self.opening(text, 240)
         let more = !open && short.count < text.count
         (Text(more ? short : text).foregroundStyle(Palette.ink)
             + Text(more ? "  More" : "").foregroundStyle(Palette.ink.opacity(0.5)))
@@ -3849,6 +3849,26 @@ struct PageOpening: View {
             }
             .accessibilityAddTraits(more ? .isButton : [])
             .accessibilityHint(more ? "Shows the rest" : "")
+    }
+}
+
+extension PageOpening {
+    /// The opening ends on a whole sentence, however short, from 40 letters on, and never after an abbreviation;
+    /// with no whole sentence it is cut as before
+    static func opening(_ s: String, _ n: Int) -> String {
+        guard s.count > n else { return s }
+        let head = String(s.prefix(n))
+        var end = head.endIndex
+        while let r = head.range(of: ". ", options: .backwards, range: head.startIndex ..< end) {
+            let before = head[..<r.lowerBound]
+            let word = before.split(separator: " ").last ?? ""
+            if head.distance(from: head.startIndex, to: r.lowerBound) >= 40, !word.contains("."),
+               word.count > 3 || word.first?.isLowercase == true {
+                return String(before) + "."
+            }
+            end = r.lowerBound
+        }
+        return PlacePageState.brief(s, n)
     }
 }
 
