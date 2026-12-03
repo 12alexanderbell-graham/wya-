@@ -340,7 +340,8 @@ struct ContentView: View {
                 guard map.placesMode, let sc = map.townScenes[cc], i < sc.towns.count, let w = map.world,
                       let place = w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()] else { return }
                 let town = sc.towns[i], country = w.places[place].n
-                RegionCardState.shared.open(town.key, name: town.name, parents: town.region.isEmpty ? country : "\(town.region), \(country)",
+                let region = TownIndex.shared.regionName(town.region, cc: cc)
+                RegionCardState.shared.open(town.key, name: town.name, parents: region.isEmpty ? country : "\(region), \(country)",
                                             place: place, map: map)
             }
             map.onSeaTap = { [water, map] in
@@ -896,7 +897,9 @@ struct ContentView: View {
         let town = sc.towns[t.i]
         guard head.quickStamp else {
             let country = w.places[place].n
-            RegionCardState.shared.open(town.key, name: town.name, parents: town.region.isEmpty ? country : "\(town.region), \(country)",
+            // (its region in English, as a set's place's card says it, 3 Dec)
+            let region = TownIndex.shared.regionName(town.region, cc: t.cc)
+            RegionCardState.shared.open(town.key, name: town.name, parents: region.isEmpty ? country : "\(region), \(country)",
                                         place: place, map: map)
             return
         }
@@ -1287,7 +1290,8 @@ struct ContentView: View {
         let st = MarkStore.shared.state(key)
         let after = { (f: @escaping @MainActor () -> Void) in DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: f) }
         let country = map.world.map { $0.places[place].n } ?? ""
-        let parents = town.region.isEmpty ? country : "\(town.region), \(country)"
+        let region = TownIndex.shared.regionName(town.region, cc: cc)
+        let parents = region.isEmpty ? country : "\(region), \(country)"
         let stamp = UIAction(title: st.stamped ? "Unstamp" : "Stamp", attributes: st.stamped ? .destructive : []) { _ in
             if st.stamped { Feel.lift() } else { Feel.stamp() }
             Task {

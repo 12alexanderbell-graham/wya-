@@ -2065,9 +2065,11 @@ struct SearchResults: View {
     private func townRow(_ h: TownIndex.Hit?, note: String? = nil, twin: Bool = false) -> some View {
         var country: [String] = []
         if let note { country = [note] }
-        else if let h { country = h.file == map.placeOpenID && !h.region.isEmpty ? [h.region] : countryNotes(h.file) }
-        if note == nil, twin, let h, !h.region.isEmpty, h.file != map.placeOpenID {
-            country = country.map { "\(h.region), \($0)" } + [h.region]
+        // (its region in English, as a set's place's row says it)
+        let region = h.map { TownIndex.shared.regionName($0.region, cc: $0.file) } ?? ""
+        if note == nil, let h { country = h.file == map.placeOpenID && !region.isEmpty ? [region] : countryNotes(h.file) }
+        if note == nil, twin, let h, !region.isEmpty, h.file != map.placeOpenID {
+            country = country.map { "\(region), \($0)" } + [region]
         }
         return Button { townAct(h) } label: {
             HStack(spacing: 12) {

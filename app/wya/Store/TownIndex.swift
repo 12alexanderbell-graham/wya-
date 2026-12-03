@@ -150,6 +150,16 @@ final class TownIndex {
         return Array(out.prefix(count))
     }
     @ObservationIgnored private var biggestBy: [String: [Hit]] = [:]
+    /// a country's biggest towns filed under one region (the index is biggest first)
+    func towns(in cc: String, region: String, count: Int) -> [Hit] {
+        guard ready, let idx = byCC[cc.lowercased()] else { return [] }
+        var out: [Hit] = []
+        for i in idx where rows[i].hit.region == region {
+            out.append(rows[i].hit)
+            if out.count == count { break }
+        }
+        return out
+    }
     func hit(_ id: String) -> Hit? {
         if byID == nil, ready { byID = Dictionary(rows.enumerated().map { ($1.hit.id, $0) }, uniquingKeysWith: { a, _ in a }) }
         if let byID { return byID[id].map { rows[$0].hit } }
@@ -231,6 +241,8 @@ final class TownIndex {
     func regionName(_ region: String, cc: String) -> String {
         guard ready, !region.isEmpty else { return region }
         let c = cc.lowercased()
+        // (in English where the country's outlines and records name it, as a set's place in it is named, 3 Dec)
+        if let e = RegionShapes.shared.english(towns: region, cc: c) { return e }
         if aliases[c] == nil { aliases[c] = makeAliases(c) }
         return aliases[c]?[region] ?? region
     }

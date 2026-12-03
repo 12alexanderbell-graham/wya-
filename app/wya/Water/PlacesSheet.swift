@@ -301,6 +301,21 @@ struct PlacesSheet: View {
     /// each region's English name from the country's records (regions/<cc>.json), by its code and by the names it was
     /// matched by
     @ObservationIgnored private var names: [String: (code: [String: String], name: [String: String])] = [:]
+    /// the English name of a region the towns are filed under: the region whose outline holds most of its biggest
+    /// towns, as the records name it (nil while the outlines are read, or where none can be told)
+    @ObservationIgnored private var townRegions: [String: String] = [:]
+    func english(towns region: String, cc: String) -> String? {
+        let k = cc + "|" + region
+        if let e = townRegions[k] { return e.isEmpty ? nil : e }
+        let sample = TownIndex.shared.towns(in: cc, region: region, count: 5)
+        guard let first = sample.first else { return nil }
+        if case .pending = unit(cc, lat: first.lat, lon: first.lon) { return nil }
+        var votes: [String: (n: Int, u: RegionFile.Unit)] = [:]
+        for t in sample { if case .found(let u) = unit(cc, lat: t.lat, lon: t.lon) { votes[u.id] = ((votes[u.id]?.n ?? 0) + 1, u) } }
+        let e = votes.values.max { $0.n < $1.n }.flatMap { english(cc, $0.u) } ?? ""
+        townRegions[k] = e
+        return e.isEmpty ? nil : e
+    }
     func english(_ cc: String, _ u: RegionFile.Unit) -> String? {
         guard let n = names[cc], let e = u.code.flatMap({ n.code[$0] }) ?? n.name[u.name.townFolded] ?? n.name[u.id.townFolded] else { return nil }
         let word = RegionCatalog.shared.first(cc)?.level.one ?? ""
