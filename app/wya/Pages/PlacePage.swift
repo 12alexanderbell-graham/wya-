@@ -901,7 +901,9 @@ extension PlacePageState.OnePage {
             let mf = DateFormatter(); mf.locale = Locale(identifier: "en_GB")
             let mon = mf.shortMonthSymbols ?? []
             if mon.count == 12 {
-                out.rows.append(("Climate", "\(Units.degrees(c: h[hm]))° \(mon[hm]) · \(Units.degrees(c: l[lm]))° \(mon[lm])"))
+                // (a true minus, 3 Dec: Annecy's January read "-4°" with a hyphen)
+                let deg = { (v: Double) -> String in let d = Units.degrees(c: v); return d < 0 ? "\u{2212}\(-d)" : "\(d)" }
+                out.rows.append(("Climate", "\(deg(h[hm]))° \(mon[hm]) · \(deg(l[lm]))° \(mon[lm])"))
             }
         }
         if let n = t["n"] as? String {
@@ -2228,6 +2230,16 @@ extension PlacePageState {
         return String(t[..<r.lowerBound]) + "."
     }
 
+    /// THE PROSE'S QUOTES AND APOSTROPHES AS TYPE SETS THEM (3 Dec: Annecy's page read 'is called "the Venice of
+    /// Savoie"' in typewriter marks): a quote after a space or a bracket opens, any other closes; an apostrophe inside
+    /// or after a word is the closing one. Only where it is read: names stay as written, as they are matched
+    nonisolated static func curled(_ s: String) -> String {
+        guard s.contains("\"") || s.contains("'") else { return s }
+        var t = s.replacingOccurrences(of: "(^|[\\s(\\[\u{2013}\u{2014}])\"", with: "$1\u{201C}", options: .regularExpression)
+        t = t.replacingOccurrences(of: "\"", with: "\u{201D}")
+        t = t.replacingOccurrences(of: "(^|[\\s(\\[\u{201C}])'(?=\\p{L})", with: "$1\u{2018}", options: .regularExpression)
+        return t.replacingOccurrences(of: "'", with: "\u{2019}")
+    }
     /// up to n characters, cut at a whole sentence (16.4: prose)
     static func cut(_ s: String, _ n: Int) -> String {
         guard s.count > n else { return s }
@@ -2517,7 +2529,7 @@ private struct PageLayer: View {
                     top(key, L: L)
                 }
                 marking(key)
-                if let f = page.facts, !f.prose.isEmpty { PageOpening(text: f.prose).id(f.prose) }
+                if let f = page.facts, !f.prose.isEmpty { PageOpening(text: PlacePageState.curled(f.prose)).id(f.prose) }
                 if let f = page.facts, !f.rows.isEmpty { factsGrid(f.rows) }
                 // (a card with the page's own top photo goes to the row's end, so the row opens on something new: Japan's
                 // first card was the same Mount Fuji photo as right above it, 26 Nov walk)
