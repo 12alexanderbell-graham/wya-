@@ -379,6 +379,10 @@ final class TownIndex {
         return n
     }
     @ObservationIgnored private var beyond: [String: Int] = [:]
+    /// a country's towns as points with their people (for what a region's outline holds)
+    func points(in cc: String) -> [(id: String, lat: Double, lon: Double, people: Int)] {
+        (byCC[cc.lowercased()] ?? []).map { let h = rows[$0].hit; return (id: h.id, lat: h.lat, lon: h.lon, people: h.people) }
+    }
     /// the town is its first-level division: under 15% of its own people live in the division beyond 25 km of it
     func isItsDivision(_ t: Hit) -> Bool { t.people > 0 && Double(peopleBeyond(t)) < 0.15 * Double(t.people) }
 

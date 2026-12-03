@@ -190,3 +190,70 @@ nonisolated final class RegionCatalog: @unchecked Sendable {
     /// where a level's file is on the data server
     static func path(_ key: String) -> String { "native/regions/\(key).wyar" }
 }
+
+/// WHAT A REGION HOLDS, from its outline in the country's file: its area in km², and how many people of the country's
+/// towns live inside it more than 25 km from the town it is named for. Read once in the background, kept, and watched
+/// (a search row read before it came is drawn again with it). How the search tells a city's own council area (the
+/// City of Sydney, 25 km², for a city of 5.4 million) and a province of many towns (Madrid's, 8,000 km²) from the city
+/// the region is named for, 3 Dec.
+@MainActor
+@Observable
+final class RegionAreas {
+    static let shared = RegionAreas()
+    struct Facts: Sendable { let km2: Double; let beyond: Int }
+    private(set) var facts: [String: Facts] = [:]
+    @ObservationIgnored private var asked: Set<String> = []
+    /// what it holds around that town, or nil until it has come (asked for the first time it is wanted)
+    func facts(_ place: String, row: Int, id: String, around t: TownIndex.Hit) -> Facts? {
+        let k = "\(place.lowercased())-\(row)|\(id)|\(t.id)"
+        if let f = facts[k] { return f }
+        guard asked.insert(k).inserted else { return nil }
+        let p = place.lowercased(), lat = t.lat, lon = t.lon, me = t.id
+        let towns = TownIndex.shared.points(in: t.file).filter { $0.id != me }
+        Task.detached(priority: .utility) {
+            guard let file = await RegionCatalog.shared.fetch(p, row: row) else { return }
+            let rings = file.units.filter { $0.id == id || $0.code == id }.flatMap(\.rings)
+            let km2 = rings.reduce(0) { $0 + abs(Self.ringArea($1)) }
+            let cosLat = cos(lat * .pi / 180)
+            var beyond = 0
+            for x in towns {
+                let dy = (x.lat - lat) * 111, dx = (x.lon - lon) * 111 * cosLat
+                guard dx * dx + dy * dy > 25 * 25, Self.inside(x.lon, x.lat, rings) else { continue }
+                beyond += x.people
+            }
+            let f = Facts(km2: km2, beyond: beyond)
+            await MainActor.run {
+                RegionAreas.shared.facts[k] = f
+                #if DEBUG
+                NSLog("wya region facts %@ %.1f km2, %d beyond 25 km", k, km2, beyond)
+                #endif
+            }
+        }
+        return nil
+    }
+    /// a point inside the rings (even-odd: a hole's ring takes it out again)
+    nonisolated static func inside(_ x: Double, _ y: Double, _ rings: [[SIMD2<Double>]]) -> Bool {
+        var c = false
+        for r in rings where r.count > 2 {
+            var j = r.count - 1
+            for i in r.indices {
+                let a = r[i], b = r[j]
+                if (a.y > y) != (b.y > y), x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x { c.toggle() }
+                j = i
+            }
+        }
+        return c
+    }
+    /// a ring's area in km² (longitude and latitude laid flat at its own latitude: a region is small beside the Earth)
+    nonisolated static func ringArea(_ r: [SIMD2<Double>]) -> Double {
+        guard r.count > 2 else { return 0 }
+        let lat0 = r.reduce(0) { $0 + $1.y } / Double(r.count)
+        let kx = 111.32 * cos(lat0 * .pi / 180), ky = 110.57
+        var s = 0.0
+        for i in r.indices {
+            let a = r[i], b = r[(i + 1) % r.count]
+            s += (a.x * kx) * (b.y * ky) - (b.x * kx) * (a.y * ky)
+        }
+        return s / 2
+    }
+}

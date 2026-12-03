@@ -1728,10 +1728,17 @@ struct SearchResults: View {
         NSLog("wya searchnames %@", names.joined(separator: " ; "))
         #endif
     }
-    /// A REGION OF A TOWN'S NAME IS THAT TOWN: below the first level always (a municipality, a département, a city
+    /// A REGION OF A TOWN'S NAME IS THAT TOWN: below the first level (a municipality, a département, a city
     /// region); at the first level only where hardly anyone in it lives beyond 25 km of the town (Prague, Berlin, Seoul
     /// are their regions; the Lisbon District and Madrid's Comunidad are not, 3 Dec)
+    /// (and, its outline read, at any level: never one far too small to hold the town's people, more than 60,000 to the
+    /// km², 3 Dec: "sydney" led with the City of Sydney, the council of 25 km² at its heart, for the city of 5.4 million;
+    /// Paris is 20,000 to the km², Manila 44,000, each its own region. Nor one where 15% as many again live more than
+    /// 25 km out: "madrid" led with the province, 8,000 km² of towns)
     static func regionIsTown(_ r: RegionIndex.Hit, _ t: TownIndex.Hit) -> Bool {
+        if t.people >= 300_000, let f = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t), f.km2 > 0 {
+            return Double(t.people) / f.km2 <= 60_000 && Double(f.beyond) < 0.15 * Double(t.people)
+        }
         guard r.row == RegionCatalog.shared.first(r.place.lowercased())?.row else { return true }
         return TownIndex.shared.isItsDivision(t)
     }
