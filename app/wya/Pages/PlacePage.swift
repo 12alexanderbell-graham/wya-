@@ -729,7 +729,13 @@ extension PlacePageState.OnePage {
                 return r2
             }
             // (a city's stand-in, where its region took none: another town's of that region, Sokhumi's in Abkhazia)
-            let standIn = Dictionary(out.regions.map { (fold($0.name), $0.photo.isEmpty ? (borrow($0) ?? "") : $0.photo) }) { a, _ in a }
+            // (never the photo a region row above already shows, 3 Dec: Peru's Trujillo stood with La Libertad
+            // Department's very lake, two rows one picture; with none, its letter)
+            let shownAbove = Set(out.regions.prefix(PlacePageState.rowsFirst).map(\.photo).filter { !$0.isEmpty })
+            let standIn = Dictionary(out.regions.map { r -> (String, String) in
+                let f = r.photo.isEmpty ? (borrow(r) ?? "") : r.photo
+                return (fold(r.name), shownAbove.contains(f) ? "" : f)
+            }) { a, _ in a }
             // (a city with no photo of its own: its region's, shown if no sight is near it either; Sokhumi stood as an
             // empty space among Georgia's pictured cities, 2 Dec)
             out.cities = out.cities.map { c in
@@ -2316,6 +2322,17 @@ extension PlacePageState {
                 return String(head[..<r.lowerBound])
             }
         }
+        // (then, past half the line, before the phrase that says where or when; never right after a word ending in
+        // -ed, which needs the phrase that follows it)
+        for sep in [" in ", " on ", " off ", " from ", " along ", " during ", " serving ", " between ", " traditionally ", " and "] {
+            var end = head.endIndex
+            while let r = head.range(of: sep, options: .backwards, range: head.startIndex ..< end),
+                  head.distance(from: head.startIndex, to: r.lowerBound) >= n / 2 {
+                let before = String(head[..<r.lowerBound])
+                if !before.hasSuffix("ed") { return before }
+                end = r.lowerBound
+            }
+        }
         return brief(s, n)
     }
     /// A ROW'S LINE CUT TO WHAT TWO LINES HOLD, AT A SENTENCE OR A WORD (the row cut it itself, in the middle of a
@@ -3180,8 +3197,11 @@ private struct InsideList: View {
                 let own = again && PlacePageState.sightNear(r, cc: country) != nil ? "" : r.photo
                 let thing = !own.isEmpty ? "" : r.key.kind == .town ? (PlacePageState.sightNear(r, cc: country) ?? "")
                     : r.key.kind == .region ? (PlacePageState.sightIn(r, cc: country) ?? "") : ""
+                // (and with none of those: its first letter on the clear glass, as Activities and a list's thing with no
+                // place, 3 Dec: Peru's Piura Department stood as an empty space, no sight in it and its towns' photos
+                // shown in Cities below)
                 SetPlaceThumb(own: own.isEmpty && thing.isEmpty ? r.near : own, thing: thing,
-                              cc: country, flag: false)
+                              cc: country, flag: false, letter: r.name)
             }
             VStack(alignment: .leading, spacing: 1) {
                 // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov)
