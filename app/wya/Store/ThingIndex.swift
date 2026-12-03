@@ -274,11 +274,17 @@ final class ThingIndex {
         let key = "\(Int((lat * 100).rounded()))|\(Int((lon * 100).rounded()))"
         if let c = bestNear[key] { return c }
         let dLat = km / 111, dLon = km / (111 * max(0.2, cos(lat * .pi / 180)))
+        // (within the distance, not its square's corners, 3 Dec: "bonn" listed the Augustusburg and Falkenlust Palaces,
+        // 17 km off in Brühl, another town, as Bonn's sight; Bonn's own came next)
+        let within = { (h: Hit) -> Bool in
+            let y = (h.lat - lat) / dLat, x = (h.lon - lon) / dLon
+            return x * x + y * y <= 1
+        }
         var out: [Hit] = [], ids = Set<String>()
         // (the best known first; a city with none of those, Dubai, takes the next best: the Burj Khalifa)
         for fame in [3, 2] where out.isEmpty {
             for r in rows where !r.alt && r.hit.fame >= fame && (1 ... 6).contains(r.hit.kind)
-                && abs(r.hit.lat - lat) <= dLat && abs(r.hit.lon - lon) <= dLon && !Self.school(r.folded) && ids.insert(r.hit.id).inserted {
+                && abs(r.hit.lat - lat) <= dLat && abs(r.hit.lon - lon) <= dLon && within(r.hit) && !Self.school(r.folded) && ids.insert(r.hit.id).inserted {
                 out.append(r.hit)
                 if out.count == count { break }
             }
