@@ -1107,7 +1107,10 @@ extension PlacePageState.OnePage {
             else { return false }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
+            // (a small town's view too: a known mountain or lake within 12 km, 3 Dec walk: Hallstatt's
+            // had its museum and ossuary and not the Dachstein over it; a city's landmarks stay a suburb's own city's)
             return dx * dx + dy * dy <= reach * reach
+                || (reach < 12 && dx * dx + dy * dy <= 144 && o.fame >= 2 && ["mountain", "water"].contains(o.kindName))
         }
         // (as well known, the sights file's own order, as a region's)
         .sorted { a, b in
@@ -1135,12 +1138,18 @@ extension PlacePageState.OnePage {
         .prefix(8)
         let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
         var seen = Set(picks.map(\.id))
+        // (in no thing of this country's: the Matterhorn and Mont Blanc are Italy's things, and Zermatt's and Chamonix's
+        // pages left them out as some country's)
+        let mine = Set((ThingStore.shared.things(cc) ?? []).map(\.id))
         let extra = ["peaks", "famouslakes", "famousislands", "parks", "landmarks"].flatMap { id in
             (CollectionStore.shared.collection(id)?.items ?? []).filter { i in
                 guard i.fame == 3, !i.photo.isEmpty else { return false }
                 let p = EqualEarth.unproject(SIMD2(Double(i.at.x), Double(i.at.y)))
                 let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
-                return dx * dx + dy * dy <= reach * reach && PlacePageState.photo(i.photo) != nil && ThingStore.shared.thing("wd:" + i.id) == nil
+                // (a peak, lake or park within 12 km of a small town is its view: Zermatt's Matterhorn, 8.6 km off, and
+                // Chamonix's Mont Blanc, 3 Dec walk, both pages had no highlights at all)
+                let far = id == "landmarks" || id == "famousislands" ? reach : max(reach, 12)
+                return dx * dx + dy * dy <= far * far && PlacePageState.photo(i.photo) != nil && !mine.contains(i.id)
             }
         }.filter { seen.insert($0.id).inserted }
         // ONE CARD A PLACE (3 Dec walk: New York's second was Liberty Island, the statue's own island, right after the
@@ -1161,6 +1170,16 @@ extension PlacePageState.OnePage {
                 let dy = (q.lat - p.lat) * 111.2, dx = (q.lon - p.lon) * 111.2 * cos(p.lat * .pi / 180)
                 return dx * dx + dy * dy <= 1 && !words(k.name).isDisjoint(with: w)
             }
+        }
+        // (the nearest two: the sets are in their own order, the peaks by height, and Zermatt's were the Dom and the
+        // Weisshorn before the Matterhorn, nearer than both)
+        .sorted { a, b in
+            func d(_ i: CollectionStore.Item) -> Double {
+                let p = EqualEarth.unproject(SIMD2(Double(i.at.x), Double(i.at.y)))
+                let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
+                return dx * dx + dy * dy
+            }
+            return d(a) < d(b)
         }
         .prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
             let name: String = i.name.prefix(1).uppercased() + i.name.dropFirst()
