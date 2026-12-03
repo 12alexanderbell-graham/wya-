@@ -2226,14 +2226,17 @@ struct SearchResults: View {
         return all.contains { $0.key != k && $0.file == h.file && $0.name == h.name }
     }
     /// the town a thing stands in or by (within 30 km) with its region, found once per thing
-    private static var townsOf: [String: String] = [:]
+    private static var townsOf: [String: TownIndex.Hit?] = [:]
     private static func townOf(_ h: ThingIndex.Hit) -> String? {
-        if let t = townsOf[h.id] { return t.isEmpty ? nil : t }
         guard TownIndex.shared.ready else { return nil }
+        // (the town is kept, its region named each time: in English once the country's outlines are read, as a town's
+        // own row says it; Frauenkirche read "Dresden, Sachsen" beside towns saying Saxony, 3 Dec)
+        let town: TownIndex.Hit?
+        if let t = townsOf[h.id] { town = t } else { town = TownIndex.shared.nearest(lat: h.lat, lon: h.lon, km: 30); townsOf[h.id] = town }
+        guard let town else { return nil }
         // (with its region: two of them stand in Paris, Texas and Paris, Tennessee)
-        let t = TownIndex.shared.nearest(lat: h.lat, lon: h.lon, km: 30).map { $0.region.isEmpty ? $0.name : "\($0.name), \($0.region)" } ?? ""
-        townsOf[h.id] = t
-        return t.isEmpty ? nil : t
+        let region = TownIndex.shared.regionName(town.region, cc: town.file)
+        return region.isEmpty ? town.name : "\(town.name), \(region)"
     }
 
     private func thingRow(_ h: ThingIndex.Hit?, twin: Bool = false) -> some View {
