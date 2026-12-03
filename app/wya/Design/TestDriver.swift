@@ -1152,7 +1152,9 @@ final class TestDriver {
                 case "townpage":
                     TownIndex.shared.load()
                     for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
-                    if let m = map, let t = TownIndex.shared.hits(p.dropFirst().joined(separator: " "), open: nil).first {
+                    // (townpage queenstown @nz: the first found in that country)
+                    let words = p.dropFirst().filter { !$0.hasPrefix("@") }, inCC = p.first { $0.hasPrefix("@") }.map { String($0.dropFirst()).lowercased() }
+                    if let m = map, let t = TownIndex.shared.hits(words.joined(separator: " "), open: inCC).first(where: { inCC == nil || $0.file.lowercased() == inCC }) {
                         let country = m.world?.placeIndex[t.file].map { m.world!.places[$0].n } ?? ""
                         PlacePageState.shared.open(PlaceKey(.town, t.id), name: t.name, what: "Town in \(t.region), \(country)",
                                                    country: t.file, from: CGRect(x: 200, y: 400, width: 44, height: 44))

@@ -379,7 +379,8 @@ extension PlacePageState.OnePage {
         // (as well known, a sports ground after the sights, then the nearest, as the other cards)
         .sorted { a, b in
             let sa = PlacePageState.isStudy(a.0.name), sb = PlacePageState.isStudy(b.0.name)
-            let va = PlacePageState.isVenue(a.0.name, a.0.line), vb = PlacePageState.isVenue(b.0.name, b.0.line)
+            let va = PlacePageState.isVenue(a.0.name, a.0.line) || PlacePageState.isEatery(a.0.line),
+                vb = PlacePageState.isVenue(b.0.name, b.0.line) || PlacePageState.isEatery(b.0.line)
             return sa != sb ? !sa : va != vb ? !va : a.0.fame != b.0.fame ? a.0.fame > b.0.fame : a.1 < b.1
         }
         // (a lesser thing within 300 m of a better known card is most often a part of it)
@@ -1161,7 +1162,8 @@ extension PlacePageState.OnePage {
         // (as well known, the sights file's own order, as a region's)
         .sorted { a, b in
             let sa = PlacePageState.isStudy(a.element.name), sb = PlacePageState.isStudy(b.element.name)
-            let va = PlacePageState.isVenue(a.element.name, a.element.line), vb = PlacePageState.isVenue(b.element.name, b.element.line)
+            let va = PlacePageState.isVenue(a.element.name, a.element.line) || PlacePageState.isEatery(a.element.line),
+                vb = PlacePageState.isVenue(b.element.name, b.element.line) || PlacePageState.isEatery(b.element.line)
             return sa != sb ? !sa : va != vb ? !va : a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset
         }
         .map(\.element)
@@ -1271,6 +1273,14 @@ extension PlacePageState.OnePage {
         }
         // (its highlights, 5 km round it as a smaller city's, and its photo the first of them's: Hallstatt, Positano and Zermatt opened bare)
         out.highlights = await nearHighlights(cc, lat: t.lat, lon: t.lon, reach: 5)
+        // (and its guide's things to see and do, as a bigger town's: Banff's guide lists 132, Göreme's its open-air
+        // museum, and their pages had no Activities)
+        let reach = (lat: t.lat, lon: t.lon, km: 5.0)
+        ThingStore.shared.load(cc)
+        for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        let things = ThingStore.shared.things(cc) ?? []
+        out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: t.name, near: reach, others: TownIndex.shared.otherNames(id)),
+                                                                          things: things, perTown: .max, near: reach), things: things)
         if out.photo == nil { out.photo = await PlacePageState.wikipediaPhoto(wd: nil, name: t.name, lat: t.lat, lon: t.lon, within: [t.region, PlacePageState.countryName(cc)]) }
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
         guard key.id == id, !out.rows.isEmpty || !out.prose.isEmpty else { return }
@@ -1673,6 +1683,13 @@ extension PlacePageState {
         let used = Set(top.map(\.i))
         return lead + later + acts.enumerated().filter { !used.contains($0.offset) }.map(\.element)
     }
+    /// a place to eat or drink by its line (a burger restaurant, a pub): after a town's other sights, as a stadium
+    /// is; a famous café still comes, later
+    nonisolated static func isEatery(_ line: String) -> Bool {
+        let l = line.prefix(1).lowercased() + line.dropFirst()
+        return matches(eateryRx, l)
+    }
+    nonisolated private static let eateryRx = try! NSRegularExpression(pattern: #"^([a-z-]+ ){0,2}(restaurant|café|cafe|coffeehouse|bakery|pub|bar|nightclub|diner|pizzeria|steakhouse)\b"#)
 
     /// a sports ground (its name or Wikidata's line says so): as well known as a cathedral it still comes after it,
     /// as a sight to travel for A LIST OF THINGS TO DO IN A TRAVELLER'S ORDER: each venue six places further down,
@@ -1782,7 +1799,9 @@ extension PlacePageState {
             return byCity.keys.filter { $0 != town && (ownName($0) || parent[$0].map(ownName) == true) }.compactMap { c -> (String, Double)? in
                 let pts = (byCity[c] ?? []).compactMap { ($0["ll"] as? [NSNumber]).flatMap { $0.count == 2 ? ($0[0].doubleValue, $0[1].doubleValue) : nil } }
                 guard !pts.isEmpty else { return nil }
-                let la = pts.map(\.0).reduce(0, +) / Double(pts.count), lo = pts.map(\.1).reduce(0, +) / Double(pts.count)
+                // (the middle one, not the average: one listing of Queenstown's guide stands at 45° north, its sign
+                // lost, and took the average 346 km off)
+                let la = pts.map(\.0).sorted()[pts.count / 2], lo = pts.map(\.1).sorted()[pts.count / 2]
                 let dy = (la - near.lat) * 111.2, dx = (lo - near.lon) * 111.2 * cos(near.lat * .pi / 180)
                 let km = (dx * dx + dy * dy).squareRoot()
                 return km <= near.km ? (c, km) : nil
