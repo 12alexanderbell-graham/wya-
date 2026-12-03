@@ -1721,12 +1721,38 @@ extension PlacePageState {
             return (fold(n), p, ll[0].doubleValue, ll[1].doubleValue)
         }
         guard !big.isEmpty else { return all }
+        // a capital that is its own region (Mexico City, Hanoi, Kuala Lumpur): its region's region is the city itself
+        let capitals: [(r: String, p: Double, lat: Double, lon: Double)] = all.compactMap { t in
+            guard (t["fc"] as? String) == "PPLC", let n = t["n"] as? String, let r = t["r"] as? String, fold(r) == fold(n),
+                  let p = (t["p"] as? NSNumber)?.doubleValue, let ll = t["ll"] as? [NSNumber], ll.count == 2 else { return nil }
+            return (r, p, ll[0].doubleValue, ll[1].doubleValue)
+        }
+        let km = { (lat: Double, lon: Double, bLat: Double, bLon: Double) -> Double in
+            let dy = (lat - bLat) * 111.2, dx = (lon - bLon) * 111.2 * cos(bLat * .pi / 180)
+            return (dx * dx + dy * dy).squareRoot()
+        }
         return all.filter { t in
             guard let n = t["n"] as? String else { return true }
             let f = fold(n)
             if big.contains(where: { b in
                 f != b.n && f.hasPrefix(b.n + " ") && f.dropFirst(b.n.count + 1).first?.isNumber == true
             }) { return false }
+            // A BOROUGH BY ITS OTHER NAMES (Mexico's fourth city was Iztapalapa, a borough of Mexico City,
+            // with Gustavo A. Madero and Coyoacán further down): a place that another of its names calls a borough,
+            // district or ward ("Delegación Iztapalapa", "Khet Bang Khae", "Ota-ku", "Borough of Brooklyn"), next to a
+            // city at least twice its size; or a plain place inside a capital that is its own region, within 12 km of
+            // its middle and a quarter of its size or less (Coyoacán, Hanoi's wards). A city of its own beside a
+            // bigger one (Niterói, Guarulhos, Omdurman, Amadora) has neither.
+            let fc = t["fc"] as? String ?? ""
+            if !["PPLA", "PPLC"].contains(fc), let ll = t["ll"] as? [NSNumber], ll.count == 2 {
+                let p = (t["p"] as? NSNumber)?.doubleValue ?? 0
+                let lat = ll[0].doubleValue, lon = ll[1].doubleValue
+                if let re = districtName, let alts = t["alt"] as? [String],
+                   alts.contains(where: { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }),
+                   big.contains(where: { $0.n != f && $0.p >= p * 2 && km(lat, lon, $0.lat, $0.lon) < 20 }) { return false }
+                if fc == "PPL", let r = t["r"] as? String,
+                   capitals.contains(where: { $0.r == r && $0.p >= p * 4 && km(lat, lon, $0.lat, $0.lon) < 12 }) { return false }
+            }
             if (t["fc"] as? String) == "PPL", let p = (t["p"] as? NSNumber)?.doubleValue,
                let ll = t["ll"] as? [NSNumber], ll.count == 2 {
                 let lat = ll[0].doubleValue, lon = ll[1].doubleValue
@@ -1740,6 +1766,9 @@ extension PlacePageState {
             return true
         }
     }
+    nonisolated private static let districtName = try? NSRegularExpression(
+        pattern: "^(delegaci[oó]n|alcald[ií]a|distrito|district|bezirk|borough|arrondissement|khet)( de| of| du| d')? \\S|\\S (district|rajons|rayon|район|borough|bezirk|ward)$|^[A-Za-zÀ-ž]+-ku$",
+        options: [.caseInsensitive])
     /// a part of a city, or a place that was (GeoNames' PPLX, PPLH, PPLQ, PPLW), not a city of its own: Quarto
     /// Oggiaro, a district of Milan, stood third among Lombardy's cities
     nonisolated static func notACity(_ t: [String: Any]) -> Bool {
