@@ -948,7 +948,7 @@ extension PlacePageState.OnePage {
             ThingStore.shared.load(cc)
             for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
             let things = ThingStore.shared.things(cc) ?? []
-            out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: n, near: near),
+            out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: n, near: near, others: TownIndex.shared.otherNames(id)),
                                                                               things: things, perTown: .max, near: near), things: things)
         }
         // its photo (Wikidata's image of the place with this GeoNames id) and its opening words (its Wikivoyage
@@ -1281,7 +1281,8 @@ extension PlacePageState {
         return t.trimmingCharacters(in: .whitespaces)
     }
 
-    static func activities(_ cc: String, town: String?, first: [String] = [], near: (lat: Double, lon: Double, km: Double)? = nil) async -> [Activity] {
+    static func activities(_ cc: String, town: String?, first: [String] = [], near: (lat: Double, lon: Double, km: Double)? = nil,
+                           others: [String] = []) async -> [Activity] {
         // (kept once worked out, beside the listings file's own size: the same file gives the same rows)
         let key = firstKey(first)
         let keep = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -1302,7 +1303,18 @@ extension PlacePageState {
         }
         var things: Data?
         if case .ok(let td) = await Servers.data.file(ThingStore.file(cc)) { things = td }
-        let rows = await Task.detached(priority: .userInitiated) { Self.activityRows(d, things, town: town, first: first, near: near) }.value
+        // (a town's: which guide each guide is filed under, from the guide index, so only its own count)
+        var parent: [String: String] = [:]
+        if town != nil {
+            for file in cc == "gb" ? ["gb", "gb-eng", "gb-sct", "gb-wls", "gb-nir"] : [cc] {
+                guard case .ok(let pd) = await Servers.data.file("placeindex/\(file).json"),
+                      let rows = try? JSONSerialization.jsonObject(with: pd) as? [[Any]] else { continue }
+                for r in rows where r.count >= 3 { if let t = r[0] as? String, let p = r[2] as? String { parent[t] = p } }
+            }
+        }
+        let rows = await Task.detached(priority: .userInitiated) { [parent] in
+            Self.activityRows(d, things, town: town, first: first, near: near, others: others, parent: parent)
+        }.value
         let out = Self.settled(rows.map { Self.activity($0.name, line: $0.line, wd: $0.wd) })
         // (kept only when worked out whole: ranked by the things file, the spellings checked; a list made without
         // them was kept for good)
@@ -1482,7 +1494,8 @@ extension PlacePageState {
 
     /// the activities' rows (name as the source writes it, cleaned; its Wikidata id; its line), in their order
     nonisolated static func activityRows(_ d: Data, _ things: Data?, town: String?, first: [String],
-                                         near: (lat: Double, lon: Double, km: Double)? = nil) -> [(name: String, wd: String?, line: String)] {
+                                         near: (lat: Double, lon: Double, km: Double)? = nil, others: [String] = [],
+                                         parent: [String: String] = [:]) -> [(name: String, wd: String?, line: String)] {
         guard let all = try? JSONSerialization.jsonObject(with: d) as? [String: [[String: Any]]] else { return [] }
         // the country's things: Wikidata id -> (fame, place in the file)
         var fame: [String: (fame: Int, at: Int)] = [:]
@@ -1516,9 +1529,18 @@ extension PlacePageState {
         let wideOnes = town == nil ? Set(rest.filter { wide(byCity[$0] ?? []) }) : []
         // (a town's own guide, then the guides whose listings' middle lies within its reach, the nearest first:
         // Brooklyn's and Manhattan's for New York)
+        // ONLY THE TOWN'S OWN: a guide within reach counts when it is the town's own under another name (its other
+        // names, its name with "City", or its name followed by a comma), or when the guide index files it under the
+        // town (a borough under its city). A neighbouring city's guide, a topic or a route does not count.
+        let ownName = { (c: String) -> Bool in
+            guard let town else { return false }
+            let f = c.townFolded, n = town.townFolded
+            let base = f.components(separatedBy: " (").first ?? f
+            return f == n || base == n || base == n + " city" || f.hasPrefix(n + ", ") || others.contains(base)
+        }
         let around: [String] = {
             guard let town, let near else { return [] }
-            return byCity.keys.filter { $0 != town }.compactMap { c -> (String, Double)? in
+            return byCity.keys.filter { $0 != town && (ownName($0) || parent[$0].map(ownName) == true) }.compactMap { c -> (String, Double)? in
                 let pts = (byCity[c] ?? []).compactMap { ($0["ll"] as? [NSNumber]).flatMap { $0.count == 2 ? ($0[0].doubleValue, $0[1].doubleValue) : nil } }
                 guard !pts.isEmpty else { return nil }
                 let la = pts.map(\.0).reduce(0, +) / Double(pts.count), lo = pts.map(\.1).reduce(0, +) / Double(pts.count)
