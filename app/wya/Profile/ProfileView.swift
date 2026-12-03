@@ -580,8 +580,9 @@ struct ProfileWater: View {
         }
         .onChange(of: fits, initial: true) { was, f in
             guard shown != f else { return }
-            // (the tab opening: the numbers are simply there; the water pulled: they roll out and in at its edge)
-            if was == f || water.tabSwitching { shown = f }
+            // (the tab opening, or a page going and coming back: the numbers are simply there; the water pulled: they roll
+            // out and in at its edge)
+            if was == f || water.tabSwitching || edit.pageMoving { withTransaction(Transaction(animation: nil)) { shown = f } }
             else { withAnimation(f ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { shown = f } }
         }
         // (counted again when your marks change, and when the map's own count does: the Count setting, the borders)

@@ -40,10 +40,16 @@ final class ProfileEdit {
     /// a page pushed inside Settings ("sources"), nil for Settings' own list
     var settingsPage: String?
 
+    /// when a page (Stats, Badges, Settings) last went or came back: the numbers it covers are simply there or gone, as
+    /// on a tab's opening, never rolled out and in again (nothing changed while the page was up)
+    @ObservationIgnored var pageMovedAt: CFTimeInterval = 0
+    var pageMoving: Bool { CACurrentMediaTime() - pageMovedAt < 0.9 }
+
     func open(_ s: Sheet, water: Water) {
         field = nil
         searching = false
         if s.page {
+            pageMovedAt = CACurrentMediaTime()
             withAnimation(Motion.chrome) { sheet = s }
             water.go(.closed)
             return
@@ -55,7 +61,8 @@ final class ProfileEdit {
     }
     /// the sheet put away; `move: false` when the water has already gone down by itself
     func close(water: Water, move: Bool = true) {
-        guard sheet != nil else { return }
+        guard let was = sheet else { return }
+        if was.page { pageMovedAt = CACurrentMediaTime() }
         sheet = nil
         searching = false
         query = ""
