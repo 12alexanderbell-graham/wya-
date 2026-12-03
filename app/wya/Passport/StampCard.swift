@@ -207,7 +207,8 @@ struct StampCard: View {
         if let i = card.place, let w = map.world {
             let L = water.layout
             let waterTop = water.form().top
-            let g = Geometry(L: L, sheetTop: card.heldTop ?? card.goingTop ?? waterTop)
+            // (over Apple's map the card stands clear of its credit, as a region's card: RegionCard.lift)
+            let g = Geometry(L: L, sheetTop: (card.heldTop ?? card.goingTop ?? waterTop) - RegionCard.lift(map))
             // A4.8: the water rising from where it was to the book's bottom edge takes Details | Verify? into their
             // edge points on that edge (r 0 to 1): centre up 34 pt, scale 1 - r; their bottom never under the water
             let bookBottom = g.mid.y + g.bookH / 2 + 28
@@ -308,6 +309,7 @@ struct StampCard: View {
             // (the card stays where it is at its own size, never shrinking: the rising water goes over it, its top,
             // the name and Stamped | Wishlist, still showing above the water at 50%; F50, F60)
             .modifier(ArcPlace(t: p, from: card.at, ctrl: ctrl, to: c))
+            .animation(Motion.quick, value: map.onApple)
             // (in the screen's own space, after the card is placed: its wide button pairs never cut, and its fold away
             // under a rising water cut too)
             .mask(alignment: .top) { Rectangle().frame(height: max(0, waterTop)) }

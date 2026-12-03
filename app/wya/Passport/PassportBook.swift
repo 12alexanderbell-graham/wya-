@@ -96,7 +96,7 @@ struct PassportBook: View {
             let L = water.layout
             let room = L.room(sheetTop: water.form().top)
             let card = CardState.shared
-            let cg = card.place == nil ? nil : StampCard.Geometry(L: L, sheetTop: card.heldTop ?? card.goingTop ?? water.form().top)
+            let cg = card.place == nil ? nil : StampCard.Geometry(L: L, sheetTop: (card.heldTop ?? card.goingTop ?? water.form().top) - RegionCard.lift(map))
             let size = cg.map { CGSize(width: $0.bookW, height: $0.bookH) } ?? Self.size(L, sheetTop: water.form().top)
             let mid = cg.map { CGPoint(x: L.W / 2, y: $0.mid.y + 28) }
                 ?? CGPoint(x: L.W / 2, y: min(max(L.H / 2, room.lowerBound + size.height / 2),
