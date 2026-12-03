@@ -1462,10 +1462,22 @@ enum DetailsRegions {
         if let t = reading[cc] { return await t.value }
         guard let first = RegionCatalog.shared.first(cc) else { return nil }
         let row = first.row, name = first.level.many
-        let t = Task.detached(priority: .userInitiated) { () -> Entry? in
-            guard let f = RegionCatalog.shared.file(cc, row: row) else { return nil }
-            var seen = Set<String>(), out: [DetailsSheet.RegionChoice] = []
-            for u in f.units where seen.insert(u.id).inserted { out.append(DetailsSheet.RegionChoice(id: u.id, name: u.name, parent: u.parent)) }
+        let t = Task { () -> Entry? in
+            // (each named in English as the map, its card, search and the Stamped list name it, and stamped by that
+            // name as the map stamps it: Zanzibar's regions were Mjini Magharibi, Unguja North and Unguja South here,
+            // Zanzibar Urban/West, Zanzibar North and Zanzibar South & Central in search)
+            let names = Task { await RegionNames.load(cc) }
+            let raw = await Task.detached(priority: .userInitiated) { () -> [DetailsSheet.RegionChoice]? in
+                guard let f = RegionCatalog.shared.file(cc, row: row) else { return nil }
+                var seen = Set<String>(), out: [DetailsSheet.RegionChoice] = []
+                for u in f.units where seen.insert(u.id).inserted { out.append(DetailsSheet.RegionChoice(id: u.id, name: u.name, parent: u.parent)) }
+                return out
+            }.value
+            guard let raw else { return nil }
+            // (begun as the card opens, so this is mostly done; never held long for a server that does not answer)
+            for _ in 0 ..< 20 where !(RegionNames.settled(cc) && RegionIndex.shared.ready) { try? await Task.sleep(for: .milliseconds(100)) }
+            _ = names
+            let out = raw.map { DetailsSheet.RegionChoice(id: $0.id, name: RegionNames.english(cc, $0.name), parent: $0.parent) }
             return Entry(units: out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, row: row, name: name)
         }
         reading[cc] = t

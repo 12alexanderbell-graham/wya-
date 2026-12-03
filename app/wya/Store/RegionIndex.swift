@@ -241,6 +241,11 @@ enum RegionNames {
         }
         byCountry[c] = m
     }
+    /// a country's names read, or their reading over without them (nothing more will come by waiting)
+    static func settled(_ cc: String) -> Bool {
+        let c = cc.lowercased()
+        return byCountry[c] != nil || !store.asked.contains(c)
+    }
     /// its English name where its record has one, else the name as given
     static func english(_ cc: String, _ name: String) -> String {
         byCountry[cc.lowercased()]?[name.townFolded] ?? fixed[cc.lowercased()]?[name.townFolded]
