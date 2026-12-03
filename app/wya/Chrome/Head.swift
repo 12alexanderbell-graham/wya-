@@ -1761,6 +1761,9 @@ struct SearchResults: View {
         return made
     }
     private static func regionIsTownNow(_ r: RegionIndex.Hit, _ t: TownIndex.Hit) -> Bool {
+        // (never one that calls itself a province or other kind of the town's name: such a province with few people
+        // far from its city counted as the city, and the city had no row of its own; now the town has its row, first)
+        if namedFor(RegionNames.english(r.place, r.name), town: t.name) { return false }
         if t.people >= 300_000, let f = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t), f.km2 > 0 {
             return Double(t.people) / f.km2 <= 60_000 && Double(f.beyond) < 0.15 * Double(t.people)
         }
@@ -2102,9 +2105,7 @@ struct SearchResults: View {
         var country: [String] = countryNotes(h?.place)
         // (a first-level region in English, as its card says it: Andalusia, not Andalucía; its parent the same, 3 Dec)
         let first = h.flatMap { RegionCatalog.shared.first($0.place.lowercased())?.row }
-        // (but one that is the city of its name by the city's name: where a province is its city's council, the row
-        // names the city, not the province)
-        let name = h.map { !city && $0.row == first && RegionIndex.shared.ownName($0) ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
+        let name = h.map { $0.row == first && RegionIndex.shared.ownName($0) ? RegionNames.englishSoon($0.place, $0.name) : $0.name } ?? ""
         let parent = h.map { $0.parent.isEmpty ? "" : RegionNames.englishSoon($0.place, $0.parent) } ?? ""
         let named = twin && !parent.isEmpty ? name + ", " + parent : name
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
