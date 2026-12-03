@@ -289,14 +289,17 @@ extension PlacePageState.OnePage {
                 return dx * dx + dy * dy
             }
             let dn = d2(n)
-            if dn >= 4, let bigger = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 12).filter({ h in
+            // (only past a small town: Gatineau, a city of its own, kept the Canadian Museum of History from Ottawa)
+            if dn >= 4, n.people < 50_000, let bigger = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 12).filter({ h in
                 h.people >= max(1000, n.people * 3) && d2(h) <= min(dn * 4, 400) && (own.isEmpty || own.contains(h.file.lowercased()))
             }).max(by: { $0.people < $1.people }) { whereTown = bigger }
         }
         // (a near town its own line names comes before the nearest one, so the page never names two towns)
         do {
             let k = cos(ll.lat * .pi / 180)
-            if let named = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 12).first(where: { (h: TownIndex.Hit) -> Bool in
+            // (among the forty nearest: Ottawa's districts filled the twelve nearest the Canadian Museum of History, whose
+            // line says Gatineau)
+            if let named = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 40).first(where: { (h: TownIndex.Hit) -> Bool in
                 let dy: Double = (h.lat - ll.lat) * 111.2, dx: Double = (h.lon - ll.lon) * 111.2 * k
                 return dx * dx + dy * dy <= 1600 && h.name.count >= 4 && (own.isEmpty || own.contains(h.file.lowercased()))
                     && what.range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b",
