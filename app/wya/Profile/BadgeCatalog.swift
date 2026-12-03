@@ -390,12 +390,12 @@ nonisolated extension Badges {
         for (cc, r) in w.regions.sorted(by: { (w.places[$0.key]?.n ?? $0.key) < (w.places[$1.key]?.n ?? $1.key) }) {
             guard let p = w.places[cc] else { continue }
             let word = r.word.lowercased()
-            add("regions-" + cc, possessive(p.s) + " " + word, regionSteps(r.n),
+            add("regions-" + cc, possessive(p.n) + " " + word, regionSteps(r.n),
                 "\(r.word) of \(p.n) you have marked, out of \(grouped(r.n)).", family: "regions", place: cc)
         }
         for (cc, n) in w.towns.sorted(by: { (w.places[$0.key]?.n ?? $0.key) < (w.places[$1.key]?.n ?? $1.key) }) where n > 0 {
             guard let p = w.places[cc] else { continue }
-            add("towns-" + cc, "Towns of " + p.s, townSteps(n), "Towns of \(p.n) you have marked, out of \(grouped(n)).",
+            add("towns-" + cc, "Towns of " + p.n, townSteps(n), "Towns of \(p.n) you have marked, out of \(grouped(n)).",
                 family: "towns", place: cc)
         }
         for c in ["Europe", "Asia", "Africa", "North America", "South America", "Oceania"] {
@@ -406,7 +406,7 @@ nonisolated extension Badges {
         for (g, m) in groups {
             let ms = m.filter { w.places[$0] != nil }
             let n = ms.count
-            let names = ms.compactMap { w.places[$0]?.s }
+            let names = ms.compactMap { w.places[$0]?.n }
             let what = n <= 8 ? "Places you have stamped of these \(n): " + names.joined(separator: ", ") + "."
                 : "Places you have stamped of the \(n) in it."
             add(slug(g), g, setSteps(n), what, family: "groups")

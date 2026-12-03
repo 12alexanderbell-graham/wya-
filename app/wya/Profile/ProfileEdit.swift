@@ -430,7 +430,7 @@ struct ProfileBadgesList: View {
         let ms = BadgeForm.members(b) ?? []
         let mine = ProfileNumbers.shared.mine
         let book = BadgeArt.shared.world.flatMap { BadgeStore.shared.book($0) }
-        let names = ms.compactMap { cc in book?.world.places[cc].map { (cc, $0.s) } }.sorted { $0.1 < $1.1 }
+        let names = ms.compactMap { cc in book?.world.places[cc].map { (cc, $0.n) } }.sorted { $0.1 < $1.1 }
         return ScrollView {
             VStack(spacing: 0) {
                 BadgeLiveView(badge: b, size: min(width - 40, 300), hug: true)
