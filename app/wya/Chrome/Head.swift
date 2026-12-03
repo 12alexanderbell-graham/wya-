@@ -1866,11 +1866,18 @@ struct SearchResults: View {
         let both = Array((typed + full.filter { f in !typed.contains { $0.key == f.key } }).prefix(4))
         return both.isEmpty && near ? ThingIndex.shared.hits(q, open: open, near: true) : both
     }
-    /// a row's country words: the name people shorten it to where its whole name is long, in every row alike ( had no
-    /// country beside it: never fit, and one list had both forms)
+    /// a row's country words: its whole name, and the name people shorten it to only where the whole does not fit
+    /// (a short name is a last resort, never the first choice)
     private func countryNotes(_ id: String?) -> [String] {
         guard let id, let w = map.world, let i = w.placeIndex[id] ?? w.placeIndex[id.lowercased()] ?? w.placeIndex[id.uppercased()] else { return [] }
-        return [Self.shortCountry[id.lowercased()] ?? w.places[i].n]
+        let whole = w.places[i].n
+        guard let short = Self.shortCountry[id.lowercased()], short != whole else { return [whole] }
+        return [whole, short]
+    }
+    /// two or three countries' whole names first, then the shorter forms (manyNotes) where they do not fit
+    static func manyNotes(whole: [String], short: [String]) -> [String] {
+        let w = whole.count >= 2 && whole.count <= 3 && whole != short ? [whole.joined(separator: ", ")] : []
+        return w + manyNotes(short)
     }
     /// a row's words for a place in two countries or more, longest first, each a shorter form for a longer name: up to
     /// three named, past that the first two and how many more, then the first and how many more, then only how many.
@@ -2229,12 +2236,14 @@ struct SearchResults: View {
 
     private func thingRow(_ h: ThingIndex.Hit?, twin: Bool = false) -> some View {
         let named = { (cc: String) -> String? in map.world.flatMap { w in (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.places[$0].n } } }
-        let many = (h.map { Self.sharedBy($0.id) } ?? []).compactMap { cc in Self.shortCountry[cc.lowercased()] ?? named(cc) }.sorted()
+        let shared = h.map { Self.sharedBy($0.id) } ?? []
+        let many = shared.compactMap { cc in Self.shortCountry[cc.lowercased()] ?? named(cc) }.sorted()
+        let manyWhole = shared.compactMap { named($0) }.sorted()
         // (and a shorter form where the whole does not fit beside a long name:)
         // (a thing filed under a country it is not in says where it is: the Alps, filed under Hungary, read "Alps,
         // Hungary" with its flag, 26 Nov walk; only when none of its file's towns is within 60 km of it)
         let file = h.flatMap { Self.isArea($0.id) ? nil : Self.whereThing($0) }
-        var country: [String] = many.count >= 2 ? Self.manyNotes(many) : countryNotes(file)
+        var country: [String] = many.count >= 2 ? Self.manyNotes(whole: manyWhole, short: many) : countryNotes(file)
         // (a thing that is a country of the map itself, by its name, says whose it is, as the set's row does: the island
         // Greenland's row said nothing under the territory's)
         if many.count < 2, let h, let f = file, country.first == h.name, let s = Territories.sovereign[f.lowercased()] { country = countryNotes(s) }
@@ -2318,6 +2327,7 @@ struct SearchResults: View {
             cc = w.places[i].id
         }
         let two = ccs.count >= 2 ? ccs.compactMap { cc in Self.shortCountry[cc.lowercased()] ?? named(cc) }.sorted() : []
+        let twoWhole = ccs.count >= 2 ? ccs.compactMap { named($0) }.sorted() : []
         let country = two.count >= 4 ? two.prefix(2).joined(separator: ", ") + " and \(two.count - 2) more"
             : two.count >= 2 ? two.joined(separator: ", ") : cc.flatMap(named) ?? ""
         var itemNotes: [String] = []
@@ -2327,7 +2337,7 @@ struct SearchResults: View {
             if !r.isEmpty { itemNotes = [r] }
         } else if !country.isEmpty {
             // (and, shortest, how many: the Struve Geodetic Arc's ten had no room beside its name and said nothing, 3 Dec)
-            itemNotes = cc != nil ? countryNotes(cc) : Self.manyNotes(two)
+            itemNotes = cc != nil ? countryNotes(cc) : Self.manyNotes(whole: twoWhole, short: two)
         }
         // (a place that is a country of the map itself says whose it is, as its row in the set: the island Greenland's row
         // said nothing under the territory's, 3 Dec)
@@ -2581,8 +2591,15 @@ private struct ResultWords: View {
 
     var body: some View {
         let n = notes.filter { !$0.isEmpty && $0.caseInsensitiveCompare(name) != .orderedSame }
+        // (the next words a shortened country, "USA" for "United States of America": the whole name under the place's
+        // first, a short name only where even that does not fit)
+        let shortened = n.count > 1 && n[0] != n[1] && n[1].components(separatedBy: ", ").contains { part in
+            let name = part.components(separatedBy: " and ").first ?? part
+            return SearchResults.shortCountry.values.contains(name)
+        }
         ViewThatFits(in: .horizontal) {
             if n.count > 0 { line(n[0]) }
+            if shortened, type <= .large { under([n[0]]) }
             if n.count > 1 { line(n[1]) }
             if n.count > 2 { line(n[2]) }
             // A NAME TOO LONG TO SHARE ITS ROW (a university, an airport, a park: they said nothing of where they
