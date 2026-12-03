@@ -2582,6 +2582,9 @@ private struct PageLayer: View {
     /// how much taller the name and its line stand than one line each at the standard text size (a larger text size,
     /// a name on two lines): the photo's room grows by it, so the words grow down into the page, never up over the photo
     @State private var nameExtra: CGFloat = 0
+    /// the top photo's band under the status bar is dark, and the photo is still under the bar (StatusInk)
+    @State private var photoDark = false
+    @State private var photoUnderBar = true
     static let nameBase: CGFloat = {
         let t = UITraitCollection(preferredContentSizeCategory: .large)
         return UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: t).lineHeight + 12
@@ -2620,6 +2623,11 @@ private struct PageLayer: View {
                 .allowsHitTesting(top && page.p > 0.98)
                 .onAppear { groundRGB = Self.rgb(page.country); ground = groundRGB.map(Self.color) }
                 .onChange(of: page.country) { _, c in groundRGB = Self.rgb(c); ground = groundRGB.map(Self.color) }
+                // white clock over a dark photo, only for the top page at full size
+                .onChange(of: top && page.p > 0.98 && shown && photoDark && photoUnderBar, initial: true) { _, w in
+                    StatusInk.set(w, for: "\(ObjectIdentifier(page).hashValue)")
+                }
+                .onDisappear { StatusInk.set(false, for: "\(ObjectIdentifier(page).hashValue)") }
         }
     }
 
@@ -2638,6 +2646,9 @@ private struct PageLayer: View {
                         .frame(height: Self.heroH(L) + nameExtra + pull)
                         .overlay(alignment: .bottom) {
                             PagePhoto(url: u) { img in
+                                if let cg = img.cgImage {
+                                    photoDark = StatusInk.darkTop(cg, width: L.W, height: Self.heroH(L), band: L.safeTop)
+                                }
                                 // a town's or a thing's gradient is its photo's colour; a country's stays its flag's
                                 guard key.kind != .country, let cg = img.cgImage else { return }
                                 let c = Self.rgb(cg, photo: true)
@@ -2783,6 +2794,11 @@ private struct PageLayer: View {
             let r = v.rounded()
             if r != endBelow { endBelow = r }
         }
+        // (the photo goes up at two thirds of the page's pace and dissolves over its lower third: under the status bar
+        // until about there)
+        .onScrollGeometryChange(for: Bool.self, of: {
+            0.65 * ($0.contentOffset.y + $0.contentInsets.top) + L.safeTop < Self.heroH(L) * 0.62
+        }) { _, u in if u != photoUnderBar { photoUnderBar = u } }
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 4 }) { _, u in
             if u != under { withAnimation(Motion.quick) { under = u } }
         }
