@@ -1275,7 +1275,9 @@ extension PlacePageState {
                 t = before.count >= 60 || before.hasSuffix(".") ? before : String(after)
             }
         }
-        t = re(re(re(re(t, "\\[\\[|\\]\\]", ""), " {2,}", " "), " ([.,;:)])", "$1"), "\\( *\\)", "")
+        // (an empty bracket goes with the space before it, before the spaces are closed up: removed last, it left two
+        // spaces where it stood)
+        t = re(re(re(re(t, "\\[\\[|\\]\\]", ""), "\\s*\\( *\\)", ""), " {2,}", " "), " ([.,;:)])", "$1")
         return t.trimmingCharacters(in: .whitespaces)
     }
 
@@ -2266,6 +2268,8 @@ extension PlacePageState {
     /// Savoie"' in typewriter marks): a quote after a space or a bracket opens, any other closes; an apostrophe inside
     /// or after a word is the closing one. Only where it is drawn: the stored words stay as written, as they are matched
     nonisolated static func curled(_ s: String) -> String {
+        // (a hyphen standing between spaces is the writer's dash, typed on a keyboard without one)
+        let s = s.contains(" - ") ? s.replacingOccurrences(of: " - ", with: " \u{2013} ") : s
         guard s.contains("\"") || s.contains("'") else { return s }
         var t = s.replacingOccurrences(of: "(^|[\\s(\\[\u{2013}\u{2014}])\"", with: "$1\u{201C}", options: .regularExpression)
         t = t.replacingOccurrences(of: "\"", with: "\u{201D}")
