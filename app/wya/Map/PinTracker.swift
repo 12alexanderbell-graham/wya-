@@ -4,12 +4,16 @@ import CoreLocation
 /// PINS' TRACKING: with your location shared, where you go is drawn as pins on its own map,, at the precision you
 /// pick in Map settings: Exact (a new pin past 300 m), City (past 15 km) or About 100 km. Apple's significant-change
 /// and visit services do the watching, so it goes on with the app closed when the location is shared Always, and
-/// costs almost no battery. Off stops it at once.
+/// costs almost no battery. Exact also follows a walk through a city: those services wake only every few hundred
+/// metres to kilometres and at stops, so Exact adds the phone's own location stream (to 100 m, asked every 100 m,
+/// paused by iOS while you stand still, taken up again at the next change or visit). Off stops it at once.
 @MainActor
 final class PinTracker: NSObject, CLLocationManagerDelegate {
     static let shared = PinTracker()
     private let manager = CLLocationManager()
     private var mode = "off"
+    /// iOS paused Exact's stream (you stood still)
+    private var paused = false
     static let mapName = "Tracked"
     /// the tracked map is known by its id, so renaming it never makes a second one (it was found by its name; "been"
     /// is never a word in the app, so the old name is renamed once)
@@ -29,6 +33,7 @@ final class PinTracker: NSObject, CLLocationManagerDelegate {
     /// the setting followed (at launch and whenever it changes)
     func follow(_ m: String) {
         mode = m
+        if m != "exact" { walkStop() }
         guard m != "off" else {
             manager.stopMonitoringSignificantLocationChanges()
             manager.stopMonitoringVisits()
@@ -46,6 +51,23 @@ final class PinTracker: NSObject, CLLocationManagerDelegate {
         guard mode != "off", CLLocationManager.significantLocationChangeMonitoringAvailable() else { return }
         manager.startMonitoringSignificantLocationChanges()
         manager.startMonitoringVisits()
+        walk()
+    }
+
+    /// EXACT: the location stream that follows a walk, with the app closed too when the location is shared Always
+    private func walk() {
+        guard mode == "exact" else { return }
+        let s = manager.authorizationStatus
+        guard s == .authorizedAlways || s == .authorizedWhenInUse else { return }
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        manager.distanceFilter = 100
+        manager.activityType = .other
+        manager.allowsBackgroundLocationUpdates = s == .authorizedAlways
+        manager.startUpdatingLocation()
+    }
+    private func walkStop() {
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
     }
 
     /// the tracked map, made the first time something is tracked
@@ -78,12 +100,25 @@ final class PinTracker: NSObject, CLLocationManagerDelegate {
     }
     nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {
         let got = ls.map { ($0, $0.timestamp) }
-        Task { @MainActor in for (l, t) in got { self.took(l, when: t) } }
+        Task { @MainActor in
+            for (l, t) in got { self.took(l, when: t) }
+            // (the stream paused while you stood still: a significant change takes it up again)
+            if self.paused { self.paused = false; self.walk() }
+        }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didVisit v: CLVisit) {
         let l = CLLocation(coordinate: v.coordinate, altitude: 0, horizontalAccuracy: v.horizontalAccuracy, verticalAccuracy: -1, timestamp: v.arrivalDate)
         let when = v.arrivalDate == .distantPast ? Date() : v.arrivalDate
-        Task { @MainActor in self.took(l, when: when) }
+        Task { @MainActor in
+            self.took(l, when: when)
+            if self.paused { self.paused = false; self.walk() }
+        }
+    }
+    nonisolated func locationManagerDidPauseLocationUpdates(_ m: CLLocationManager) {
+        Task { @MainActor in self.paused = true }
+    }
+    nonisolated func locationManagerDidResumeLocationUpdates(_ m: CLLocationManager) {
+        Task { @MainActor in self.paused = false }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
 }
