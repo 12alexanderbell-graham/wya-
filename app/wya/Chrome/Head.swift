@@ -1505,7 +1505,10 @@ struct SearchResults: View {
                 }
             }
         }
-        .onChange(of: keys, initial: true) { old, new in update(to: new, first: old == new) }
+        // (the rows stay as they were while search closes: a sight picked turns the map to Places, whose search found
+        // more, and the closing list grew new rows on its way out; it opens again on what is found then)
+        .onChange(of: keys, initial: true) { old, new in if head.searching || old == new { update(to: new, first: old == new) } }
+        .onChange(of: head.searching) { _, on in if on { update(to: keys, first: true) } }
         // THE KEYBOARD'S SEARCH KEY: what the first row shown would do (its own rules had it open a town over the
         // country leading the list, a country with settings open, and nothing for a region or a)
         .onChange(of: head.submitAsked) { _, _ in
