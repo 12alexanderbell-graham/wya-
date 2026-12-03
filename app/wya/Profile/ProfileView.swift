@@ -511,7 +511,7 @@ struct ProfileWater: View {
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // (never drawn over the tabs)
-        .mask(alignment: .top) { Rectangle().frame(height: L.capsule.minY - 2) }
+        .softAboveTabs(L)
         .allowsHitTesting(false)
         // THE STAMPS NUMBER OPENS YOUR MAP, as you left it (each number opens what it counts; the stats and the badge
         // levels have no pages yet, so they take no tap)

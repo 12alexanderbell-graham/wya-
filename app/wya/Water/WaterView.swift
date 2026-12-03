@@ -293,7 +293,7 @@ struct SheetContent: View {
                     .frame(width: L.W, height: L.H, alignment: .top)
                     .modifier(RollThrough(phase: captionShown ? 0 : -1, slot: slot, cutY: L.capsule.minY - 2))
                     .clipShape(WaterShape(form: form))
-                    .mask(alignment: .top) { Rectangle().frame(height: L.capsule.minY - 2) }
+                    .softAboveTabs(L)
                     .allowsHitTesting(captionShown)
                     .accessibilityHidden(!captionShown)
             }
@@ -381,7 +381,7 @@ struct SheetContent: View {
                 // never drawn over the tabs: the water going down to the capsule moves faster than a roll, so the
                 // last of a roll out is under the capsule's top (author's call, A2.5)
                 .frame(width: L.W, height: L.H, alignment: .topLeading)
-                .mask(alignment: .top) { Rectangle().frame(height: L.capsule.minY - 2) } }
+                .softAboveTabs(L) }
             // PLACES, THE CAPTION AS THE MENU: swiped sideways, the caption goes to the next set or the one before,
             // and the map shows it at once; no list, no menu
             if captionShown, map.placesMode, map.placesPicked, PlacesSheet.swipeCaption, !water.historyUp {
@@ -872,5 +872,20 @@ struct StartCredit: View {
             .onChange(of: water.credit && fits && !CardState.shared.shown && !RegionCardState.shared.shown) { _, on in
                 withAnimation(on ? Motion.quick : .smooth(duration: 0.15)) { shown = on }
             }
+    }
+}
+
+extension View {
+    /// NEVER OVER THE TABS, AND NEVER A STRAIGHT CUT (3 Dec): words rolling down past the tabs' top went out at a hard
+    /// line there; they now go out through the same 16 pt soft edge the Lists pages and the Map's sheets end in
+    func softAboveTabs(_ L: Layout) -> some View {
+        mask(alignment: .top) {
+            VStack(spacing: 0) {
+                Rectangle().frame(height: max(0, L.capsule.minY - 18))
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                Spacer(minLength: 0)
+            }
+            .frame(width: L.W, height: L.H, alignment: .top)
+        }
     }
 }
