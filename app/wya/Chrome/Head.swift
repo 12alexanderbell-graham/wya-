@@ -1347,8 +1347,8 @@ struct SearchResults: View {
                 let otherFirst = ownNamed.allSatisfy { $0.people < 50_000 } && !itemHits.prefix(3).contains { $0.item.name.townFolded == folded }
                 // (a small town known so only by another name stays with the rest, 2 Dec: a search for lakes put Uniontown,
                 // 3,309 people, one of whose other names is Lake, above Lakewood and its 155,984)
-                // (three letters that are only another name of a town, its airport's code, wait behind the big towns whose
-                // own name starts with them)
+                // (three letters that are only another name of a town, its airport's code or a name in another tongue, wait
+                // with the small towns behind the big towns whose own name starts with them)
                 let codeStart = folded.count <= 3 && cut.contains { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(folded) && $0.name.townFolded != folded }
                 let codeOnly = codeStart ? otherNamed.filter { $0.people >= 50_000 } : []
                 let bigOther = otherNamed.filter { $0.people >= 50_000 && !codeOnly.contains($0) }
@@ -1368,7 +1368,7 @@ struct SearchResults: View {
                 let big = cut.filter { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(folded) }.prefix(2).map { ResultKey.town($0.key) }
                 let lands = rest.filter { i in map.world.map { $0.places[i].n.townFolded.hasPrefix(folded) } ?? false }.prefix(2)
                 let k = Array(sets) + lead.map { ResultKey.place($0) } + (coded && !things.isEmpty ? [things[0]] : []) + whole + Array(big)
-                    + codeOnly.map { ResultKey.town($0.key) } + lands.map { ResultKey.place($0) } + Array(items) + Array(known) + smallLater.map { ResultKey.town($0.key) }
+                    + lands.map { ResultKey.place($0) } + Array(items) + Array(known) + (codeOnly + smallLater).map { ResultKey.town($0.key) }
                     + towns + things.filter(thingStarts) + others + things.filter { !thingStarts($0) }
                     + rest.prefix(max(2, 8 - cut.count - things.count - lead.count)).map { ResultKey.place($0) }
                 // nothing found: the nearest town by spelling first, else the nearest country
