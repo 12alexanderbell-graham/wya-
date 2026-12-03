@@ -2867,11 +2867,11 @@ private struct PageLayer: View {
     }
 
     /// YOUR RECORD (16.4.10, only when stamped): big numbers in the Profile's style (64 pt rounded over 15 pt
-    /// labels): the times; on a country its regions  and cities. The month waits for the visits' dates (Part 9.9)
+    /// labels): the visits; on a country its regions  and cities. The month waits for the visits' dates (Part 9.9)
     private func record(_ key: PlaceKey) -> some View {
         let st = MarkStore.shared.state(key)
         var items: [(String, String)] = []
-        if st.visits > 0 { items.append(("\(st.visits)", st.visits == 1 ? "time" : "times")) }
+        if st.visits > 0 { items.append(("\(st.visits)", st.visits == 1 ? "visit" : "visits")) }
         if key.kind == .country, let f = page.facts {
             if !f.regions.isEmpty {
                 let n = f.regions.filter { MarkStore.shared.state($0.key).stamped }.count
