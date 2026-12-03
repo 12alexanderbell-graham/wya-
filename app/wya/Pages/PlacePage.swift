@@ -4052,6 +4052,17 @@ extension PageOpening {
     /// with no whole sentence it is cut as before
     static func opening(_ s: String, _ n: Int) -> String {
         guard s.count > n else { return s }
+        // (one short sentence takes the next with it where that one ends within 400 letters, so an opening is never
+        // a single thin line)
+        let first = sentences(s, n)
+        if first.count < 110, first.hasSuffix("."), first.count < s.count - 2 {
+            let longer = s.count <= 400 ? s : sentences(s, 400)
+            if longer.count > first.count, longer.hasSuffix(".") || longer == s { return longer }
+        }
+        return first
+    }
+    private static func sentences(_ s: String, _ n: Int) -> String {
+        guard s.count > n else { return s }
         let head = String(s.prefix(n))
         var end = head.endIndex
         while let r = head.range(of: ". ", options: .backwards, range: head.startIndex ..< end) {
