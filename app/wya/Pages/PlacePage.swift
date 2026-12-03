@@ -1089,7 +1089,9 @@ extension PlacePageState.OnePage {
             guard !o.photo.isEmpty, PlacePageState.photo(o.photo) != nil,
                   !["station", "stay", "route", "event", "city", "area"].contains(o.kindName),
                   // (never an airport, filed as a spot: Lisbon's third highlight was its airport, 26 Nov)
-                  !["airport", "aeroporto", "aeropuerto", "aéroport", "flughafen", "aeroport"].contains(where: { o.name.lowercased().contains($0) })
+                  !["airport", "aeroporto", "aeropuerto", "aéroport", "flughafen", "aeroport"].contains(where: { o.name.lowercased().contains($0) }),
+                  // (nor a river running through, 3 Dec walk: New York's fourth was the Hudson River)
+                  o.line.range(of: #"^(river|tributary)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
             else { return false }
             let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
             let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
@@ -1112,7 +1114,27 @@ extension PlacePageState.OnePage {
                 let dy = (p.lat - lat) * 111.2, dx = (p.lon - lon) * 111.2 * cos(lat * .pi / 180)
                 return dx * dx + dy * dy <= reach * reach && PlacePageState.photo(i.photo) != nil && ThingStore.shared.thing("wd:" + i.id) == nil
             }
-        }.filter { seen.insert($0.id).inserted }.prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
+        }.filter { seen.insert($0.id).inserted }
+        // ONE CARD A PLACE (3 Dec walk: New York's second was Liberty Island, the statue's own island, right after the
+        // Statue of Liberty): an island, park, lake or peak within 1 km of a sight already picked that shares a word of
+        // its name of five letters or more, not a kind word, is that sight's place again (Paris's Île de la Cité, which
+        // shares no such word with Notre-Dame, stays)
+        .filter { i in
+            let common: Set<String> = ["island", "islands", "church", "museum", "palace", "tower", "square", "bridge", "garden",
+                                       "gardens", "national", "street", "temple", "mosque", "cathedral", "basilica", "castle",
+                                       "saint", "great", "royal", "house", "building", "center", "centre", "market", "station",
+                                       "memorial", "monument", "mount", "mountain", "river", "valley", "beach"]
+            func words(_ n: String) -> Set<String> {
+                Set(n.townFolded.split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 5 && !common.contains($0) })
+            }
+            let p = EqualEarth.unproject(SIMD2(Double(i.at.x), Double(i.at.y))), w = words(i.name)
+            return !picks.contains { k in
+                let q = EqualEarth.unproject(SIMD2(Double(k.at.x), Double(k.at.y)))
+                let dy = (q.lat - p.lat) * 111.2, dx = (q.lon - p.lon) * 111.2 * cos(p.lat * .pi / 180)
+                return dx * dx + dy * dy <= 1 && !words(k.name).isDisjoint(with: w)
+            }
+        }
+        .prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
             let name: String = i.name.prefix(1).uppercased() + i.name.dropFirst()
             let high: String = i.height > 0 ? (f.string(from: i.height as NSNumber) ?? "") + " m high" : ""
             return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
