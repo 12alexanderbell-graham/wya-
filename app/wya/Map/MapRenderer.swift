@@ -747,8 +747,11 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             d.colorAttachments[0].storeAction = .store
             if coverageBold != nil, let be = cb.makeRenderCommandEncoder(descriptor: d) {
                 var st = ls
-                // (the parents' lines only once their regions are big enough to read as shapes: none at 6 pt, whole at 24)
-                st.colour.w = Self.thin(Double(sc.parentTypical) * controller.k, from: 6, to: 24, least: 0)
+                // (the parents' lines only once their regions are big enough to read as shapes: none at 6 pt, whole at 24;
+                // on the Towns level, where the names are what is read, from 12 to 36: Germany's districts drew a dark
+                // net under its towns' names)
+                let (from, to): (Double, Double) = controller.regionTowns ? (12, 36) : (6, 24)
+                st.colour.w = Self.thin(Double(sc.parentTypical) * controller.k, from: from, to: to, least: 0)
                 st.width = ls.width * 2
                 var q: Float = 1
                 be.setRenderPipelineState(rp)
