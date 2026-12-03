@@ -200,9 +200,21 @@ nonisolated final class RegionCatalog: @unchecked Sendable {
 @Observable
 final class RegionAreas {
     static let shared = RegionAreas()
-    struct Facts: Sendable { let km2: Double; let beyond: Int }
-    private(set) var facts: [String: Facts] = [:]
+    struct Facts: Sendable, Codable { let km2: Double; let beyond: Int }
+    /// (kept on the phone: a region's outline is read once, ever, not each time the app opens)
+    private(set) var facts: [String: Facts] = RegionAreas.saved()
     @ObservationIgnored private var asked: Set<String> = []
+    private static var file: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("region-facts-1.json")
+    }
+    private static func saved() -> [String: Facts] {
+        guard let d = try? Data(contentsOf: file), let f = try? JSONDecoder().decode([String: Facts].self, from: d) else { return [:] }
+        return f
+    }
+    private func save() {
+        let all = facts, url = Self.file
+        Task.detached(priority: .background) { if let d = try? JSONEncoder().encode(all) { try? d.write(to: url, options: .atomic) } }
+    }
     /// what it holds around that town, or nil until it has come (asked for the first time it is wanted)
     func facts(_ place: String, row: Int, id: String, around t: TownIndex.Hit) -> Facts? {
         let k = "\(place.lowercased())-\(row)|\(id)|\(t.id)"
@@ -224,6 +236,7 @@ final class RegionAreas {
             let f = Facts(km2: km2, beyond: beyond)
             await MainActor.run {
                 RegionAreas.shared.facts[k] = f
+                RegionAreas.shared.save()
                 #if DEBUG
                 NSLog("wya region facts %@ %.1f km2, %d beyond 25 km", k, km2, beyond)
                 #endif

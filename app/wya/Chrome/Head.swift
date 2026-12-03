@@ -1130,6 +1130,7 @@ struct SearchResults: View {
                 // Berlin and below it "Berlin, Berlin", its one district; Hamburg, Vienna the same)
                 && ($0.parent.isEmpty || $0.parent.townFolded != $0.name.townFolded)
         } : [] }
+        let _ = Self.readOutlines(anyRegionHits)
         // (two sights at most, the known ones, after the countries; a sight found means no country) (sights only:
         // landmarks, mountains, water, nature, spots, never a station, an airport or a hotel; a region named as typed
         // before them, "paris" the city first, the rest after)
@@ -1727,6 +1728,15 @@ struct SearchResults: View {
         }
         NSLog("wya searchnames %@", names.joined(separator: " ; "))
         #endif
+    }
+    /// what the regions found named as a big town of their country hold, asked for now (RegionAreas): read in the
+    /// background while the name is being typed
+    static func readOutlines(_ hits: [RegionIndex.Hit]) -> Bool {
+        for r in hits.prefix(6) {
+            guard let t = TownIndex.shared.named(r.name, in: r.place), t.people >= 300_000 else { continue }
+            _ = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t)
+        }
+        return true
     }
     /// A REGION OF A TOWN'S NAME IS THAT TOWN: below the first level (a municipality, a département, a city
     /// region); at the first level only where hardly anyone in it lives beyond 25 km of the town (Prague, Berlin, Seoul
