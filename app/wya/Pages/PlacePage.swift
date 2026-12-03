@@ -1642,11 +1642,20 @@ extension PlacePageState {
         var wdLine: [String: String] = [:]
         // each thing's place, for a town's listing that gives none of its own
         var spot: [String: (lat: Double, lon: Double)] = [:]
+        // each thing by its name, for a town's listing the guide gives no Wikidata id (3 Dec walk: Bangkok's Grand Palace,
+        // Wat Pho and Wat Arun, in its Rattanakosin district's guide, have none, and its Activities opened on the
+        // National Museum and two parks without them)
+        var named: [String: [(q: String, lat: Double, lon: Double, kind: Int, fame: Int)]] = [:]
         if let td = things, let rows = try? JSONSerialization.jsonObject(with: td) as? [[Any]] {
             // (a sports ground after the rest of its tier: Rome's Olympic Stadium stood third)
             for (i, r) in rows.enumerated() where r.count > 6 {
                 if town != nil, let q = r[0] as? String, spot[q] == nil, let la = (r[3] as? NSNumber)?.doubleValue,
-                   let lo = (r[4] as? NSNumber)?.doubleValue { spot[q] = (la, lo) }
+                   let lo = (r[4] as? NSNumber)?.doubleValue {
+                    spot[q] = (la, lo)
+                    if let n = r[1] as? String {
+                        named[n.townFolded, default: []].append((q, la, lo, (r[2] as? NSNumber)?.intValue ?? 11, (r[5] as? NSNumber)?.intValue ?? 0))
+                    }
+                }
                 if let q = r[0] as? String, let l = r[6] as? String, !l.isEmpty, wdLine[q] == nil { wdLine[q] = l }
                 if let q = r[0] as? String, let f = (r[5] as? NSNumber)?.intValue, fame[q] == nil {
                     let venue = isVenue(r[1] as? String ?? "", r[6] as? String ?? "")
@@ -1701,10 +1710,27 @@ extension PlacePageState {
         var raw: [String: (desc: String, city: String)] = [:]
         for (ci, c) in cities.enumerated() {
             for l in byCity[c] ?? [] {
-                guard let k = l["k"] as? String, k == "see" || k == "do", let n = l["n"] as? String else { continue }
-                let q = l["wd"] as? String
+                // (and a map marker the guide puts on a famous sight it only writes about, Wat Pho and Wat Arun: as a sight,
+                // where it is one of the things by its name, a landmark, a mountain, water, nature or a spot of fame 2 or 3)
+                guard var k = l["k"] as? String, k == "see" || k == "do" || (k == "marker" && town != nil && l["wd"] == nil),
+                      let n = l["n"] as? String else { continue }
+                var q = l["wd"] as? String
                 // (spelling corrected on the main thread afterwards, by its Wikidata label)
                 let name = plain(n)
+                // (no id: the thing of the same name near it, within 3 km of its own place, or in the town's reach)
+                if q == nil, town != nil, let cands = named[name.townFolded] {
+                    let at = (l["ll"] as? [NSNumber]).flatMap { $0.count == 2 ? (lat: $0[0].doubleValue, lon: $0[1].doubleValue, km: 3.0) : nil }
+                        ?? near.map { (lat: $0.lat, lon: $0.lon, km: $0.km * 1.5) }
+                    if let at {
+                        let c = cands.first { c in
+                            let dy = (c.lat - at.lat) * 111.2, dx = (c.lon - at.lon) * 111.2 * cos(at.lat * .pi / 180)
+                            return dx * dx + dy * dy <= at.km * at.km
+                        }
+                        q = c?.q
+                        if k == "marker", let c, (2 ... 6).contains(c.kind), c.fame >= 2 { k = "see" }
+                    }
+                }
+                guard k != "marker" else { continue }
                 guard !isTicket(name) else { continue }
                 guard !name.isEmpty, !seen.contains(name.lowercased()), q.map({ !seen.contains($0) }) ?? true else { continue }
                 seen.insert(name.lowercased())
@@ -1742,7 +1768,7 @@ extension PlacePageState {
         return out.prefix(400).map { r in
             let w = raw[r.name.lowercased()] ?? ("", "")
             var desc = w.desc.isEmpty ? "" : plain(w.desc)
-            if desc.count < 90, desc.range(of: #"\b(exit|station|lines? to|bus|metro|subway|take the|tram)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+            if desc.isEmpty || desc.count < 90 && desc.range(of: #"\b(exit|station|lines? to|bus|metro|subway|take the|tram)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
                let l = r.wd.flatMap({ wdLine[$0] }) {
                 desc = l.prefix(1).uppercased() + l.dropFirst()
             }
