@@ -35,6 +35,16 @@ final class PlacePageState {
         var proseWikipedia = false
     }
     struct Activity: Hashable { let name: String; let line: String; var wd: String? = nil }
+    /// A CARD'S NAME ON ITS OWN PLACE'S PAGE without that place after a comma ("Rector's Palace, Dubrovnik" on
+    /// Dubrovnik's page reads "Rector's Palace"): kept whole when what is left is one word
+    static func withoutPlace(_ name: String, _ place: String) -> String {
+        guard let c = name.range(of: ", ", options: .backwards) else { return name }
+        let tail = String(name[c.upperBound...]).townFolded, own = place.townFolded
+        let base = own.components(separatedBy: " (").first ?? own
+        let head = String(name[..<c.lowerBound])
+        guard tail == own || tail == base, head.split(separator: " ").count >= 2 else { return name }
+        return head
+    }
     struct Highlight: Hashable {
         let id: String; let name: String; let line: String; let photo: String?
         /// a site of several countries (the Carpathians' beech forests are eighteen countries'): its picture may be another's
@@ -385,7 +395,7 @@ extension PlacePageState.OnePage {
             out.highlights = near.map { o, km in
                 // (in the phone's own units, Units)
                 let d = Units.distance(km: km) + " away"
-                return PlacePageState.Highlight(id: o.id, name: o.name, line: d, photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.withoutPlace(o.name, t.name), line: d, photo: PlacePageState.photo(o.photo))
             }
             out.highlightsTitle = "Nearby"
         }
@@ -1085,6 +1095,13 @@ extension PlacePageState.OnePage {
             let people = (t["p"] as? NSNumber)?.doubleValue ?? 0
             let reach = people >= 1_000_000 ? 15.0 : people >= 250_000 ? 8.0 : 5.0
             out.highlights = await nearHighlights(cc, lat: ll[0].doubleValue, lon: ll[1].doubleValue, reach: reach)
+            if let n = t["n"] as? String {
+                out.highlights = out.highlights.map { h in
+                    var h2 = PlacePageState.Highlight(id: h.id, name: PlacePageState.withoutPlace(h.name, n), line: h.line, photo: h.photo)
+                    h2.shared = h.shared
+                    return h2
+                }
+            }
         }
         if out.photo == nil, let n = t["n"] as? String, let ll = t["ll"] as? [NSNumber], ll.count == 2 {
             out.photo = await PlacePageState.wikipediaPhoto(wd: nil, name: n, lat: ll[0].doubleValue, lon: ll[1].doubleValue,
@@ -1125,7 +1142,16 @@ extension PlacePageState.OnePage {
             // (a small town's view too: a known mountain or lake within 12 km, 3 Dec walk: Hallstatt's
             // had its museum and ossuary and not the Dachstein over it; a city's landmarks stay a suburb's own city's)
             return dx * dx + dy * dy <= reach * reach
-                || (reach < 12 && dx * dx + dy * dy <= 144 && o.fame >= 2 && ["mountain", "water"].contains(o.kindName))
+                || (reach < 12 && dx * dx + dy * dy <= 144 && o.fame >= 2 && ["mountain", "water"].contains(o.kindName)
+                    // (a canal is a city's street of water, not a view)
+                    && !(o.name + " " + o.line).lowercased().contains("canal"))
+                // (and a world-famous sight within 12 km whose nearest town is this one, as Angkor Wat for Siem Reap;
+                // a suburb's neighbour city stays nearer its own landmarks)
+                || (reach < 12 && dx * dx + dy * dy <= 144 && o.fame >= 3 && {
+                    guard let h = TownIndex.shared.nearest(lat: p.lat, lon: p.lon, count: 12).first(where: { $0.people >= 1000 }) else { return false }
+                    let hy = (h.lat - lat) * 111.2, hx = (h.lon - lon) * 111.2 * cos(lat * .pi / 180)
+                    return hx * hx + hy * hy <= 4
+                }())
         }
         // (as well known, the sights file's own order, as a region's)
         .sorted { a, b in
