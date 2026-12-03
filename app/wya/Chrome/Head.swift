@@ -1298,7 +1298,9 @@ struct SearchResults: View {
                 }
                 let rest = hits.filter { !lead.contains($0) }
                 // a thing found by its code ("JFK") leads too; then the towns, the things, the other countries
-                let coded = thingHits.first.map { ThingIndex.shared.byCode($0, head.query) } ?? false
+                // (only when no big town starts with it: a code that is also the start of a city's name waits)
+                let coded = (thingHits.first.map { ThingIndex.shared.byCode($0, head.query) } ?? false)
+                    && !townHits.contains { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(head.query.trimmingCharacters(in: .whitespaces).townFolded) }
                 // (a thing that is a set's place found too is that place, once)
                 // (and a set's place that is a country found too, by name and country, is that country's row, 3 Dec:
                 // a search for Greenland listed Greenland the territory and Greenland the island, one under the other)
@@ -1338,7 +1340,13 @@ struct SearchResults: View {
                 let bigOther = otherNamed.filter { $0.people >= 50_000 }
                 let named = otherFirst ? bigOther + ownNamed : ownNamed + bigOther
                 let knownLeads = thingHits.contains { $0.fame >= 3 && !inSets.contains($0.id) && starts($0.name.townFolded) }
-                let smallLater = knownLeads ? named.filter { $0.people < 50_000 } : []
+                // (and behind the big towns that start with it)
+                let bigStart = cut.contains { $0.people >= 300_000 && $0.name.townFolded.hasPrefix(folded) && $0.name.townFolded != folded }
+                let knownNames = Self.famousCityNames()
+                let smallLater = named.filter { t in
+                    knownLeads && t.people < 50_000
+                        || bigStart && t.people < 300_000 && !knownNames.contains(t.name.townFolded + "|" + t.file.lowercased())
+                }
                 let whole = named.filter { $0.people >= 500_000 }.map { ResultKey.town($0.key) }
                     + itemHits.prefix(3).filter { $0.item.name.townFolded == folded && !twin($0) }.map { ResultKey.item($0.key) }
                     + thingHits.filter { $0.fame >= 2 && $0.name.townFolded == folded && !inSets.contains($0.id) }.prefix(1).map { ResultKey.thing($0.key) }
