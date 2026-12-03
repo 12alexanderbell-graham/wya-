@@ -463,14 +463,15 @@ private struct SettingsPage: View {
     // 5.8: Places map, Pins map, Afghanistan's flag
     @ViewBuilder private func advanced(_ s: MapSettings) -> some View {
         // (Pins is Apple's map: our map's looks did nothing there. Places can have ours or any of Apple's.
-        // Afghanistan's flag is saved but not followed yet, so it is in its look and refuses, as All settings)
+        // Afghanistan's flag is saved but not followed yet, so it has no row)
         let maps: [(String, String)] = [("same", "Same as Map"), ("apple-standard", "Apple, Standard"),
                                         ("apple-satellite", "Apple, Satellite"), ("apple-hybrid", "Apple, Hybrid")]
         advancedRow("placesMap", "Places map", [maps[0], ("native", "Native")] + maps.dropFirst(), s.placesMap) { v in
             MapSettingsStore.shared.change { $0.placesMap = v }
         }
         advancedRow("pinsMap", "Pins map", maps, s.pinsMap) { v in MapSettingsStore.shared.change { $0.pinsMap = v } }
-        RowWords(name: "Afghanistan's flag", value: "", dim: true).onTapGesture { Feel.refuse() }
+        // (Afghanistan's flag waits until the second flag is in the app and followed: a row that only refuses a tap is
+        // no row, 3 Dec)
     }
     @ViewBuilder private func advancedRow(_ id: String, _ name: String, _ choices: [(String, String)], _ current: String,
                                           _ set: @escaping (String) -> Void) -> some View {
