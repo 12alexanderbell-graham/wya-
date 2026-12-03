@@ -2012,7 +2012,11 @@ struct SearchResults: View {
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
         // district of Lisboa over the city of Lisbon, each beside its country alone, read as one place twice)
         if let h, twin ? h.parent.isEmpty : near, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
-            let one = RegionsMenuModel.label(l[h.row - 1].one)
+            // (one region is one of the two its level names: "State or territory" read beside New York; Northern
+            // Territory, by its name, is a territory, the rest the first word, 3 Dec)
+            let either = RegionsMenuModel.label(l[h.row - 1].one).components(separatedBy: " or ")
+            let one = either.count == 2 && h.name.lowercased().contains(either[1].lowercased()) ? either[1].prefix(1).uppercased() + either[1].dropFirst()
+                : either[0]
             // (a name that already says its kind, "San José Province", keeps its country: it read "Province" alone, 3 Dec)
             if !named.townFolded.contains(one.townFolded) { country = country.map { one + " · " + $0 } + [one] }
         }
