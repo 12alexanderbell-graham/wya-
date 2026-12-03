@@ -298,12 +298,20 @@ struct SheetContent: View {
             // the top where the Countries caption's name sits (its first line 28 pt under the water's edge), not a
             // small block in its middle
             if !Perf.shared.off.contains("caption"), !(water.historyUp && map.historyInfo != nil),
+               captionShown || form.top <= L.capsule.minY - 134,
                let rl = regionLevels(width: L.W - 2 * L.sheetInset - 32) {
+                // (its words stay written and the line rolls up out of the water's top edge as the caption's words go,
+                // the Pins words' roll; the words went blank in one frame as the water was sent into the capsule)
+                let slot = max(60, L.capsule.minY - 2 - max(form.top, L.headBottom + 8))
                 rl
                     // (at full under the head, as every caption: never in the head's row)
                     .padding(.top, max(L.headBottom + 10, form.top + 18))
                     .frame(width: L.W, height: L.H, alignment: .top)
+                    .modifier(RollThrough(phase: captionShown ? 0 : -1, slot: slot, cutY: L.capsule.minY - 2))
+                    .clipShape(WaterShape(form: form))
                     .mask(alignment: .top) { Rectangle().frame(height: L.capsule.minY - 2) }
+                    .allowsHitTesting(captionShown)
+                    .accessibilityHidden(!captionShown)
             }
             // PINS (Part 8): its own words where the caption sits: the count, or the chosen pin's name and place
             // (settings, details and the upload take the water as they do in every mode: Pins' words step out)
@@ -536,7 +544,7 @@ struct SheetContent: View {
         let current = map.regionTowns ? Self.townsRow : map.regionRow > 0 && map.regionNotReady == nil ? map.regionRow : sc.row
         return AnyView(RegionLevels(name: w.places[sc.place].n, levels: levels, current: current, notReady: map.regionNotReady,
                                     failed: map.regionFailed, loading: map.regionLoading,
-                                    width: width, visible: captionShown) { row in
+                                    width: width, visible: true) { row in
             // the card of a region of the old level goes (its region is no longer drawn)
             RegionCardState.shared.close(map: map); DetailsState.shared.close(water: water); VerifyState.shared.close(water: water)
             if row == Self.townsRow { map.showRegionTowns() } else { map.leaveRegionTowns(); map.openRegions(sc.place, row: row) }
