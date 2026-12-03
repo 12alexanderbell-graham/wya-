@@ -253,7 +253,8 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     float4 sunL = look.sun.z > 0.5 ? sunLight(in.uv, look.sun) : float4(0.0, 0.0, 1.0, 1.0);
     if (kind == 0) {
         // outside the real world (past ±180°) the depth deepens into open ocean over 25°, so no ghost of the other side
-        float out = max(-in.uv.x, in.uv.x - 1.0);
+        // (past the poles too, a degree there twice a degree sideways in uv)
+        float out = max(max(-in.uv.x, in.uv.x - 1.0), max(-in.uv.y, in.uv.y - 1.0) * 0.5);
         float d = out > 0.0 ? mix(dh.r, 0.9, smoothstep(0.0, 0.07, out)) : dh.r;
         // on a continent's map the sea goes into the flat blue (tint.rgb, by tint.a)
         float3 sea = mix(seaColour(d), look.tint.rgb, look.tint.a);

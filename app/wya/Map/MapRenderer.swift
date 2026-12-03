@@ -289,13 +289,21 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         var g: [Float] = []
         // past the date line the sea carries on as open ocean, so the curved edge of the projection is never seen;
         // the grid runs 90° further each way
-        let nx = 540, ny = 180
+        // (and past the poles: a row far beyond each, the pole's own sea carried on, its uv past 0 and 1 so the sea
+        // deepens into open ocean there as it does sideways; the United States framed in the room showed the flat blue
+        // of the clear colour above the world's top, a straight seam against the Arctic's night sea, 3 Dec)
+        let nx = 540, ny = 182
+        let far: Float = 2000
+        let poleN = EqualEarth.project(lon: 0, lat: 90).y, poleS = EqualEarth.project(lon: 0, lat: -90).y
+        let farUV = far / max(1, poleS - poleN)
         for row in 0 ... ny {
-            let lat = 90.0 - Double(row)
+            let lat = 90.0 - Double(min(max(row - 1, 0), 180))
             for col in 0 ... nx {
                 let lon = -270.0 + Double(col)
                 let p = EqualEarth.project(lon: lon, lat: lat)
-                g += [p.x, p.y, Float((lon + 180) / 360), Float((90 - lat) / 180)]
+                let y = row == 0 ? p.y - far : row == ny ? p.y + far : p.y
+                let v = row == 0 ? -farUV : row == ny ? 1 + farUV : Float((90 - lat) / 180)
+                g += [p.x, y, Float((lon + 180) / 360), v]
             }
         }
         var gi: [UInt32] = []
