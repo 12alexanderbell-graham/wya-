@@ -1782,7 +1782,7 @@ struct SearchResults: View {
         let k = "\(q)|\(open ?? "")|\(limit)"
         if TownIndex.shared.ready, let known = townsKept[k] { return known }
         let found = townsLookUp(q, open: open, limit: limit)
-        if TownIndex.shared.ready {
+        if TownIndex.shared.ready, CollectionStore.shared.ready {
             if townsKept.count > 40 { townsKept = [:] }
             townsKept[k] = found
         }
@@ -1790,6 +1790,22 @@ struct SearchResults: View {
     }
     private static var townsKept: [String: [TownIndex.Hit]] = [:]
     private static func townsLookUp(_ q: String, open: String?, limit: Int) -> [TownIndex.Hit] {
+        let found = townsByName(q, open: open, limit: limit)
+        // THE CITIES PEOPLE KNOW THAT START WITH IT, three at most, before the rest (the index hands over only its
+        // biggest); from three letters, and in the open country only when one is open
+        let f = q.trimmingCharacters(in: .whitespaces).townFolded
+        guard f.count >= 3 else { return found }
+        let known = (CollectionStore.shared.collection(CollectionStore.famousCities)?.items ?? [])
+            .filter { $0.name.townFolded.hasPrefix(f) && (open == nil || $0.cc.lowercased() == open!.lowercased()) }
+            .compactMap { it -> TownIndex.Hit? in
+                guard let k = it.own ?? (it.id.hasPrefix("t:") ? it.id : nil), k.hasPrefix("t:") else { return nil }
+                return TownIndex.shared.hit(String(k.dropFirst(2)))
+            }
+            .prefix(3)
+        guard !known.isEmpty else { return found }
+        return Array(known) + found.filter { h in !known.contains { $0.id == h.id } }
+    }
+    private static func townsByName(_ q: String, open: String?, limit: Int) -> [TownIndex.Hit] {
         let a = TownIndex.shared.hits(q, open: open, limit: limit)
         let full = spelledOut(q)
         guard full != q else { return a }
