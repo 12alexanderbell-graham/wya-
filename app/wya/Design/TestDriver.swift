@@ -1093,6 +1093,7 @@ final class TestDriver {
                               (f?.activities.prefix(8).map { $0.name + " [" + String($0.line.prefix(28)) + "]" } ?? []).joined(separator: " | "))
                         NSLog("wya page highlights %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.highlights.prefix(8).map(\.name) ?? []).joined(separator: " | "))
                         NSLog("wya page lines %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.activities.prefix(6).map(\.line) ?? []).joined(separator: " || "))
+                        NSLog("wya page cities %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.cities.prefix(12).map { $0.name + " (" + $0.line + ")" } ?? []).joined(separator: " | "))
                         NSLog("wya page rows %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.rows.map { "\($0.0): \($0.1)" } ?? []).joined(separator: " | "))
                     }
                     else if a == "end" { PlacePageState.shared.toEnd += 1 }
