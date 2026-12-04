@@ -1109,7 +1109,7 @@ final class TestDriver {
                     else if a == "region", case let want = p.dropFirst(2).joined(separator: " "),
                             let r = want.isEmpty ? PlacePageState.shared.facts?.regions.first
                                 : PlacePageState.shared.facts?.regions.first(where: { $0.name == want }) {
-                        PlacePageState.shared.push(r.key, name: r.name, what: "Region of \(PlacePageState.shared.top?.name ?? "")",
+                        PlacePageState.shared.push(r.key, name: r.name, what: "Region of \(PlacePageState.withThe(PlacePageState.shared.top?.name ?? ""))",
                                                    country: PlacePageState.shared.country, code: r.code,
                                                    from: CGRect(x: 16, y: 520, width: 398, height: 52))
                     }

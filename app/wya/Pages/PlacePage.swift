@@ -1015,8 +1015,7 @@ extension PlacePageState.OnePage {
             }
             .prefix(2)
             let firsts = lead.map { o in
-                let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: PlacePageState.cardLine(o), photo: PlacePageState.photo(o.photo))
             }
             let leadNames = firsts.map { $0.name.townFolded }
             // (and not the same place again by its World Heritage name, within 5 km of a lead: Mount Fuji and "Fujisan",
@@ -1046,8 +1045,7 @@ extension PlacePageState.OnePage {
             }.enumerated().sorted { a, b in a.element.fame != b.element.fame ? a.element.fame > b.element.fame : a.offset < b.offset }
             .map(\.element).prefix(8 - out.highlights.count)
             out.highlights += more.map { o in
-                let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: PlacePageState.cardLine(o), photo: PlacePageState.photo(o.photo))
             }
         }
         // the guide's own main cities first (Rome, then Bologna ... for Italy), the rest after
@@ -1319,8 +1317,7 @@ extension PlacePageState.OnePage {
         }
         // (after the city's best known sight: Paris opened on the Île de la Cité before the Eiffel Tower)
         var all = picks.map { o in
-            let l = PlacePageState.phrase(o.line, 76)
-            return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+            return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: PlacePageState.cardLine(o), photo: PlacePageState.photo(o.photo))
         }
         all.insert(contentsOf: extra, at: min(1, all.count))
         // (never the place itself: Prague's first highlight was Prague, 26 Nov)
@@ -1394,10 +1391,12 @@ extension PlacePageState.OnePage {
         }
         // (no guide's article, only the one line of what it is: Wikipedia's opening, its article standing within 150 km,
         // 26 Nov: Andalusia had only its one line)
-        if sound, !out.proseWikivoyage, let ll = r["ll"] as? [NSNumber], ll.count == 2,
+        // (and a guide's opening too short to say more than what it is, where Wikipedia's says more)
+        if sound, !out.proseWikivoyage || out.prose.count < 100, let ll = r["ll"] as? [NSNumber], ll.count == 2,
            let w = await PlacePageState.wikipediaIntro(wd: r["wd"] as? String, name: (r["n"] as? String) ?? name,
-                                                       lat: ll[0].doubleValue, lon: ll[1].doubleValue, within: [PlacePageState.countryName(cc)]) {
-            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true
+                                                       lat: ll[0].doubleValue, lon: ll[1].doubleValue, within: [PlacePageState.countryName(cc)]),
+           !out.proseWikivoyage || w.count > out.prose.count {
+            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true; out.proseWikivoyage = false
         }
         if sound, let p = r["pop"] as? NSNumber { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
         if sound, let a = r["area"] as? NSNumber { out.rows.append(("Area", PlacePageState.areaWords(a.doubleValue))) }
@@ -1491,8 +1490,7 @@ extension PlacePageState.OnePage {
             .prefix(8)
             var all: [PlacePageState.Highlight] = picks.map { o in
                 // (Wikidata's line starts small,: a capital, as a sentence under a name)
-                let l = PlacePageState.phrase(o.line, 76)
-                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: l.prefix(1).uppercased() + l.dropFirst(), photo: PlacePageState.photo(o.photo))
+                return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: PlacePageState.cardLine(o), photo: PlacePageState.photo(o.photo))
             }
             let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
             var seen = Set(all.map(\.id))
@@ -2354,6 +2352,8 @@ extension PlacePageState {
             t = t.replacingOccurrences(of: "</?(?:big|small|span|b|i|u|em|strong|sup|sub|br|div|p|font|abbr|nowiki|maplink)\\b[^>]*>", with: "",
                                        options: [.regularExpression, .caseInsensitive])
         }
+        // (how a name is said, in a bracket after it, is not part of the sentence)
+        t = t.replacingOccurrences(of: #"\s*\((pronounced|pron\.)\s[^()]*\)"#, with: "", options: [.regularExpression, .caseInsensitive])
         // editors' notes left in the source  are not text: taken out, and one left open runs to the end
         if t.contains("<!--") {
             t = t.replacingOccurrences(of: "(?s)<!--.*?-->", with: "", options: .regularExpression)
@@ -2699,6 +2699,16 @@ extension PlacePageState {
         let head = t.components(separatedBy: ". ").prefix(2).joined(separator: ". ")
         return cost.firstMatch(in: head, range: NSRange(head.startIndex..., in: head)) != nil
     }
+    /// THE FIGURES ITS TEXT GIVES ALREADY, not again under it in another count: the rows without Area or People
+    /// where the words shown above More give that figure
+    nonisolated static func shownRows(_ f: Facts) -> [(String, String)] {
+        let seen = PageOpening.opening(curled(f.prose), 240)
+        guard !seen.isEmpty else { return f.rows }
+        let area = seen.range(of: #"\d[\d,.]*\s*(km2|km²|square kilomet|sq\.? km|square mile)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        let people = seen.range(of: #"\d[\d,.]*\s*(million|billion)?\s*(inhabitants|people|residents)\b|\bpopulation\s*\(\s*(about |around |over |nearly |some |approximately |roughly )?\d|\bpopulation (of|was|is|stood at|reached)\s+(about |around |over |nearly |some |approximately |roughly )?\d"#,
+                                options: [.regularExpression, .caseInsensitive]) != nil
+        return f.rows.filter { !(area && $0.0 == "Area") && !(people && $0.0 == "People") }
+    }
     /// whether a text's first sentence says it is a town ("X is a town in", "X is a small city"): not "a castle in the
     /// town of"
     static func saysTown(_ t: String) -> Bool {
@@ -2928,7 +2938,7 @@ extension PlacePageState {
     /// (made once: the pattern was built again for every name tried, many times a page, and opening Big Ben's page held
     /// the screen still for 1.4 s, 26 Nov)
     nonisolated(unsafe) private static let notAPhoto = try! NSRegularExpression(
-        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|montaje|montagem|collage|\\bflag\\b|\\bbandera\\b|\\bbandeira\\b|\\bescudo\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
+        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|montaje|montagem|mosaico|collage|\\bflag\\b|\\bbandera\\b|\\bbandeira\\b|\\bescudo\\b|bras[aã]o|wappen|blason|stemma|\\bherb\\b|\\bseal of\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
             // (a road sign is not a picture of the place, 2 Dec: Occitania's was an airport's "Occitanie - La Région"
             // panel, Minnesota's a welcome sign, Sverdlovsk's and Smolensk's border signs, hundreds of towns' alike)
             + "|panneau|road ?sign|border sign|welcomes? you|welcome sign|\\bborder\\.jpe?g$|ortsschild|ortstafel|ortseingang|town sign|city sign|entrance sign|city limits",
@@ -2977,6 +2987,23 @@ extension PlacePageState {
         let head = String(s.prefix(n))
         if let r = head.range(of: ". ", options: .backwards) { return String(head[..<r.lowerBound]) + "." }
         return head
+    }
+    /// a country's name after "of" or "in" standing alone, with "the" where English says it; after a comma it
+    /// goes without
+    nonisolated static func withThe(_ n: String) -> String {
+        n.range(of: #"^(United |Republic |Democratic Republic|Czech Republic|Dominican Republic|Central African|Netherlands|Philippines|Bahamas|Gambia|Maldives|Comoros|Seychelles|Marshall Islands|Solomon Islands|Cayman Islands|Falkland Islands|Faroe Islands|British Virgin|Virgin Islands|Cook Islands|Turks and Caicos|Northern Mariana|Cocos|Isle of Man|Gaza Strip|West Bank|Holy See|Vatican)"#,
+                options: .regularExpression) != nil ? "the " + n : n
+    }
+    /// A CARD'S LINE: its thing's words to their last whole phrase within two lines, capitalised; where they have none
+    /// to end on and would end in dots, where it is instead, its town and region (a line that does not fit is
+    /// changed, never cut)
+    static func cardLine(_ o: ThingStore.Thing) -> String {
+        let l = phrase(o.line, 76)
+        if !l.hasSuffix("\u{2026}") { return l.prefix(1).uppercased() + l.dropFirst() }
+        let p = EqualEarth.unproject(SIMD2(Double(o.at.x), Double(o.at.y)))
+        guard let t = TownIndex.shared.nearest(lat: p.lat, lon: p.lon, km: 30) else { return "" }
+        let r = t.region.split(separator: "/").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        return r.isEmpty || r.townFolded == t.name.townFolded ? t.name : t.name + ", " + r
     }
     /// A line held to n letters (76: two lines of a Highlights card) by ending at its last whole phrase rather than
     /// cutting it mid-way; only a line with no phrase to end at goes to brief.
@@ -3354,7 +3381,7 @@ private struct PageLayer: View {
                 }
                 marking(key)
                 if let f = page.facts, !f.prose.isEmpty { PageOpening(text: PlacePageState.curled(f.prose)).id(f.prose) }
-                if let f = page.facts, !f.rows.isEmpty { factsGrid(f.rows) }
+                if let f = page.facts, case let rows = PlacePageState.shownRows(f), !rows.isEmpty { factsGrid(rows) }
                 // (a card with the page's own top photo goes to the row's end, so the row opens on something new: Japan's
                 // first card was the same Mount Fuji photo as right above it, 26 Nov walk)
                 // (and a card of the sight the top photo is of, another photo of it: a city's top photo of its cathedral
@@ -4016,7 +4043,7 @@ private struct InsideList: View {
         .onTapGesture {
             // its page, pushed on top, growing out of this row (16.7); closing it goes back into the row
             let page = PlacePageState.shared
-            page.push(r.key, name: r.name, what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(countryName)" : "Town in \(r.line), \(countryName)") : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(countryName)",
+            page.push(r.key, name: r.name, what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(PlacePageState.withThe(countryName))" : "Town in \(r.line), \(countryName)") : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(PlacePageState.withThe(countryName))",
                          country: country, code: r.code, from: frames.at[r.key] ?? .zero)
         }
     }
@@ -4528,8 +4555,8 @@ private struct PageSuggestions: View {
     private func open(_ r: PlacePageState.Inside) {
         Feel.tap()
         PlacePageState.shared.push(r.key, name: r.name,
-            what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(countryName)" : "Town in \(r.line), \(countryName)")
-                : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(countryName)",
+            what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(PlacePageState.withThe(countryName))" : "Town in \(r.line), \(countryName)")
+                : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(PlacePageState.withThe(countryName))",
             country: country, code: r.code, from: frame)
     }
 
@@ -4610,7 +4637,7 @@ struct PageOpening: View {
 extension PageOpening {
     /// The opening ends on a whole sentence, however short, from 40 letters on, and never after an abbreviation;
     /// with no whole sentence it is cut as before
-    static func opening(_ s: String, _ n: Int) -> String {
+    nonisolated static func opening(_ s: String, _ n: Int) -> String {
         guard s.count > n else { return s }
         // (one short sentence takes the next with it where that one ends within 400 letters, so an opening is never
         // a single thin line)
@@ -4621,7 +4648,7 @@ extension PageOpening {
         }
         return first
     }
-    private static func sentences(_ s: String, _ n: Int) -> String {
+    nonisolated private static func sentences(_ s: String, _ n: Int) -> String {
         guard s.count > n else { return s }
         if let whole = lastEnd(String(s.prefix(n))) { return whole }
         // (a first sentence longer than the opening's letters is said whole up to half again as long, never cut with
@@ -4630,13 +4657,13 @@ extension PageOpening {
         return PlacePageState.brief(s, n)
     }
     /// a sentence's end: past 40 letters, never after an abbreviation
-    private static func ends(_ head: String, at r: Range<String.Index>) -> Bool {
+    nonisolated private static func ends(_ head: String, at r: Range<String.Index>) -> Bool {
         let before = head[..<r.lowerBound]
         let word = before.split(separator: " ").last ?? ""
         return head.distance(from: head.startIndex, to: r.lowerBound) >= 40 && !word.contains(".")
             && (word.count > 3 || word.first?.isLowercase == true)
     }
-    private static func lastEnd(_ head: String) -> String? {
+    nonisolated private static func lastEnd(_ head: String) -> String? {
         var end = head.endIndex
         while let r = head.range(of: ". ", options: .backwards, range: head.startIndex ..< end) {
             if ends(head, at: r) { return String(head[..<r.lowerBound]) + "." }
@@ -4644,7 +4671,7 @@ extension PageOpening {
         }
         return nil
     }
-    private static func firstEnd(_ head: String) -> String? {
+    nonisolated private static func firstEnd(_ head: String) -> String? {
         var start = head.startIndex
         while let r = head.range(of: ". ", range: start ..< head.endIndex) {
             if ends(head, at: r) { return String(head[..<r.lowerBound]) + "." }
