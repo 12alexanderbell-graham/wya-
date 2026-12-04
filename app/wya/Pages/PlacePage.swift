@@ -4655,8 +4655,7 @@ extension PageOpening {
         // (one short sentence takes the next with it where that one ends within 400 letters, so an opening is never
         // a single thin line)
         let first = sentences(s, n)
-        // (the next one only, not all that fits in 400: Vietnam's opening, 105 letters, took its whole paragraph, seven
-        // lines and no More, 4 Dec walk)
+        // (the next one only, not all that fits in 400 letters)
         if first.count < 110, first.hasSuffix("."), first.count < s.count - 2 {
             let rest = String(s.dropFirst(first.count))
             let next = firstEnd(String(rest.prefix(400 - first.count))) ?? (s.count <= 400 ? rest : nil)
