@@ -1530,10 +1530,8 @@ extension PlacePageState.OnePage {
                 kept.append(h2)
             }
             out.highlights = Array(all.prefix(8))
-            // ITS ACTIVITIES (4 Dec walk: a region's page had Highlights and Cities and no Activities, where its
-            // country's and its towns' pages have them; 12 Nov, every page the same): the country's rows in the
-            // country's order whose sight lies inside its outline, or, with no sight to place a row, whose town is one
-            // of its cities
+            // ITS ACTIVITIES, as a country's and a town's page have them: the country's rows in the country's order
+            // whose sight lies inside its outline, or, with no sight to place a row, whose town is one of its cities
             var mainCities: [String] = []
             if case .ok(let cd) = await Servers.data.file("country/\(cc).json"),
                let cj = try? JSONSerialization.jsonObject(with: cd) as? [String: Any] {
