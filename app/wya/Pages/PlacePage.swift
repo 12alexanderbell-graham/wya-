@@ -725,7 +725,10 @@ extension PlacePageState.OnePage {
                     if let f = PlacePageState.photo(r?["img"]) { img[k] = f }
                     for n in (r?["u"] as? [String]) ?? [] { byName[fold(n)] = k; namesOf[k, default: []].insert(fold(n)) }
                     if let c = r?["cap"] as? String { capOf[k] = fold(c) }
-                    if let n = r?["n"] as? String, !n.isEmpty { nameOf[k] = n }
+                    // (a record whose name is a code or a list's title: the map's own name, or the place named)
+                    if let n0 = r?["n"] as? String, !n0.isEmpty, !n0.hasPrefix("ISO 3166") {
+                        nameOf[k] = n0.replacingOccurrences(of: #"^Administrative (and municipal )?divisions of "#, with: "", options: .regularExpression)
+                    }
                     if let n = r?["n"] as? String { namesOf[k, default: []].insert(fold(n)) }
                 }
             }
@@ -751,6 +754,14 @@ extension PlacePageState.OnePage {
                 rows.append(PlacePageState.Inside(key: PlaceKey(.region, u.id), name: PlacePageState.withoutLevel(nameOf[key(u) ?? ""] ?? u.name, word),
                                                   line: line, code: key(u), photo: img[key(u) ?? ""] ?? ""))
                 namesOf[key(u) ?? u.id, default: []].insert(fold(u.name))
+            }
+            // (the records' own word for the level, where most rows end on it and it is not the level's name)
+            for w in ["Department", "Region", "Province", "Oblast", "Governorate", "Prefecture", "County", "Voivodeship", "District"] {
+                let ends = rows.filter { $0.name.hasSuffix(" " + w) }.count
+                guard ends >= 3, ends * 2 >= rows.count else { continue }
+                rows = rows.map { r in
+                    PlacePageState.Inside(key: r.key, name: PlacePageState.withoutLevel(r.name, w), line: r.line, code: r.code, at: r.at, photo: r.photo, near: r.near)
+                }
             }
             // (two rows of one name, the level's word taken off one of them: it keeps its word. Argentina's Buenos Aires
             // Province and the city of Buenos Aires both read "Buenos Aires", 2 Dec)
@@ -781,7 +792,9 @@ extension PlacePageState.OnePage {
             let photoAt = { (i: Int) -> String? in photos.count == all.count ? photos[i] : PlacePageState.photo(all[i]["img"]) }
             out.cities = all.indices.compactMap { i in
                 let t = all[i]
-                guard let n = t["n"] as? String, !PlacePageState.notACity(t) else { return nil }
+                guard let n0 = t["n"] as? String, !PlacePageState.notACity(t) else { return nil }
+                // (Romanian's s and t with the comma below, as its regions are written; the towns file has the cedilla)
+                let n = ["ro", "md"].contains(cc.lowercased()) ? PlacePageState.commaBelow(n0) : n0
                 // (its region, unless that is its own name again:, on Japan's page)
                 let r0 = t["r"] as? String ?? ""
                 let f0 = r0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
@@ -793,9 +806,9 @@ extension PlacePageState.OnePage {
                     || r1.localizedCaseInsensitiveContains(n) && r1.count <= n.count + 12 ? "" : r1
                 let ll = t["ll"] as? [NSNumber]
                 if let ll, ll.count == 2 {
-                    cityAsk[PlacePageState.cityKey(cc, t, name: n)] = (n, ll[0].doubleValue, ll[1].doubleValue, t["r"] as? String ?? "")
+                    cityAsk[PlacePageState.cityKey(cc, t, name: n0)] = (n0, ll[0].doubleValue, ll[1].doubleValue, t["r"] as? String ?? "")
                 }
-                return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n), name: n, line: r, code: nil,
+                return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n0), name: n, line: r, code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
                               photo: photoAt(i) ?? "")
             }
@@ -2892,8 +2905,19 @@ extension PlacePageState {
     /// a region's name without its level's word at its end, when that leaves a name
     /// a folded region name without the words for its level (before or after the name)
     nonisolated static func bareRegion(_ folded: String) -> String {
-        folded.replacingOccurrences(of: #"^(region|province|state|department|prefecture|county|district)\s+(of\s+|de\s+la\s+|del\s+|de\s+)?"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+(region|province|state|department|prefecture|county|district)$"#, with: "", options: .regularExpression)
+        folded.replacingOccurrences(of: "đ", with: "d")
+            // (Korea's provinces as the towns file has them: -buk-do north, -nam-do south)
+            .replacingOccurrences(of: #"^(.+?)-?buk-?do$"#, with: "north $1", options: .regularExpression)
+            .replacingOccurrences(of: #"^(.+?)-?nam-?do$"#, with: "south $1", options: .regularExpression)
+            .replacingOccurrences(of: #"-do$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^(region|province|state|department|prefecture|county|district)\s+(of\s+|de\s+la\s+|del\s+|de\s+)?"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+(region|province|state|department|prefecture|county|district|city)$"#, with: "", options: .regularExpression)
+            // (one name written as one word or two)
+            .replacingOccurrences(of: #"[\s\-]"#, with: "", options: .regularExpression)
+    }
+    nonisolated static func commaBelow(_ s: String) -> String {
+        s.replacingOccurrences(of: "ş", with: "ș").replacingOccurrences(of: "ţ", with: "ț")
+            .replacingOccurrences(of: "Ş", with: "Ș").replacingOccurrences(of: "Ţ", with: "Ț")
     }
     nonisolated static func withoutLevel(_ name: String, _ word: String) -> String {
         // (its accent aside)
