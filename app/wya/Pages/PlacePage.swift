@@ -45,6 +45,19 @@ final class PlacePageState {
         guard tail == own || tail == base, head.split(separator: " ").count >= 2 else { return name }
         return head
     }
+    /// A CARD'S LINE WITHOUT WHERE THE PAGE ALREADY IS: a last ", <place>" or " in <place>" naming the page or its
+    /// country is dropped, as long as something is left to say
+    nonisolated static func lineHere(_ line: String, _ places: [String]) -> String {
+        var l = line
+        for _ in 0 ..< 2 {
+            for p in places where !p.isEmpty {
+                let cut = l.replacingOccurrences(of: #"(,| in( the)?) "# + NSRegularExpression.escapedPattern(for: p) + #"\.?$"#, with: "",
+                                                 options: [.regularExpression, .caseInsensitive, .diacriticInsensitive])
+                if cut != l, cut.count >= 3 { l = cut }
+            }
+        }
+        return l
+    }
     struct Highlight: Hashable {
         let id: String; let name: String; let line: String; let photo: String?
         /// a site of several countries (the Carpathians' beech forests are eighteen countries'): its picture may be another's
@@ -3801,7 +3814,9 @@ private struct PageLayer: View {
             }
             Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-            Text(PlacePageState.curled(h.line)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+            // (without where this page already is)
+            Text(PlacePageState.curled(PlacePageState.lineHere(h.line, [page.name, page.key.kind == .country ? "" : (map.world?.placeIndex[page.country].map { map.world!.places[$0].n } ?? "")])))
+                .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
         }
         .frame(width: w, alignment: .leading)
         .contentShape(Rectangle())
