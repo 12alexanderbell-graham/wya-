@@ -1158,6 +1158,8 @@ extension PlacePageState.OnePage {
             let things = ThingStore.shared.things(cc) ?? []
             out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: n, near: near, others: TownIndex.shared.otherNames(id)),
                                                                               things: things, perTown: .max, near: near), things: things)
+                // (a row's name without its own town after a comma, as its cards)
+                .map { PlacePageState.Activity(name: PlacePageState.withoutPlace($0.name, n), line: $0.line, wd: $0.wd) }
         }
         // its photo (Wikidata's image of the place with this GeoNames id) and its opening words (its Wikivoyage
         // article's), as a country's page has them
@@ -1370,6 +1372,7 @@ extension PlacePageState.OnePage {
         let things = ThingStore.shared.things(cc) ?? []
         out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: t.name, near: reach, others: TownIndex.shared.otherNames(id)),
                                                                           things: things, perTown: .max, near: reach), things: things)
+            .map { PlacePageState.Activity(name: PlacePageState.withoutPlace($0.name, t.name), line: $0.line, wd: $0.wd) }
         if out.photo == nil { out.photo = await PlacePageState.wikipediaPhoto(wd: nil, name: t.name, lat: t.lat, lon: t.lon, within: [t.region, PlacePageState.countryName(cc)]) }
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
         guard key.id == id, !out.rows.isEmpty || !out.prose.isEmpty else { return }
