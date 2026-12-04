@@ -383,10 +383,12 @@ extension PlacePageState.OnePage {
         }
         // (with nothing within its reach, what is within 15 km: a lake out in the mountains had no Nearby at all; and
         // so far only what one would go for, not a ground, a school or a place to eat)
+        // (and with under three within its reach, those after them)
         let inReach = candidates.filter { $0.1 <= reach }
-        let near = (inReach.isEmpty ? candidates.filter { o, _ in
-            !PlacePageState.isVenue(o.name, o.line) && !PlacePageState.isStudy(o.name) && !PlacePageState.isEatery(o.line)
-        } : inReach)
+        let further = candidates.filter { o, km in
+            km > reach && !PlacePageState.isVenue(o.name, o.line) && !PlacePageState.isStudy(o.name) && !PlacePageState.isEatery(o.line)
+        }
+        let near = (inReach.count >= 3 ? inReach : inReach + further)
         // (as well known, a sports ground after the sights, then the nearest, as the other cards)
         .sorted { a, b in
             let sa = PlacePageState.isStudy(a.0.name), sb = PlacePageState.isStudy(b.0.name)
@@ -450,6 +452,8 @@ extension PlacePageState.OnePage {
                 || PlacePageState.isPriceList(x) || PlacePageState.leadsWithCost(x) || PlacePageState.leadsWithoutSubject(x) {
                 if let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon) { d = w; fromWikipedia = true }
                 else if PlacePageState.leadsWithNotice(x) { d = PlacePageState.noticeLast(x, name: name) }
+                // (no article: the listing without its prices; what is left too little to say anything, nothing)
+                else if PlacePageState.isPriceList(x) || PlacePageState.leadsWithCost(x) { d = PlacePageState.withoutPrices(x) }
             }
             if d == nil {
                 // (and by its name without and the like: the Grand Canyon's article is)
@@ -2684,6 +2688,16 @@ extension PlacePageState {
     static func leadsWithCost(_ t: String) -> Bool {
         let head = t.components(separatedBy: ". ").prefix(2).joined(separator: ". ")
         return cost.firstMatch(in: head, range: NSRange(head.startIndex..., in: head)) != nil
+    }
+    /// a listing's sentences that name no price and no fare, or nil where under 60 characters are left
+    static func withoutPrices(_ t: String) -> String? {
+        let kept = t.components(separatedBy: ". ").filter { s in
+            price.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) == nil
+                && cost.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) == nil
+        }
+        var out = kept.joined(separator: ". ").trimmingCharacters(in: .whitespaces)
+        if !out.isEmpty, !out.hasSuffix("."), !out.hasSuffix("!"), !out.hasSuffix("?") { out += "." }
+        return out.count >= 60 ? out : nil
     }
     static func isPriceList(_ t: String) -> Bool {
         price.numberOfMatches(in: t, range: NSRange(t.startIndex..., in: t)) >= 3
