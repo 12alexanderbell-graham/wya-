@@ -3813,8 +3813,10 @@ private struct PageLayer: View {
         // (its key as a thing's: `m:wd:Q…`, the same mark as the thing on the map)
         let key = PlaceKey(.thing, "wd:" + h.id)
         let st = MarkStore.shared.state(key)
-        // (its page grown out of its photo is up: the photo is in that page's shape, not here as well)
-        let up = PlacePageState.shared.pages.contains { $0.key == key && $0.fromPhoto != nil }
+        // (its page grown out of its photo is up: the photo is in that page's shape, not here as well; only the page
+        // pushed from this page, so the same place's card on a page further up the stack stays)
+        let stack = PlacePageState.shared.pages
+        let up = stack.firstIndex { $0 === page }.map { i in i + 1 < stack.count && stack[i + 1].key == key && stack[i + 1].fromPhoto != nil } ?? false
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 Group {
