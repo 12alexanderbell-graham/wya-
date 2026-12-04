@@ -3821,7 +3821,15 @@ private struct PageLayer: View {
     }
 
     /// FACTS (16.4.5): two columns, each value 17 pt semibold over its label 15 pt black 50%, a thin line between rows
-    private func factsGrid(_ rows: [(String, String)]) -> some View {
+    private func factsGrid(_ given: [(String, String)]) -> some View {
+        // (a year's high and its low side by side, one row; the fact before them goes after them instead)
+        var r = given
+        if let h = r.firstIndex(where: { $0.0.hasPrefix("High in ") }), h % 2 == 1, h + 1 < r.count,
+           r[h + 1].0.hasPrefix("Low in ") {
+            let x = r.remove(at: h - 1)
+            r.insert(x, at: h + 1)
+        }
+        let rows = r
         let pairs = stride(from: 0, to: rows.count, by: 2).map { (rows[$0], $0 + 1 < rows.count ? rows[$0 + 1] : nil) }
         return VStack(spacing: 0) {
             ForEach(Array(pairs.enumerated()), id: \.offset) { n, pair in
@@ -4283,8 +4291,9 @@ private struct ActivitiesList: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Activities").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
                 .risesWhenSeen()
-            // (the photos' column only where one of the rows shown has a photo)
-            let pictured = rows.prefix(limit).contains { $0.wd.map { SetPlaceThumb.file(own: "", thing: $0) != nil } ?? false }
+            // (the photos' column only where at least half the rows shown have a photo, never a column of stand-ins)
+            let seen = rows.prefix(limit)
+            let pictured = seen.filter { $0.wd.map { SetPlaceThumb.file(own: "", thing: $0) != nil } ?? false }.count * 2 >= max(1, seen.count)
             ForEach(rows.prefix(limit), id: \.self) { a in
                 // (beside photos the words centred on the photo, every row the photo's height: Paris's one-line rows had
                 // their names at the photo's top and an empty band under them, 26 Nov walk; no photos, from the top)
