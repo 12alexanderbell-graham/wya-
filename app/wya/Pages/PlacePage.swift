@@ -3376,6 +3376,23 @@ private struct PageLayer: View {
                             .frame(width: 44, height: 44)
                             .glassEffect(MarkStore.shared.state(key).wished ? PageGlass.control.tint(Palette.blue) : PageGlass.control, in: .circle)
                             .padding(8)
+                            // (the card's, so only near the card's size: at full size it stood on the page's Share)
+                            .opacity(max(0, 1 - Double(p) / 0.3))
+                    }
+                    // (and the turning logo on it while the page is fetched, as on a page's own ground: the photo alone
+                    // at full size said nothing of a page coming)
+                    .overlay {
+                        if !shown && page.p > 0.98 {
+                            TimelineView(.animation(paused: Motion.reduce || !waited)) { ctx in
+                                let t = ctx.date.timeIntervalSinceReferenceDate
+                                LogoMark(phase: LogoMark.rest + (Motion.reduce ? 0 : t.truncatingRemainder(dividingBy: 2.4) / 2.4 * 2 * .pi))
+                            }
+                            .frame(width: 88, height: 88)
+                            .opacity(waited ? 1 : 0)
+                            .transition(.identity)
+                            .animation(Motion.quick, value: waited)
+                            .accessibilityLabel("Loading")
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                     .offset(x: r.minX, y: r.minY)
