@@ -1530,6 +1530,27 @@ extension PlacePageState.OnePage {
                 kept.append(h2)
             }
             out.highlights = Array(all.prefix(8))
+            // ITS ACTIVITIES (4 Dec walk: a region's page had Highlights and Cities and no Activities, where its
+            // country's and its towns' pages have them; 12 Nov, every page the same): the country's rows in the
+            // country's order whose sight lies inside its outline, or, with no sight to place a row, whose town is one
+            // of its cities
+            var mainCities: [String] = []
+            if case .ok(let cd) = await Servers.data.file("country/\(cc).json"),
+               let cj = try? JSONSerialization.jsonObject(with: cd) as? [String: Any] {
+                mainCities = ((cj["guide"] as? [String: Any])?["cities"] as? [[String: Any]])?.compactMap { $0["n"] as? String } ?? []
+            }
+            let things = ThingStore.shared.things(cc) ?? []
+            let towns = Set(out.cities.map { $0.name.townFolded })
+            let acts = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: nil, first: mainCities),
+                                                                        things: things), things: things)
+            out.activities = acts.filter { a in
+                if let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing {
+                    let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
+                    return inside(SIMD2(ll.lon, ll.lat))
+                }
+                let at = ActivitiesList.where_(a.line).townFolded
+                return !at.isEmpty && towns.contains(at)
+            }
         }
         if out.photo == nil { out.photo = out.highlights.lazy.compactMap { $0.photo }.first }
         facts = out
