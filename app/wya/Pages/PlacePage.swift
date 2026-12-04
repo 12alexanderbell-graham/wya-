@@ -257,7 +257,12 @@ extension PlacePageState.OnePage {
         // saying it)
         if what.isEmpty, let noun = ["stay": "Place to stay", "station": "Station", "route": "Route", "event": "Event",
                                      "mountain": "Mountain"][kind] { what = noun }
-        if !["spot", "other", "area", "landmark"].contains(kind), !vague, !what.lowercased().contains(kind) {
+        // (nor where its line or its name says it in other words)
+        let said = ["mountain": #"\b(volcano|peak|mount|mt|hill|summit|massif|ridge|stratovolcano)\b"#,
+                    "station": #"\b(airport|aerodrome|railway|train|bus|metro|subway|tram|ferry|port|terminal|heliport)\b"#,
+                    "stay": #"\b(hotel|hostel|hut|refuge|resort|lodge|inn|campsite|camping|guesthouse|motel)\b"#][kind]
+            .map { (what + " " + name).range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } ?? false
+        if !["spot", "other", "area", "landmark"].contains(kind), !vague, !said, !what.lowercased().contains(kind) {
             out.rows.append(("Kind", kind.prefix(1).uppercased() + kind.dropFirst()))
         }
         out.rows += setFacts()
