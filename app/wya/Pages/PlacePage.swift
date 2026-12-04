@@ -2986,6 +2986,8 @@ extension PlacePageState {
     /// a folded region name without the words for its level (before or after the name)
     nonisolated static func bareRegion(_ folded: String) -> String {
         folded.replacingOccurrences(of: "đ", with: "d")
+            // (a compass point as a name or its adjective, "Northeast" and "Northeastern Region")
+            .replacingOccurrences(of: #"\b(north|south|east|west|northeast|northwest|southeast|southwest)ern\b"#, with: "$1", options: .regularExpression)
             // (Saint, Sankt and St. as one)
             .replacingOccurrences(of: #"\b(saint|sankt|sint|st\.?)\s+"#, with: "st ", options: .regularExpression)
             // (Korea's provinces as the towns file has them: -buk-do north, -nam-do south)
@@ -3018,7 +3020,11 @@ extension PlacePageState {
         let w = " " + word
         guard name.count > w.count + 1,
               let r = name.range(of: w, options: [.caseInsensitive, .diacriticInsensitive, .anchored, .backwards]) else { return name }
-        return String(name[..<r.lowerBound])
+        let rest = String(name[..<r.lowerBound])
+        // (never down to a word that names nothing alone: a compass point, the capital's, the centre's)
+        if rest.range(of: #"^(((north|south)[ -]?)?(east|west|central)|north|south|east|west|central|capital|national capital|upper|lower|middle|inner|outer|greater)(ern)?$"#,
+                      options: [.regularExpression, .caseInsensitive]) != nil { return name }
+        return rest
     }
     static func big(_ v: Double) -> String {
         if v >= 1_000_000_000 { return String(format: "%.1f billion", v / 1e9) }
