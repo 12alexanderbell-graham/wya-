@@ -299,12 +299,15 @@ extension PlacePageState.OnePage {
             let k = cos(ll.lat * .pi / 180)
             // (among the forty nearest: Ottawa's districts filled the twelve nearest the Canadian Museum of History, whose
             // line says Gatineau)
-            if let named = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 40).first(where: { (h: TownIndex.Hit) -> Bool in
+            // (the line's town before one of its own name: a district named for the sight is not its town)
+            let towns = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, count: 40).filter { (h: TownIndex.Hit) -> Bool in
                 let dy: Double = (h.lat - ll.lat) * 111.2, dx: Double = (h.lon - ll.lon) * 111.2 * k
                 return dx * dx + dy * dy <= 1600 && h.name.count >= 4 && (own.isEmpty || own.contains(h.file.lowercased()))
-                    && (what + " " + self.name).range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b",
-                                  options: [.regularExpression, .caseInsensitive]) != nil
-            }) { whereTown = named }
+            }
+            func says(_ text: String, _ h: TownIndex.Hit) -> Bool {
+                text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: h.name) + "\\b", options: [.regularExpression, .caseInsensitive]) != nil
+            }
+            if let named = towns.first(where: { says(what, $0) }) ?? towns.first(where: { says(self.name, $0) }) { whereTown = named }
         }
         if let town = whereTown {
             let land = PlacePageState.countryName(town.file)
@@ -423,6 +426,7 @@ extension PlacePageState.OnePage {
         // name), so a castle's page says what the castle is
         let id = key.id, name = self.name, wd = t.id
         let landsNow = lands
+        let isTown = t.kindName == "city"
         // (its Wikidata facts asked for at once, beside its words, not after them: the page waits for both)
         let built = !["nature", "water", "mountain", "area"].contains(t.kindName)
         // (a building no taller than the tallest church, 161 m: Wikidata gives Agra Fort a height of 214 m)
@@ -504,6 +508,9 @@ extension PlacePageState.OnePage {
             if d == nil, let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon) { d = w; fromWikipedia = true }
             // (a line too short to say what it is, Wikipedia's opening where that says more: Niagara Falls' page read
             // only that its town is in the Niagara Frontier region, from the town's guide, 26 Nov walk)
+            // (a guide's article of its name that is a town's: Wikipedia's opening on the thing itself)
+            if let x = d, !fromWikipedia, !isTown, PlacePageState.saysTown(x),
+               let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon) { d = w; fromWikipedia = true }
             if let x = d, x.count < 100, !fromWikipedia,
                let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon), w.count > x.count { d = w; fromWikipedia = true }
             if let d, self.key.id == id, self.facts?.prose.isEmpty == true {
@@ -2688,6 +2695,13 @@ extension PlacePageState {
     static func leadsWithCost(_ t: String) -> Bool {
         let head = t.components(separatedBy: ". ").prefix(2).joined(separator: ". ")
         return cost.firstMatch(in: head, range: NSRange(head.startIndex..., in: head)) != nil
+    }
+    /// whether a text's first sentence says it is a town ("X is a town in", "X is a small city"): not "a castle in the
+    /// town of"
+    static func saysTown(_ t: String) -> Bool {
+        let first = t.components(separatedBy: ". ").first ?? t
+        return first.range(of: #"\b(is|was) (a|an|the) ((?!(in|of|on|near|at|by)\b)[\w-]+ ){0,3}(town|city|village|municipality|commune|township)\b"#,
+                           options: [.regularExpression, .caseInsensitive]) != nil
     }
     /// a listing's sentences that name no price and no fare, or nil where under 60 characters are left
     static func withoutPrices(_ t: String) -> String? {
