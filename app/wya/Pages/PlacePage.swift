@@ -2561,22 +2561,51 @@ extension PlacePageState {
                 head = head.replacingOccurrences(of: #"\s*\([^()]*[:;/][^()]*\)"#, with: "", options: .regularExpression)
                 x = head + x[dot.lowerBound...]
             }
+            // (and a source's or an editor's note in square brackets)
+            x = x.replacingOccurrences(of: #"\s*\[[^\[\]]{1,30}\]"#, with: "", options: .regularExpression)
             wikipedia[key] = x
             // (only an article that passed the place's own check above: a town's, never a namesake's)
             wikipediaImage[key] = img ?? ""
+            wikipediaTitle[key] = title
             return x
         }
         wikipedia[key] = ""
         return nil
     }
     static var wikipediaImage: [String: String] = [:]
+    static var wikipediaTitle: [String: String] = [:]
+    static var wikipediaOther: [String: String] = [:]
     /// A PLACE'S PHOTO FROM ITS WIKIPEDIA ARTICLE (26 Nov: Hallstatt, which the data has no photo of, opened on its
     /// museum's): the article's lead image, through the pages' own photo rule; the article found as wikipediaIntro finds it
     static func wikipediaPhoto(wd: String?, name: String, lat: Double, lon: Double, within: [String] = []) async -> String? {
         _ = await wikipediaIntro(wd: wd, name: name, lat: lat, lon: lon, within: within)
         let key = (wd ?? "") + "|" + name + "|" + within.joined(separator: "|")
-        guard let f = wikipediaImage[key], !f.isEmpty else { return nil }
-        return photo(f)
+        if let f = wikipediaImage[key], !f.isEmpty, let p = photo(f), !(await Montage.isMontage(p)) { return p }
+        return await wikipediaNextPhoto(key, lead: wikipediaImage[key])
+    }
+    /// AN ARTICLE WHOSE LEAD IMAGE IS A MONTAGE, A MAP OR A FLAG: its next photo, in the article's own order (the
+    /// first photos of a town's article are of the town; a city's row stood as a letter): of the first three photos
+    /// that pass the photo rule, the first that is no montage and loads
+    static func wikipediaNextPhoto(_ key: String, lead: String?) async -> String? {
+        if let had = wikipediaOther[key] { return had.isEmpty ? nil : had }
+        guard let title = wikipediaTitle[key] else { return nil }
+        var c = URLComponents(string: "https://en.wikipedia.org/w/api.php")!
+        c.queryItems = [.init(name: "action", value: "parse"), .init(name: "page", value: title), .init(name: "prop", value: "images"),
+                        .init(name: "redirects", value: "1"), .init(name: "format", value: "json"), .init(name: "formatversion", value: "2")]
+        var got: String?
+        if let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u),
+           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let files = (j["parse"] as? [String: Any])?["images"] as? [String] {
+            let shown = files.map { $0.replacingOccurrences(of: "_", with: " ") }.filter { f in
+                f != lead && photo(f) == f && f.range(of: #"\.(jpe?g|webp)$"#, options: [.regularExpression, .caseInsensitive]) != nil
+            }
+            for f in shown.prefix(3) {
+                guard !(await Montage.isMontage(f)), let url = SetPlaceThumb.commons(f), PagePhoto.cached(url) != nil else { continue }
+                got = f; break
+            }
+        }
+        wikipediaOther[key] = got ?? ""
+        return got
     }
     static func listingArticle(_ cc: String, wd: String?) async -> String? {
         guard let wd, case .ok(let d) = await Servers.data.file("listings/\(cc).json"),
@@ -2832,7 +2861,7 @@ extension PlacePageState {
     /// (made once: the pattern was built again for every name tried, many times a page, and opening Big Ben's page held
     /// the screen still for 1.4 s, 26 Nov)
     nonisolated(unsafe) private static let notAPhoto = try! NSRegularExpression(
-        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|collage|\\bflag\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
+        pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|montaje|montagem|collage|\\bflag\\b|\\bbandera\\b|\\bbandeira\\b|\\bescudo\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
             // (a road sign is not a picture of the place, 2 Dec: Occitania's was an airport's "Occitanie - La Région"
             // panel, Minnesota's a welcome sign, Sverdlovsk's and Smolensk's border signs, hundreds of towns' alike)
             + "|panneau|road ?sign|border sign|welcomes? you|welcome sign|\\bborder\\.jpe?g$|ortsschild|ortstafel|ortseingang|town sign|city sign|entrance sign|city limits",
