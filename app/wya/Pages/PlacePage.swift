@@ -1042,9 +1042,11 @@ extension PlacePageState.OnePage {
         // cards never read them above)
         ThingStore.shared.load(cc)
         for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: nil, first: mainCities),
-                                                                          things: ThingStore.shared.things(cc) ?? []),
-                                                things: ThingStore.shared.things(cc) ?? [])
+        out.activities = PlacePageState.placedNear(
+            PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: nil, first: mainCities),
+                                                             things: ThingStore.shared.things(cc) ?? []),
+                                   things: ThingStore.shared.things(cc) ?? []),
+            cities: out.cities, things: ThingStore.shared.things(cc) ?? [])
         // a country whose own picture is a map (most are): its first sight's photo at the top instead
         if out.photo == nil { out.photo = await PlacePageState.bestSightPhoto(cc) }
         if out.photo == nil { out.photo = out.highlights.lazy.filter { !$0.shared }.compactMap { PlacePageState.photo($0.photo) }.first }
@@ -1688,6 +1690,40 @@ extension PlacePageState {
     }
     #endif
 
+    /// A ROW PUT UNDER THE GUIDE THAT LISTED IT, NOT WHERE IT IS (a big city's guide lists its day trips): a row whose
+    /// thing stands more than 70 km from the city it names (the nearest city of that name) takes the country's nearest
+    /// city within 40 km of the thing, else, past 100 km, no place. Kept as the guide has it: a thing whose own words
+    /// name the town (some countries' cities are whole prefectures); one over 300 km off, a namesake town the cities
+    /// file lacks. A river's or a range's point is anywhere along it: no town, only none
+    static func placedNear(_ acts: [Activity], cities: [Inside], things: [ThingStore.Thing]) -> [Activity] {
+        let byID = Dictionary(things.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var cityAt: [String: [SIMD2<Float>]] = [:]
+        for c in cities { if let at = c.at { cityAt[c.name.townFolded, default: []].append(at) } }
+        func km(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Double {
+            let p = EqualEarth.unproject(SIMD2(Double(a.x), Double(a.y))), q = EqualEarth.unproject(SIMD2(Double(b.x), Double(b.y)))
+            let r = Double.pi / 180, dla = (q.lat - p.lat) * r, dlo = (q.lon - p.lon) * r
+            let h = sin(dla / 2) * sin(dla / 2) + cos(p.lat * r) * cos(q.lat * r) * sin(dlo / 2) * sin(dlo / 2)
+            return 6371 * 2 * asin(min(1, sqrt(h)))
+        }
+        return acts.map { a in
+            guard let q = a.wd, let t = byID[q] else { return a }
+            let parts = a.line.components(separatedBy: " \u{00B7} ")
+            guard parts.count > 1 || !parts[0].hasSuffix(".") else { return a }
+            let head = parts[0].replacingOccurrences(of: #"\s+\([^()]+\)$"#, with: "", options: .regularExpression)
+            guard let named = cityAt[head.townFolded], !(t.name + " " + t.line).townFolded.contains(head.townFolded) else { return a }
+            let d = named.map { km(t.at, $0) }.min() ?? 0
+            let spread = t.kindName == "water" || t.kindName == "mountain"
+            guard d > 70, d <= 300 || spread else { return a }
+            let rest = parts.dropFirst().joined(separator: " \u{00B7} ")
+            let near = cities.compactMap { c in c.at.map { (c.name, km(t.at, $0)) } }.min { $0.1 < $1.1 }
+            if !spread, let near, near.1 <= 40 {
+                return Activity(name: a.name, line: rest.isEmpty ? near.0 : near.0 + " \u{00B7} " + rest, wd: a.wd)
+            }
+            guard spread || d > 100 else { return a }
+            // (the guide's sentence kept for the page's search; a short word left after it would read as a place)
+            return Activity(name: a.name, line: rest.hasSuffix(".") ? rest : "", wd: a.wd)
+        }
+    }
     /// ONE ROW FOR ONE PLACE (26 Nov: France listed "Monsoreau Chateau" and "Château de Montsoreau-Musée d'art
     /// contemporain", one castle under two Wikidata ids and a misspelling): a row whose thing stands within 120 m of an
     /// earlier row's and shares a distinctive word with it (its name or its thing's; a letter's slip allowed in a long
