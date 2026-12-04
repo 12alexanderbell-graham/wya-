@@ -216,7 +216,11 @@ final class TestDriver {
                 // gear <0..1>: holds the dot part way to the gear, to look at one frame of it
                 case "gear": head?.gear = CGFloat(Double(a) ?? 0)
                 // scrolltest <y>: a list that takes the driver's scroll goes to y points down
-                case "scrolltest": ScrollTest.shared.y = CGFloat(Double(a) ?? 0)
+                // (the same value again still scrolls: a page opened after the last test kept the old value, nothing
+                // changed, and the new page never moved)
+                case "scrolltest":
+                    let v = CGFloat(Double(a) ?? 0)
+                    ScrollTest.shared.y = ScrollTest.shared.y == v ? v + 0.5 : v
                 case "drag":
                     // drag <dy> <ms>: the top pull as a finger would do it, through the same code as the gesture
                     guard let h = head else { break }
