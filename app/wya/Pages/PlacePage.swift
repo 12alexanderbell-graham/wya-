@@ -719,7 +719,12 @@ extension PlacePageState.OnePage {
             let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
             if case .ok(let rd) = await Servers.data.file("regions/\(cc).json"),
                let all = try? JSONSerialization.jsonObject(with: rd) as? [String: Any] {
-                for (k, v) in all {
+                // (in one order, the records with people last, so where two share a name the one with people names the
+                // unit: Spain's Murcia and Cantabria are each both a region and a province, and which one the row took
+                // changed from one opening to the next)
+                let hasPop = { (k: String) in ((all[k] as? [String: Any])?["pop"] as? NSNumber) != nil }
+                for k in all.keys.sorted(by: { (hasPop($0) ? 1 : 0, $0) < (hasPop($1) ? 1 : 0, $1) }) {
+                    let v = all[k]
                     let r = v as? [String: Any]
                     pop[k] = (r?["pop"] as? NSNumber)?.doubleValue
                     if let f = PlacePageState.photo(r?["img"]) { img[k] = f }
