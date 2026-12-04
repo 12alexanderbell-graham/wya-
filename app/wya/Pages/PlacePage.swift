@@ -253,6 +253,10 @@ extension PlacePageState.OnePage {
         // Baikal read)
         let kind = setKind() ?? t.kindName
         let vague = ["water", "nature"].contains(kind)
+        // (a page with no line under its name says what it is there, in words; the Kind row then goes, the line
+        // saying it)
+        if what.isEmpty, let noun = ["stay": "Place to stay", "station": "Station", "route": "Route", "event": "Event",
+                                     "mountain": "Mountain"][kind] { what = noun }
         if !["spot", "other", "area", "landmark"].contains(kind), !vague, !what.lowercased().contains(kind) {
             out.rows.append(("Kind", kind.prefix(1).uppercased() + kind.dropFirst()))
         }

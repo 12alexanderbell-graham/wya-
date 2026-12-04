@@ -15,8 +15,9 @@ final class Tutorial {
 
     static let words: [Step: String] = [
         .card: "Tap a country to open it.",
-        .turn: "Swipe the dot sideways for regions, places and pins.",
-        .hold: "Hold the dot for map settings.",
+        // (the circle, as the last line names the square and the triangle; the map has many dots)
+        .turn: "Swipe the circle sideways for regions, places and pins.",
+        .hold: "Hold the circle for map settings.",
         .tabs: "The square is your lists. The triangle is you.",
     ]
 
