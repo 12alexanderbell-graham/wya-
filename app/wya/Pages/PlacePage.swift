@@ -730,13 +730,7 @@ extension PlacePageState.OnePage {
                     if let f = PlacePageState.photo(r?["img"]) { img[k] = f }
                     for n in (r?["u"] as? [String]) ?? [] { byName[fold(n)] = k; namesOf[k, default: []].insert(fold(n)) }
                     if let c = r?["cap"] as? String { capOf[k] = fold(c) }
-                    // (a record whose name is a code or a list's title: the map's own name, or the place named)
-                    // (nor one matched to something else of the place's name: a park, a mountain)
-                    let other = (r?["d"] as? String)?.range(of: #"^(national park|protected area|nature reserve|mountain|river|lake|glacier)\b"#,
-                                                             options: [.regularExpression, .caseInsensitive]) != nil
-                    if let n0 = r?["n"] as? String, !n0.isEmpty, !n0.hasPrefix("ISO 3166"), !other {
-                        nameOf[k] = n0.replacingOccurrences(of: #"^Administrative (and municipal )?divisions of "#, with: "", options: .regularExpression)
-                    }
+                    if let r, let n = PlacePageState.recordName(r) { nameOf[k] = n }
                     if let n = r?["n"] as? String { namesOf[k, default: []].insert(fold(n)) }
                 }
             }
@@ -1371,24 +1365,27 @@ extension PlacePageState.OnePage {
                   ((v["u"] as? [String]) ?? []).contains { fold($0) == me } || (v["n"] as? String).map(fold) == me
               }), (self.code ?? "") == code else { return }
         var out = PlacePageState.Facts()
-        if let desc = r["d"] as? String { out.prose = desc.prefix(1).uppercased() + desc.dropFirst() + "." }
+        // (a record that is another thing of its name, a park, a mountain: none of its words, photo or figures; its
+        // cities and sights still found by its own name)
+        let sound = PlacePageState.recordSound(r)
+        if sound, let desc = r["d"] as? String { out.prose = desc.prefix(1).uppercased() + desc.dropFirst() + "." }
         // its photo (Wikidata's) and, where Wikivoyage has an article for it, that article's opening words in place
         // of the one-line description
-        out.photo = PlacePageState.photo(r["img"])
-        if let n = r["n"] as? String, let ll = r["ll"] as? [NSNumber], ll.count == 2,
+        out.photo = sound ? PlacePageState.photo(r["img"]) : nil
+        if sound, let n = r["n"] as? String, let ll = r["ll"] as? [NSNumber], ll.count == 2,
            let intro = await PlacePageState.guideIntro(cc, name: n, lat: ll[0].doubleValue, lon: ll[1].doubleValue, within: 150) {
             out.prose = PlacePageState.cut(PlacePageState.plain(intro, name: n), 620); out.proseWikivoyage = true
         }
         // (no guide's article, only the one line of what it is: Wikipedia's opening, its article standing within 150 km,
         // 26 Nov: Andalusia had only its one line)
-        if !out.proseWikivoyage, let ll = r["ll"] as? [NSNumber], ll.count == 2,
+        if sound, !out.proseWikivoyage, let ll = r["ll"] as? [NSNumber], ll.count == 2,
            let w = await PlacePageState.wikipediaIntro(wd: r["wd"] as? String, name: (r["n"] as? String) ?? name,
                                                        lat: ll[0].doubleValue, lon: ll[1].doubleValue, within: [PlacePageState.countryName(cc)]) {
             out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true
         }
-        if let p = r["pop"] as? NSNumber { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
-        if let a = r["area"] as? NSNumber { out.rows.append(("Area", PlacePageState.areaWords(a.doubleValue))) }
-        if let c = r["cap"] as? String { out.rows.append(("Capital", c)) }
+        if sound, let p = r["pop"] as? NSNumber { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
+        if sound, let a = r["area"] as? NSNumber { out.rows.append(("Area", PlacePageState.areaWords(a.doubleValue))) }
+        if sound, let c = r["cap"] as? String { out.rows.append(("Capital", c)) }
         // ITS CITIES: the country's cities whose region is this one (by its record's name, its own, or the names its
         // record was matched by), the most peopled first, as a country's page lists them
         var cityAsk: [PlaceKey: CityAsk] = [:]
@@ -2934,6 +2931,18 @@ extension PlacePageState {
             .replacingOccurrences(of: #"\s+(region|province|state|department|prefecture|county|district|city)$"#, with: "", options: .regularExpression)
             // (one name written as one word or two)
             .replacingOccurrences(of: #"[\s\-]"#, with: "", options: .regularExpression)
+    }
+    /// A REGION RECORD'S NAME, or nil where the record is no name for it: a code, or something else of the place's
+    /// name (a park, a mountain); a list's title gives the place it names, and a canton is said without "Canton of"
+    nonisolated static func recordName(_ r: [String: Any]) -> String? {
+        guard recordSound(r), let n0 = r["n"] as? String, !n0.isEmpty, !n0.hasPrefix("ISO 3166") else { return nil }
+        return n0.replacingOccurrences(of: #"^(Administrative (and municipal )?divisions of |Canton of (the )?(?=\p{Lu}))"#, with: "", options: .regularExpression)
+    }
+    /// whether a region record is the region's (not a park, a mountain, a river… of its name): its words and photo
+    /// may be used
+    nonisolated static func recordSound(_ r: [String: Any]) -> Bool {
+        (r["d"] as? String)?.range(of: #"^(national park|protected area|nature reserve|mountain|river|lake|glacier)\b"#,
+                                   options: [.regularExpression, .caseInsensitive]) == nil
     }
     nonisolated static func commaBelow(_ s: String) -> String {
         s.replacingOccurrences(of: "ş", with: "ș").replacingOccurrences(of: "ţ", with: "ț")

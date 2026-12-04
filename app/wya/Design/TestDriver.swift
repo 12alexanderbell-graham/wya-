@@ -1105,7 +1105,10 @@ final class TestDriver {
                     }
                     else if a == "back" { PlacePageState.shared.close() }
                     // page region: the open page's first region pushed on top, as its Regions row does
-                    else if a == "region", let r = PlacePageState.shared.facts?.regions.first {
+                    // page region [name]: the first region of the page's list, or the one of that name
+                    else if a == "region", case let want = p.dropFirst(2).joined(separator: " "),
+                            let r = want.isEmpty ? PlacePageState.shared.facts?.regions.first
+                                : PlacePageState.shared.facts?.regions.first(where: { $0.name == want }) {
                         PlacePageState.shared.push(r.key, name: r.name, what: "Region of \(PlacePageState.shared.top?.name ?? "")",
                                                    country: PlacePageState.shared.country, code: r.code,
                                                    from: CGRect(x: 16, y: 520, width: 398, height: 52))

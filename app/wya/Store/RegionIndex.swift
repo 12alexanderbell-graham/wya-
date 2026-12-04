@@ -223,7 +223,7 @@ enum RegionNames {
               let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var m: [String: String] = [:]
         for v in all.values {
-            guard let r = v as? [String: Any], let n = r["n"] as? String, !n.isEmpty else { continue }
+            guard let r = v as? [String: Any], let n = PlacePageState.recordName(r) else { continue }
             for u in (r["u"] as? [String]) ?? [] where u.townFolded != n.townFolded { m[u.townFolded] = n }
         }
         // the first level's own names by their codes too, where the records were matched by code alone (Germany's
@@ -234,7 +234,7 @@ enum RegionNames {
             }.value
             let word = " " + first.level.one
             for (code, name) in units {
-                guard let code, let r = all[code] as? [String: Any], var n = r["n"] as? String, !n.isEmpty else { continue }
+                guard let code, let r = all[code] as? [String: Any], var n = PlacePageState.recordName(r) else { continue }
                 if n.hasSuffix(word) && n.count > word.count { n = String(n.dropLast(word.count)) }
                 if name.townFolded != n.townFolded, m[name.townFolded] == nil { m[name.townFolded] = n }
             }

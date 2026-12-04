@@ -369,7 +369,7 @@ struct PlacesSheet: View {
            let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
             var byCode: [String: String] = [:], byName: [String: String] = [:]
             for (k, v) in all {
-                guard let r = v as? [String: Any], let n = r["n"] as? String, !n.isEmpty else { continue }
+                guard let r = v as? [String: Any], let n = PlacePageState.recordName(r) else { continue }
                 byCode[k] = n
                 for u in [n] + ((r["u"] as? [String]) ?? []) { byName[u.townFolded] = n }
             }
