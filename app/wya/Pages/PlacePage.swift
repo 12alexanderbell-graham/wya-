@@ -428,7 +428,10 @@ extension PlacePageState.OnePage {
         let landsNow = lands
         let isTown = t.kindName == "city"
         // (its Wikidata facts asked for at once, beside its words, not after them: the page waits for both)
+        // (nor a park or reserve filed under another kind)
         let built = !["nature", "water", "mountain", "area"].contains(t.kindName)
+            && (t.name + " " + t.line).range(of: #"\b(national park|nature park|natural park|nature reserve|game reserve|reserve|sanctuary|protected area|conservation area|geopark|biosphere)\b"#,
+                                             options: [.regularExpression, .caseInsensitive]) == nil
         // (a building no taller than the tallest church, 161 m: Wikidata gives Agra Fort a height of 214 m)
         let low = (t.name + " " + t.line).range(of: #"\b(fort|fortress|castle|palace|church|cathedral|basilica|chapel|mosque|temple|monastery|abbey|tomb|mausoleum|museum|synagogue|shrine|house|villa|manor|citadel|kasbah)\b"#,
                                                   options: [.regularExpression, .caseInsensitive]) != nil
