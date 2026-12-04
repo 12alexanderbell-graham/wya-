@@ -96,6 +96,9 @@ final class PlacePageState {
         var settled = false
         /// a photo it came with (a highlight's), for a thing the data has no row for
         var photo: String?
+        /// the card's photo it grew out of (a highlight's), drawn in the growing shape under the page: the page opens
+        /// out of that photo and closes back into it, one shape all the way (the card's own photo waits hidden)
+        var fromPhoto: URL?
         /// 0 at the origin to 1 full screen
         var p: CGFloat = 0
         var drag: CGFloat = 0
@@ -193,10 +196,11 @@ final class PlacePageState {
     }
     /// a page pushed on top of the one up, grown from the row or card tapped on it (16.7:)
     func push(_ key: PlaceKey, name: String, what: String = "", country: String, code: String? = nil, from origin: CGRect,
-              photo: String? = nil) {
+              photo: String? = nil, fromPhoto: URL? = nil) {
         guard key != self.key else { return }
         let page = OnePage(key: key, name: name, what: what, country: country, code: code, origin: origin)
         page.photo = photo
+        page.fromPhoto = fromPhoto
         pages.append(page)
         Feel.tap()
         DispatchQueue.main.async {
@@ -3352,13 +3356,32 @@ private struct PageLayer: View {
                            width: page.origin.width + (full.width - page.origin.width) * p,
                            height: page.origin.height + (full.height - page.origin.height) * p)
             // (at full, the screen's own corner: a fixed 55 left triangles of map at the corners of phones rounded less)
-            let corner = min(page.origin.height / 2, 22) + (L.screenCorner - min(page.origin.height / 2, 22)) * p
+            // (out of a card's photo: from its square corners, as the photo is drawn)
+            let c0 = page.fromPhoto != nil ? 0 : min(page.origin.height / 2, 22)
+            let corner = c0 + (L.screenCorner - c0) * p
             // what is under the page dims a little as it grows, and the page itself fades over its first and last
             // stretch, so it never lands as a small card on the map where it opened from (the camera may have moved
             // since)
             Color.black.opacity(0.12 * Double(p))
                 .frame(width: L.W, height: L.H)
                 .allowsHitTesting(false)
+            // THE CARD'S PHOTO IN THE SHAPE: a page grown out of a card's photo is one shape all the way, the photo
+            // growing with the page coming in over it; closing, the page goes out of it and the shape lands as the
+            // photo itself, its plus where the card's is (never the page see-through over the card standing under it)
+            if let u = page.fromPhoto {
+                PagePhoto(url: u)
+                    .frame(width: r.width, height: r.height)
+                    .overlay(alignment: .topTrailing) {
+                        Icon5(key: "plus", ink: Palette.ink, size: 22)
+                            .frame(width: 44, height: 44)
+                            .glassEffect(MarkStore.shared.state(key).wished ? PageGlass.control.tint(Palette.blue) : PageGlass.control, in: .circle)
+                            .padding(8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+                    .offset(x: r.minX, y: r.minY)
+                    .frame(width: L.W, height: L.H, alignment: .topLeading)
+                    .allowsHitTesting(false)
+            }
             content(key, L: L)
                 .frame(width: L.W, height: L.H)
                 // one scale for both sides (the way Apple's zoom grows a view): the page is never squeezed or
@@ -3367,7 +3390,9 @@ private struct PageLayer: View {
                 .offset(x: r.minX, y: r.minY)
                 .frame(width: L.W, height: L.H, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous).offset(x: r.minX, y: r.minY).size(r.size))
-                .opacity(min(1, Double(p) / 0.3))
+                // (out of a card's photo: the photo grows on its own until the page is ready, then the page is there
+                // over it, never its bare ground and the turning logo in the photo's place first)
+                .opacity(page.fromPhoto != nil && !shown ? 0 : min(1, Double(p) / 0.3))
                 .allowsHitTesting(top && page.p > 0.98)
                 .onAppear { groundRGB = Self.rgb(page.country); ground = groundRGB.map(Self.color) }
                 .onChange(of: page.country) { _, c in groundRGB = Self.rgb(c); ground = groundRGB.map(Self.color) }
@@ -3788,6 +3813,8 @@ private struct PageLayer: View {
         // (its key as a thing's: `m:wd:Q…`, the same mark as the thing on the map)
         let key = PlaceKey(.thing, "wd:" + h.id)
         let st = MarkStore.shared.state(key)
+        // (its page grown out of its photo is up: the photo is in that page's shape, not here as well)
+        let up = PlacePageState.shared.pages.contains { $0.key == key && $0.fromPhoto != nil }
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 Group {
@@ -3812,6 +3839,9 @@ private struct PageLayer: View {
                 .accessibilityLabel(st.wished ? "Remove \(h.name) from your wishlist" : "Add \(h.name) to your wishlist")
                 .padding(8)
             }
+            .opacity(up ? 0 : 1)
+            .transaction { $0.animation = nil }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [cardFrames] f in cardFrames.at[h.id] = f }
             Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             // (without where this page already is)
@@ -3820,12 +3850,12 @@ private struct PageLayer: View {
         }
         .frame(width: w, alignment: .leading)
         .contentShape(Rectangle())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [cardFrames] f in cardFrames.at[h.id] = f }
         // its page, pushed on top, growing out of the card (16.7)
         .onTapGesture {
             ThingStore.shared.load(page.country)
             PlacePageState.shared.push(key, name: h.name, what: h.line, country: page.country,
-                                       from: cardFrames.at[h.id] ?? .zero, photo: h.photo)
+                                       from: cardFrames.at[h.id] ?? .zero, photo: h.photo,
+                                       fromPhoto: h.photo.flatMap { Self.commons($0, width: 800) })
         }
     }
     /// each highlight card's frame on screen (a plain box: scrolling redraws nothing)
