@@ -731,7 +731,10 @@ extension PlacePageState.OnePage {
                     for n in (r?["u"] as? [String]) ?? [] { byName[fold(n)] = k; namesOf[k, default: []].insert(fold(n)) }
                     if let c = r?["cap"] as? String { capOf[k] = fold(c) }
                     // (a record whose name is a code or a list's title: the map's own name, or the place named)
-                    if let n0 = r?["n"] as? String, !n0.isEmpty, !n0.hasPrefix("ISO 3166") {
+                    // (nor one matched to something else of the place's name: a park, a mountain)
+                    let other = (r?["d"] as? String)?.range(of: #"^(national park|protected area|nature reserve|mountain|river|lake|glacier)\b"#,
+                                                             options: [.regularExpression, .caseInsensitive]) != nil
+                    if let n0 = r?["n"] as? String, !n0.isEmpty, !n0.hasPrefix("ISO 3166"), !other {
                         nameOf[k] = n0.replacingOccurrences(of: #"^Administrative (and municipal )?divisions of "#, with: "", options: .regularExpression)
                     }
                     if let n = r?["n"] as? String { namesOf[k, default: []].insert(fold(n)) }
@@ -766,6 +769,16 @@ extension PlacePageState.OnePage {
                 guard ends >= 3, ends * 2 >= rows.count else { continue }
                 rows = rows.map { r in
                     PlacePageState.Inside(key: r.key, name: PlacePageState.withoutLevel(r.name, w), line: r.line, code: r.code, at: r.at, photo: r.photo, near: r.near)
+                }
+            }
+            // (and at the front: "Canton of …" all down the list)
+            for w in ["Canton", "Province", "Region", "Department", "County", "Prefecture", "Governorate", "Municipality"] {
+                let rx = #"^"# + w + #" of (the )?(?=\p{Lu})"#
+                let starts = rows.filter { $0.name.range(of: rx, options: .regularExpression) != nil }.count
+                guard starts >= 3, starts * 2 >= rows.count else { continue }
+                rows = rows.map { r in
+                    PlacePageState.Inside(key: r.key, name: r.name.replacingOccurrences(of: rx, with: "", options: .regularExpression),
+                                          line: r.line, code: r.code, at: r.at, photo: r.photo, near: r.near)
                 }
             }
             // (two rows of one name, the level's word taken off one of them: it keeps its word. Argentina's Buenos Aires
@@ -2911,6 +2924,8 @@ extension PlacePageState {
     /// a folded region name without the words for its level (before or after the name)
     nonisolated static func bareRegion(_ folded: String) -> String {
         folded.replacingOccurrences(of: "đ", with: "d")
+            // (Saint, Sankt and St. as one)
+            .replacingOccurrences(of: #"\b(saint|sankt|sint|st\.?)\s+"#, with: "st ", options: .regularExpression)
             // (Korea's provinces as the towns file has them: -buk-do north, -nam-do south)
             .replacingOccurrences(of: #"^(.+?)-?buk-?do$"#, with: "north $1", options: .regularExpression)
             .replacingOccurrences(of: #"^(.+?)-?nam-?do$"#, with: "south $1", options: .regularExpression)
