@@ -1171,10 +1171,13 @@ extension PlacePageState.OnePage {
         }
         // (no guide's article: Wikipedia's opening of the town of its name, its article standing within 150 km, as a
         // sight's page has it)
-        if out.prose.isEmpty, let n = t["n"] as? String, let ll = t["ll"] as? [NSNumber], ll.count == 2,
+        // (and a guide's opening of one short line, where Wikipedia's says more, as a region's)
+        let thin = out.proseWikivoyage && out.prose.count < 100
+        if out.prose.isEmpty || thin, let n = t["n"] as? String, let ll = t["ll"] as? [NSNumber], ll.count == 2,
            let w = await PlacePageState.wikipediaIntro(wd: nil, name: n, lat: ll[0].doubleValue, lon: ll[1].doubleValue,
-                                                       within: [t["r"] as? String ?? "", PlacePageState.countryName(cc)]) {
-            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true
+                                                       within: [t["r"] as? String ?? "", PlacePageState.countryName(cc)]),
+           !thin || w.count > out.prose.count {
+            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true; out.proseWikivoyage = false
         }
         // ITS HIGHLIGHTS: the best known sights with a photo near it, 12 km round a city of a million, 5 km round a
         // smaller one, as a region's page has them
@@ -1351,9 +1354,11 @@ extension PlacePageState.OnePage {
         if let intro = await PlacePageState.guideIntro(cc, name: t.name, lat: t.lat, lon: t.lon, others: TownIndex.shared.otherNames(id)) {
             out.prose = PlacePageState.cut(PlacePageState.plain(intro, name: t.name), 620); out.proseWikivoyage = true
         }
-        if out.prose.isEmpty, let w = await PlacePageState.wikipediaIntro(wd: nil, name: t.name, lat: t.lat, lon: t.lon,
-                                                                           within: [t.region, PlacePageState.countryName(cc)]) {
-            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true
+        let thin = out.proseWikivoyage && out.prose.count < 100
+        if out.prose.isEmpty || thin, let w = await PlacePageState.wikipediaIntro(wd: nil, name: t.name, lat: t.lat, lon: t.lon,
+                                                                                   within: [t.region, PlacePageState.countryName(cc)]),
+           !thin || w.count > out.prose.count {
+            out.prose = PlacePageState.cut(w, 620); out.proseWikipedia = true; out.proseWikivoyage = false
         }
         // (its highlights, 5 km round it as a smaller city's, and its photo the first of them's: Hallstatt, Positano and Zermatt opened bare)
         out.highlights = await nearHighlights(cc, lat: t.lat, lon: t.lon, reach: 5)
@@ -2711,7 +2716,10 @@ extension PlacePageState {
         let area = seen.range(of: #"\d[\d,.]*\s*(km2|km²|square kilomet|sq\.? km|square mile)"#, options: [.regularExpression, .caseInsensitive]) != nil
         let people = seen.range(of: #"\d[\d,.]*\s*(million|billion)?\s*(inhabitants|people|residents)\b|\bpopulation\s*\(\s*(about |around |over |nearly |some |approximately |roughly )?\d|\bpopulation (of|was|is|stood at|reached)\s+(about |around |over |nearly |some |approximately |roughly )?\d"#,
                                 options: [.regularExpression, .caseInsensitive]) != nil
-        return f.rows.filter { !(area && $0.0 == "Area") && !(people && $0.0 == "People") }
+        // (a height too)
+        let height = seen.range(of: #"\b(elevation|altitude) of (about |around |some |approximately |roughly )?\d[\d,.]*\s*(m|metres|meters|ft|feet)\b|\d[\d,.]*\s*(m|metres|meters|ft|feet) above sea level"#,
+                                options: [.regularExpression, .caseInsensitive]) != nil
+        return f.rows.filter { !(area && $0.0 == "Area") && !(people && $0.0 == "People") && !(height && $0.0 == "Elevation") }
     }
     /// whether a text's first sentence says it is a town ("X is a town in", "X is a small city"): not "a castle in the
     /// town of"
