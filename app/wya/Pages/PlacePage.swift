@@ -2738,7 +2738,13 @@ extension PlacePageState {
         // (a height too)
         let height = seen.range(of: #"\b(elevation|altitude) of (about |around |some |approximately |roughly )?\d[\d,.]*\s*(m|metres|meters|ft|feet)\b|\d[\d,.]*\s*(m|metres|meters|ft|feet) above sea level"#,
                                 options: [.regularExpression, .caseInsensitive]) != nil
-        return f.rows.filter { !(area && $0.0 == "Area") && !(people && $0.0 == "People") && !(height && $0.0 == "Elevation") }
+        // (and what it is the capital of)
+        let capital = f.rows.first { $0.0 == "Capital of" }.map { r in
+            seen.range(of: #"\bcapital (city )?of (the )?"# + NSRegularExpression.escapedPattern(for: r.1) + #"\b"#,
+                       options: [.regularExpression, .caseInsensitive, .diacriticInsensitive]) != nil
+        } ?? false
+        return f.rows.filter { !(area && $0.0 == "Area") && !(people && $0.0 == "People") && !(height && $0.0 == "Elevation")
+            && !(capital && $0.0 == "Capital of") }
     }
     /// whether a text's first sentence says it is a town ("X is a town in", "X is a small city"): not "a castle in the
     /// town of"
@@ -3433,7 +3439,10 @@ private struct PageLayer: View {
                 // Tower as its first card and again as its fourth Activity)
                 if let f = page.facts, case let shown = Set(f.highlights.map(\.id)),
                    case let shownNames = Set(f.highlights.map { PlacePageState.fold($0.name) }),
-                   case let acts = f.activities.filter({ ($0.wd.map { !shown.contains($0) } ?? true) && !shownNames.contains(PlacePageState.fold($0.name)) }),
+                   case let left = f.activities.filter({ ($0.wd.map { !shown.contains($0) } ?? true) && !shownNames.contains(PlacePageState.fold($0.name)) }),
+                   // (a venue's six places down counted again among the rows left: its push was counted among rows the
+                   // cards then took away; the first forty only)
+                   case let acts = PlacePageState.settled(Array(left.prefix(40))) + left.dropFirst(40),
                    !acts.isEmpty {
                     ActivitiesList(all: acts, country: page.country)
                         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("page")).minY }) { listsY = $0 }
