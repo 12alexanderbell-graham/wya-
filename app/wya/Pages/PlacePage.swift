@@ -3435,7 +3435,7 @@ private struct PageLayer: View {
                     Color.clear
                         .frame(height: Self.heroH(L) + nameExtra + pull)
                         .overlay(alignment: .bottom) {
-                            PagePhoto(url: u) { img in
+                            PagePhoto(url: u, stand: page.facts?.photo.flatMap { Self.commons($0, width: 800) }) { img in
                                 if let cg = img.cgImage {
                                     photoDark = StatusInk.darkTop(cg, width: L.W, height: Self.heroH(L), band: L.safeTop)
                                 }
@@ -3648,7 +3648,11 @@ private struct PageLayer: View {
             // it, never faded in over a blank page once it has opened, 2 Dec)
             let u = page.facts?.photo.flatMap({ Self.commons($0, width: 1400) })
             var t = Transaction(); t.disablesAnimations = true
-            if u.map({ PagePhoto.cached($0) != nil }) ?? true { withTransaction(t) { shown = true }; return }
+            // (or its 800 copy, a card's, kept: drawn until its own comes, so a card's page is there without the wait)
+            let card = page.facts?.photo.flatMap({ Self.commons($0, width: 800) })
+            if u.map({ PagePhoto.cached($0) != nil }) ?? true || card.map({ PagePhoto.cached($0) != nil }) == true {
+                withTransaction(t) { shown = true }; return
+            }
             // (kept on the phone from before: read in, a moment, then there at once as well)
             if let u, FileManager.default.fileExists(atPath: PagePhoto.disk(u).path) {
                 await PagePhoto.prefetch(u)
@@ -4449,14 +4453,20 @@ private struct ActivitiesList: View {
 /// again while it reloads
 struct PagePhoto: View {
     let url: URL
+    /// the same photo at another size, drawn while this one is fetched if it is kept already (a card's copy under its
+    /// page's photo: the page is there at once, sharper when its own copy comes)
+    var stand: URL? = nil
     /// told the picture once it is there (the page takes its colours from it)
     var onImage: ((UIImage) -> Void)? = nil
     @State private var image: UIImage?
     private static let kept: NSCache<NSURL, UIImage> = { let c = NSCache<NSURL, UIImage>(); c.countLimit = 120; return c }()
 
     var body: some View {
+        let own = image ?? Self.kept.object(forKey: url as NSURL)
+        let standing = own == nil ? stand.flatMap { Self.kept.object(forKey: $0 as NSURL) } : nil
         // a kept photo is drawn at once, before any task runs
-        if let i = image ?? Self.kept.object(forKey: url as NSURL) {
+        if let i = own ?? standing {
+            let url = own != nil ? self.url : (stand ?? self.url)
             // filling its frame around what the photo is of, not its middle: the frame centred on the photo's main
             // object as far as the photo reaches, its middle when there is none
             GeometryReader { g in
@@ -4470,6 +4480,12 @@ struct PagePhoto: View {
                             y: min(0, max(g.size.height - h, g.size.height / 2 - f.y * h)))
             }
             .onAppear { onImage?(i) }
+            // (its own copy fetched under the stand-in)
+            .task(id: standing == nil ? nil : self.url) {
+                guard standing != nil else { return }
+                await Self.prefetch(self.url)
+                image = Self.kept.object(forKey: self.url as NSURL)
+            }
         } else {
             Palette.cream.task(id: url) {
                 await Self.prefetch(url)
