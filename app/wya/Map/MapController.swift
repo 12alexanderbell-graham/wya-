@@ -1933,7 +1933,7 @@ final class MapController {
     func untilLanded(after ms: Int) async {
         try? await Task.sleep(for: .milliseconds(ms))
         var waited = 0
-        while flight != nil || afterFlight != nil, waited < 3000 {
+        while flight != nil || afterFlight != nil || PinsMapState.shared.travelling, waited < 3000 {
             try? await Task.sleep(for: .milliseconds(50))
             waited += 50
         }

@@ -646,12 +646,13 @@ struct AppleWorldView: UIViewRepresentable {
         }
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; follow(v); PinsMapState.shared.limits(); map.appleSettled() }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v) }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             if fullyRendered, v.alpha < 1 { v.alpha = 1 }
             if fullyRendered { map.appleDrawn = true }
+            PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
             if o === PinsDeepen.world {

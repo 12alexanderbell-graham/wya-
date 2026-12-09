@@ -825,7 +825,8 @@ final class PinsMapState {
         // (the map's own margins already are the head and the water where it stands, and a rect is fitted inside them:
         // the head and the water given again as padding left France a third of the room, up in its top half. The
         // padding is only the gap, and the zoom column's side)
-        v.setVisibleMapRect(r, edgePadding: raised(UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 60)), animated: true)
+        let pad = raised(UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 60))
+        travel(v, to: r) { $0.setVisibleMapRect(r, edgePadding: pad, animated: true) }
     }
 
     /// Apple's map over a place found in search (a town, a sight): the spot in the middle of the map's room, between
@@ -843,15 +844,80 @@ final class PinsMapState {
             let room = Double(L.W - 2 * L.sheetInset - 8)
             centre.longitude += 4 * metres / max(1, room) / (111_320 * max(0.2, cos(lat * .pi / 180)))
         }
-        v.setRegion(MKCoordinateRegion(center: centre, latitudinalMeters: metres, longitudinalMeters: metres), animated: true)
+        let r = MKCoordinateRegion(center: centre, latitudinalMeters: metres, longitudinalMeters: metres)
+        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: true) }
     }
 
     /// Apple's map over a pin picked from the list: the pin in the middle, no farther out than 400 km
     func go(to p: Pin) {
         guard let v = view else { return }
         let cam = MKMapCamera(lookingAtCenter: p.coordinate, fromDistance: min(v.camera.centerCoordinateDistance, 400_000), pitch: 0, heading: 0)
-        v.setCamera(cam, animated: true)
+        // (where it lands, near enough: the view's size about the pin, no bigger than it is now)
+        let here = v.visibleMapRect, pin = MKMapPoint(p.coordinate)
+        let k = min(1, cam.centerCoordinateDistance / max(1, v.camera.centerCoordinateDistance))
+        let dest = MKMapRect(x: pin.x - here.width * k / 2, y: pin.y - here.height * k / 2, width: here.width * k, height: here.height * k)
+        travel(v, to: dest) { $0.setCamera(cam, animated: true) }
     }
+
+    /// A MOVE ON APPLE'S MAP, NEVER ITS EMPTY GRID: a move to somewhere out of sight is Apple's own animated one, and
+    /// Apple's map makes it one of two ways. Not too far (Switzerland to India) it pans there, and the pan is seen as
+    /// it always was. Far (Switzerland to Japan, Brazil, New Zealand) it cuts there in one frame and then showed its
+    /// grey grid for most of a second while the new place's tiles came (critic 5 and 9 Dec: a far pin, a card's place;
+    /// Apple Maps never shows it). So the map as it is stays over it as a still while the move begins: a pan takes it
+    /// off at once (the same picture, gone in the first frame); a cut keeps it until the new place is drawn whole (or
+    /// 1.5 s), then the new place is there whole. (Tried 9 Dec and dropped: out-and-in in three of Apple's moves, or as
+    /// camera animations, was cut the same way; an unseen second map sent ahead to load the tiles did not share them.)
+    /// While it travels a card waits (MapController.untilLanded): the map never moves under a rising card.
+    private(set) var travelling = false
+    private var trip = 0
+    private weak var still: UIView?
+    private enum Way { case asking, pan, cut }
+    private var way = Way.asking
+    private func travel(_ v: MKMapView, to dest: MKMapRect, move: (MKMapView) -> Void) {
+        let here = v.visibleMapRect
+        guard dest.width > 0, here.width > 0, !here.intersects(dest) else { move(v); return }
+        trip += 1
+        let mine = trip
+        still?.removeFromSuperview()
+        if let pic = v.snapshotView(afterScreenUpdates: false) {
+            pic.frame = v.bounds
+            pic.isUserInteractionEnabled = false
+            pic.accessibilityElementsHidden = true
+            v.addSubview(pic)
+            still = pic
+        }
+        travelling = true
+        way = .asking
+        move(v)
+        // (never held longer: a place whose tiles do not come shows what it has)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.trip == mine, self.travelling else { return }
+            self.landed()
+        }
+    }
+    /// Apple's map begins a move: animated, a pan (the still off now); not, a cut (the still kept till it is drawn)
+    func moveBegins(_ v: MKMapView, animated: Bool) {
+        guard travelling, way == .asking, v === view else { return }
+        way = animated ? .pan : .cut
+        if animated { still?.removeFromSuperview(); still = nil }
+    }
+    /// Apple's map has come to rest: a pan has landed
+    func moveEnds(_ v: MKMapView) {
+        guard travelling, way == .pan, v === view else { return }
+        landed()
+    }
+    /// Apple's map has drawn what it shows: after a cut, the new place is there whole
+    func rendered(_ v: MKMapView, whole: Bool) {
+        guard travelling, whole, way == .cut, v === view else { return }
+        landed()
+    }
+    private func landed() {
+        still?.removeFromSuperview()
+        still = nil
+        travelling = false
+        way = .asking
+    }
+
     /// a move asked of our map while Apple's is up (a search pick, the Stamped list, a card's place): our camera's
     /// middle and zoom, `size` the screen, framed on Apple's map instead
     func fly(centre: SIMD2<Double>, k: Double, size: CGSize) {
@@ -862,8 +928,9 @@ final class PinsMapState {
         let left = EqualEarth.unproject(centre - SIMD2(hw, 0)), right = EqualEarth.unproject(centre + SIMD2(hw, 0))
         let dLat = max(0.01, min(150, abs(top.lat - bottom.lat)))
         let dLon = max(0.01, min(359, abs(right.lon - left.lon)))
-        v.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: max(-80, min(80, mid.lat)), longitude: mid.lon),
-                                       span: MKCoordinateSpan(latitudeDelta: dLat, longitudeDelta: dLon)), animated: true)
+        let r = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: max(-80, min(80, mid.lat)), longitude: mid.lon),
+                                   span: MKCoordinateSpan(latitudeDelta: dLat, longitudeDelta: dLon))
+        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: true) }
     }
     static func region(from m: MapController) -> MKCoordinateRegion {
         let W = m.view.width, H = m.view.height
@@ -1247,8 +1314,8 @@ struct PinsMapView: UIViewRepresentable {
             let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; PinsMapState.shared.limits() }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v) }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { arrange(v); PinsMapState.shared.updateCaps() }
 
@@ -1455,6 +1522,7 @@ struct PinsMapView: UIViewRepresentable {
 
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             if fullyRendered, v.alpha < 1 { v.alpha = 1 }
+            PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
 
         /// the journey's line (history on): black at its start to blue at its end

@@ -909,7 +909,7 @@ final class TestDriver {
                     if a == "off", let m = map { CardState.shared.close(map: m); break }
                     if let m = map, let w = m.world, let i = w.places.firstIndex(where: { $0.id == a }) {
                         if let water { m.show(place: i, sheetTop: water.layout.top(.quarter)) }
-                        try? await Task.sleep(for: .milliseconds(900))
+                        await m.untilLanded(after: 900)
                         let p = w.places[i]
                         CardState.shared.open(i, at: m.screenPoint(SIMD2(p.c[0], p.c[1])), map: m, water: water)
                     }
