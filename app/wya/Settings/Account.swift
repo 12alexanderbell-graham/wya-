@@ -95,6 +95,9 @@ final class Account {
             clear(g.appendingPathComponent("Library/Caches", isDirectory: true))
             clear(g.appendingPathComponent("live", isDirectory: true))
         }
+        // the web's own memory of what was looked at (Wikipedia, Commons): its kept answers and its cookies
+        URLCache.shared.removeAllCachedResponses()
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
         UserDefaults(suiteName: MarkStore.group)?.removePersistentDomain(forName: MarkStore.group)
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
     }
