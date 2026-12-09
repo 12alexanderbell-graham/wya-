@@ -29,6 +29,16 @@ struct wyaApp: App {
         // Pins' tracking, when it is on in Map settings (Map/PinTracker.swift)
         Task { @MainActor in PinTracker.shared.follow(MapSettingsStore.shared.value.pinsTrack) }
         Task.detached(priority: .utility) { await DevDataClient.refresh() }
+        #if DEBUG
+        // (the app's own data, read past the kept copies: what a phone with no server opens with)
+        Task.detached(priority: .utility) {
+            for p in ["countries.json", "country/ch.json", "cities/jp.json", "native/things/things-index-8.wyti"] {
+                let d = DataPack.core.file(p)
+                let json = d.flatMap { try? JSONSerialization.jsonObject(with: $0) } != nil
+                NSLog("wya data pack: %@ %d bytes%@", p, d?.count ?? -1, json ? " (json reads)" : "")
+            }
+        }
+        #endif
     }
 
     @Environment(\.scenePhase) private var phase

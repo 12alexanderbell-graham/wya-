@@ -3422,6 +3422,9 @@ private struct PageLayer: View {
     }
 
 
+    /// the head's height over a page: the circles and 8 pt under them
+    static func headBar(_ L: Layout) -> CGFloat { L.headBottom + 8 }
+
     @ViewBuilder private func content(_ key: PlaceKey, L: Layout) -> some View {
         ScrollViewReader { reader in
         ScrollView {
@@ -3446,8 +3449,9 @@ private struct PageLayer: View {
                             }
                             // DEPTH AS YOU SCROLL: the photo goes up at two thirds of the page's pace, so the words
                             // pass over a picture further away (pulled down, it grows instead)
-                            .visualEffect { c, g in
-                                let y = g.frame(in: .scrollView(axis: .vertical)).minY
+                            .visualEffect { [bar = Self.headBar(L)] c, g in
+                                // (measured from the screen's top: the head's bar makes the scroll's own top lower)
+                                let y = g.frame(in: .scrollView(axis: .vertical)).minY + bar
                                 return c.offset(y: y < 0 && !Motion.reduce ? -y * 0.35 : 0)
                             }
                         }
@@ -3545,6 +3549,15 @@ private struct PageLayer: View {
             }
             .padding(.horizontal, 16)
             .coordinateSpace(.named("page"))
+            // (the photo still from the screen's top edge: the bar below makes room the page does not want)
+            .padding(.top, -Self.headBar(L))
+        }
+        // THE TOP EDGE, scrolled, IS APPLE'S SOFT EDGE (9 Dec): a bar the head's height that is there and not seen, so
+        // words and photos blur and fade as they go up under the circles, as on the Lists and the Profile's pages;
+        // the page's own fade ended them in a line under the circles (critic 9 Dec, Matterhorn's Stamp and Wishlist)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            Rectangle().fill(Palette.white.opacity(0.002)).frame(height: Self.headBar(L)).frame(maxWidth: .infinity)
+                .padding(.horizontal, -40).allowsHitTesting(false)
         }
         .scrollBlur()
         .scrollIndicators(.hidden)
@@ -3564,10 +3577,7 @@ private struct PageLayer: View {
                 // rows fade out as they go up under the head's circles; at the top nothing is faded (the photo stays whole).
                 // Gone the whole height of the circles: the fade started inside them, so a row's plus circle stood half
                 // drawn under the share circle, glass on glass, and a photo under the search circle (critic 3 Dec)
-                LinearGradient(stops: [.init(color: .clear, location: 0),
-                                       .init(color: .clear, location: (L.headBottom + 2) / (L.headBottom + 40)),
-                                       .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: under ? L.headBottom + 40 : 0)
+                // (now Apple's soft edge under the head's bar, above: nothing of the page's own at the top)
                 Color.black
                 LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(1 - f), location: 0.55),
                                        .init(color: .black.opacity(1 - f), location: 1)], startPoint: .top, endPoint: .bottom)

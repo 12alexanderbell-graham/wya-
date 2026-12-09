@@ -13,6 +13,8 @@ nonisolated struct DevDataClient: DataClient {
 
     func file(_ path: String) async -> ServerAnswer<Data> {
         if let d = try? Data(contentsOf: Self.cache(path)) { return .ok(d) }
+        // the app's own copy next (DataPack): a phone with no server has these from its first open
+        if let d = DataPack.core.file(path) { return .ok(d) }
         var answer: ServerAnswer<Data> = .offline
         var req = URLRequest(url: Self.base.appending(path: path), timeoutInterval: 20)
         req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
@@ -88,5 +90,40 @@ nonisolated struct DevDataClient: DataClient {
         if flags & 2 != 0 { i += 2 }
         guard i < b.count - 8 else { return nil }
         return try? (Data(b[i ..< b.count - 8]) as NSData).decompressed(using: .zlib) as Data
+    }
+}
+
+/// THE DATA THE APP CARRIES (the finish plan's Part A, 9 Dec): the core of the server's files in one file in the app
+/// (`Resources/Data/core.wypk`, made by the plan's `tools/pack-data.py`), so the map's countries, cities, regions'
+/// lists, sights, towns, sets and badges are there with no server at all. Read in place (mapped, never loaded whole);
+/// a file asked for is inflated then. The heavy per-place detail (fine relief, finer region levels, town pages,
+/// listings) is not in it and still comes from the data server.
+///
+/// The pack: "WYPK0001", the index's length (4 bytes, little end first), the index (JSON: path to offset and length,
+/// offsets counted from the first byte after the index), then the files as the server sends them (gzipped).
+nonisolated final class DataPack: @unchecked Sendable {
+    static let core = DataPack(Bundle.main.url(forResource: "core", withExtension: "wypk"))
+    private let data: Data?
+    private let index: [String: [Int]]
+    private let start: Int
+
+    init(_ url: URL?) {
+        guard let url, let d = try? Data(contentsOf: url, options: .alwaysMapped), d.count > 12,
+              d.prefix(8) == Data("WYPK0001".utf8) else { data = nil; index = [:]; start = 0; return }
+        let n = d.subdata(in: 8 ..< 12).withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self).littleEndian) }
+        guard d.count >= 12 + n, let i = try? JSONDecoder().decode([String: [Int]].self, from: d.subdata(in: 12 ..< 12 + n))
+        else { data = nil; index = [:]; start = 0; return }
+        data = d; index = i; start = 12 + n
+    }
+
+    /// is this path in the pack (without reading it)
+    func has(_ path: String) -> Bool { index[path] != nil }
+
+    /// the file, inflated; nil when the pack has no such path
+    func file(_ path: String) -> Data? {
+        guard let d = data, let e = index[path], e.count == 2 else { return nil }
+        let a = start + e[0], b = a + e[1]
+        guard a >= 0, b <= d.count else { return nil }
+        return DevDataClient.gunzip(d.subdata(in: a ..< b))
     }
 }
