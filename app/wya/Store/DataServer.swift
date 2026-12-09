@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// THE DATA CLIENT (Part 17.7): the files that are not in the app (finer region levels first; towns, things and
 /// collections later), asked for by their path under `v1/` and kept in a cache in Application Support, so a file read
@@ -63,6 +64,8 @@ nonisolated struct DevDataClient: DataClient {
     /// kept file whose size is not the size the server's manifest now gives is dropped, so it comes again the next time
     /// it is asked for. (A kept file was used for ever: a city's photo added on the server never reached a phone that had
     /// opened that country before.) Offline, nothing changes.
+    /// Where the manifest also gives a file's fingerprint (`sha256`: hex of its unpacked bytes), that is compared
+    /// instead: a rebuilt file of the same size was kept for ever when only sizes were compared (9 Dec dry run).
     static func refresh() async {
         var data: Data?
         if let base {
@@ -78,14 +81,22 @@ nonisolated struct DevDataClient: DataClient {
         let seen = "wya.data.built"
         guard UserDefaults.standard.string(forKey: seen) != built else { return }
         var dropped = 0
-        for (path, info) in files {
-            guard let bytes = (info["bytes"] as? NSNumber)?.intValue,
-                  let size = (try? FileManager.default.attributesOfItem(atPath: cache(path).path))?[.size] as? NSNumber,
-                  size.intValue != bytes else { continue }
+        for (path, info) in files where changed(path, info) {
             forget(path); dropped += 1
         }
         UserDefaults.standard.set(built, forKey: seen)
         NSLog("wya data built %@: %d kept files dropped as changed", built, dropped)
+    }
+
+    /// a kept file the manifest now describes differently (no kept copy: nothing to compare)
+    nonisolated static func changed(_ path: String, _ info: [String: Any]) -> Bool {
+        let url = cache(path)
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber else { return false }
+        if let bytes = (info["bytes"] as? NSNumber)?.intValue, size.intValue != bytes { return true }
+        guard let want = (info["sha256"] as? String)?.lowercased(), !want.isEmpty,
+              let kept = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        let have = SHA256.hash(data: kept).map { String(format: "%02x", $0) }.joined()
+        return !have.hasPrefix(want)
     }
 
     /// where a file is kept once it has come (Application Support/data/v1/<path>)
