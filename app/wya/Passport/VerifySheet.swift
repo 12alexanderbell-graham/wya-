@@ -67,6 +67,8 @@ struct VerifySheet: View {
     /// HISTORY (26 Nov): your location history file, read as Upload reads it, with a point inside the stamp's place
     @State private var historyPicking = false
     @State private var historyWord: String?
+    /// a way not built yet, just tapped: its row says coming soon for a moment
+    @State private var soonWay: String?
 
     static let ways: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
@@ -139,19 +141,28 @@ struct VerifySheet: View {
             .frame(minHeight: 52)
         } else {
             let live = id == "here" || id == "library" || id == "history"
-            Text(id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name) : name)
+            Text(id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name)
+                 : soonWay == id ? name + ", coming soon" : name)
                 .font(.body)
                 .foregroundStyle(Palette.ink.opacity(live ? 1 : 0.5))
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: s.hereWord)
                 .animation(Motion.quick, value: photoWord)
                 .animation(Motion.quick, value: historyWord)
+                .animation(Motion.quick, value: soonWay)
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     s.consent = nil
                     if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
-                    else if id == "history" { Feel.tap(); historyPicking = true } else { Feel.refuse() }
+                    else if id == "history" { Feel.tap(); historyPicking = true } else {
+                        Feel.refuse()
+                        soonWay = id
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.6))
+                            if soonWay == id { soonWay = nil }
+                        }
+                    }
                 }
                 .accessibilityAddTraits(.isButton)
         }
