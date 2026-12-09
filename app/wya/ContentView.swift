@@ -288,8 +288,8 @@ struct ContentView: View {
             AIContext.head = head
             RegionsMenuModel.shared.onPick = { r in openRegion(r.place) }
             RegionsMenuModel.shared.openDirect = { i in closeCard(); openRegion(i) }
-            TestDriver.shared.start(map: map, water: water, head: head)
             #if DEBUG
+            TestDriver.shared.start(map: map, water: water, head: head)
             TestDriver.shared.restoreSession = { restoreSession() }
             TestDriver.shared.coldStart = { restoreSession(cold: true) }
             #endif

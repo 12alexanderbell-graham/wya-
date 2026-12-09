@@ -1,3 +1,5 @@
+#if DEBUG
+// (the whole driver is test-only: a release build has none of it)
 import ActivityKit
 import SwiftUI
 import MapKit
@@ -1621,11 +1623,4 @@ final class TestDriver {
         }
     }
 }
-
-/// TEST ONLY: parts switched off to find what costs frames (,; observed, so a switch takes effect on the next frame):
-/// map, cosmos, planets, sun, stars, caption, sheetglass, sheet, tabs, head, zoom, pull
-@MainActor @Observable
-final class Perf {
-    static let shared = Perf()
-    var off: Set<String> = []
-}
+#endif
