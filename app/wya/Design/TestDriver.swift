@@ -1366,6 +1366,8 @@ final class TestDriver {
                 // lens on|off: the depth of focus behind cards (direction B), for a before and after
                 case "lens": MapRenderer.lensOff = a == "off"; map?.needsFrame = true
                 // stampdump ar,cl,...: each stamp's finished picture (art, words, today's date) saved to snaps/stamp-<id>.png
+                // stampmark on|off: the logo struck into each stamp, a sample, off (Part B)
+                case "stampmark": StampArt.marked = a == "on"
                 case "stampdump":
                     for id in a.split(separator: ",").map(String.init) {
                         if let png = StampArt.image(id)?.pngData() { try? png.write(to: URL(fileURLWithPath: Snap.dir + "/stamp-\(id).png")) }

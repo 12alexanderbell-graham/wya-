@@ -50,7 +50,10 @@ enum StampArt {
         // ITS WORDS SET OVER ITS ART (the old app's RealStampView): the pack holds the art alone; each stamp's words,
         // your date in its own form among them, are set here for its day
         let worded = RealStamps.stamp(id).map { withWords(art, $0, day: days[id].flatMap(RealStamps.Day.init(iso:)) ?? today) } ?? art
-        let ui = inked ? Self.inked(worded, seed: id) : worded
+        var ui = inked ? Self.inked(worded, seed: id) : worded
+        #if DEBUG
+        if marked { ui = Self.withMark(ui) }
+        #endif
         cache[id] = ui
         return ui
     }
@@ -66,6 +69,48 @@ enum StampArt {
     /// off (25 Nov): the stamps as clean vector lines, the Japan one's way, with no grain or patchy ink (the rule of
     /// 3 Oct); the inked look stays in code for a test
     static var inked = false
+
+    #if DEBUG
+    /// A SAMPLE, OFF (Part B, "the mark sits in the stamp's ring"): the logo struck into each stamp in the
+    /// stamp's own ink, as line art (its planet's rim, the day's edge, the route); off, and never in a phone build
+    /// (the stamps are drawn art)
+    static var marked = false { didSet { if marked != oldValue { cache = [:] } } }
+    private static func withMark(_ img: UIImage) -> UIImage {
+        guard let cg = img.cgImage else { return img }
+        let ink = averageInk(cg)
+        let size = img.size
+        let side = min(size.width, size.height) * 0.26
+        // (its lower right, a little in from the edge: where a second strike of a rubber stamp would land)
+        let box = CGRect(x: size.width - side * 0.98, y: size.height - side * 0.98, width: side, height: side)
+        let f = UIGraphicsImageRendererFormat(); f.scale = img.scale
+        return UIGraphicsImageRenderer(size: size, format: f).image { r in
+            img.draw(at: .zero)
+            let ctx = r.cgContext
+            let g = LogoMark.Geo(c: CGPoint(x: box.midX, y: box.midY), s: side / 1024 * 1024 / 760)
+            ctx.setStrokeColor(ink.cgColor); ctx.setFillColor(ink.cgColor)
+            ctx.setLineWidth(max(1, side * 0.035))
+            ctx.addPath(g.circle(LogoMark.R).cgPath); ctx.strokePath()
+            ctx.addPath(g.day(LogoMark.rest).cgPath); ctx.strokePath()
+            ctx.addPath(g.dashes().cgPath); ctx.addPath(g.circle(LogoMark.dotR).cgPath); ctx.addPath(g.ends().cgPath)
+            ctx.fillPath()
+        }
+    }
+    /// the stamp's ink: the mean colour of its drawn pixels
+    private static func averageInk(_ cg: CGImage) -> UIColor {
+        let w = 32, h = 32
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return .black }
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var r = 0.0, g = 0.0, b = 0.0, a = 0.0
+        for i in stride(from: 0, to: px.count, by: 4) where px[i + 3] > 128 {
+            r += Double(px[i]); g += Double(px[i + 1]); b += Double(px[i + 2]); a += Double(px[i + 3])
+        }
+        guard a > 0 else { return .black }
+        return UIColor(red: r * 255 / a / 255, green: g * 255 / a / 255, blue: b * 255 / a / 255, alpha: 1)
+    }
+    #endif
     private static let ci = CIContext()
     private static func inked(_ img: UIImage, seed: String) -> UIImage {
         guard let cg = img.cgImage else { return img }
