@@ -368,7 +368,7 @@ nonisolated extension Badges {
         add("challenge", "Challenge", [1, 10, 25, 50, 100], "Verified stamps in challenges.", family: "challenge", counted: false, from: "passport")
         add("best-place", "Ranked", [1, 2, 3, 4, 5], "Your best place: top 1,000, 100, 10, the podium, first.", family: "challenge", counted: false, from: "server")
 
-        // (no votes on coming features: the Coming soon page is blank, 25 Nov "Votes" and "Wished for" taken out)
+        // (no votes on coming features: there is no Coming soon page, only the three tabs)
         add("spotted", "Spotted", [1, 3, 10, 25, 50], "Mistakes you reported.", family: "helping")
 
         for id in ["borders", "distance", "nights", "weekends", "trains", "nighttrains", "metros"] { keep(id, family: "around") }
