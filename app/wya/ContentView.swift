@@ -76,6 +76,8 @@ struct ContentView: View {
                     }
                 }
                 .animation(Motion.chrome, value: map.continent == "Antarctica")
+                // YOUR DRAWINGS on the Pins map, one size at every zoom (Map/PinDrawings.swift); takes no touches
+                if head.mode == .pins { DrawingsLayer() }
                 // THE DRAWING over whichever map is drawn on (Map/DrawTool.swift); takes no touches
                 DrawLayer()
 

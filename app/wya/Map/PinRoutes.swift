@@ -398,6 +398,8 @@ final class PinRoutes {
                 let id = self.bring(points) { g in PinsMapView.Coordinator.country(map, CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon))?.name ?? "" }
                 // (the route just made, by its own id: never whichever route happens to be last); by road or on foot
                 // through the corners tapped, a traced line from its start to its end
+                // (the way picked in Route's row when Done is pressed, not when the tool came out)
+                let way = PinsDockState.shared.routeWay
                 if way != "straight", let id, let a = points.first, let b = points.last {
                     self.roadThrough(id, points.count <= 10 ? points : [a, b], walk: way == "walk")
                 }

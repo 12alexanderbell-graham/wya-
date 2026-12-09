@@ -606,6 +606,14 @@ struct HeadView: View {
             // the menu, and Photos opens Apple's Photos picker at once; each source goes straight into finding.
             // (it replaced a pair of two icons and two words over an empty water)
             Menu {
+                // PINS' FILES (9 Dec: no longer a tool in Pins' row, where Import and Export popped out of nowhere):
+                // a file of pins, routes and drawings brought in, or yours sent out, from the same menu as the uploads
+                if pins {
+                    Section {
+                        Button("Import pins") { head.toolsOpen = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { PinsDockState.shared.importing = true } }
+                        Button("Export pins") { head.toolsOpen = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { PinFiles.export() } }
+                    }
+                }
                 // (not while their review is already up: the row would do nothing)
                 if UploadState.shared.hasWaiting, !UploadState.shared.isOpen {
                     Button("Found places") { uploadFrom { UploadState.shared.open(water: water, map: map) } }

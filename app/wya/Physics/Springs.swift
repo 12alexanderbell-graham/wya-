@@ -70,7 +70,8 @@ enum Feel {
         trace("stamp")
         heavy.impactOccurred(intensity: 1)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { light.impactOccurred(intensity: 0.6) }
-        if sound { Sound.play(.stamp) }
+        // (no thud: felt only. The stamp sound played on every stamp and read as a thumping)
+        _ = sound
     }
     /// a stamp or wish removed
     static func lift() {

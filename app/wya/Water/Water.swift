@@ -503,6 +503,12 @@ final class Water {
         if profile { let s = ProfileEdit.shared.sheet; return s != nil && s?.page != true }
         // (Upload's two choices are all there is while you choose: the water stays at 25%, never an empty 50% or full)
         if upload, UploadState.shared.phase == .choosing { return false }
+        // (Pins with nothing kept yet: nothing to list over 25%, so no empty water above the tools)
+        if head?.mode == .pins, !stampedList, !settings, !details, !upload, !pageSheet, PinStore.shared.selected == nil,
+           PinRoutes.shared.colouring == nil, PinDrawings.shared.colouring == nil,
+           PinStore.shared.pins.isEmpty, PinRoutes.shared.routes.isEmpty, PinDrawings.shared.all.isEmpty, PinMaps.shared.all.isEmpty {
+            return false
+        }
         return !(regionMapUp() && head?.mode == .regions && !stampedList && !settings && !details && !upload && !pageSheet
           && !regions && !historyUp)
     }

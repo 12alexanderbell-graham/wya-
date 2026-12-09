@@ -1,34 +1,41 @@
 import SwiftUI
 import MapKit
 
-/// PINS' TOOLS: three glass circles where every map's caption sits, Add pin, Route, Draw, with one line of words
-/// under them (Design/WaterTools.swift). No bar:. Saved is the water itself (pulled up, your pins, routes and
-/// drawings are under the circles); Apple's three looks are the map's settings (Settings/MapSettingsSheet.swift,
-/// Pins' rows). - Add pin: a pin in the middle of the map on screen, chosen, so its name is up and it can be dragged
-/// into place (a hold on the map still drops one where the finger is). - Route: fills black; a tap on a pin or on
-/// land is where it starts, the next where it ends; the route is made and kept; the next tap starts another. The
-/// circle again (or the water's mode) ends it. - Draw: the one draw tool (Map/DrawTool.swift); its Undo, Cancel, Done
-/// take the circles' place.
+/// PINS' TOOLS (rebuilt 9 Dec): one row, Pin · Route · Draw · Measure, the chosen one under a black
+/// pill that slides from tool to tool and follows the finger across the row (a swipe picks where it lets go, as Apple's
+/// segmented controls). No title over it ("All pins" said nothing). The chosen tool's own row slides down out from under
+/// it: its choices at the left, Undo and Done at the right, all inside the water, never on its rounded corners.
+/// Import and Export are in the plus menu's Upload while Pins is up (Chrome/Head.swift), not a tool.
+/// - Pin: waits for a tap on the map; the pin falls there and the tool lets go.
+/// - Route: taps on the map are its corners; Drawn, Drive or Walk; Done makes it.
+/// - Draw: freehand, every stroke its own line in the pen's look at that moment (solid or dashed, a colour); one width.
+/// - Measure: taps or strokes make a line (Distance) or a shape (Area); what it comes to stands in its row.
 @MainActor @Observable
 final class PinsDockState {
     static let shared = PinsDockState()
-    /// MEASURE: what the last line measured came to (shown under the tools until another tool is used)
+    /// MEASURE: what the last line measured came to
     var measured = ""
-    /// the file picker for Files' Import is up
+    /// the file picker for Import is up (asked for from the plus menu)
     var importing = false
-    /// the tool chosen in the first row (0 Pin, waiting for a tap; 1 Route, 2 Draw, 3 Measure, 4 Files); the options of
-    /// Route to Files are the second row
+    /// the tool chosen: 0 Pin, 1 Route, 2 Draw, 3 Measure; nil none
     var chosen: Int?
     /// how new routes go: straight | drive | walk
     var routeWay = "straight"
-    /// the look of what is drawn next: thickness in points, dashed
-    var drawWidth: Double = 4
-    var drawDash = false
+    /// DRAW'S PEN: dashed or solid, and its colour (nil black); every line is one width (DrawingsLayer.width)
+    var penDash = false
+    var penPick: ColourPick?
+    /// the pen's colours stand in Draw's row in place of its choices
+    var penColours = false
     /// Measure: a line's length or a shape's area
     var measureArea = false
 
-    /// MEASURE: the draw tool's line, its length under the circles as it grows; Done leaves the length there and keeps
-    /// nothing on the map
+    /// the pen's colours: black, then five that read on every map look (OKLCH hues, full strength)
+    static let colours: [ColourPick?] = [nil,
+        ColourPick(hue: 27, light: 0.6, strength: 1), ColourPick(hue: 62, light: 0.74, strength: 1),
+        ColourPick(hue: 148, light: 0.62, strength: 1), ColourPick(hue: 255, light: 0.55, strength: 1),
+        ColourPick(hue: 310, light: 0.52, strength: 1)]
+
+    /// MEASURE: the draw tool's line or shape; what it comes to stands in Measure's row as it grows; nothing is kept
     func measure(water: Water) {
         guard let v = PinsMapState.shared.view else { Feel.refuse(); return }
         measured = ""
@@ -50,18 +57,18 @@ final class PinsDockState {
                 self?.measured = DrawTool.words(km: t)
             })
     }
-    /// ADD PIN: a pin where the middle of the map on screen is (between the head and the water), as a hold there would
-    /// drop it: chosen, named once the phone knows the place, one undo step
-    /// Pins' tools put away: a line half drawn given up, no tool chosen, no measure shown (leaving Pins or the tab,
-    /// Quick route starting, another map shown)
+    /// Pins' tools put away: a line half drawn given up (Draw's strokes are kept), no tool chosen (leaving Pins or the
+    /// tab, Quick route starting, another map shown)
     func reset() {
         if DrawTool.shared.on { DrawTool.shared.cancel() }
         chosen = nil
         measured = ""
+        penColours = false
     }
 
-    /// THE PIN TOOL: the Pin chip waits for a tap on the map, the pin falls there and the tool lets go. A tap on a
-    /// place found in search (within a finger's width) pins that place, at its own point and with its name.
+    /// THE PIN TOOL (15 Nov: a pin where you tap, never dropped in the middle of the map): the Pin tool waits for a tap
+    /// on the map, the pin falls there and the tool lets go. A tap on a place found in search (within a finger's
+    /// width) pins that place, at its own point and with its name.
     func place(at p: CGPoint, in v: MKMapView) {
         // (refused, the tool lets go too: it never stays waiting and buzzing on every tap)
         guard let map = PinsMapState.shared.map, !map.locked else { chosen = nil; Feel.refuse(); return }
@@ -86,15 +93,16 @@ struct PinsDock: View {
     var store = PinStore.shared
     @State private var dock = PinsDockState.shared
     @State private var routes = PinRoutes.shared
-    @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// the first row's middle from the dock's top (the draw tool's own controls sit here too)
-    static func rowY(_ top: CGFloat) -> CGFloat { top + 74 }
-    /// the map's name: its own line at the sheet's top, centred, with room under it
-    static func titleY(_ top: CGFloat) -> CGFloat { top + 30 }
-    /// where what is under the dock starts (your maps' rows): under the second row when a tool is chosen
+    static let names = ["Pin", "Route", "Draw", "Measure"]
+    /// a row's height, and the gap between the two rows
+    static let rowH: CGFloat = 44, gap: CGFloat = 8
+    /// the tools' row's middle from the water's top (16 pt under its edge, clear of its rounded corners)
+    static func rowY(_ top: CGFloat) -> CGFloat { top + 16 + rowH / 2 }
+    /// where what is under the dock starts (your maps' rows): under the tool's own row when one is out
     @MainActor static func bottom(_ top: CGFloat) -> CGFloat {
-        top + ((PinsDockState.shared.chosen ?? 0) == 0 && !DrawTool.shared.on ? 112 : 168)
+        let one = top + 16 + rowH + gap
+        return (PinsDockState.shared.chosen ?? 0) == 0 ? one : one + rowH + gap
     }
 
     #if DEBUG
@@ -103,73 +111,37 @@ struct PinsDock: View {
     #endif
     var body: some View {
         let L = water.layout
-        // (the rows' own inset: the outer chips' edges on the maps' pictures' edge, 16 pt inside the water, 25 Nov)
+        // (the rows' own inset: 16 pt inside the water, as every row of the app)
         let w = L.W - 2 * (L.sheetInset + 16)
-        // THE TOOLS: the five tools as words, the one out a black chip with white words (as every chosen thing in the
-        // app); under it, that tool's choices shown as what they make (a line's weight, a dashed line, the colour, a
-        // line or an area), words only where a word is the thing (Straight, Drive, Walk; Import, Export). Drawing or
-        // measuring: a cross and a tick in glass circles at the title's two ends, Undo beside the tick.
-        let tools: [ChipRow.Item] = [
-                .init(on: dock.chosen == 0, act: {
-                    if dock.chosen == 0 { close(); return }
-                    guard PinsMapState.shared.map?.locked != true else { Feel.refuse(); return }
-                    close(); dock.chosen = 0; water.go(.quarter)
-                }) { _ in Text("Pin") },
-                .init(on: dock.chosen == 1, act: {
-                    if dock.chosen == 1 { close(); return }
-                    guard let v = PinsMapState.shared.view, PinsMapState.shared.map?.locked != true else { Feel.refuse(); return }
-                    close(); dock.chosen = 1
-                    routes.draw(on: v, water: water, way: dock.routeWay)
-                }) { _ in Text("Route") },
-                .init(on: dock.chosen == 2, act: {
-                    if dock.chosen == 2 { close(); return }
-                    guard let v = PinsMapState.shared.view, PinsMapState.shared.map?.locked != true else { Feel.refuse(); return }
-                    close(); dock.chosen = 2
-                    PinDrawings.shared.start(on: v, water: water)
-                }) { _ in Text("Draw") },
-                .init(on: dock.chosen == 3, act: {
-                    if dock.chosen == 3 { close(); return }
-                    close(); dock.chosen = 3
-                    dock.measure(water: water)
-                }) { _ in Text("Measure") },
-                .init(on: dock.chosen == 4, act: {
-                    if dock.chosen == 4 { close() } else { close(); dock.chosen = 4 }
-                }) { _ in Text("Files") },
-            ]
-        VStack(spacing: 0) {
-            // (each tool in the middle of its own fifth of the row, so where it sits never depends on its word: with even
-            // gaps the words' middles stood 71, 79 and 89 pt apart, 3 Dec critic; at the big type sizes, where the words
-            // outgrow a fifth, the even gaps again)
-            ChipRow(width: w, items: tools, part: typeSize <= .xLarge ? w / CGFloat(tools.count) : nil)
-            // A TOOL'S CHOICES OPEN AS A DRAWER under the tools (26 Nov: nothing fades): they slide down out from under the
-            // row, cut at its foot, and back up under it
-            VStack(spacing: 0) {
+        VStack(spacing: Self.gap) {
+            ToolSwitch(names: Self.names, chosen: dock.chosen, width: w) { select($0) }
+            // THE TOOL'S OWN ROW slides down out from under the tools and back up under them, cut at their foot
+            // (nothing fades, 26 Nov); another tool's row takes its place the same way
+            ZStack {
                 if let c = dock.chosen, c != 0 {
-                    // (three choices, as Route's: each over a tab's icon, as Places' sets stand, 2 Dec: they sat
-                    // 20 pt apart in the middle, a few points off the icons under them)
-                    let o = options(c)
-                    ChipRow(width: w, items: o, columns: true, part: o.count == 3 ? (water.layout.capsule.width - 8) / 3 : nil)
+                    optionRow(c, width: w)
+                        .id(c * 10 + (dock.penColours ? 1 : 0))
                         .transition(.move(edge: .top))
                 }
             }
+            .frame(width: w, height: Self.rowH)
             .clipped()
         }
         #if DEBUG
-        // (the test driver presses a tool or one of its choices by number: `action pins.tool<n>`, `action pins.opt<n>`)
-        .onAppear { Self.press = { i in if i < tools.count { tools[i].act() } }
-                    Self.option = { i in if let c = dock.chosen, c != 0 { let o = options(c); if i < o.count { o[i].act() } } } }
+        .onAppear { Self.press = { i in select(i < Self.names.count ? i : nil) } }
         .onDisappear { Self.press = nil; Self.option = nil }
         #endif
         .font(.body.weight(.semibold))
         .animation(Motion.quick, value: dock.chosen)
+        .animation(Motion.quick, value: dock.penColours)
         .frame(width: w)
         .frame(width: L.W, height: L.H, alignment: .top)
-        .offset(y: Self.rowY(top) - 22)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        // a drawing kept or given up: the draw tool lets go (a measure keeps its tool out, so what it came to stays as
-        // the title until Measure is tapped again)
+        .offset(y: Self.rowY(top) - Self.rowH / 2)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        // the draw tool let go of (Done, or a route made): its tool lets go too
         .onChange(of: DrawTool.shared.on) { _, on in if !on, dock.chosen == 1 || dock.chosen == 2 { dock.chosen = nil } }
         .onChange(of: routes.open) { _, open in if !open, dock.chosen == 1 { dock.chosen = nil } }
+        .onChange(of: dock.chosen) { _, c in if c != 2 { dock.penColours = false } }
         .fileImporter(isPresented: $dock.importing, allowedContentTypes: PinFiles.types, allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, let map = PinsMapState.shared.map else { return }
             Task {
@@ -178,118 +150,238 @@ struct PinsDock: View {
                 if n == 0 { Feel.refuse() } else { Feel.tap(); PinsMapState.shared.frameShownMap() }
             }
         }
-        // THE TITLE LINE: the map's name centred (or what a measure or a route came to while its tool is out); inside a
-        // map's list at 50%, back at its left; drawing or measuring, the cross at its left, Undo and the tick at its right
-        .overlay(alignment: .topLeading) {
-            let maps = PinMaps.shared
-            let t = DrawTool.shared
-            let result = dock.chosen != nil && !words.isEmpty
-            ZStack {
-                Text(result ? words : maps.map(maps.shown)?.name ?? "All pins")
-                    .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(Motion.quick, value: maps.shown)
-                    .lineLimit(1)
-                    .frame(width: L.W - 2 * L.sheetInset - (t.on ? 200 : 120))
-                    .allowsHitTesting(false)
-                if t.on {
-                    HStack(spacing: 10) {
-                        GlassCircle(icon: "cross", label: "Cancel") { t.cancel() }
-                        Spacer(minLength: 0)
-                        GlassCircle(icon: "undo", label: "Undo", dim: t.marks.isEmpty) { t.undo() }
-                        GlassCircle(icon: "done", label: "Done", dim: !t.canFinish, filled: t.canFinish) { t.done() }
-                    }
-                    // (they roll up into the title line from below it and back down, never fading)
-                    .transition(.move(edge: .bottom))
-                } else if maps.inside, water.stop != .quarter {
-                    HStack {
-                        Button { Feel.tap(); maps.inside = false } label: {
-                            Icon5(key: "back", ink: Palette.ink, size: 22).frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Your maps")
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .animation(Motion.quick, value: t.on)
-            .frame(width: L.W - 2 * L.sheetInset - 24, height: 44)
-            // (the title line cuts what rolls into it; a little room above and below for the circles' glass edge)
-            .clipShape(Rectangle().inset(by: -4))
-            .position(x: L.W / 2, y: Self.titleY(top))
-            .frame(width: L.W, height: L.H)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// a tool picked (from the row, a tap or the end of a swipe): whatever was out is put away first; nil, or the tool
+    /// that is out, puts it away
+    private func select(_ i: Int?) {
+        guard let i, i != dock.chosen else { close(); return }
+        // (Pin, Route and Draw change the map: refused while it is locked; Measure keeps nothing)
+        if i != 3, PinsMapState.shared.map?.locked == true { Feel.refuse(); return }
+        close()
+        switch i {
+        case 0:
+            dock.chosen = 0
+            water.go(.quarter)
+        case 1:
+            guard let v = PinsMapState.shared.view else { Feel.refuse(); return }
+            dock.chosen = 1
+            routes.draw(on: v, water: water, way: dock.routeWay)
+        case 2:
+            guard let v = PinsMapState.shared.view else { Feel.refuse(); return }
+            dock.chosen = 2
+            PinDrawings.shared.start(on: v, water: water)
+        default:
+            dock.chosen = 3
+            dock.measure(water: water)
         }
     }
 
-    /// whatever tool was out is put away
+    /// whatever tool was out is put away (Draw's strokes stay: they were kept as drawn)
     private func close() {
         if routes.open { routes.close() }
         if DrawTool.shared.on { DrawTool.shared.cancel() }
         dock.measured = ""
+        dock.penColours = false
         dock.chosen = nil
     }
 
-    /// the second row: the chosen tool's options, the current value black
-    private func options(_ c: Int) -> [ChipRow.Item] {
-        switch c {
-        case 1:
-            // (the route as drawn, or Apple's way by road or on foot between its two ends)
-            return [("Drawn", "straight"), ("Drive", "drive"), ("Walk", "walk")].map { w, k in
-                ChipRow.Item(on: dock.routeWay == k, act: { dock.routeWay = k }) { _ in Text(w).font(.subheadline.weight(.semibold)) }
+    /// THE CHOSEN TOOL'S ROW: its choices at the left (the one in use under the black pill), Undo and Done at the right
+    @ViewBuilder private func optionRow(_ c: Int, width w: CGFloat) -> some View {
+        let t = DrawTool.shared
+        HStack(spacing: 0) {
+            switch c {
+            case 1:
+                Choices(items: [("Drawn", "straight"), ("Drive", "drive"), ("Walk", "walk")].map { name, k in
+                    Choices.Item(word: name, on: dock.routeWay == k) { dock.routeWay = k }
+                })
+            case 2:
+                if dock.penColours {
+                    penColours
+                } else {
+                    Choices(items: [Choices.Item(word: "Solid", on: !dock.penDash) { dock.penDash = false },
+                                    Choices.Item(word: "Dashed", on: dock.penDash) { dock.penDash = true }])
+                    // the pen's colour: a dot of it; a tap shows the colours in this row
+                    Button { Feel.tap(); dock.penColours = true } label: {
+                        Circle().fill(dock.penPick?.color ?? Palette.ink)
+                            .frame(width: 22, height: 22)
+                            .frame(width: Self.rowH, height: Self.rowH)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press)
+                    .accessibilityLabel("Colour")
+                    .accessibilityValue(dock.penPick.map { ColourNames.name($0) } ?? "Black")
+                }
+            default:
+                Choices(items: [Choices.Item(word: "Distance", on: !dock.measureArea) { dock.measureArea = false; dock.measure(water: water) },
+                                Choices.Item(word: "Area", on: dock.measureArea) { dock.measureArea = true; dock.measure(water: water) }])
+                // what it comes to, as it grows
+                Text(t.on ? DrawBar.caption(t) : dock.measured)
+                    .foregroundStyle(Palette.ink)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.quick, value: DrawBar.caption(t))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.leading, 8)
             }
-        case 2:
-            let drawing = DrawTool.shared.on && !DrawTool.shared.points.isEmpty
-            let last = drawing ? nil : PinDrawings.shared.all.last { PinMaps.shared.draws(extra: $0.map, layer: $0.layer) }
-            let widths: [ChipRow.Item] = [("Thin", 2.0), ("Medium", 4.0), ("Thick", 7.0)].map { name, v in
-                ChipRow.Item(on: dock.drawWidth == v, label: name, act: { dock.drawWidth = v }) { on in
-                    LineSample(width: v, dash: dock.drawDash, ink: on ? Palette.white : Palette.ink)
+            Spacer(minLength: 8)
+            if !(c == 2 && dock.penColours) {
+                RowIcon(key: "undo", label: "Undo", dim: !t.canUndo) { t.undo() }
+                // (Route: Done makes the route, once it has two corners; Draw and Measure: Done puts the tool away)
+                RowIcon(key: "done", label: "Done", dim: c == 1 && !t.canFinish, filled: c != 1 || t.canFinish) {
+                    if c == 1 { t.done() } else { close() }
                 }
             }
-            return widths + [
-                ChipRow.Item(on: dock.drawDash, label: "Dashed", act: { dock.drawDash.toggle() }) { on in
-                    LineSample(width: 3, dash: true, ink: on ? Palette.white : Palette.ink)
-                },
-                // the newest drawing's colour, as a swatch; a tap opens the colour wheel for it
-                ChipRow.Item(on: false, dim: last == nil, label: "Colour", act: {
-                    guard let d = last else { return }
-                    if DrawTool.shared.on { DrawTool.shared.cancel() }   // (nothing drawn yet: only the tool closes)
-                    dock.chosen = nil
-                    PinDrawings.shared.colouring = d.id
-                    water.go(.half)
-                }) { _ in
-                    // (Apple's colour well: the colour inside a ring of every hue)
+        }
+        .frame(width: w, height: Self.rowH)
+    }
+
+    /// the pen's colours in Draw's row: a tap picks one and the row is Draw's choices again
+    private var penColours: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(PinsDockState.colours.enumerated()), id: \.offset) { _, c in
+                let on = c == dock.penPick
+                Button { Feel.tap(); dock.penPick = c; dock.penColours = false } label: {
                     ZStack {
-                        Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 3)
-                        Circle().fill(last.map { Color(uiColor: $0.ink) } ?? Palette.ink).padding(5)
+                        // (the one in use ringed in ink, a clear gap between ring and dot)
+                        Circle().strokeBorder(Palette.ink, lineWidth: 2).frame(width: 34, height: 34).opacity(on ? 1 : 0)
+                        Circle().fill(c?.color ?? Palette.ink).frame(width: 24, height: 24)
                     }
-                    .frame(width: 24, height: 24)
-                },
-            ]
-        case 3:
-            return [ChipRow.Item(on: !dock.measureArea, label: "Line", act: { dock.measureArea = false; dock.measure(water: water) }) { on in
-                        LineSample(width: 3, dash: false, ink: on ? Palette.white : Palette.ink)
-                    },
-                    ChipRow.Item(on: dock.measureArea, label: "Area", act: { dock.measureArea = true; dock.measure(water: water) }) { on in
-                        AreaSample(ink: on ? Palette.white : Palette.ink)
-                    }]
-        default:
-            return [ChipRow.Item(on: false, act: { dock.importing = true }) { _ in Text("Import").font(.subheadline.weight(.semibold)) },
-                    ChipRow.Item(on: false, act: { PinFiles.export() }) { _ in Text("Export").font(.subheadline.weight(.semibold)) }]
+                    .frame(width: Self.rowH, height: Self.rowH)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.press)
+                .accessibilityLabel(c.map { ColourNames.name($0) } ?? "Black")
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// THE TOOLS' ROW: the tools in equal parts of the row, the chosen one under a black pill with its word white. The pill
+/// slides to a tool tapped; a finger drawn along the row carries the pill with it (the words turning white exactly where
+/// the pill is over them), a notch as it passes into each tool's part, and the tool under it when the finger lifts is
+/// picked. The pill just appears and just goes when a tool is first chosen or put away (21 Nov: no fade, no growing).
+struct ToolSwitch: View {
+    let names: [String]
+    let chosen: Int?
+    let width: CGFloat
+    let pick: (Int?) -> Void
+    /// the pill's middle while a finger carries it
+    @State private var finger: CGFloat?
+    @State private var over: Int?
+
+    var body: some View {
+        let part = width / CGFloat(names.count)
+        let pillW = part - 4
+        let at: CGFloat? = finger ?? chosen.map { part * (CGFloat($0) + 0.5) }
+        let pill = Capsule().frame(width: pillW, height: 34)
+        ZStack(alignment: .leading) {
+            words(Palette.ink, part)
+            if let x = at {
+                pill.foregroundStyle(Palette.ink).offset(x: x - pillW / 2).transition(.identity)
+                words(Palette.white, part)
+                    .mask(alignment: .leading) { pill.offset(x: x - pillW / 2) }
+                    .transition(.identity)
+            }
+        }
+        .frame(width: width, height: PinsDock.rowH)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                guard finger != nil || abs(v.translation.width) > 8 else { return }
+                let x = min(width - part / 2, max(part / 2, v.location.x))
+                finger = x
+                let k = min(names.count - 1, max(0, Int(x / part)))
+                if k != over { if over != nil { Feel.tick() }; over = k }
+            }
+            .onEnded { v in
+                defer { over = nil }
+                guard let x = finger else {
+                    // a tap: that tool, or the one out put away
+                    let k = min(names.count - 1, max(0, Int(v.location.x / part)))
+                    pick(k == chosen ? nil : k)
+                    return
+                }
+                let k = min(names.count - 1, max(0, Int((x / part).rounded(.down))))
+                withAnimation(Motion.quick) {
+                    finger = nil
+                    if k != chosen { pick(k) }
+                }
+            })
+        .animation(finger == nil ? Motion.quick : nil, value: chosen)
+        .accessibilityRepresentation {
+            HStack {
+                ForEach(names.indices, id: \.self) { i in
+                    Button(names[i]) { pick(i == chosen ? nil : i) }
+                        .accessibilityAddTraits(i == chosen ? .isSelected : [])
+                }
+            }
         }
     }
 
-    /// under the rows: only what a route or a measure came to; never a count, never how to use a tool
-    private var words: String {
-        if DrawTool.shared.on, dock.chosen == 3 || dock.chosen == 1 { return DrawBar.caption(DrawTool.shared) }
-        guard routes.open else { return dock.measured }
-        // (read first, so the words change when the route is kept: the route made is not itself observed)
-        let kept = routes.routes
-        if routes.noRoute { return "No route by road" }
-        if routes.waiting == .from || routes.waiting == .to { return "" }
-        if let id = routes.currentID, let r = kept.first(where: { $0.id == id }) { return r.words }
-        return "Finding the way"
+    private func words(_ ink: Color, _ part: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(names.indices, id: \.self) { i in
+                Text(names[i]).foregroundStyle(ink).lineLimit(1).fixedSize()
+                    .frame(width: part, height: PinsDock.rowH)
+            }
+        }
+    }
+}
+
+/// A TOOL'S CHOICES: words side by side, the one in use under a black pill with its word white (as the tools' row)
+struct Choices: View {
+    struct Item {
+        let word: String
+        let on: Bool
+        let act: () -> Void
+    }
+    let items: [Item]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                Button { if !it.on { Feel.tap(); it.act() } } label: {
+                    Text(it.word)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(it.on ? Palette.white : Palette.ink)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background { if it.on { Capsule().fill(Palette.ink) } }
+                        .animation(nil, value: it.on)
+                        .frame(height: PinsDock.rowH)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.press)
+                .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+    }
+}
+
+/// Undo or Done at the end of a tool's row: our own mark, 44 pt to press; Done that can finish a black disc with the
+/// mark white; one that can't act yet at 50%
+struct RowIcon: View {
+    let key: String
+    let label: String
+    var dim = false
+    var filled = false
+    let act: () -> Void
+    var body: some View {
+        Button { if dim { Feel.refuse() } else { Feel.tap(); act() } } label: {
+            ZStack {
+                Circle().fill(Palette.ink).frame(width: 34, height: 34).opacity(filled && !dim ? 1 : 0)
+                Icon5(key: key, ink: filled && !dim ? Palette.white : Palette.ink, size: 17)
+            }
+            .opacity(dim ? 0.5 : 1)
+            .frame(width: PinsDock.rowH, height: PinsDock.rowH)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press)
+        .accessibilityLabel(label)
     }
 }
 
@@ -375,8 +467,8 @@ struct WordRow: View {
                 .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
             }
         }
-        // every word sits in a fifth of the width, so a row of two or three words stays in the middle under the five
-        // tools instead of spreading to the edges
+        // every word sits in a fifth of the width, so a row of two or three words stays in the middle under the
+        // five tools instead of spreading to the edges (14 Nov)
         .frame(width: width)
         .animation(Motion.quick, value: items.map(\.on))
     }
@@ -422,6 +514,10 @@ struct ChipRow: View {
     var part: CGFloat? = nil
 
     var body: some View {
+        // (every word at its own size, never squeezed: the tools in equal parts of the sheet's width, each word in the
+        // middle of its part, so where a tool sits never depends on how long its word is (19 Oct, 14 Nov: they read
+        // as spaced by their words); a tool's choices sit together in the middle under them; words too wide for the
+        // sheet at a big type size slide sideways instead of running off it, 15 Nov)
         // (the first fits when its words at their own width fit: then it spreads to the sheet's width)
         ViewThatFits(in: .horizontal) {
             chips(spread: true)
@@ -450,9 +546,9 @@ struct ChipRow: View {
                         .padding(.horizontal, 12)
                         .frame(height: 34)
                         .background { if it.on { Capsule().fill(Palette.ink) } }
-                        // THE CHOSEN ONE JUST APPEARS: under the row's animation the black chip faded in over ten
-                        // frames, grey on the glass, its word lost in the grey half-way ("Draw" unreadable for four
-                        // frames); now chip and ink change at once
+                        // THE CHOSEN ONE JUST APPEARS (21 Nov, the rule for the current choice): under the
+                        // row's animation the black chip faded in over ten frames, grey on the glass, its word lost
+                        // in the grey half-way ("Draw" unreadable for four frames); now chip and ink change at once
                         .animation(nil, value: it.on)
                         // (a chip that can't act yet at the one grey, 50%)
                         .opacity(it.dim ? 0.5 : 1)
@@ -461,7 +557,7 @@ struct ChipRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.press)
-                // (a chip that is its word is read by its word: an empty label left VoiceOver saying only)
+                // (a chip that is its word is read by its word: an empty label left VoiceOver saying only "Button")
                 .accessibilityLabelIfGiven(it.label)
                 .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
             }

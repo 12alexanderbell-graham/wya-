@@ -1314,10 +1314,14 @@ struct PinsMapView: UIViewRepresentable {
             let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v) }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; DrawingsShown.shared.moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v) }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
-        func mapViewDidChangeVisibleRegion(_ v: MKMapView) { arrange(v); PinsMapState.shared.updateCaps() }
+        func mapViewDidChangeVisibleRegion(_ v: MKMapView) {
+            arrange(v); PinsMapState.shared.updateCaps()
+            // (the map moved without a will/did pair, as some camera changes do: the drawings follow it all the same)
+            if !DrawingsShown.shared.moving { DrawingsShown.shared.frame &+= 1 }
+        }
 
         /// which pins step back behind another and which have room for their name: the chosen pin first, then the
         /// newest; a pin within 18 by 24 pt of one already placed is behind it, and neither shows a name
@@ -1439,7 +1443,11 @@ struct PinsMapView: UIViewRepresentable {
         @objc func drawPanned(_ g: UIPanGestureRecognizer) {
             let p = g.location(in: g.view)
             switch g.state {
-            case .began: DrawTool.shared.touchBegan(p); DrawTool.shared.touchMoved(p)
+            // (the pan is recognised some points after the finger came down: the stroke starts where it came down,
+            // never where the pan was recognised, or every line lost its first few points)
+            case .began:
+                let t = g.translation(in: g.view)
+                DrawTool.shared.touchBegan(CGPoint(x: p.x - t.x, y: p.y - t.y)); DrawTool.shared.touchMoved(p)
             case .changed: DrawTool.shared.touchMoved(p)
             case .ended: DrawTool.shared.touchEnded(p)
             default: DrawTool.shared.touchCancelled()
@@ -1449,43 +1457,18 @@ struct PinsMapView: UIViewRepresentable {
             let p = g.location(in: g.view)
             DrawTool.shared.touchBegan(p); DrawTool.shared.touchEnded(p)
         }
-        /// the drawings on Apple's map, as kept (added, taken away, or changed: redrawn whole)
+        /// the drawings shown on Apple's map: drawn by our own layer over it (DrawingsLayer), never by Apple's map, whose
+        /// overlays are pictures that stretch while a pinch goes on and are drawn again after (a dashed line swelled and
+        /// shrank at every zoom); ours are worked out from latitude and longitude at every frame, one size
         func syncDrawings(_ v: MKMapView, _ every: [PinDrawing]) {
             // (none while history is on: the journey alone)
             let all = PinsMapState.shared.historyOn ? [] : every
-            let shown = v.overlays.compactMap { o -> (UUID, MKOverlay)? in
-                if let l = o as? PinDrawingLine, let id = l.drawingID { return (id, l) }
-                if let s = o as? PinDrawingShape, let id = s.drawingID { return (id, s) }
-                return nil
-            }
-            let want = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            for (id, o) in shown {
-                guard let d = want[id] else { v.removeOverlay(o); drawn[id] = nil; continue }
-                guard let was = drawn[id], was != d else { continue }
-                // only its colour changed (the picker moving): the line takes it where it is, never drawn again
-                if was.points == d.points, was.kind == d.kind {
-                    if let r = v.renderer(for: o) as? MKPolylineRenderer { r.strokeColor = d.ink; r.setNeedsDisplay() }
-                    if let r = v.renderer(for: o) as? MKPolygonRenderer { r.strokeColor = d.ink; r.fillColor = d.ink.withAlphaComponent(0.25); r.setNeedsDisplay() }
-                    drawn[id] = d
-                } else { v.removeOverlay(o); drawn[id] = nil }
-            }
-            let have = Set(v.overlays.compactMap { ($0 as? PinDrawingLine)?.drawingID ?? ($0 as? PinDrawingShape)?.drawingID })
-            for d in all where !have.contains(d.id) {
-                let cs = d.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
-                let o: MKOverlay
-                if d.isShape {
-                    let s = PinDrawingShape(coordinates: cs, count: cs.count); s.drawingID = d.id; o = s
-                } else {
-                    let l = PinDrawingLine(coordinates: cs, count: cs.count); l.drawingID = d.id; o = l
-                }
-                v.addOverlay(o, level: .aboveRoads)
-                // (drawn now: a new overlay on a map that is not moving waited for the next move to be drawn)
-                v.renderer(for: o)?.setNeedsDisplay()
-                drawn[d.id] = d
-            }
+            // (drawings put on Apple's map by an older build: taken off)
+            let old = v.overlays.filter { $0 is PinDrawingLine || $0 is PinDrawingShape }
+            if !old.isEmpty { v.removeOverlays(old) }
+            DrawingsShown.shared.view = v
+            if DrawingsShown.shared.list != all { DrawingsShown.shared.list = all }
         }
-        /// what each drawing on the map was drawn from (a change draws it again)
-        private var drawn: [UUID: PinDrawing] = [:]
 
         // A PIN SET DOWN (8.4, A8.5): only our own pins are taken; its tip lands where the finger lets go, the
         // drag's own picture settling onto the pin in its new place, a notch as it lands
@@ -2022,13 +2005,27 @@ struct PinsList: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     let maps = PinMaps.shared
-                    if !maps.inside {
+                    // (with no map of your own made, the list is what you have, straight away: a list of maps holding
+                    // only "All pins" said nothing; New map is its last row)
+                    if !maps.inside, !maps.all.isEmpty {
                         // YOUR MAPS (Google Earth's projects): All pins, then each map you made, then a new one. A tap
                         // shows that map (the water down to 25%); the one shown, tapped again, opens what it holds
                         mapRow(nil)
                         ForEach(maps.all.reversed()) { m in mapRow(m) }
                         newMapRow
                     } else {
+                    // the way back to your maps: the list's first row (it sat on a title line over the tools, gone 9 Dec)
+                    if !maps.all.isEmpty {
+                    Button { Feel.tap(); maps.inside = false } label: {
+                        HStack(spacing: 8) {
+                            Icon5(key: "back", ink: Palette.ink, size: 17)
+                            Text("Your maps").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        }
+                        .frame(height: 44).padding(.horizontal, 16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    }
                     let shownMap = maps.shown.flatMap { maps.map($0) }
                     let layers = shownMap?.layers ?? []
                     let routes = PinRoutes.shared.routes.filter { maps.shows(extra: $0.map) }
@@ -2049,17 +2046,19 @@ struct PinsList: View {
                     // with routes kept, a Routes section under the pins (8.6's Saved), its name 15 pt semibold black 50%
                     ForEach(pins.reversed()) { p in row(p) }
                     if !routes.isEmpty {
-                        header("Routes").padding(.top, 12)
+                        // (a section's gap only under something: at the list's top it stood 20 pt lower than its rows' start)
+                        header("Routes").padding(.top, pins.isEmpty ? 0 : 12)
                         ForEach(routes.reversed()) { r in routeRow(r) }
                     }
                     // the lines and shapes drawn (Map/PinDrawings.swift)
                     if !drawings.isEmpty {
-                        header("Drawings").padding(.top, 12)
+                        header("Drawings").padding(.top, pins.isEmpty && routes.isEmpty ? 0 : 12)
                         ForEach(drawings.reversed()) { d in drawingRow(d) }
                     }
                     }
                     // a map you made can have layers; All pins is every map at once and has none
                     if let m = shownMap { newLayerRow(m) }
+                    if maps.all.isEmpty { newMapRow.padding(.top, 12) }
                     }
                     Color.clear.frame(height: max(0, L.H - fade))
                 }

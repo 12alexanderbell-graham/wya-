@@ -4157,6 +4157,12 @@ private struct InsideList: View {
         // (asked again once the country's sights have come: Hyderabad was looked at before them and stayed bare)
         // (a town's too, its own photo checked against the page's first sights once they are in)
         let _ = r.photo.isEmpty || r.key.kind == .town ? ThingStore.shared.version : 0
+        // its page, pushed on top, growing out of this row (16.7); closing it goes back into the row
+        let openIt = {
+            let page = PlacePageState.shared
+            page.push(r.key, name: r.name, what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(PlacePageState.withThe(countryName))" : "Town in \(r.line), \(countryName)") : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(PlacePageState.withThe(countryName))",
+                      country: country, code: r.code, from: frames.at[r.key] ?? .zero)
+        }
         return HStack(spacing: 12) {
             if pictured {
                 // (a town's own photo that one of the page's first sights shows already: its nearest other sight's)
@@ -4177,6 +4183,11 @@ private struct InsideList: View {
                 let said = dropHead ? r.line.components(separatedBy: " · ").dropFirst().joined(separator: " · ") : r.line
                 if line, !said.isEmpty { Text(PlacePageState.curled(PlacePageState.mended(said))).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2) }
             }
+            // (its name and line read as one button that opens its page, then its stamp; they were two loose words)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(s.stamped ? "Stamped" : "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openIt() }
             Spacer(minLength: 8)
             Button {
                 Task {
@@ -4211,12 +4222,7 @@ private struct InsideList: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] f in frames.at[r.key] = f }
-        .onTapGesture {
-            // its page, pushed on top, growing out of this row (16.7); closing it goes back into the row
-            let page = PlacePageState.shared
-            page.push(r.key, name: r.name, what: r.key.kind == .town ? (r.line.isEmpty ? "Town in \(PlacePageState.withThe(countryName))" : "Town in \(r.line), \(countryName)") : "\(r.line.components(separatedBy: " · ").first ?? "Region") of \(PlacePageState.withThe(countryName))",
-                         country: country, code: r.code, from: frames.at[r.key] ?? .zero)
-        }
+        .onTapGesture { openIt() }
     }
 }
 

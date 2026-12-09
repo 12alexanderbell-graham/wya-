@@ -65,9 +65,11 @@ final class PinDrawings {
         var d = PinDrawing(kind: kind == .shape ? "shape" : "line", points: points.map { [$0.lat, $0.lon] })
         d.map = PinMaps.shared.shown
         d.layer = PinMaps.shared.takeLayer()
-        // the look chosen in Draw's row (thickness, dashes)
-        d.width = PinsDockState.shared.drawWidth
-        d.dash = PinsDockState.shared.drawDash ? true : nil
+        // the pen's look as it is now (dashed or not, its colour): kept with this line alone, so a later change of
+        // pen never changes what was drawn before it
+        d.width = Double(DrawingsLayer.width)
+        d.dash = PinsDockState.shared.penDash ? true : nil
+        d.pick = PinsDockState.shared.penPick
         all.append(d)
         save()
         if undoable {
@@ -200,6 +202,7 @@ final class PinDrawings {
     /// DRAW IN PINS: the tool on Apple's map; a stroke that comes back to its start closes a shape, Done keeps a line
     func start(on v: MKMapView, water: Water, quick: Bool = false) {
         DispatchQueue.main.async { if water.stop != .quarter { water.go(.quarter) } }
+        if !quick { sitting = [] }
         DrawTool.shared.start(quick ? .line : .any,
             toGeo: { [weak v] p in
                 guard let v else { return nil }
@@ -210,7 +213,30 @@ final class PinDrawings {
                 guard let v else { return nil }
                 return v.convert(CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon), toPointTo: v)
             },
-            finish: { [weak self] kind, points in self?.add(kind, points) }, oneStroke: quick)
+            finish: { [weak self] kind, points in
+                guard let self else { return }
+                if quick { self.add(kind, points); return }
+                // (each stroke kept as it lifts, quietly: no undo drop rising under the finger at every stroke)
+                self.sitting.append(self.add(.line, points, undoable: false))
+            },
+            cancel: { [weak self] in if !quick { self?.sittingEnds() } },
+            oneStroke: quick, eachStroke: !quick,
+            unstroke: { [weak self] in
+                guard let self, let d = self.sitting.popLast() else { return }
+                self.remove(d.id, undoable: false)
+            })
+    }
+
+    /// the lines drawn since the pen came out (Undo takes them back one by one while it is out)
+    @ObservationIgnored private var sitting: [PinDrawing] = []
+    /// the pen put away: what it drew is one undo step ("Drawing"), so the app's undo takes the whole sitting back
+    private func sittingEnds() {
+        let made = sitting
+        sitting = []
+        guard !made.isEmpty else { return }
+        MarkStore.shared.did(made.count == 1 ? "Line drawn" : "Drawing",
+                             back: { [weak self] in for d in made { self?.remove(d.id, undoable: false) } },
+                             forth: { [weak self] in for d in made { self?.put(d) } })
     }
 }
 
@@ -238,3 +264,50 @@ struct DrawingShape: Shape {
 final class PinDrawingLine: MKPolyline { var drawingID: UUID? }
 final class PinDrawingShape: MKPolygon { var drawingID: UUID? }
 
+
+/// THE DRAWINGS SHOWN on the Pins map, and whether the map is moving (the layer draws every frame only then)
+@MainActor @Observable
+final class DrawingsShown {
+    static let shared = DrawingsShown()
+    var list: [PinDrawing] = []
+    var moving = false
+    /// bumped when the map lands or moves on its own, so the layer draws once more
+    var frame = 0
+    @ObservationIgnored weak var view: MKMapView?
+    func rest() { moving = false; frame &+= 1 }
+}
+
+/// YOUR DRAWINGS ON THE MAP (a set size, on a phone): every line one width on the
+/// screen and its dashes one length, at every zoom and all through a pinch, each in its own colour and its own dashes as
+/// it was drawn. Placed from latitude and longitude at every frame while the map moves; still while it rests.
+struct DrawingsLayer: View {
+    /// the one width of a drawn line, in points
+    static let width: CGFloat = 3
+    /// a dashed line's dash and gap, in points
+    static let dash: [CGFloat] = [8, 6]
+    var shown = DrawingsShown.shared
+
+    var body: some View {
+        if !shown.list.isEmpty {
+            TimelineView(.animation(paused: !shown.moving)) { t in
+                Canvas { ctx, _ in
+                    _ = t.date; _ = shown.frame
+                    guard let v = shown.view else { return }
+                    for d in shown.list where d.points.count > 1 {
+                        var path = Path()
+                        for (k, c) in d.points.enumerated() {
+                            let p = v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v)
+                            if k == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                        }
+                        let ink = Color(uiColor: d.ink)
+                        if d.isShape { path.closeSubpath(); ctx.fill(path, with: .color(ink.opacity(0.25))) }
+                        ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round,
+                                                                             dash: d.dash == true ? Self.dash : []))
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .ignoresSafeArea()
+        }
+    }
+}

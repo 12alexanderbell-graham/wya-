@@ -32,15 +32,25 @@ final class DrawTool {
     @ObservationIgnored private var cancelled: (() -> Void)?
     /// one stroke and done: the finger lifting keeps it (Pins' quick route)
     @ObservationIgnored private var oneStroke = false
+    /// FREEHAND (Pins' Draw): every stroke is its own line, kept the moment the finger lifts, in the pen's look at that
+    /// moment; never joined to the stroke before it; a tap draws nothing. Undo takes back the last stroke kept.
+    private(set) var eachStroke = false
+    /// how many strokes were kept since the tool came out (Undo is there while there are any)
+    private(set) var strokes = 0
+    @ObservationIgnored private var unstroke: (() -> Void)?
 
     static let closeDistance: CGFloat = 24
     static let clean: CGFloat = 1.5
 
     /// drawing starts on a map: what it is to be, the map's two conversions, and what happens when it is done or given up
     func start(_ kind: Kind, toGeo: @escaping (CGPoint) -> Geo?, toScreen: @escaping (Geo) -> CGPoint?,
-               finish: @escaping (Kind, [Geo]) -> Void, cancel: @escaping () -> Void = {}, oneStroke: Bool = false) {
+               finish: @escaping (Kind, [Geo]) -> Void, cancel: @escaping () -> Void = {}, oneStroke: Bool = false,
+               eachStroke: Bool = false, unstroke: (() -> Void)? = nil) {
         self.kind = kind
         self.oneStroke = oneStroke
+        self.eachStroke = eachStroke
+        self.unstroke = unstroke
+        strokes = 0
         self.toGeo = toGeo; self.toScreen = toScreen
         self.finish = finish; self.cancelled = cancel
         points = []; marks = []; live = []
@@ -57,6 +67,7 @@ final class DrawTool {
     /// Done: a shape with three corners or more, or a line with two, is made; with fewer, nothing to make
     func done() {
         guard on else { return }
+        if eachStroke { let c = cancelled; end(); Feel.tap(); c?(); return }
         guard canFinish else { Feel.refuse(); return }
         let k: Kind = kind == .any ? .line : kind, p = points, f = finish
         end()
@@ -66,7 +77,17 @@ final class DrawTool {
 
     var canFinish: Bool { points.count >= (kind == .shape ? 3 : 2) }
 
+    /// there is something for Undo to take back
+    var canUndo: Bool { eachStroke ? strokes > 0 : !marks.isEmpty }
+
     func undo() {
+        if on, eachStroke {
+            guard strokes > 0 else { Feel.refuse(); return }
+            strokes -= 1
+            unstroke?()
+            Feel.tick()
+            return
+        }
         guard on, let m = marks.popLast() else { Feel.refuse(); return }
         points.removeSubrange(m...)
         Feel.tick()
@@ -76,6 +97,7 @@ final class DrawTool {
         on = false
         points = []; marks = []; live = []
         toGeo = nil; toScreen = nil; finish = nil; cancelled = nil
+        eachStroke = false; strokes = 0; unstroke = nil
     }
 
     // MARK: one finger, from the map
@@ -99,6 +121,15 @@ final class DrawTool {
     func touchEnded(_ p: CGPoint) {
         guard on, downAt != nil else { return }
         defer { downAt = nil; live = [] }
+        // FREEHAND: the stroke alone, kept now (finely cleaned, so a curve stays a curve); a tap is nothing
+        if eachStroke {
+            guard moved else { return }
+            let geo = Self.simplify(live + [p], 0.6).compactMap { toGeo?($0) }
+            guard geo.count > 1 else { return }
+            strokes += 1
+            finish?(.line, geo)
+            return
+        }
         // a tap: one corner; a drag: the stroke, cleaned
         var stroke = moved ? Self.simplify(live + [p], Self.clean) : [p]
         // (a stroke begun on the last corner does not repeat it)
@@ -214,10 +245,12 @@ struct DrawLayer: View {
                     // drawn exactly as it will be kept: the same width, colour and dashes, no white edge, no corner
                     // marks, no ring (a route being drawn as a route is kept: 2 pt, solid; Draw's own thickness and
                     // dashes are Draw's)
-                    let route = PinsDockState.shared.chosen == 1
-                    let w = route ? 2 : CGFloat(PinsDockState.shared.drawWidth)
-                    let dash: [CGFloat] = !route && PinsDockState.shared.drawDash ? [w * 2.5, w * 2] : []
-                    ctx.stroke(line, with: .color(Palette.ink), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round, dash: dash))
+                    // (Draw's own pen: the one width every drawing has, its dashes and colour as picked now)
+                    let pen = PinsDockState.shared.chosen == 2
+                    let w = pen ? DrawingsLayer.width : 2
+                    let dash: [CGFloat] = pen && PinsDockState.shared.penDash ? DrawingsLayer.dash : []
+                    let ink = pen ? (PinsDockState.shared.penPick?.color ?? Palette.ink) : Palette.ink
+                    ctx.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round, dash: dash))
                 }
             }
             .allowsHitTesting(false)

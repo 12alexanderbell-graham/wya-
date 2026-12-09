@@ -31,13 +31,14 @@ enum BadgeForm: Hashable {
     case places([String], in: String? = nil)
     case swirl
     case medal
-    /// A MEDAL STRUCK WITH ITS NUMBER: the step its level stands for ("20" for Languages at gold, the first step for
-    /// one not yet earned) raised on its face, as a real medal is struck with what it was won for
+    /// A MEDAL STRUCK WITH ITS NUMBER (20 Nov: half the badges were blank discs that said nothing): the step its level
+    /// stands for ("20" for Languages at gold, the first step for one not yet earned) raised on its face, as a real
+    /// medal is struck with what it was won for
     case struck(String)
-    /// A NATURAL REGION AS ITSELF: a range's or a sea's own outline from the Places sets' shapes, its relief inside
-    /// it
+    /// A NATURAL REGION AS ITSELF (a map of the range itself): a range's or
+    /// a sea's own outline from the Places sets' shapes, its relief inside it
     case natural(file: String, key: String, sea: Bool)
-    /// the Arctic seen from above the Pole
+    /// the Arctic seen from above the Pole (an actual map of the Arctic)
     case arctic
 
     /// the group badges that are a natural region, not their countries
@@ -67,18 +68,15 @@ enum BadgeForm: Hashable {
         if let p = b.place, BadgeArt.shared.world?.contViews[p] != nil { return .continent(p) }
         if let m = members(b), !m.isEmpty {
             let cont = b.family == "world" && b.name.hasSuffix("Europe") ? "Europe" : nil
+            // (a set too spread to read as one shape draws nothing, and was a bare disc: On the equator's 13 countries
+            // round the whole world, 21 Nov; it takes its number, as the count badges do)
             if BadgeRings.placesBoxed(BadgeArt.shared.world, Set(m), in: cont).rings.isEmpty, !b.steps.isEmpty {
-                return .struck(b.steps[min(b.steps.count - 1, max(0, b.level - 1))].formatted())
+                return .medal
             }
             return .places(m.sorted(), in: cont)
         }
-        guard !b.steps.isEmpty else { return .medal }
-        let n = b.steps[min(b.steps.count - 1, max(0, b.level - 1))]
-        // (a share keeps its %; a distance its km or m on a second, smaller line under the number, 2 Dec: Far from
-        // home showed a bare number; the unit on one line would not fit a face)
-        let t = b.unit == .percent ? "\(n)%" : b.unit == .tenthDegrees ? String(format: "%.0f°", Double(n) / 10)
-            : b.unit == .km ? n.formatted() + "\nkm" : b.unit == .metres ? n.formatted() + "\nm" : n.formatted()
-        return .struck(t)
+        // (no number on a badge, 9 Dec: a count badge is a plain face, its name says what it is)
+        return .medal
     }
 
     /// the places a badge is about, where it is about a set of them on the map
@@ -242,6 +240,8 @@ enum BadgeSolid {
             else { return nil }
             body.addChild(face)
             body.addChild(rim)
+            // (on the diamond's clear glass a glass number showed only its edges, a "4" in pieces, 20 Nov: it is set in
+            // silver there, a metal numeral in the stone)
             if case .struck(let t) = form, let num = struck(t, mat: diamond ? BadgeMaterial.of(.silver, opaque: live) : mat) {
                 // its number raised on the face's front, as high as the rim stands
                 let fb = face.visualBounds(relativeTo: body), nb = num.visualBounds(relativeTo: num)
@@ -267,8 +267,8 @@ enum BadgeSolid {
                                              alignment: .center, lineBreakMode: .byClipping)
         let e = ModelEntity(mesh: mesh, materials: [mat])
         let b = e.visualBounds(relativeTo: e)
-        // (inside a 0.41 rim: at most 0.6 across and 0.34 high; a lone digit, with the face's room round it, 0.44
-        // high: at 0.34 a "520" and "50%")
+        // (inside a 0.41 rim: at most 0.6 across and 0.34 high; a lone digit, with the face's room round it, 0.44 high:
+        // at 0.34 a "5" sat small beside the others' "20" and "50%")
         let k = min(0.6 / max(0.001, b.extents.x), (t.count == 1 ? 0.44 : 0.34) / max(0.001, b.extents.y))
         e.scale = [k, k, 1]
         return e
@@ -378,8 +378,8 @@ final class BadgeArt {
         }
     }
 
-    /// THE FLAT PICTURE: a region's relief cut to its shape, a number on a flat disc, drawn off the main thread
-    /// (BadgeFlat); the 3D solid below is no longer drawn
+    /// THE FLAT PICTURE (relief map, flat): a region's relief cut to its shape, a number on a flat
+    /// disc, drawn off the main thread (BadgeFlat); the 3D solid below is no longer drawn
     private func render(_ form: BadgeForm, _ level: BadgeLevel, px: Int, scale: CGFloat) async -> UIImage? {
         var plan: BadgeFlat.Plan?, number: String?, swirl = false
         func boxed(_ r: (rings: [[CGPoint]], aspect: CGFloat, box: SIMD4<Float>)) -> BadgeFlat.Plan? {
@@ -534,6 +534,7 @@ struct BadgeLiveView: View {
     /// its box the picture's own shape (BadgeArtView.hug)
     var hug = false
 
+    // (flat, not 3D: the badge opened alone is its flat picture, as in the grid)
     var body: some View {
         BadgeArtView(badge: badge, size: size, hug: hug)
             .frame(width: size, height: hug ? nil : size)

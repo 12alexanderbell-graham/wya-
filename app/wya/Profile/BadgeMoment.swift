@@ -117,13 +117,8 @@ struct BadgeMomentView: View {
             if let b = moment.current {
                 // a sheet of clear Liquid Glass over everything, rising as a sheet does and going down when the last
                 // one is sent away
-                let sheet = RoundedRectangle(cornerRadius: L.sheetCorner, style: .continuous)
-                Color.clear
-                    .glassEffect(Glass.see, in: sheet)
-                    .frame(width: L.W - 2 * L.sheetInset, height: L.H - 2 * L.sheetInset)
-                    .position(x: L.W / 2, y: L.H / 2)
-                    .frame(width: L.W, height: L.H)
-                    .transition(.move(edge: .bottom))
+                // (no sheet behind it now: its glass bent and smeared the whole screen, 9 Dec: the background need not
+                // blur; the badge and its name rise over the app as it is)
                 page(b)
                     .id(b.id)
                     .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .identity))
