@@ -4196,8 +4196,14 @@ struct SourcesRow: View {
             Feel.tap()
             PlacePageState.shared.sheetAsked += 1
         } label: {
-            Text("Sources").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44).contentShape(Rectangle())
+            // (a row with Settings' own arrow, as Settings' Sources: in bold alone it read as a heading over a section
+            // that had failed to load, critic 9 Dec)
+            HStack(spacing: 8) {
+                Text("Sources").font(.body).foregroundStyle(Palette.ink)
+                Spacer(minLength: 12)
+                Icon5(key: "forward", ink: Palette.ink, size: 15)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
