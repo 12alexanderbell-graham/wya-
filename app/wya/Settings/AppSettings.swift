@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 /// THE APP'S OWN SETTINGS (Part 6): their own page, pushed from the Profile's settings circle as Stats and Badges are
 /// (settings open as a whole page, not a sheet; they live in the Profile; Map settings stay on the map's dot). Only rows
@@ -91,22 +92,20 @@ struct AppSettingsList: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Your stamps and lists stay on this phone")
                 } else {
-                    Button {
+                    // (Apple's own button, black, a capsule, as on the first open: Apple's look rules for its sign-in)
+                    SignInWithAppleButton(.continue) { r in
                         Feel.tap()
-                        Task { await account.signIn() }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "apple.logo").font(.body.weight(.semibold))
-                            Text("Continue with Apple")
-                            Spacer(minLength: 0)
+                        r.requestedScopes = [.fullName]
+                    } onCompletion: { res in
+                        if case .success(let a) = res, let c = a.credential as? ASAuthorizationAppleIDCredential {
+                            withAnimation(Motion.chrome) { account.took(c) }
                         }
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Continue with Apple")
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(height: 44)
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
                 }
                 heading("General")
                 Button {

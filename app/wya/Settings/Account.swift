@@ -19,11 +19,12 @@ final class Account {
 
     var signedIn: Bool { user != nil }
 
-    /// Apple's sign-in, from Settings: kept when it gives an id; the name it gives fills an empty name
-    func signIn() async {
-        guard let r = await AppleSignIn.run() else { return }
-        remember(r.user)
-        if let n = r.name, !n.isEmpty, ProfileStore.shared.me.name.isEmpty { ProfileStore.shared.set { $0.name = n } }
+    /// Apple's sign-in, from Settings' own Apple button: its id kept; the name it gives (only the first time) fills an
+    /// empty name
+    func took(_ c: ASAuthorizationAppleIDCredential) {
+        remember(c.user)
+        let n = [c.fullName?.givenName ?? "", c.fullName?.familyName ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if !n.isEmpty, ProfileStore.shared.me.name.isEmpty { ProfileStore.shared.set { $0.name = n } }
     }
 
     func remember(_ id: String) {
