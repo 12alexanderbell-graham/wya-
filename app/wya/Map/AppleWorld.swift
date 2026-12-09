@@ -317,6 +317,7 @@ struct AppleWorldView: UIViewRepresentable {
             coordinator.map.onFrame = nil
             coordinator.map.apple = nil
             coordinator.map.appleOwner = nil
+            coordinator.map.backInside()
         }
         // (Pins' own map may already have taken its place)
         if PinsMapState.shared.view === v { PinsMapState.shared.view = nil }

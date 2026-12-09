@@ -499,7 +499,7 @@ final class MapController {
             guard appleWorld != oldValue else { return }
             holdZoom = 0
             // (our own map again: its points are its own, nothing follows Apple's frames)
-            if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil }
+            if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil; backInside() }
             appleDrawn = false
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
@@ -530,6 +530,15 @@ final class MapController {
         guard k.isFinite, k > 0 else { return }
         c = centre
         self.k = k
+        needsFrame = true
+    }
+    /// our map again after Apple's: the camera Apple left is held inside the world as every touch holds it (critic
+    /// 9 Dec: Reset on Apple's map brought ours back looking past Antarctica, the world's bottom edge a straight line
+    /// through the sheet's number)
+    func backInside() {
+        guard apple == nil else { return }
+        k = min(max(k, kMin), kMax)
+        c = clamped(c, k)
         needsFrame = true
     }
     /// Pins came from Places: our map, seen for the few frames Apple's takes to come up, stays as Places drew it

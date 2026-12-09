@@ -1790,7 +1790,9 @@ struct SearchResults: View {
     }
     private static let regionKinds: Set<String> = ["province", "provincia", "provincie", "region", "regione", "prefecture",
         "governorate", "oblast", "krai", "district", "county", "department", "state", "municipality", "il", "ili", "of",
-        "the", "metropolitan", "capital", "city"]
+        "the", "metropolitan", "capital", "city",
+        // (a canton too: "zur" listed the Canton of Zurich as the city, "City · Switzerland", and never Zürich, 9 Dec critic)
+        "canton", "kanton", "cantone", "voivodeship", "parish"]
     static func famousCityNames() -> Set<String> {
         guard let c = CollectionStore.shared.collection(CollectionStore.famousCities) else { return [] }
         if famousCache.count == c.items.count { return famousCache.names }
@@ -1939,7 +1941,12 @@ struct SearchResults: View {
     }
     private static var townsKept: [String: [TownIndex.Hit]] = [:]
     private static func townsLookUp(_ q: String, open: String?, limit: Int) -> [TownIndex.Hit] {
-        let found = townsByName(q, open: open, limit: limit)
+        var found = townsByName(q, open: open, limit: limit)
+        // A CITY'S OWN DISTRICT goes where the city itself is found: "Zürich (Kreis 11)" beside Zürich (9 Dec critic: a
+        // district in, the city out); the name before its bracket the same as a town of the same country found
+        let bare = { (n: String) in n.range(of: " (").map { String(n[..<$0.lowerBound]) } }
+        let whole = Set(found.filter { !$0.name.contains(" (") }.map { $0.name.townFolded + "|" + $0.file.lowercased() })
+        found.removeAll { h in bare(h.name).map { whole.contains($0.townFolded + "|" + h.file.lowercased()) } ?? false }
         // THE CITIES PEOPLE KNOW THAT START WITH IT, three at most, before the rest (the index hands over only its
         // biggest); from three letters, and in the open country only when one is open
         let f = q.trimmingCharacters(in: .whitespaces).townFolded
