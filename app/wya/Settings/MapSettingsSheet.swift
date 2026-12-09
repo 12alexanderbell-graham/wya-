@@ -365,15 +365,25 @@ private struct SettingsPage: View {
         ScrollViewReader { proxy in
         ScrollView(.vertical) {
             VStack(spacing: 0) {
-                HStack {
-                    Button { Feel.tap(); back() } label: {
-                        Icon5(key: "back", ink: Palette.ink, size: 22).frame(width: 44, height: 44)
+                // its name in the middle of the back arrow's row, as Settings' own pushed pages have it (a page's name
+                // goes at the top in the middle; a pushed page with none read as a stray list)
+                ZStack {
+                    Text(MapSettingsRows.all.first { $0.page == page }?.name ?? "")
+                        .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .padding(.horizontal, 60)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Button { Feel.tap(); back() } label: {
+                            Icon5(key: "back", ink: Palette.ink, size: 22).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back")
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back")
-                    Spacer()
+                    .padding(.leading, 8)
                 }
-                .padding(.leading, 8)
                 .frame(height: 48)
                 switch page {
                 case "borders": borders(s)
