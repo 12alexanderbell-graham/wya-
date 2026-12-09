@@ -4714,9 +4714,9 @@ private struct PageSuggestions: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, picks.isEmpty ? 0 : 32)
         // asked once it is on screen (and again if the page's places come after it was first seen)
-        .onGeometryChange(for: Bool.self) { g in
+        .onGeometryChange(for: Bool.self) { [h = Screen.height] g in
             let f = g.frame(in: .global)
-            return f.minY < UIScreen.main.bounds.height && f.maxY > 0
+            return f.minY < h && f.maxY > 0
         } action: { on in seen = on; if on { load() } }
         .onChange(of: all.count) { _, _ in if seen { load() } }
     }

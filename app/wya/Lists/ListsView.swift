@@ -1735,7 +1735,7 @@ struct TierPage: View {
                 }
                 // EDGE TO EDGE, FULL COLOUR: each tier's whole row is its colour, from one side of the screen to the
                 // other; its letter in line with the title
-                let m = max(0, (UIScreen.main.bounds.width - w) / 2)
+                let m = max(0, (Screen.width - w) / 2)
                 // (the letters' column, one width for every tier: 52, or as wide as the longest word of a longer name
                 // needs at the smaller size, up to 112, so no word is ever broken or shrunk)
                 let labelW = Self.tierLabelWidth(t.rows.map(\.t))

@@ -116,9 +116,9 @@ private struct PlanSuggestions: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: Bool.self) { g in
+        .onGeometryChange(for: Bool.self) { [h = Screen.height] g in
             let f = g.frame(in: .global)
-            return f.minY < UIScreen.main.bounds.height && f.maxY > 0
+            return f.minY < h && f.maxY > 0
         } action: { on in if on { load() } }
     }
 
@@ -237,9 +237,9 @@ struct ListSuggestions: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: Bool.self) { g in
+        .onGeometryChange(for: Bool.self) { [h = Screen.height] g in
             let f = g.frame(in: .global)
-            return f.minY < UIScreen.main.bounds.height && f.maxY > 0
+            return f.minY < h && f.maxY > 0
         } action: { on in if on { load() } }
     }
 

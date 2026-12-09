@@ -202,11 +202,17 @@ extension LocalDay {
     }
 }
 
-/// the screen's width, for fills that run edge to edge whatever their row's insets
+/// the screen the app is on, from its window scene (UIScreen.main is deprecated in iOS 26): its width for fills that
+/// run edge to edge whatever their row's insets, its height for "is this on screen yet", its scale for drawings
 enum Screen {
-    @MainActor static var width: CGFloat {
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.width ?? 440
+    @MainActor private static var current: UIScreen? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen
     }
+    @MainActor static var bounds: CGRect { current?.bounds ?? CGRect(x: 0, y: 0, width: 440, height: 956) }
+    @MainActor static var width: CGFloat { bounds.width }
+    @MainActor static var height: CGFloat { bounds.height }
+    @MainActor static var scale: CGFloat { current?.scale ?? 3 }
 }
 extension View {
     /// a fill behind the row that runs to both edges of the screen (never stopping short with a gap at the sides)

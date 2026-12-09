@@ -41,7 +41,7 @@ struct ColourPick: Codable, Hashable, Sendable {
 
 /// OKLCH to Display P3 (Björn Ottosson's OKLab; the sRGB-to-P3 matrix in linear light)
 enum OKLCH {
-    static func linearP3(light L: Double, chroma C: Double, hue h: Double) -> SIMD3<Double> {
+    nonisolated static func linearP3(light L: Double, chroma C: Double, hue h: Double) -> SIMD3<Double> {
         let r = h * .pi / 180
         let a = C * cos(r), b = C * sin(r)
         let l_ = L + 0.3963377774 * a + 0.2158037573 * b
@@ -55,16 +55,16 @@ enum OKLCH {
                      0.0331941 * sr + 0.9668058 * sg,
                      0.0170827 * sr + 0.0723974 * sg + 0.9105199 * sb)
     }
-    static func encode(_ x: Double) -> Double {
+    nonisolated static func encode(_ x: Double) -> Double {
         let v = min(1, max(0, x))
         return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
     }
-    static func p3(light: Double, chroma: Double, hue: Double) -> SIMD3<Double> {
+    nonisolated static func p3(light: Double, chroma: Double, hue: Double) -> SIMD3<Double> {
         let v = linearP3(light: light, chroma: chroma, hue: hue)
         return SIMD3(encode(v.x), encode(v.y), encode(v.z))
     }
     /// the most chroma Display P3 holds at this lightness and hue (by halving, 14 steps)
-    static func maxChroma(light: Double, hue: Double) -> Double {
+    nonisolated static func maxChroma(light: Double, hue: Double) -> Double {
         var lo = 0.0, hi = 0.37
         for _ in 0 ..< 14 {
             let mid = (lo + hi) / 2

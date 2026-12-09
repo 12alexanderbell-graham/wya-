@@ -24,7 +24,7 @@ struct KeysLiftRoom: ViewModifier {
             .contentMargins(.bottom, keys, for: .scrollContent)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
                 guard let id = KeysLift.field, let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-                let h = max(0, UIScreen.main.bounds.height - f.minY - kept + 12)
+                let h = max(0, Screen.height - f.minY - kept + 12)
                 withAnimation(Motion.quick) { keys = h }
                 if h > 0 { DispatchQueue.main.async { withAnimation(Motion.quick) { show(id) } } }
             }

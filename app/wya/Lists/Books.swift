@@ -201,7 +201,7 @@ struct BookPageView: View {
                 }
                 // ITS SKETCH, over whatever else is on the page
                 if let d = page.drawing, let dr = BookPhotos.drawing(d), !dr.bounds.isEmpty {
-                    Image(uiImage: dr.image(from: CGRect(origin: .zero, size: g.size), scale: UIScreen.main.scale))
+                    Image(uiImage: dr.image(from: CGRect(origin: .zero, size: g.size), scale: Screen.scale))
                         .resizable().frame(width: g.size.width, height: g.size.height)
                 }
                 // WORDS PUT WHERE YOU WANT THEM: at their place on
@@ -318,7 +318,7 @@ struct BookOpenView: View {
     private var book: PhotoBook? { store.book.books.first { $0.id == id } }
     /// a page's height: 3 to 4 of its width, but never more than about half the screen, so what is under it (its words,
     /// Photos, Words, Sketch) is above the tabs at rest (they sat half under the capsule, 25 Nov)
-    private var pageH: CGFloat { min(w * 4 / 3, UIScreen.main.bounds.height * 0.5) }
+    private var pageH: CGFloat { min(w * 4 / 3, Screen.height * 0.5) }
     private var pageRoll: AnyTransition {
         let d = pageH + 220
         return .asymmetric(insertion: .offset(y: d), removal: .offset(y: -d))

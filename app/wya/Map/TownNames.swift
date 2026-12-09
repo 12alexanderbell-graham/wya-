@@ -30,7 +30,7 @@ final class TownNamesView: UIView {
         l.layer.shadowRadius = 2.5
         l.layer.shadowOffset = .zero
         l.layer.shouldRasterize = true
-        l.layer.rasterizationScale = UIScreen.main.scale
+        l.layer.rasterizationScale = Screen.scale
     }
     /// what a name is drawn in
     static func words(_ name: String, _ font: UIFont) -> NSAttributedString {
