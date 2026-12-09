@@ -125,20 +125,20 @@ struct LegalPage: View {
     private static let privacy: [Part] = [
         (nil, "Last changed 9 December 2026."),
         ("Your things stay on your phone", "Your stamps, wishes, visits, lists, plans, pins, routes, drawings, photos and profile are kept on this phone only. We have no server that holds them, and we never see them."),
-        ("Signing in with Apple", "Apple gives the app your name, which becomes the name on your profile, and an id that stays on this phone so the app knows you signed in. We keep no account. You can sign out, or stop using Apple's sign-in for wya in your phone's Apple Account settings."),
-        ("Your location", "Used on the phone to show where you are on the map and, if you turn on Pins' tracking, to drop pins where you go. It is never sent to us."),
-        ("What the app asks other services for", "Pictures of places come from Wikimedia Commons; facts and short descriptions from Wikidata and Wikipedia; the Apple map and place search from Apple; and place data the app does not carry from wya's own data server. Your phone asks them as any browser would, so they see the request and your phone's internet address, never your stamps or anything you made. Their own privacy policies apply."),
+        ("Signing in with Apple", "Apple gives the app your name, which becomes the name on your profile, and an id that stays on this phone so the app knows you signed in. We keep no account. You can sign out, or stop using Apple’s sign-in for wya in your phone’s Apple Account settings."),
+        ("Your location", "Used on the phone to show where you are on the map and, if you turn on Pins’ tracking, to drop pins where you go. It is never sent to us."),
+        ("What the app asks other services for", "Pictures of places come from Wikimedia Commons; facts and short descriptions from Wikidata and Wikipedia; the Apple map and place search from Apple; and place data the app does not carry from wya’s own data server. Your phone asks them as any browser would, so they see the request and your phone’s internet address, never your stamps or anything you made. Their own privacy policies apply."),
         ("No ads, no tracking", "There are no ads, no analytics and nothing that follows you between apps."),
         ("Keeping a copy, deleting it all", "Settings, Export saves everything you made as one file wherever you choose. Settings, Delete account (Delete your data when you are not signed in) deletes all of it from this phone. It cannot be undone."),
     ]
 
     private static let terms: [Part] = [
         (nil, "Last changed 9 December 2026."),
-        ("Using wya", "wya is free to use for your own travels. Please don't use it to break the law or to harm anyone."),
+        ("Using wya", "wya is free to use for your own travels. Please don’t use it to break the law or to harm anyone."),
         ("The facts are a guide", "Places, borders, facts, travel advice and holidays come from open sources (all listed in Sources) and can be wrong or out of date. Check anything that matters, such as visas, safety and entry rules, with the official source before you go."),
         ("What you make is yours", "Your stamps, lists, notes and photos belong to you. They stay on your phone, and you can export or delete them at any time."),
         ("The app as it is", "wya is offered as it is, without promises that it will always work or always be right. As far as the law allows, we are not responsible for losses from using it."),
-        ("Other people's work", "Maps, pictures, type and sounds in wya belong to their makers and are used under their licences, listed in Sources."),
+        ("Other people’s work", "Maps, pictures, type and sounds in wya belong to their makers and are used under their licences, listed in Sources."),
     ]
 
     var body: some View {
