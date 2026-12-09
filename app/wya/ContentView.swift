@@ -135,18 +135,27 @@ struct ContentView: View {
                 // the capsule stays at the bottom as on every pushed page in iOS, 16.3) and under the head (A16.1)
                 PlacePageView(map: map, water: water)
 
-                // THE PROFILE (the triangle): its own screen over the map, under the water (which holds its numbers)
-                if tab == 2 { ProfileView(water: water) }
-                // THE LISTS (the square): its own screen in the same way, the water resting in the capsule over it
-                if tab == 1 { ListsWater(water: water, map: map) }
+                ZStack(alignment: .topLeading) {
+                    // THE PROFILE (the triangle): its own screen over the map, under the water (which holds its numbers)
+                    if tab == 2 { ProfileView(water: water) }
+                    // THE LISTS (the square): its own screen in the same way, the water resting in the capsule over it
+                    if tab == 1 { ListsWater(water: water, map: map) }
 
-                WaterView(water: water, map: map, tab: $tab)
-                    .offset(y: side.chromeOut ? water.layout.H - water.restTop(water.stop) + 24 : 0)
-                    // (the first open's pages over the map hold its card in the sheet's very place; the sheet is
-                    // there the moment they are over, no fade)
-                    .opacity(onboarding.done ? 1 : 0)
-                    .animation(nil, value: onboarding.done)
-                    .allowsHitTesting(onboarding.done)
+                    WaterView(water: water, map: map, tab: $tab)
+                        .offset(y: side.chromeOut ? water.layout.H - water.restTop(water.stop) + 24 : 0)
+                        // (the first open's pages over the map hold its card in the sheet's very place; the sheet is
+                        // there the moment they are over, no fade)
+                        .opacity(onboarding.done ? 1 : 0)
+                        .animation(nil, value: onboarding.done)
+                        .allowsHitTesting(onboarding.done)
+                }
+                // (the Lists or the Profile up, VoiceOver stays on them and the tabs: it read the zoom column and every
+                // country of the map under the shelf. Modal, not hidden: a hidden(false) over the map's layers undid
+                // their own hidden parts, 9 Dec)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(tab != 0 ? .isModal : [])
+                // (on the map the group, a whole screen from the top corner, would be read before the head: after it)
+                .accessibilitySortPriority(tab == 0 ? -1 : 0)
 
                 // (the Profile's top is empty: no head on it)
                 if !Perf.shared.off.contains("head"), tab == 0 {

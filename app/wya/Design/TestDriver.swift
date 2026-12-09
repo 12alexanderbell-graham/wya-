@@ -267,6 +267,31 @@ final class TestDriver {
                     if let w = win, let e = walk(w, 0) {
                         NSLog("wya axpress %@ [%@] at %@ -> %d", e.accessibilityLabel ?? "?", e.accessibilityValue ?? "", NSCoder.string(for: e.accessibilityFrame), e.accessibilityActivate() ? 1 : 0)
                     } else { NSLog("wya axpress %@: none", want) }
+                // axlist: every VoiceOver element on screen, in reading order as found, logged as label [value] {traits}
+                // (with the simulator's ApplicationAccessibilityEnabled on: SwiftUI builds no elements without it)
+                case "axlist":
+                    var seen = 0
+                    func list(_ o: NSObject, _ depth: Int) {
+                        if depth > 40 { return }
+                        if let v = o as? UIView, v.isHidden || v.alpha < 0.01 { return }
+                        if o.isAccessibilityElement {
+                            seen += 1
+                            let t = o.accessibilityTraits
+                            let kind = t.contains(.button) ? "button" : t.contains(.header) ? "header" : t.contains(.image) ? "image" : t.contains(.staticText) ? "text" : "-"
+                            NSLog("wya axlist %@ [%@] {%@} %@", o.accessibilityLabel ?? "(no label)", o.accessibilityValue ?? "", kind,
+                                  NSCoder.string(for: o.accessibilityFrame))
+                            return
+                        }
+                        var kids: [NSObject] = ((o as? UIView).map { v in (v.accessibilityElements ?? []) + v.subviews } ?? (o.accessibilityElements ?? [])).compactMap { $0 as? NSObject }
+                        let n = o.accessibilityElementCount()
+                        if n > 0, n != NSNotFound { for i in 0 ..< n { if let k = o.accessibilityElement(at: i) as? NSObject { kids.append(k) } } }
+                        // as VoiceOver: a modal one among them and its siblings are passed over
+                        let modal = kids.filter { $0.accessibilityViewIsModal }
+                        if !modal.isEmpty { NSLog("wya axlist (modal: %d of %d here)", modal.count, kids.count) }
+                        for k in modal.isEmpty ? kids : modal { list(k, depth + 1) }
+                    }
+                    if let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first { list(w, 0) }
+                    NSLog("wya axlist done, %d elements", seen)
                 case "placetap":
                     if let m = map, let i = m.world?.placeIndex[a] { let r = m.screenRect(of: i); m.onPlaceTap?(i, CGPoint(x: r.midX, y: r.midY)) }
                 // whatshere x y | whatshere off: What's here? at that screen point (A11.4), or taken away

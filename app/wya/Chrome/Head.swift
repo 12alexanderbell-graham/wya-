@@ -727,6 +727,9 @@ private struct ToolsCapsule<Tool: View, Plus: View>: View, Animatable {
                     .frame(width: 44)
                     .scaleEffect(max(0.001, grow))
                     .offset(x: -slotAt)
+                    // (shut in its slot it is not there for VoiceOver either: with the plus closed it read three
+                    // buttons of no size, 9 Dec)
+                    .accessibilityHidden(grow < 0.5)
             }
             plus
         }
