@@ -113,7 +113,6 @@ struct ListsWater: View {
     let water: Water
     let map: MapController
     @Environment(\.displayScale) private var scale
-    let form: Water.Form
     @State private var s = ListsState.shared
     @State private var store = ListsStore.shared
     @State private var marks = MarkStore.shared
@@ -153,7 +152,7 @@ struct ListsWater: View {
     var body: some View {
         let L = water.layout
         let w = L.W - 2 * L.sheetInset - 32
-        let top = max(form.top + 12, L.safeTop)
+        let top = L.safeTop
         // the next trip's line, under the square on the shelves (NextTripLine)
         let trip = s.open == nil && !s.searching ? NextTripLine.current() : nil
         // (24 pt under the row of circles, as a place page's words start 24 under the head; it was 8, the shelf's tiles

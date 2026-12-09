@@ -96,7 +96,7 @@ final class Water {
     var regions = false
     /// THE PROFILE TAB is the screen: the water holds its three numbers and rests at 25% or in the capsule, no higher
     var profile = false
-    /// THE LISTS TAB is the screen: the water at full, clear glass over the map; a drag scrolls its rows, never moves it
+    /// THE LISTS TAB is the screen: its page under the water, the water in the capsule; a drag scrolls its rows, never moves it
     var lists = false
     /// when the tab last changed: what a tab swaps in and out of the water is simply there (no roll)
     @ObservationIgnored var tabSwitchedAt: CFTimeInterval = 0
@@ -126,7 +126,10 @@ final class Water {
     /// where the water rests for a stop (the menu's own place while it shows)
     func restTop(_ s: Stop) -> CGFloat {
         if s == .half, let f = fitHalf, !(menuShown || lists) { return f }
-        return menuShown || lists ? menuTop : layout.top(s)
+        // (the Lists tab: its page is the screen and the water rests in the floating capsule, as on every pushed page,
+        // every screen, 2 Dec; it was the whole screen of clear glass, the tabs bare on it)
+        if lists { return layout.top(.closed) }
+        return menuShown ? menuTop : layout.top(s)
     }
     /// A SHEET AS HIGH AS WHAT IT HOLDS: a sheet shorter than 50% (a chosen pin's) sets its own top here; its 50%
     /// stop is that height and it goes no higher, so no empty glass stands under its last row (Apple's sheets fit

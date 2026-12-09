@@ -71,10 +71,7 @@ struct WaterView: View {
                     .frame(width: L.W, height: L.H, alignment: .topLeading)
                     .mask(shape)
             } else if water.lists {
-                // (the Lists tab's own water: its top row and your lists, in place of everything the map's water holds)
-                ListsWater(water: water, map: map, form: f)
-                    .frame(width: L.W, height: L.H, alignment: .topLeading)
-                    .mask(shape)
+                // (the Lists tab's page is under the water now, ContentView: the water holds nothing but the tabs)
             } else if !Perf.shared.off.contains("sheet") {
                 SheetContent(water: water, map: map, form: f)
                     .frame(width: L.W, height: L.H, alignment: .topLeading)

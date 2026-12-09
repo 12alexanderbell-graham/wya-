@@ -220,6 +220,12 @@ nonisolated enum Badges {
         case "months": o.have = c.months
         case "more":
             o.have = c.more[b.id] ?? 0
+            // (the share is of what the Stamps row counts, so the two agree: "34 of 263" sat beside 17%, which was
+            // countries of all countries, critic 9 Dec)
+            if b.id == "share-of-the-world", c.world.total > 0 {
+                o.have = c.world.have * 100 / c.world.total
+                o.what = (c.countries ? "Your countries" : "Your stamps") + ", as a share of all " + format(c.world.total) + "."
+            }
             o.fixedLevel = c.fixed[b.id]
             if let s = c.steps[b.id], !s.isEmpty { o.steps = s }
         default: break

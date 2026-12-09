@@ -185,7 +185,20 @@ final class ProfileNumbers {
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-        groups = page
+        // A COUNTRY ON TWO CONTINENTS counts in both, so the continents add up to more than the Stamps row: the row
+        // after them names those places (Europe 19 and Asia 8 made 36 against 34 with nothing saying why, critic 9 Dec)
+        var page2 = page
+        let twice = map.stamped.filter { $0 < w.placeConts.count && Set(w.placeConts[$0]).intersection(Self.continents).count > 1 }
+            .map { w.places[$0].n }.sorted()
+        if !twice.isEmpty, let g = page2.firstIndex(where: { $0.title == "Places" }) {
+            var rows = page2[g].rows
+            let at = (rows.lastIndex { Self.continents.contains($0.label) }).map { $0 + 1 } ?? rows.count
+            let v = twice.count <= 3 ? ListFormatter.localizedString(byJoining: twice)
+                : twice.prefix(2).joined(separator: ", ") + " and \((twice.count - 2).formatted()) more"
+            rows.insert(StatRow(label: "On two continents", value: v), at: at)
+            page2[g] = StatGroup(title: "Places", rows: rows)
+        }
+        groups = page2
         sections = secs
         earned = have
         stats = Stats.count(page) + secs.reduce(0) { $0 + $1.rows.count }
@@ -233,7 +246,21 @@ final class ProfileNumbers {
             if most[cc] != nil { most[cc, default: 0] += 1 }
         }
         let top = most.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }
-        add("Places", "Most stamped", top.flatMap { $0.value > 1 ? "\(name($0.key)), \($0.value.formatted()) stamps" : nil })
+        // (what is stamped inside it, by kind: "3 stamps" counted the country with its regions and towns, while the
+        // Stamps row counts places, critic 9 Dec)
+        var inRegions: [String: Int] = [:], inTowns: [String: Int] = [:]
+        for r in regions where most[r.cc] != nil { inRegions[r.cc, default: 0] += 1 }
+        for t in towns {
+            let cc = String(t.key.dropFirst(2).prefix { $0 != "/" }).lowercased()
+            if most[cc] != nil { inTowns[cc, default: 0] += 1 }
+        }
+        func inside(_ id: String) -> String {
+            let r = inRegions[id] ?? 0, t = inTowns[id] ?? 0
+            let rs = r > 0 ? "\(r.formatted()) \(r == 1 ? "region" : "regions")" : nil
+            let ts = t > 0 ? "\(t.formatted()) \(t == 1 ? "town" : "towns")" : nil
+            return [rs, ts].compactMap { $0 }.joined(separator: ", ")
+        }
+        add("Places", "Most stamped", top.flatMap { $0.value > 1 ? "\(name($0.key)), \(inside($0.key))" : nil })
         // the place you went back to most
         let back = ids.compactMap { id -> (String, Int)? in
             let v = marks[.country(id)]?.visits ?? 0

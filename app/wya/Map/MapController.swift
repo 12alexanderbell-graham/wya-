@@ -1900,6 +1900,9 @@ final class MapController {
     }
 
     private func fly(to p: SIMD2<Double>, k nk: Double, dur: Double, glide: Bool = false, then: (() -> Void)? = nil) {
+        // What's here? names the point it was held on: the map flown elsewhere, it goes (it said "Amazonas, Brazil"
+        // over Japan, critic 9 Dec)
+        WhatsHere.shared.close()
         // Reduce Motion: the same move, shorter (Part 19; never a fade or a cut)
         flight = (SIMD3(c.x, c.y, log(k)), SIMD3(p.x, p.y, log(nk)), 0, Motion.reduce ? dur * 0.6 : dur, glide)
         details?.prefetch(c: p, k: nk, view: view)

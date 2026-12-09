@@ -133,6 +133,8 @@ struct ContentView: View {
 
                 // THE PROFILE (the triangle): its own screen over the map, under the water (which holds its numbers)
                 if tab == 2 { ProfileView(water: water) }
+                // THE LISTS (the square): its own screen in the same way, the water resting in the capsule over it
+                if tab == 1 { ListsWater(water: water, map: map) }
 
                 WaterView(water: water, map: map, tab: $tab)
                     .offset(y: side.chromeOut ? water.layout.H - water.restTop(water.stop) + 24 : 0)
@@ -620,9 +622,9 @@ struct ContentView: View {
                 water.lists = false
                 if !water.profile { water.profile = true; water.jump(.quarter) }
             } else if t == 1 {
-                // THE LISTS TAB: the water at full, clear glass over the map
+                // THE LISTS TAB: its page, the water in the capsule over it
                 water.profile = false
-                if !water.lists { water.lists = true; water.jump(.full) }
+                if !water.lists { water.lists = true; water.jump(.closed) }
             } else if water.profile || water.lists {
                 water.profile = false
                 water.lists = false
