@@ -603,7 +603,12 @@ struct ListsWater: View {
     /// THE SHELF OF THE KIND THE WHEEL IS ON, each kind as what it is (never one card for all): Lists, the wishlist
     /// first and then the lists as tiles two across; Plans with their days; Tier lists with their tiers; Books. A kind
     /// with nothing in it says so, quietly, in the middle.
-    @ViewBuilder private func shelf(_ q: String) -> some View {
+    @ViewBuilder private func shelf(_ typed: String) -> some View {
+        // DID YOU MEAN: with no results, as the map's search does it, the nearest one shown as itself, its line under
+        // the name saying "Did you mean?", never a sentence
+        let guessed = guess(typed)
+        let q = guessed ?? typed
+        let note: String? = guessed == nil ? nil : "Did you mean?"
         let match = { (n: String) in q.isEmpty || n.lowercased().contains(q) }
         switch s.kind {
         case 0:
@@ -616,7 +621,7 @@ struct ListsWater: View {
             let ordered = lists.filter(\.wish) + lists.filter { !$0.wish }
             if !ordered.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
-                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l)) : AnyView(listTile(l))).settlesIn() }
+                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn() }
                 }
                 .padding(.top, 4)
             }
@@ -633,7 +638,7 @@ struct ListsWater: View {
                     ForEach(plans) { p in
                         let (ccs2, spots2) = Self.planCover(p)
                         tile(p.id, name: p.name.isEmpty ? "New plan" : p.name, dim: p.name.isEmpty, count: p.count, ccs: ccs2,
-                             cover: ccs2.isEmpty ? AnyView(PlanCalendarCover(plan: p)) : nil, words: Self.shortWhen(p), spots: spots2)
+                             cover: ccs2.isEmpty ? AnyView(PlanCalendarCover(plan: p)) : nil, words: note ?? Self.shortWhen(p), spots: spots2)
                             .settlesIn()
                     }
                 }
@@ -648,7 +653,7 @@ struct ListsWater: View {
                     ForEach(tiers) { t in
                         tile(t.id, name: t.name.isEmpty ? "New tier list" : t.name, dim: t.name.isEmpty, count: t.count, ccs: [],
                              cover: AnyView(TierBandsCover(tiers: t)),
-                             words: t.count == 0 ? "" : "\(t.count) ranked")
+                             words: note ?? (t.count == 0 ? "" : "\(t.count) ranked"))
                             .settlesIn()
                     }
                 }
@@ -667,7 +672,7 @@ struct ListsWater: View {
                     if passportShown {
                         tile("passport", name: "Passport", dim: false, count: map.stamped.count, ccs: [],
                              cover: AnyView(PassportCover()),
-                             words: "\(map.stamped.count) " + (map.stamped.count == 1 ? "stamp" : "stamps"),
+                             words: note ?? "\(map.stamped.count) " + (map.stamped.count == 1 ? "stamp" : "stamps"),
                              tap: {
                                  // (on Countries, where the passport is at home)
                                  if let h = AIContext.head, h.mode != .countries { h.mode = .countries }
@@ -680,7 +685,7 @@ struct ListsWater: View {
                         tile(b.id, name: b.name.isEmpty ? "New book" : b.name, dim: b.name.isEmpty, count: b.pages.count, ccs: [],
                              cover: AnyView(BookCover(book: b)),
                              // (empty, nothing under its name, as an empty list's tile, 26 Sep)
-                             words: b.pages.isEmpty ? "" : "\(b.pages.count) " + (b.pages.count == 1 ? "page" : "pages"))
+                             words: note ?? (b.pages.isEmpty ? "" : "\(b.pages.count) " + (b.pages.count == 1 ? "page" : "pages")))
                             .settlesIn()
                     }
                 }
@@ -705,11 +710,32 @@ struct ListsWater: View {
 
     /// a search that found nothing says so, as the map's search does
     private var noResults: some View {
-        // (what was searched, so an empty shelf reads as the search's answer, critic 9 Dec)
-        Text("No results for \u{201C}" + s.query.trimmingCharacters(in: .whitespaces) + "\u{201D}")
-            .font(.body).foregroundStyle(Palette.ink)
-            .multilineTextAlignment(.center).padding(.horizontal, 16)
+        // (no results: said in black)
+        Text("No results").font(.body).foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: 120)
+    }
+    /// what was typed matches nothing on this shelf: the nearest name on it (the map search's own measure: a third of
+    /// the letters off at most, three letters typed at least), lowercased, to search by instead; nil while anything matches
+    private func guess(_ typed: String) -> String? {
+        guard typed.count >= 3 else { return nil }
+        let names: [String]
+        switch s.kind {
+        case 0: names = store.book.lists.filter { !$0.arch && !$0.hid }.flatMap { l in [l.name] + (l.wish ? wishThings.map(\.name) : things(l).map(\.name)) }
+        case 1: names = store.book.plans.filter { !$0.arch && !$0.hid && !$0.ai }.map(\.name)
+        case 2: names = store.book.tiers.filter { !$0.arch && !$0.hid }.map(\.name)
+        default: names = store.book.books.filter { !$0.arch && !$0.hid }.map(\.name) + ["Passport"]
+        }
+        let all = names.filter { !$0.isEmpty }
+        if all.contains(where: { $0.lowercased().contains(typed) }) { return nil }
+        let q = Array(typed.townFolded)
+        var best: (String, Int)?
+        for n in all {
+            let f = Array(n.townFolded)
+            let d = min(SearchResults.distance(q, f), SearchResults.distance(q, Array(f.prefix(q.count))))
+            if d < (best?.1 ?? Int.max) { best = (n, d) }
+        }
+        guard let b = best, b.1 > 0, b.1 <= max(1, q.count / 3) else { return nil }
+        return b.0.lowercased()
     }
     /// a kind with nothing in it: its words, quiet, in the middle of the shelf (: no words (R01): an empty kind is
     /// simply empty, its "+" is how to start)
@@ -719,13 +745,13 @@ struct ListsWater: View {
 
     /// A LIST ON THE SHELF: a tile, its cover (until covers come: the flags of its first four countries, side by side;
     /// none, the glass), its name at the bottom left and how many things at the right
-    private func listTile(_ l: MyList) -> some View {
+    private func listTile(_ l: MyList, note: String? = nil) -> some View {
         let spots = things(l).compactMap { t in t.cc.map { t.name + "|" + $0 } }
         let named = spots.isEmpty ? Self.namedTown(l.name) : nil
         let land = spots.isEmpty && named == nil ? Self.namedCountry(l.name) : nil
         let ccs = named.map { [$0.file.lowercased()] } ?? land.map { [$0] } ?? Array(l.countries.prefix(4))
         return tile(l.id, name: l.name.isEmpty ? "New list" : l.name, dim: l.name.isEmpty, count: things(l).count,
-             ccs: ccs, ticks: ListTicks.count(l.items.filter { $0.k != .section }), cover: listOwnCover(l),
+             ccs: ccs, ticks: ListTicks.count(l.items.filter { $0.k != .section }), cover: listOwnCover(l), words: note,
              spots: named.map { [$0.name + "|" + $0.file.lowercased()] } ?? spots,
              places: l.items.filter { $0.k != .section }.allSatisfy { $0.k == .place },
              names: things(l).map { $0.link.isEmpty || $0.name != $0.link ? $0.name : Self.linkName($0.link) })
@@ -799,9 +825,9 @@ struct ListsWater: View {
         return w.places.first { pl in pl.n.count >= 4 && f.contains(" " + pl.n.townFolded + " ") }?.id.lowercased()
     }
     /// THE WISHLIST (LS01): a tile the shelf's full width, first, its cover made from the places you wished
-    private func wishTile(_ l: MyList) -> some View {
+    private func wishTile(_ l: MyList, note: String? = nil) -> some View {
         let ccs = Array(NSOrderedSet(array: wishThings.compactMap(\.cc)).array.compactMap { $0 as? String }.prefix(4))
-        return tile(l.id, name: l.name, dim: false, count: wishThings.count, ccs: ccs, cover: listOwnCover(l),
+        return tile(l.id, name: l.name, dim: false, count: wishThings.count, ccs: ccs, cover: listOwnCover(l), words: note,
                     spots: wishThings.compactMap { t in t.cc.map { t.name + "|" + $0 } })
     }
     /// A LIST'S TILE: its cover a square, Apple's own map of where its places are; a list with no places yet, plain

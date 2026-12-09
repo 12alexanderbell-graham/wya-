@@ -2576,7 +2576,7 @@ struct SearchResults: View {
     static func fold(_ s: String) -> String { s.townFolded }
 
     /// edits between two names, two letters swapped counting as one
-    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
+    static func distance(_ a: [Character], _ b: [Character]) -> Int {
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
         var before = [Int](repeating: 0, count: b.count + 1)

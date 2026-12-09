@@ -76,21 +76,15 @@ struct TutorialBox: View {
                     Feel.tap()
                     tutorial.next()
                 } label: {
-                    VStack(spacing: 2) {
-                        Text(Tutorial.words[s] ?? "")
-                            .font(.body)
-                            .foregroundStyle(Palette.ink)
-                            // (centred, as the head row over it is: the dot, the caption and its number all stand on the
-                            // screen's middle line, 2 Dec)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        // how many lines come (the box said nothing of it, critic 9 Dec); a tap goes on
-                        Text("\(s.rawValue + 1) of \(Tutorial.Step.allCases.count)")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.ink.opacity(0.5))
-                            .monospacedDigit()
-                    }
+                    // (no count of how many lines come)
+                    Text(Tutorial.words[s] ?? "")
+                        .font(.body)
+                        .foregroundStyle(Palette.ink)
+                        // (centred, as the head row over it is: the dot, the caption and its number all stand on the
+                        // screen's middle line, 2 Dec)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.identity)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 16)
