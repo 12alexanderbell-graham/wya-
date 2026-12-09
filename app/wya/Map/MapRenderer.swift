@@ -79,6 +79,8 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     /// country's is 32 MB; none of the files' own bytes kept)
     private var detailKept: [DetailPic] = []
     private var detailAsked: Set<String> = []
+    /// how many times running each country's finer relief found no connection (the wait before the next ask doubles)
+    private var detailMisses: [String: Int] = [:]
     private static let detailBudget = 120 << 20
 
     private var last: CFTimeInterval = 0
@@ -376,11 +378,14 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         let device = self.device
         Task { [weak self] in
             let got = await Self.detailTexture(cc, device: device)
-            // (no connection: asked again in a few seconds while the country is still wanted, never only on the next
-            // visit; the renderer not held through the wait)
+            // (no connection: asked again while the country is still wanted, never only on the next visit; first after
+            // 5 s, then 10, 20 ... up to 5 min, so a phone with no data host stops knocking every few seconds; the
+            // renderer not held through the wait)
             if got.made == nil, got.offline {
+                let n = self?.detailMisses[cc, default: 0] ?? 0
+                self?.detailMisses[cc] = n + 1
                 self?.detailOffline.insert(cc)
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(min(300, 5 * Double(1 << min(n, 6)))))
             }
             guard let self else { return }
             self.detailAsked.remove(cc)
@@ -390,6 +395,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 return
             }
             self.detailOffline.remove(cc)
+            self.detailMisses[cc] = nil
             self.detailKept.append(DetailPic(cc: cc, tex: made.tex, box: made.box, texel: made.texel))
             // (over the budget: the oldest not on screen let go)
             var bytes = self.detailKept.reduce(0) { $0 + $1.tex.width * $1.tex.height * 2 }
