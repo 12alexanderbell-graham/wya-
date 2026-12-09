@@ -33,12 +33,19 @@ final class WhatsHere {
 
     /// on our own map: the point held on screen
     func show(at p: CGPoint, map: MapController) {
-        let mp = map.mapPoint(p)
+        show(held: map.mapPoint(p), reach: map.mapPoint(CGPoint(x: p.x, y: p.y + 44)), map: map)
+    }
+    /// the map point the finger held, read when it held (the menu's pick comes later, and a camera moved meanwhile
+    /// named the place now under that spot of the screen); the names stand
+    /// where that point is on screen now. `reach`: the map point 44 pt below it then (a finger's reach)
+    func show(held mp: SIMD2<Double>, reach: SIMD2<Double>, map: MapController) {
+        // (the camera flying meanwhile: nothing, as a flight takes What's here? away; the names would stand still while
+        // the land slid out from under them)
+        guard map.flight == nil else { return }
         let ll = EqualEarth.unproject(mp)
         let land = map.world?.place(at: SIMD2(Float(mp.x), Float(mp.y)))
-        // a finger's reach on the screen, in degrees there (the point 44 pt below the held one)
-        let down = EqualEarth.unproject(map.mapPoint(CGPoint(x: p.x, y: p.y + 44)))
-        show(at: p, lat: ll.lat, lon: ll.lon, land: land, reach: abs(down.lat - ll.lat), map: map)
+        let down = EqualEarth.unproject(reach)
+        show(at: map.screenPoint(mp), lat: ll.lat, lon: ll.lon, land: land, reach: abs(down.lat - ll.lat), map: map)
     }
 
     /// `land`: the country under the point on our map (nil: the sea); `reach`: a finger's reach on the screen (44 pt)

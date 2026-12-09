@@ -270,6 +270,11 @@ final class TestDriver {
                 // whatshere x y | whatshere off: What's here? at that screen point (A11.4), or taken away
                 case "whatshere":
                     if a == "off" { WhatsHere.shared.close() }
+                    // whatshere held x y: as the hold menu's pick, the point read now and shown 0.35 s later
+                    else if a == "held", p.count > 3, let x = Double(p[2]), let y = Double(p[3]), let m = map {
+                        let held = m.mapPoint(CGPoint(x: x, y: y)), reach = m.mapPoint(CGPoint(x: x, y: y + 44))
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WhatsHere.shared.show(held: held, reach: reach, map: m) }
+                    }
                     else if p.count > 2, let x = Double(p[1]), let y = Double(p[2]), let m = map { WhatsHere.shared.show(at: CGPoint(x: x, y: y), map: m) }
                 // wheel <dx> <ms>: a finger turning the dot sideways, through the same path as the capsule's drag
                 case "wheel":

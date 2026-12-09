@@ -1480,8 +1480,9 @@ struct ContentView: View {
         let add = UIAction(title: "Add a place here") { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { startOwnPlace(at: p, place: place, country: country, map: map, water: water) }
         }
+        let held = map.mapPoint(p), reach = map.mapPoint(CGPoint(x: p.x, y: p.y + 44))
         let here = UIAction(title: "What's here?") { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WhatsHere.shared.show(at: p, map: map) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WhatsHere.shared.show(held: held, reach: reach, map: map) }
         }
         let copy = UIAction(title: "Copy coordinates") { _ in
             UIPasteboard.general.string = String(format: "%.4f, %.4f", ll.lat, ll.lon)
