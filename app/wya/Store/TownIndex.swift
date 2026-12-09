@@ -112,7 +112,7 @@ final class TownIndex {
             for (i, r) in out.enumerated() { cc[r.1.file.lowercased(), default: []].append(i) }
             let own = Self.pack(out.map(\.0))
             let others = Self.pack(alt.map { $0.isEmpty ? "" : $0 + "|" })
-            await MainActor.run {
+            await MainActor.run { [out, alt, cc] in
                 let me = TownIndex.shared
                 me.rows = out
                 me.alt = alt

@@ -327,7 +327,7 @@ final class CollectionStore {
                 folded[c.tag] = (bytes, start)
             }
             let made = folded
-            await MainActor.run {
+            await MainActor.run { [out] in
                 let me = CollectionStore.shared
                 me.all = out
                 for (k, v) in made where me.foldedBytes[k] == nil { me.foldedBytes[k] = v }

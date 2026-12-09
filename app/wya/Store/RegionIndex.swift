@@ -81,7 +81,7 @@ final class RegionIndex {
             bytes.reserveCapacity(out.reduce(0) { $0 + $1.0.utf8.count })
             start.reserveCapacity(out.count + 1)
             for r in out { bytes.append(contentsOf: r.0.utf8); start.append(Int32(bytes.count)) }
-            await MainActor.run {
+            await MainActor.run { [out, own, english, bytes, start] in
                 let me = RegionIndex.shared
                 me.rows = out
                 me.own = own
@@ -125,7 +125,7 @@ final class RegionIndex {
                 let k = r.place + "|\(r.row)|" + r.id
                 if let n = (r.row == 1 ? byRegion : byTown)[r.place.lowercased() + "|" + r.folded] { out[k] = max(out[k] ?? 0, n) }
             }
-            await MainActor.run {
+            await MainActor.run { [out] in
                 let me = RegionIndex.shared
                 me.peopleByID = out
                 me.peopleBuilding = false

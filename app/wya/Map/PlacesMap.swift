@@ -50,7 +50,7 @@ extension MapController {
             let towns = await TownStore.shared.towns(cc)
             let shapes = await TownStore.shared.shapes(cc)
             let scene = towns.map { TownScene(cc: cc, towns: $0, shapes: shapes ?? []) }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.townLoading.remove(cc)
                 // shapes that could not be had now: shown without them this time, asked for again next time
@@ -461,7 +461,7 @@ extension MapController {
         Task.detached(priority: .userInitiated) { [weak self] in
             var scene: SetScene?
             if case .ok(let d) = await Servers.data.file(path), let s = UrbanFile.parse(d) { scene = SetScene(id: id, shapes: s) }
-            await MainActor.run {
+            await MainActor.run { [weak self, scene] in
                 guard let self else { return }
                 self.setLoading.remove(id)
                 if let scene { self.setScenes[id] = scene; self.needsFrame = true }

@@ -95,7 +95,7 @@ final class ThingIndex {
             // (a long formal name with a much shorter name people know: the known one on the map, cards and pages;
             // worked out here, off the main thread, where it took 10 ms of the first seconds after launch, 26 Nov)
             let known = Self.shorter(out)
-            await MainActor.run {
+            await MainActor.run { [out, bytes, start] in
                 let me = ThingIndex.shared
                 me.rows = out; me.famous = nil
                 ThingStore.shared.know(known)

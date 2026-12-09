@@ -867,7 +867,7 @@ final class MapController {
             await RegionNames.load(id)
             let scene = file.flatMap { RegionScene(place: i, id: id, row: r, file: $0, above: above) }
             let lines = scene.map { RegionLines.between(prev, $0, start: 0, delay: prev == nil ? 0.3 : 0) }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self, self.regionJob == job else { return }
                 self.regionAnswered = job
                 self.regionLoading = nil
@@ -976,7 +976,7 @@ final class MapController {
                 box = SIMD4(min(box.x, m.x), min(box.y, m.y), max(box.z, m.z), max(box.w, m.w))
                 added = true
             }
-            await MainActor.run { [box, base, added] in
+            await MainActor.run { [weak self, box, base, added] in
                 guard let self else { return }
                 var box = box, added = added
                 // (never farther out than the world's own least zoom for a piece the world's frame left off: the United
