@@ -1360,7 +1360,7 @@ struct ListsWater: View {
                 // just outside makes the plan reach to it
                 if !p.start.isEmpty, !p.end.isEmpty {
                     PlanMonths(plan: p, open: { i in
-                        withAnimation(Motion.chrome) { hourDays.insert("\(p.id)|\(i)") }
+                        withAnimation(Motion.chrome) { _ = hourDays.insert("\(p.id)|\(i)") }
                         withAnimation(Motion.chrome) { reader.scrollTo("\(p.id)|day\(i)", anchor: .top) }
                     }, reach: { k in
                         withAnimation(Motion.chrome) { changePlan(p.id) { $0.reach(k) } }

@@ -41,7 +41,7 @@ final class MarkStore {
 
     /// THE APP GROUP (Part 0.2.2:); the app's own container when the group isn't there (a build without the
     /// entitlement), never a crash
-    static let group = "group.com.alexanderbell.wya"
+    nonisolated static let group = "group.com.alexanderbell.wya"
 
     private init() {
         let schema = Schema(versionedSchema: TravelSchemaV1.self)
