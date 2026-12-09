@@ -276,6 +276,8 @@ struct HeadView: View {
             ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland)
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
+                // (gone into the island for search: VoiceOver read the dial under the field)
+                .accessibilityHidden(head.searching || aiOut)
             // FOR SEARCH THE DOT GOES UP INTO THE DYNAMIC ISLAND: it rises as search starts to grow and is in the
             // island before the field reaches it, so the two never overlap; closing, it drops back out of the island
             // once the field has drawn back.
@@ -384,6 +386,7 @@ struct HeadView: View {
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .accessibilityLabel("Search")
                     .onSubmit {
                         // over Regions' menu the search key opens the first country the list still shows
                         if head.filtersMenu { RegionsMenuModel.shared.pickFirst(query: head.query, map: map); return }
@@ -423,6 +426,8 @@ struct HeadView: View {
                 }
             }
             .accessibilityLabel("Search")
+            // (open, it is the field's glyph, and the field is Search: one, not two)
+            .accessibilityHidden(head.searching)
         }
     }
 
@@ -856,7 +861,8 @@ struct ModeWheel: View {
         }
         .accessibilityElement()
         .accessibilityLabel(tools ? "Quick stamping, \(head.quickStamp ? "on" : "off")" : PlacePageState.shared.isOpen ? "Close page" : "Map mode")
-        .accessibilityValue(head.mode.name)
+        // (with the tools out it is quick stamping, on or off in its name: no mode under it)
+        .accessibilityValue(tools ? "" : head.mode.name)
         .accessibilityAdjustableAction { dir in
             switch dir {
             case .increment: choose(min(3, head.mode.rawValue + 1))

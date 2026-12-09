@@ -982,6 +982,8 @@ struct ListsWater: View {
                             // (its name tapped: the list's own sheet, everything that makes it yours, 25 Nov)
                             .onTapGesture { if let list { Feel.tap(); withAnimation(Motion.quick) { infoFor = list.id } } }
                             .accessibilityHint(list == nil ? "" : "Name, cover, archive")
+                            // (the page's title is its heading for VoiceOver, and a button where a tap opens its sheet)
+                            .accessibilityAddTraits(list == nil ? .isHeader : [.isHeader, .isButton])
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .bottomLeading)
@@ -1338,6 +1340,8 @@ struct ListsWater: View {
                         .lineLimit(2)
                         .frame(minHeight: 44)
                         .onTapGesture { Feel.tap(); s.naming = true }
+                        .accessibilityAddTraits([.isHeader, .isButton])
+                        .accessibilityHint("Renames it")
                 }
                 // its first and last day (none yet: someday), then ITS CALENDAR: a dated plan goes out as a calendar
                 // file (Apple's Calendar and Google Calendar both take it); a calendar file comes in as things on the
@@ -1392,6 +1396,8 @@ struct ListsWater: View {
                         .padding(.top, 20).padding(.bottom, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id("\(p.id)|day\(i)")
+                        // (the day's heading, and a button as its tap is: hour by hour and back)
+                        .accessibilityAddTraits([.isHeader, .isButton])
                         .contentShape(Rectangle())
                         .onTapGesture {
                             Feel.tap()
@@ -1401,6 +1407,10 @@ struct ListsWater: View {
                             }
                         }
                         .accessibilityHint(hourly ? "Shows the day as a list" : "Shows the day hour by hour")
+                        .accessibilityAction {
+                            let k = "\(p.id)|\(i)"
+                            withAnimation(Motion.chrome) { if hourDays.contains(k) { hourDays.remove(k) } else { hourDays.insert(k) } }
+                        }
                     if hourly {
                         // THE THINGS WITH NO TIME, above the hours, each a whole-day box in the hours' own form (17 Sep spec;
                         // it was bare words over the hours, 25 Nov): "All day" in the hours' column, the box in its colour
@@ -1476,6 +1486,9 @@ struct ListsWater: View {
                         // a tap on the thing opens its page (all day or a time, where, link, note, colour, Take out)
                         .contentShape(Rectangle())
                         .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
+                        // (a button for VoiceOver as for a finger: it read the thing as words it could not open)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
                         // TAKING IT OUT IS IN ITS HOLD MENU (and its page), never a black cross on every row (25 Nov; as a
                         // list's rows)
                         .contextMenu {
@@ -1584,9 +1597,19 @@ struct ListsWater: View {
                 DatePicker("", selection: Binding(get: { shown }, set: { d in Feel.tap(); set(PlanDates.key(local: d)) }), displayedComponents: .date)
                     .labelsHidden()
                     .colorMultiply(.clear)
-                    .accessibilityLabel(label)
+                    .accessibilityHidden(true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(Capsule())
+            }
+            // (for VoiceOver the box is one thing, by its name, a day swiped up or down: Apple's picker over it took no
+            // name of ours, read today's date for a day not set, and was not hidden by hiding it, 9 Dec)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(v.isEmpty ? "Not set" : WhenWords.day(v))
+            .accessibilityHint("Swipe up or down to change the day")
+            .accessibilityAdjustableAction { dir in
+                let d = v.isEmpty ? Date() : Calendar.current.date(byAdding: .day, value: dir == .increment ? 1 : -1, to: shown) ?? shown
+                Feel.tap(); set(PlanDates.key(local: d))
             }
             .fixedSize()
     }
@@ -1650,6 +1673,7 @@ struct PlanAddRow: View {
     @FocusState private var typing: Bool
     var body: some View {
         TextField("", text: $text, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
+            .accessibilityLabel(day < 0 ? "Add an idea" : "Add to this day")
             .font(.body).foregroundStyle(Palette.ink)
             .focused($typing)
             .keysLiftField("planadd\(day)", typing: typing)
@@ -1717,6 +1741,8 @@ struct TierPage: View {
                             .lineLimit(2)
                             .frame(minHeight: 44)
                             .onTapGesture { Feel.tap(); s.naming = true }
+                            .accessibilityAddTraits([.isHeader, .isButton])
+                            .accessibilityHint("Renames it")
                         Spacer(minLength: 0)
                         // THE BIN, by the name: a thing dragged from anywhere and dropped on it is taken out; red while
                         // one is over it

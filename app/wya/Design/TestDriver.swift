@@ -252,7 +252,9 @@ final class TestDriver {
                     }
                 // axpress <words>: the first accessibility element whose label holds the words, its frame logged and
                 // activated (what VoiceOver's double tap does)
-                case "axpress":
+                // axpress <label>: VoiceOver's double tap on the first element whose label holds it; axinc / axdec: its
+                // swipe up / down on an adjustable one
+                case "axpress", "axinc", "axdec":
                     let want = p.dropFirst().joined(separator: " ")
                     func walk(_ o: NSObject, _ depth: Int) -> NSObject? {
                         if depth > 40 { return nil }
@@ -264,7 +266,10 @@ final class TestDriver {
                         return nil
                     }
                     let win = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-                    if let w = win, let e = walk(w, 0) {
+                    if let w = win, let e = walk(w, 0), p[0] != "axpress" {
+                        if p[0] == "axinc" { e.accessibilityIncrement() } else { e.accessibilityDecrement() }
+                        NSLog("wya axpress %@ %@ -> [%@]", p[0], e.accessibilityLabel ?? "?", e.accessibilityValue ?? "")
+                    } else if let w = win, let e = walk(w, 0) {
                         NSLog("wya axpress %@ [%@] at %@ -> %d", e.accessibilityLabel ?? "?", e.accessibilityValue ?? "", NSCoder.string(for: e.accessibilityFrame), e.accessibilityActivate() ? 1 : 0)
                     } else { NSLog("wya axpress %@: none", want) }
                 // axlist: every VoiceOver element on screen, in reading order as found, logged as label [value] {traits}
@@ -282,7 +287,8 @@ final class TestDriver {
                                   NSCoder.string(for: o.accessibilityFrame))
                             return
                         }
-                        var kids: [NSObject] = ((o as? UIView).map { v in (v.accessibilityElements ?? []) + v.subviews } ?? (o.accessibilityElements ?? [])).compactMap { $0 as? NSObject }
+                        // (as VoiceOver: a view that lists its elements is read by that list alone, not its subviews)
+                        var kids: [NSObject] = ((o as? UIView).map { v in v.accessibilityElements ?? v.subviews } ?? (o.accessibilityElements ?? [])).compactMap { $0 as? NSObject }
                         let n = o.accessibilityElementCount()
                         if n > 0, n != NSNotFound { for i in 0 ..< n { if let k = o.accessibilityElement(at: i) as? NSObject { kids.append(k) } } }
                         // as VoiceOver: a modal one among them and its siblings are passed over

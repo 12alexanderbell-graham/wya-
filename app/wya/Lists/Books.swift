@@ -344,6 +344,8 @@ struct BookOpenView: View {
                             .lineLimit(2)
                             .frame(minHeight: 44)
                             .onTapGesture { Feel.tap(); s.naming = true }
+                            .accessibilityAddTraits([.isHeader, .isButton])
+                            .accessibilityHint("Renames it")
                     }
                     // THE BOOK'S PAGE GIVES WAY TO ANOTHER (all pages, the words moved, a sketch, the place): the one leaving
                     // rolls up out of the top under the name, the one coming up from below, cut top and bottom; never faded

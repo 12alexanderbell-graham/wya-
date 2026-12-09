@@ -132,6 +132,8 @@ struct PlanMonths: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(WhenWords.day(k))
+        // (a day of the plan, drawn black, is said to be one: selected, as a calendar's chosen days are)
+        .accessibilityAddTraits(inPlan ? .isSelected : [])
         .accessibilityHint(inPlan ? "Opens the day hour by hour" : "Makes the plan reach to this day")
     }
 }

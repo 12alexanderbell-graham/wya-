@@ -13,6 +13,7 @@ struct PlanIdeasSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Ideas").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.top, 28).padding(.bottom, 4)
             ForEach(p.ideas) { it in idea(it) }
             PlanAddRow(day: -1) { at, what in
