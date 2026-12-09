@@ -543,7 +543,8 @@ extension PlacePageState.OnePage {
             if let x = d, x.count < 100, !fromWikipedia,
                let w = await PlacePageState.wikipediaIntro(wd: wd, name: name, lat: ll.lat, lon: ll.lon), w.count > x.count { d = w; fromWikipedia = true }
             if let d, self.key.id == id, self.facts?.prose.isEmpty == true {
-                self.facts?.prose = PlacePageState.whole(PlacePageState.cut(PlacePageState.plain(d, name: name), 620))
+                self.facts?.prose = PlacePageState.unrepeated(PlacePageState.whole(PlacePageState.cut(PlacePageState.plain(d, name: name), 620)),
+                                                              line: self.what, name: name)
                 self.facts?.proseWikivoyage = !fromWikipedia
                 self.facts?.proseWikipedia = fromWikipedia
                 // (an area the text gives already is not given again beside it in another figure, 2 Dec: Lake Victoria
@@ -2086,6 +2087,21 @@ extension PlacePageState {
     /// says nothing either. Such sentences go, wherever they stand (the shown line's `mended` cuts at the first hole);
     /// "" when none is left (Wikidata's line is then taken)
     /// a name with its first letter a capital, unless its second is one already: iSimangaliso, eThekwini keep their own
+    /// THE TEXT WITHOUT A FIRST SENTENCE THE LINE UNDER THE NAME ALREADY SAYS (a page never says one thing twice): the
+    /// sentence goes when most of the line's words are in it and enough is left to read on its own; else the text stays whole
+    nonisolated static func unrepeated(_ text: String, line: String, name: String) -> String {
+        let words = { (x: String) in Set(x.townFolded.split { !$0.isLetter }.map(String.init).filter { $0.count >= 4 }) }
+        let said = words(line)
+        guard said.count >= 3,
+              let r = text.range(of: #"^.{30,}?[.!?](?=\s+[A-Z\p{Lu}])"#, options: .regularExpression) else { return text }
+        let first = String(text[r]), rest = text[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard rest.count >= 80 else { return text }
+        let shared = said.intersection(words(first)).count
+        guard Double(shared) / Double(said.count) >= 0.6 else { return text }
+        // (what is left starting with "It" takes the name instead)
+        if rest.hasPrefix("It "), !name.isEmpty { return name + rest.dropFirst(2) }
+        return rest
+    }
     nonisolated static func upFirst(_ n: String) -> String {
         let a = Array(n)
         if a.count > 1, a[0].isLowercase, a[1].isUppercase { return n }
