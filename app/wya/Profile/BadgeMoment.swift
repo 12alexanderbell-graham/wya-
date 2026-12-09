@@ -69,11 +69,16 @@ final class BadgeMoment {
 
     #if DEBUG
     /// the test driver's `action review.badgemoment`: the two highest badges you have, as if just earned
-    func show(_ bs: [Badge]) { queue = bs }
+    func show(_ bs: [Badge]) { queue = bs; shownOnly = Set(bs.map(\.id)) }
+    /// shown by the driver: closed without being noted as seen (a level shown for a test never hides the real one)
+    @ObservationIgnored private var shownOnly: Set<String> = []
     #endif
 
     func next() {
         guard let b = queue.first else { return }
+        #if DEBUG
+        if shownOnly.remove(b.id) != nil { queue.removeFirst(); return }
+        #endif
         let d = UserDefaults.standard
         var seen = d.dictionary(forKey: Self.key) as? [String: Int] ?? [:]
         seen[b.id] = max(seen[b.id] ?? 0, b.level)
@@ -140,7 +145,18 @@ struct BadgeMomentView: View {
             // (every touch is the moment's while it is up)
             Color.clear.contentShape(Rectangle())
             VStack(spacing: 0) {
-                BadgeLiveView(badge: b, size: size, intro: true, hug: true)
+                // A COUNTRY MADE WHOLE (every region of it marked, Part B): the app's own mark stands for it, the logo,
+                // its light going once round the planet as it rises, then at rest; every other badge is its own solid
+                if Self.whole(b) {
+                    // (the planet as big as a badge's solid, less its route's reach: the mark's square is 1024 to the
+                    // planet's 700, and its line runs past the planet)
+                    LogoMarkOpening(still: Motion.reduce, delay: 0.45)
+                        .frame(width: size * 0.85 * 1024 / 700, height: size * 0.85 * 1024 / 700)
+                        .frame(width: w, height: size)
+                        .accessibilityLabel(b.name + ", every one marked")
+                } else {
+                    BadgeLiveView(badge: b, size: size, intro: true, hug: true)
+                }
                 Text(PlacePageState.curled(b.name)).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center).padding(.top, 16)
                 // (no level word under it: the badge's own look says its level, 10 Oct)
@@ -163,6 +179,9 @@ struct BadgeMomentView: View {
         .accessibilityAction(.escape) { leave() }
         .accessibilityAction(named: "Close") { leave() }
     }
+
+    /// a country's regions badge at its last step: every region of it marked
+    static func whole(_ b: Badge) -> Bool { b.id.hasPrefix("regions-") && b.have >= (b.steps.last ?? .max) }
 
     private func leave() {
         guard !leaving, let id = moment.current?.id else { return }

@@ -859,7 +859,13 @@ final class TestDriver {
                 case "undo": await MarkStore.shared.undo()
                 // badgemoment <id>: an earned badge's moment shown again (nothing stamped; it is already seen at its level)
                 case "badgemoment":
-                    if let b = ProfileNumbers.shared.earned.first(where: { $0.id == a }) ?? ProfileNumbers.shared.earned.first {
+                    // (badgemoment whole: a country's regions badge shown as if every region were marked; nothing marked)
+                    if a == "whole" {
+                        var b = Badge(id: "regions-ch", name: "Switzerland’s cantons", steps: [1, 9, 18, 26], what: "",
+                                      family: "regions", live: nil, from: "now", place: "ch")
+                        b.have = 26
+                        BadgeMoment.shared.show([b])
+                    } else if let b = ProfileNumbers.shared.earned.first(where: { $0.id == a }) ?? ProfileNumbers.shared.earned.first {
                         BadgeMoment.shared.show([b])
                     }
                 // nationality <id> | none: Profile's first nationality, for the home's centre (1.4)
