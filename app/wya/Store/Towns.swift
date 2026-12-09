@@ -118,18 +118,18 @@ nonisolated final class TownStore: @unchecked Sendable {
     private var shapes: [String: [UrbanFile.Shape]] = [:]
 
     func towns(_ cc: String) async -> [Town]? {
-        lock.lock(); if let t = towns[cc] { lock.unlock(); return t }; lock.unlock()
+        if let t = lock.withLock({ towns[cc] }) { return t }
         guard case .ok(let d) = await Servers.data.file("native/towns/towns-\(cc).wyat"), let t = TownFile.parse(d, file: cc) else { return nil }
-        lock.lock(); towns[cc] = t; lock.unlock()
+        lock.withLock { towns[cc] = t }
         return t
     }
     /// a place's shapes; nil when they could not be had now (so the town scene is not kept without them)
     func shapes(_ cc: String) async -> [UrbanFile.Shape]? {
-        lock.lock(); if let s = shapes[cc] { lock.unlock(); return s }; lock.unlock()
+        if let s = lock.withLock({ shapes[cc] }) { return s }
         let answer = await Servers.data.file("native/urban/urban-\(cc).wyau")
         guard case .ok(let d) = answer else { return nil }
         guard let s = UrbanFile.parse(d) else { return [] }
-        lock.lock(); shapes[cc] = s; lock.unlock()
+        lock.withLock { shapes[cc] = s }
         return s
     }
 }
