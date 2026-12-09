@@ -1472,7 +1472,7 @@ struct SearchResults: View {
                         }
                     }
                     let open = shown.map { has($0) ? CGFloat(min(1, max(0, slots[$0]?.at(t).x ?? 1))) : 0 }
-                    let full = 44 * open.reduce(0, +) + 8
+                    let full = SearchResults.rowH * open.reduce(0, +) + 8
                     // from the circle (44 by 44, in the circle's place) to the full box
                     let h = 44 + (max(44, full + gap) - 44) * reveal - gap * reveal
                     // a row coming or going opens or closes its own slot from its bottom edge (uncovered or covered,
@@ -1483,8 +1483,10 @@ struct SearchResults: View {
                                 switch k {
                                 // (the empty field's reason said once, on the first row of its run: the same word on all
                                 // five rows read as filler; the rows under it are the same kind)
+                                // (each suggestion says why it is there, on its own line under its name, as every row
+                                // has one: said once, the four rows under "Germany Recent" said nothing, critic 9 Dec)
                                 case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? nil
-                                                        : Self.whyOnce(map: map, i, after: n > 0 ? shown[n - 1] : nil))
+                                                        : Self.why(map: map, i))
                                 case .miss: missRow()
                                 case .setting(let id): settingRow(settingHits.first { $0.id == id })
                                 case .region(let k): regionRow(regionHits.first { $0.key == k })
@@ -1525,9 +1527,9 @@ struct SearchResults: View {
                                 case .set(let p): setRow(p)
                                 }
                             }
-                            .frame(height: 44 * open[n], alignment: .top)
+                            .frame(height: SearchResults.rowH * open[n], alignment: .top)
                             .clipped()
-                            .padding(.top, 44 * open[..<n].reduce(0, +))
+                            .padding(.top, SearchResults.rowH * open[..<n].reduce(0, +))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1651,7 +1653,7 @@ struct SearchResults: View {
                 ResultWords(name: h?.name ?? "", notes: [h?.note ?? ""])
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -1678,12 +1680,14 @@ struct SearchResults: View {
                 // found by another of its names (: Mexico as United Mexican States): that name says why it is here;
                 // its kind when that does not fit
                 ResultWords(name: pl?.n ?? "", notes: [note ?? map.world.flatMap { Self.otherName($0, i, head.query) } ?? "",
-                                                       note ?? pl.map { p in map.world?.positions?.kindName(p.id) ?? Self.kind(p.k) } ?? ""])
+                                                       note ?? pl.map { p in map.world?.positions?.kindName(p.id) ?? Self.kind(p.k) } ?? "",
+                                                       // (the row's second line is never empty: "Country", as Apple's Maps)
+                                                       pl?.k == "country" ? "Country" : ""])
                     .contentTransition(.identity)
                     .animation(Motion.quick, value: note)
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             // Apple's text styles up to the largest standard size: the rows are 44 pt; the AX sizes need growing rows
             // and a scrolling box (Part 1.10's AX note), not built yet
@@ -1999,6 +2003,8 @@ struct SearchResults: View {
         let all = n >= 4 ? names.prefix(2).joined(separator: ", ") + " and \(n - 2) more" : names.joined(separator: ", ")
         return [all] + (n >= 3 ? [names[0] + " and \(n - 1) more"] : []) + ["\(n) countries"]
     }
+    /// a result row's height: two lines, the name and what and where (Apple's Maps' rows)
+    static let rowH: CGFloat = 56
     static let shortCountry: [String: String] = [
         "us": "USA", "gb": "UK", "ae": "UAE", "cd": "DR Congo", "ba": "Bosnia", "va": "Vatican",
     ]
@@ -2021,7 +2027,7 @@ struct SearchResults: View {
                 ResultWords(name: h?.name ?? "", notes: [(h?.word ?? "").prefix(1).uppercased() + (h?.word ?? "").dropFirst()])
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2081,7 +2087,7 @@ struct SearchResults: View {
                             notes: twin && !day.isEmpty ? [country.isEmpty ? day : day + " · " + country, day] : [country])
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2155,7 +2161,7 @@ struct SearchResults: View {
                 ResultWords(name: named, notes: country)
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2221,7 +2227,7 @@ struct SearchResults: View {
                 ResultWords(name: name, notes: [])
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2306,7 +2312,7 @@ struct SearchResults: View {
                 ResultWords(name: h?.name ?? "", notes: country)
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2402,7 +2408,7 @@ struct SearchResults: View {
                             : country)
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2487,7 +2493,7 @@ struct SearchResults: View {
                 ResultWords(name: h?.item.short ?? "", notes: itemNotes)
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: SearchResults.rowH)
             .contentShape(Rectangle())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
@@ -2505,7 +2511,7 @@ struct SearchResults: View {
             Spacer(minLength: 8)
         }
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: SearchResults.rowH)
     }
 
     /// the name closest to what was typed, by edit distance against each name's start of the same length (so still
@@ -2734,79 +2740,28 @@ struct ToolDots: View {
 /// too long for the row on its own is the only thing ever cut.
 private struct ResultWords: View {
     let name: String
-    /// the grey words, longest first
+    /// the grey words, longest first ("Station · Germany", "Station")
     let notes: [String]
-    @Environment(\.dynamicTypeSize) private var type
 
+    /// EVERY ROW ALIKE (critic 9 Dec: rows of every height and shape, the country beside the name on one, under it on
+    /// the next, on none on a third): the name, and under it the longest of its words that fits, as Apple's Maps writes
+    /// a result: its kind and where. One height for all (SearchResults.rowH).
     var body: some View {
+        // (never the name again: "Berlin  Berlin", a pin "Ed Al Fursan  Ed Al Fursan", 8 Nov)
         let n = notes.filter { !$0.isEmpty && $0.caseInsensitiveCompare(name) != .orderedSame }
-        // (the next words a shortened country, "USA" for "United States of America": the whole name under the place's
-        // first, a short name only where even that does not fit)
-        let shortened = n.count > 1 && n[0] != n[1] && n[1].components(separatedBy: ", ").contains { part in
-            let name = part.components(separatedBy: " and ").first ?? part
-            return SearchResults.shortCountry.values.contains(name)
-        }
-        // When the shorter note is only the kind word, put the whole note (kind and country) under the name.
-        let kindOnly = n.count > 1 && n[0].hasPrefix(n[1] + " · ")
-        ViewThatFits(in: .horizontal) {
-            if n.count > 0 { line(n[0]) }
-            if shortened || kindOnly, type <= .large { under([n[0]]) }
-            if n.count > 1 { line(n[1]) }
-            if n.count > 2 { line(n[2]) }
-            // A NAME TOO LONG TO SHARE ITS ROW (a university, an airport, a park: they said nothing of where they
-            // are): its words go under it, as Apple's Maps writes a result's address, in the row's own 44 points (up to
-            // the type size where the two lines still fit them)
-            if !n.isEmpty, type <= .large { under(n) }
-            line(nil)
-            // A NAME TOO LONG FOR ONE ROW (2 Dec): on two, the row's own height holding both, never cut short with an
-            // ellipsis; where it is stays on the second line's end when the two lines still hold it, else the name alone
-            ViewThatFits(in: .vertical) {
-                if n.count > 0 { twoLines(n[0]) }
-                if n.count > 1 { twoLines(n[1]) }
-                if n.count > 2 { twoLines(n[2]) }
-                Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(2).lineSpacing(-2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    /// the name on two lines and its note at the end of the second, as a one-line row's note sits at its end
-    private func twoLines(_ note: String) -> some View {
-        // (the name keeps the row's whole width on both lines; only its last line keeps room for the note, held by the
-        // note itself drawn clear at the name's end: beside a name, the note took its width from both lines, so a long
-        // name went to three and the row said nothing of where it is, 3 Dec)
-        Text("\(Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink))\(Text("\u{2002}" + note).font(.subheadline).foregroundStyle(.clear))")
-            .lineSpacing(-2)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
-                Text(PlacePageState.curled(note)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1).fixedSize()
-            }
-    }
-
-    private func under(_ n: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 1) {
             Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-            // (at the row's end, where every other row's note stands: under at the left, "Mexico" stood in two places in
-            // one list, beside a two-line name at the right and under a one-line name at the left, 3 Dec)
-            ViewThatFits(in: .horizontal) {
-                ForEach(n.indices, id: \.self) { i in
-                    Text(PlacePageState.curled(n[i])).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+            if !n.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    ForEach(n.indices, id: \.self) { i in
+                        Text(PlacePageState.curled(n[i])).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                            .lineLimit(1).fixedSize()
+                    }
+                    Text(PlacePageState.curled(n[n.count - 1])).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                        .lineLimit(1)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func line(_ note: String?) -> some View {
-        HStack(spacing: 8) {
-            Text(PlacePageState.curled(name)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-            Spacer(minLength: 8)
-            if let note {
-                Text(PlacePageState.curled(note)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
-            }
-        }
     }
 }
