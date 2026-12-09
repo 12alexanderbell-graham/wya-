@@ -780,7 +780,10 @@ enum Textures {
             f.scale = 1; f.opaque = false; f.preferredRange = .standard
             let out = UIGraphicsImageRenderer(size: size, format: f).image { _ in src.draw(in: CGRect(origin: .zero, size: size)) }
             return Image(uiImage: out)
-        } ?? Image(systemName: "circle")
+        } ?? Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { c in
+            // (a missing picture: one plain grey pixel, never a system symbol)
+            UIColor.gray.setFill(); c.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        })
         cache[name] = img
         return img
     }
