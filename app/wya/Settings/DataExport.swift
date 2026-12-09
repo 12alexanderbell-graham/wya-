@@ -39,6 +39,12 @@ enum DataExport {
         // YOUR PLACES, READABLE: one table a spreadsheet opens, first in the folder (the files after it are the app's own,
         // kept whole so nothing is lost; they are not for reading)
         if !places.isEmpty { try? places.data(using: .utf8)?.write(to: dir.appendingPathComponent("Your places.csv")) }
+        // your passports: the profile keeps them in the app's settings, not in a file, so they are written out here
+        // (the key is MapController.nationalitiesKey, spelled out because this runs away from the main actor)
+        if let n = UserDefaults.standard.stringArray(forKey: "profileNationalities"), !n.isEmpty,
+           let d = try? JSONSerialization.data(withJSONObject: ["nationalities": n], options: [.prettyPrinted, .sortedKeys]) {
+            try? d.write(to: dir.appendingPathComponent("profile-passports.json"))
+        }
         // the app's own files (lists, profile, pins, routes, drawings, your places, your photos)
         if let own = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
            let items = try? fm.contentsOfDirectory(atPath: own.path) {
