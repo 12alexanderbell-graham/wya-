@@ -137,6 +137,7 @@ struct PassportBook: View {
     private func book(_ size: CGSize) -> some View {
         let w = size.width
         let current = b.page
+        let lift = sin(abs(b.turn) * .pi / 180), edge = w * max(0.001, cos(b.turn * .pi / 180))
         return ZStack(alignment: .leading) {
             // what lies under the leaf being turned: forward, the next page; backward, the current page
             PassportPage(id: "", order: b.order, hidden: nil, size: size,
@@ -144,12 +145,17 @@ struct PassportBook: View {
                          menu: b.turn == 0 ? { stampMenu($0) } : nil,
                          name: { id in map.world?.places.first { $0.id == id }?.n ?? id.uppercased() },
                          tap: b.turn == 0 ? { goTo($0) } : nil)
+                .mask(alignment: .leading) {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: b.turn == 0 ? 0 : min(w, edge))
+                        Color.black
+                    }
+                }
             // THE LEAF keeps its height the whole way: it narrows toward the spine as it turns (the turn seen
             // straight on), never growing toward the eye; a flat squeeze keeps the page's glass and its light on
             // every frame (a 3D turn drops the glass while it moves) THE TURN IN LIGHT: the lifting leaf catches
             // light toward its free edge, and casts a soft shade on the page under it just past that edge; both grow
             // with the lift and are gone when the leaf lies flat. Light inks only, never dark.
-            let lift = sin(abs(b.turn) * .pi / 180), edge = w * max(0.001, cos(b.turn * .pi / 180))
             if b.turn != 0, current > 0 || b.turn > 0 {
                 LinearGradient(colors: [Palette.ink.opacity(0.10 * lift), Palette.ink.opacity(0)], startPoint: .leading, endPoint: .trailing)
                     .frame(width: max(0, min(30 * lift, w - edge)), height: size.height)
