@@ -369,6 +369,8 @@ struct SheetContent: View {
                 // (capped here, outside it, so its own scaled number is capped too: inside, the cap reached the words but
                 // not the 64 pt number, which at the accessibility sizes grew and pushed the name and its second line off)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // (Places with its swipe: read as the set element's value instead, so it is not read twice)
+                .accessibilityHidden(captionShown && map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil)
                 .transaction(value: map.placesPicked) { $0.animation = nil; $0.disablesAnimations = true }
                 // always 72 pt under the top edge; its words are there only when the whole caption fits in the water
                 // above the capsule, and roll in and out by the text roll as the edge crosses that line (A2.5), so
@@ -392,6 +394,8 @@ struct SheetContent: View {
                     .position(x: L.W / 2, y: captionY)
                     .accessibilityElement()
                     .accessibilityLabel("Places set")
+                    // (the set's caption read here, once, as this element's value: the caption itself is hidden under it)
+                    .accessibilityValue(placesCaption.map { $0.tail.isEmpty ? "\($0.name), \($0.count)" : "\($0.name), \($0.count) \($0.tail)" } ?? "")
                     .accessibilityAdjustableAction { d in PlacesSheet.step(d == .increment ? 1 : -1, map: map) }
             }
             // A LIST VIEWED ON THE MAP: a tap on its caption puts it away (the map's own colours come back)
