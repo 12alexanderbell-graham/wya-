@@ -72,6 +72,9 @@ struct TutorialBox: View {
     let on: Bool
     /// a country's region map is up: its first line names a region, as a region is what a tap opens there
     var regionMap = false
+    /// a tap on this map opens a country or a region (Countries, Regions): the first line waits on Places and Pins,
+    /// where no tap opens one (the line asking for a country tap stood over Pins for a person who swiped there first)
+    var tapOpens = true
     @State private var tutorial = Tutorial.shared
     @State private var card = CardState.shared
     @State private var region = RegionCardState.shared
@@ -81,7 +84,7 @@ struct TutorialBox: View {
         let w = L.W - 2 * L.side
         // (a card up: the box steps back under the head, its card's title and buttons are where it stood, and its next
         // line comes once the card has gone)
-        let shown = on && !card.isOpen && !region.isOpen
+        let shown = on && !card.isOpen && !region.isOpen && (tutorial.step != .card || tapOpens)
         ZStack(alignment: .top) {
             if shown, let s = tutorial.step {
                 Button {

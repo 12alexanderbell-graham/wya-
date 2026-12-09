@@ -120,7 +120,8 @@ struct ContentView: View {
                                 && !pageStack.isOpen && !water.upload
                                 // (Regions' list of countries fills the screen: the box waits for the map)
                                 && !water.menuShown,
-                            regionMap: map.regionScene != nil)
+                            regionMap: map.regionScene != nil,
+                            tapOpens: head.mode == .countries || head.mode == .regions)
                 // the stamping card: over the map, under the sheet's glass and the head (Part 4.2)
                 StampCard(map: map, water: water)
                     // (its words up to the size its 44 pt buttons still hold on one line)
