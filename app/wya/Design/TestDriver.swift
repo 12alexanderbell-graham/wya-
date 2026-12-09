@@ -1235,6 +1235,10 @@ final class TestDriver {
                 // regionslow 8: the region borders' change at 1/8 speed (frame checks)
                 case "regionslow": RegionLines.slow = Double(a) ?? 1
                 // regionlevel 2: the open country's level from that row of its table (the level line's pick)
+                // exportmake: the export's zip made (no share sheet), its path logged; reads, changes nothing
+                case "exportmake":
+                    let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: MarkStore.group)
+                    Task.detached { NSLog("wya exportmake %@", DataExport.make(group: group)?.path ?? "failed") }
                 case "regionlevel":
                     if let m = map, let sc = m.regionScene, let r = Int(a) {
                         if r == 99 { m.showRegionTowns() } else { m.leaveRegionTowns(); m.openRegions(sc.place, row: r) }

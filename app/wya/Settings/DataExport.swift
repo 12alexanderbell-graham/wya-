@@ -45,6 +45,15 @@ enum DataExport {
            let d = try? JSONSerialization.data(withJSONObject: ["nationalities": n], options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: dir.appendingPathComponent("profile-passports.json"))
         }
+        // the day each badge level was earned: kept in the app's settings too (BadgeMoment's "wya.badges.when", badge id and
+        // level to seconds since 1970), written out as dates (9 Dec: the export had the badges' days nowhere)
+        if let when = UserDefaults.standard.dictionary(forKey: "wya.badges.when") as? [String: Double], !when.isEmpty {
+            let iso = ISO8601DateFormatter()
+            let days = when.mapValues { iso.string(from: Date(timeIntervalSince1970: $0)) }
+            if let d = try? JSONSerialization.data(withJSONObject: ["earned": days], options: [.prettyPrinted, .sortedKeys]) {
+                try? d.write(to: dir.appendingPathComponent("badges-earned.json"))
+            }
+        }
         // the app's own files (lists, profile, pins, routes, drawings, your places, your photos)
         if let own = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
            let items = try? fm.contentsOfDirectory(atPath: own.path) {
