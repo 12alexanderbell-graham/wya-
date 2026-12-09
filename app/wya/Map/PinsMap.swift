@@ -1331,9 +1331,8 @@ struct PinsMapView: UIViewRepresentable {
             items.sort { x, y in x.0.id == sel ? true : y.0.id == sel ? false : x.0.made > y.0.made }
             // ONE SIZE AT EVERY ZOOM, as Apple Maps' markers: a smaller marker that never changes; pins that meet
             // stack, the newest in front, the rest behind it, so a zoomed-out world is a few markers, not a field
-            let dot = false
             let scale: CGFloat = 0.75
-            for (p, pv, _) in items { pv.setZoom(dot: dot && p.id != sel, scale: scale) }
+            for (_, pv, _) in items { pv.setZoom(dot: false, scale: scale) }
             var fronts: [(CGPoint, Int)] = []
             var behindOf: [Int?] = []
             // (the pins in front kept in a grid of cells their own size, so each pin looks only at its neighbours: every
@@ -1371,7 +1370,7 @@ struct PinsMapView: UIViewRepresentable {
                         if !t.isEmpty, !taken.contains(where: { $0.intersects(r.insetBy(dx: -4, dy: -2)) }) { name = t; taken.append(r) }
                     }
                 }
-                pv.arrange(behind: back && p.id != sel, name: dot ? nil : name)
+                pv.arrange(behind: back && p.id != sel, name: name)
             }
             // THE ROUTES' CAPSULES (8.3) stay where they were put, at their line's halfway point: re-seating them
             // along the part of the line in sight on every zoom made them hop. One that would cover a pin is hidden
