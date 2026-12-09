@@ -2258,7 +2258,7 @@ nonisolated enum ListOwnMap {
 extension ListOwnMap {
     /// metres at a longitude and latitude from a country's finer relief, read between its points as the world's is;
     /// nil outside its box
-    static func height(_ d: ReliefDetail, _ b: UnsafeRawBufferPointer, lon: Double, lat: Double) -> Double? {
+    nonisolated static func height(_ d: ReliefDetail, _ b: UnsafeRawBufferPointer, lon: Double, lat: Double) -> Double? {
         guard lon >= d.west, lon <= d.east, lat >= d.south, lat <= d.north else { return nil }
         let w = d.width, h = d.height
         let x = min(Double(w) - 1.001, max(0, (lon - d.west) / (d.east - d.west) * Double(w) - 0.5))

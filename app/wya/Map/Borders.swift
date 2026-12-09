@@ -16,10 +16,10 @@ enum Borders {
     nonisolated(unsafe) static var dottedPlaces: Set<Int> = []
 
     /// whether any place can be dotted in the current view
-    static var anyDotted: Bool { !dottedPlaces.isEmpty }
+    nonisolated static var anyDotted: Bool { !dottedPlaces.isEmpty }
 
     /// whether the place at this index (World.places) is drawn dotted in the current view
-    static func dotted(_ place: Int?) -> Bool {
+    nonisolated static func dotted(_ place: Int?) -> Bool {
         guard let place else { return false }
         return dottedPlaces.contains(place)
     }

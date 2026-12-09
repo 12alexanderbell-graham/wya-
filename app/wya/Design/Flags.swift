@@ -118,7 +118,7 @@ enum Flags {
     private static var coverCache: [String: UIImage] = [:]
 
     /// rows draw flags at 28 pt; drawn at 32 so they stay sharp a little above that
-    private static let side = CGSize(width: 32, height: 32)
+    nonisolated private static let side = CGSize(width: 32, height: 32)
 
     /// THE ROWS' FLAGS DRAWN AHEAD, in the background (the Stamped list's rows then never wait on a PDF; drawing 34 on
     /// the main thread as the list opened cost a 220 ms hitch)

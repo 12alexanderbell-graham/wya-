@@ -2269,8 +2269,8 @@ extension PlacePageState {
         ("Théatre", "Théâtre"),
     ]
 
-    nonisolated(unsafe) static let namedMark = try? NSRegularExpression(pattern: "&([A-Za-z][A-Za-z0-9]{1,7});")
-    nonisolated(unsafe) static let numberedMark = try? NSRegularExpression(pattern: "&#(x?)([0-9A-Fa-f]+);")
+    nonisolated static let namedMark = try? NSRegularExpression(pattern: "&([A-Za-z][A-Za-z0-9]{1,7});")
+    nonisolated static let numberedMark = try? NSRegularExpression(pattern: "&#(x?)([0-9A-Fa-f]+);")
 
     /// `name`: the place the text is about, so a picture's caption left in front of it can be told from its first
     /// words THE GUIDES' DISAMBIGUATION LINES OFF THE FRONT:,,, at the start of the text are dropped
@@ -3015,7 +3015,7 @@ extension PlacePageState {
     nonisolated private static let notPhotos: Set<String> = ["Madeira 71.jpg"]
     /// (made once: the pattern was built again for every name tried, many times a page, and opening Big Ben's page held
     /// the screen still for 1.4 s, 26 Nov)
-    nonisolated(unsafe) private static let notAPhoto = try! NSRegularExpression(
+    nonisolated private static let notAPhoto = try! NSRegularExpression(
         pattern: "satellite|satview|\\bnasa\\b|\\besa[0-9]*\\b|cloud-free|copernicus|envisat|eumetsat|\\bterra\\b|landsat|\\bmodis\\b|sentinel-?[0-9]|blue marble|from space|\\biss[0-9]*\\b|\\borbit|relief|topograph|\\bsrtm\\b|locator|location map|\\bmap\\b|\\bkarte\\b|\\bcarte\\b|\\bharta\\b|\\bmapa\\b|\\bkaart\\b|montage|montaje|montagem|mosaico|collage|\\bflag\\b|\\bbandera\\b|\\bbandeira\\b|\\bescudo\\b|bras[aã]o|wappen|blason|stemma|\\bherb\\b|\\bseal of\\b|dannebrog|coat of arms|\\bemblem\\b|quarantine|cuarentena|covid|\\.png$|\\d+\\.\\d+\\s?[NSEW]\\b|\\b[ns][0-9]+[ew][0-9]+\\b|\\.a[0-9]{7}\\.|\\bwms\\b|labell?ed|\\beo\\b|[0-9]utc\\b|[0-9]px-(250|500)m\\b|(real|true)[ -]colou?r"
             // (a road sign is not a picture of the place, 2 Dec: Occitania's was an airport's "Occitanie - La Région"
             // panel, Minnesota's a welcome sign, Sverdlovsk's and Smolensk's border signs, hundreds of towns' alike)
@@ -4034,7 +4034,7 @@ private struct PageLayer: View {
         guard let ui = Flags.wideImage(id), let cg = ui.cgImage else { return [] }
         return rgb(cg)
     }
-    static func color(_ v: SIMD3<Double>) -> Color { Color(red: v.x, green: v.y, blue: v.z) }
+    nonisolated static func color(_ v: SIMD3<Double>) -> Color { Color(red: v.x, green: v.y, blue: v.z) }
     /// a colour's hue in degrees (0 red, 120 green, 240 blue)
     static func hue(_ c: SIMD3<Double>) -> Double {
         let mx = c.max(), mn = c.min(), d = mx - mn

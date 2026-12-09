@@ -596,7 +596,7 @@ struct SetPlaceThumb: View {
         return pick
     }
     /// a name's first letter, from its first word that begins with one (18th-Century Royal Palace is R)
-    static func initial(_ name: String) -> String {
+    nonisolated static func initial(_ name: String) -> String {
         let word = name.split(separator: " ").first { $0.first?.isLetter == true }
         return (word?.first ?? name.first).map { String($0).uppercased() } ?? ""
     }

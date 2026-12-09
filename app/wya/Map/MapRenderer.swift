@@ -373,7 +373,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         // (one ask a country at a time: back and forth before it comes asks once; none again for one the server hasn't)
         guard !detailAsked.contains(cc), !detailNone.contains(cc) else { return }
         detailAsked.insert(cc)
-        nonisolated(unsafe) let device = self.device
+        let device = self.device
         Task { [weak self] in
             let got = await Self.detailTexture(cc, device: device)
             // (no connection: asked again in a few seconds while the country is still wanted, never only on the next

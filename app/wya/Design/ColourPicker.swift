@@ -77,7 +77,7 @@ enum OKLCH {
 
     /// THE WHEEL as a picture in Display P3: hues round it (red at the top, clockwise), the hue's grey in the middle
     /// out to the most colour P3 holds at the edge, all at one lightness
-    static func wheel(size n: Int, light: Double) -> CGImage? {
+    nonisolated static func wheel(size n: Int, light: Double) -> CGImage? {
         var px = [UInt8](repeating: 0, count: n * n * 4)
         let r = Double(n) / 2
         for j in 0 ..< n {
