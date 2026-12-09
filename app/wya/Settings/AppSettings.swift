@@ -40,7 +40,6 @@ struct AppSettingsList: View {
     @State private var saving = false
     @State private var account = Account.shared
     /// Delete account's confirm is open under it
-    @State private var deleting = false
 
     /// a page pushed inside Settings, and its title
     private static let pages: [String: String] = ["sources": "Sources", "privacy": "Privacy", "terms": "Terms"]
@@ -167,35 +166,24 @@ struct AppSettingsList: View {
                     .accessibilityElement(children: .combine)
                 // DELETE ACCOUNT, alone at the foot as Apple puts it: a tap opens what it does and the two answers in
                 // place (no alert); the black bar is the one that deletes
-                Button {
-                    Feel.tap()
-                    withAnimation(Motion.chrome) { deleting.toggle() }
+                // DELETE ACCOUNT, asked once the one way the app asks: a menu of
+                // its own, what goes and that it can't be undone, the one word in red
+                Menu {
+                    Section("This can\u{2019}t be undone.") {
+                        Button(role: .destructive) {
+                            Feel.stamp(sound: false)
+                            account.deleteEverything()
+                        } label: {
+                            Text("Delete everything")
+                            Text("Your stamps, lists, pins, routes, drawings, photos and profile on this phone")
+                        }
+                    }
                 } label: {
                     RowWords(name: "Delete account", value: "")
                 }
-                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { Feel.tap() })
                 .padding(.top, 28)
-                .accessibilityHint("Shows what it deletes")
-                if deleting {
-                    Text("Deletes your stamps, lists, pins, routes, drawings, photos and profile from this phone. It can't be undone. Export first to keep a copy.")
-                        .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).padding(.bottom, 8)
-                        .transition(.identity)
-                    ChoiceRow(name: "Delete everything", picked: true, delay: 0) {
-                        Feel.stamp(sound: false)
-                        account.deleteEverything()
-                    }
-                    .transition(.identity)
-                    .accessibilityAddTraits(.isButton)
-                    ChoiceRow(name: "Keep everything", picked: false, delay: 0.04) {
-                        Feel.tap()
-                        withAnimation(Motion.chrome) { deleting = false }
-                    }
-                    .transition(.identity)
-                    .accessibilityAddTraits(.isButton)
-                }
+                .accessibilityHint("Export first to keep a copy")
             }
             .padding(.top, 8)
         }

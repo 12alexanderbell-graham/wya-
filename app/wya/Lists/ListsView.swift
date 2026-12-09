@@ -146,8 +146,6 @@ struct ListsWater: View {
     /// the search field's growth out of its circle (0 shut, 1 open), and the wheel rolled out of the row for it
     @State private var searchP: CGFloat = 0
     @State private var wheelAway = false
-    /// the tile whose Delete was picked in its hold menu: asked once before it goes
-    @State private var deleting: String?
 
     var body: some View {
         let L = water.layout
@@ -232,31 +230,35 @@ struct ListsWater: View {
             }
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
-        // DELETE, ASKED ONCE (its name, and that it can't be undone): the thing and its own files go
-        .confirmationDialog(deletingName.map { "Delete \u{201C}\($0)\u{201D}?" } ?? "", isPresented: Binding(get: { deleting != nil },
-                                                                     set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                guard let id = deleting else { return }
-                Feel.lift()
-                let files = store.book.books.first { $0.id == id }?.files ?? []
-                withAnimation(Motion.quick) { ListsStore.shared.change { $0.delete(id) } }
-                if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
-                for f in files { if let u = BookPhotos.url(f) { try? FileManager.default.removeItem(at: u) } }
-                if s.open == id { s.open = nil }
-                deleting = nil
+    }
+
+    /// the hold menu's Delete: its own menu asking once
+    private func deleteMenu(_ id: String) -> some View {
+        let n: String = name(of: id)
+        return Menu {
+            Section("This can\u{2019}t be undone.") {
+                Button("Delete \u{201C}" + n + "\u{201D}", role: .destructive) { delete(id) }
             }
-        } message: { Text("This can’t be undone.") }
+        } label: { Text("Delete") }
+    }
+
+    /// DELETED (asked once in its hold menu): the thing and its own files go
+    private func delete(_ id: String) {
+        Feel.lift()
+        let files = store.book.books.first { $0.id == id }?.files ?? []
+        withAnimation(Motion.quick) { ListsStore.shared.change { $0.delete(id) } }
+        if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
+        for f in files { if let u = BookPhotos.url(f) { try? FileManager.default.removeItem(at: u) } }
+        if s.open == id { s.open = nil }
     }
 
     /// the name of what is being deleted
-    private var deletingName: String? {
-        guard let id = deleting else { return nil }
-        return store.book.away.first { $0.id == id }?.name
+    private func name(of id: String) -> String {
+        store.book.away.first { $0.id == id }?.name
             ?? store.book.lists.first { $0.id == id }.map { $0.name.isEmpty ? "New list" : $0.name }
             ?? store.book.plans.first { $0.id == id }.map { $0.name.isEmpty ? "New plan" : $0.name }
             ?? store.book.tiers.first { $0.id == id }.map { $0.name.isEmpty ? "New tier list" : $0.name }
-            ?? store.book.books.first { $0.id == id }.map { $0.name.isEmpty ? "New book" : $0.name }
+            ?? store.book.books.first { $0.id == id }.map { $0.name.isEmpty ? "New book" : $0.name } ?? ""
     }
 
     /// a thing's note in the open list, typed in place under it
@@ -849,7 +851,9 @@ struct ListsWater: View {
                 Button(a.hid ? "Show again" : "Hide") {
                     Feel.tap(); withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } }
                 }
-                Button("Delete", role: .destructive) { deleting = id }
+                // (DELETE, ASKED ONCE, the one way the app asks: a menu of its own
+                // with its name in red and that it can't be undone)
+                deleteMenu(id)
             }
             // (no share pictures for plans or tier lists: share cards are not to be built, 15 Nov)
             // A BOOK'S: shared as a book, a PDF of its pages (BookPDF)

@@ -102,7 +102,6 @@ struct ListInfoSheet: View {
     @State private var picked: PhotosPickerItem?
     /// the map's colour under the finger, before it lifts
     @State private var mapLive: ColourPick?
-    @State private var confirmDelete = false
     @FocusState private var naming: Bool
     /// the page's width, given by the shelf: its pills are a third of it each, never as wide as their words (14 Sep
     /// rule; measured from inside, the pills' own widths fed back into the measure and held the screen, 25 Nov)
@@ -174,7 +173,25 @@ struct ListInfoSheet: View {
                             if self.l?.hid == true { ListsState.shared.open = nil; close() }
                         }
                         if !l.wish {
-                            rowButton("Delete list", red: true) { confirmDelete = true }
+                            // (asked once, the one way the app asks: a menu of its own, its name in red, and that it
+                            // can't be undone; gone the one way, the store's own delete, which also takes it out of the
+                            // lists that hold it)
+                            Menu {
+                                Section("This can\u{2019}t be undone.") {
+                                    Button("Delete \u{201C}\(l.name)\u{201D}", role: .destructive) {
+                                        Feel.lift()
+                                        ListsStore.shared.change { $0.delete(id) }
+                                        if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
+                                        ListsState.shared.open = nil
+                                        close()
+                                    }
+                                }
+                            } label: {
+                                Text("Delete list").font(.body).foregroundStyle(Palette.red)
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .simultaneousGesture(TapGesture().onEnded { Feel.tap() })
                         }
                     }
                 }
@@ -194,17 +211,6 @@ struct ListInfoSheet: View {
                 picked = nil
             }
         }
-        // (asked the one way the shelf asks: its name, and that it can't be undone; and gone the one way, the store's own
-        // delete, which also takes it out of the lists that hold it)
-        .confirmationDialog(l.map { "Delete \u{201C}\($0.name)\u{201D}?" } ?? "", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                Feel.lift()
-                ListsStore.shared.change { $0.delete(id) }
-                if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
-                ListsState.shared.open = nil
-                close()
-            }
-        } message: { Text("This can’t be undone.") }
     }
 
     // MARK: the cover: its map, your photo, or one made from what is in it (its countries' flags, its places' photos)
