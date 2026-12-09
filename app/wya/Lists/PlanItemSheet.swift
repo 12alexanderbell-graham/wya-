@@ -114,7 +114,9 @@ struct PlanItemSheet: View {
             HStack(spacing: 8) {
                 Text(name).foregroundStyle(Palette.ink).lineLimit(1)
                 Spacer(minLength: 12)
+                // (read once, as the row's value: in the label as well, VoiceOver read the value twice)
                 Text(on ? "On" : "Off").foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                    .accessibilityHidden(true)
             }
             .font(.body)
             .frame(maxWidth: .infinity, minHeight: 48)

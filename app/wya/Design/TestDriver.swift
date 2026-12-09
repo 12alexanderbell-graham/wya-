@@ -265,7 +265,7 @@ final class TestDriver {
                     }
                     let win = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
                     if let w = win, let e = walk(w, 0) {
-                        NSLog("wya axpress %@ at %@ -> %d", e.accessibilityLabel ?? "?", NSCoder.string(for: e.accessibilityFrame), e.accessibilityActivate() ? 1 : 0)
+                        NSLog("wya axpress %@ [%@] at %@ -> %d", e.accessibilityLabel ?? "?", e.accessibilityValue ?? "", NSCoder.string(for: e.accessibilityFrame), e.accessibilityActivate() ? 1 : 0)
                     } else { NSLog("wya axpress %@: none", want) }
                 case "placetap":
                     if let m = map, let i = m.world?.placeIndex[a] { let r = m.screenRect(of: i); m.onPlaceTap?(i, CGPoint(x: r.midX, y: r.midY)) }
