@@ -300,6 +300,9 @@ final class UploadState {
     /// pulled down or a tap on the map: the pair out, then the water back to where it was and the caption in (while
     /// finding, neither closes: finding holds the 25% and owns the map's presses; × cancels)
     func close() {
+        // Apple's Photos picker or the Files picker up: the app's own close takes it down first (it could only be
+        // closed by its own x before)
+        if pickerUp || importerUp { pickerUp = false; importerUp = false; return }
         guard !busy else { return }
         // leaving the review (a pull down): the finds wait (9.6)
         if phase == .review { leave(); return }
