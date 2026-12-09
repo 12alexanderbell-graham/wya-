@@ -219,30 +219,25 @@ struct OnboardingView: View {
             .padding(.top, H / 2 + planet / 2 + 28)
             VStack(spacing: 16) {
                 Spacer()
-                // CONTINUE WITH APPLE IN CLEAR GLASS (14 Oct: glass, not a solid button): Apple's own
-                // sign-in behind a glass pill of the app's, its logo (the one symbol Apple asks for here) and its words
-                Button {
+                // CONTINUE WITH APPLE: Apple's own button, black, as Apple allows it (black, white or white outlined),
+                // and black as the app's own chosen fill; a capsule like every pill
+                SignInWithAppleButton(.continue) { r in
                     Feel.tap()
-                    Task {
-                        // (no account server yet: signed in on the phone; the name Apple gives becomes your name)
-                        if let r = await AppleSignIn.run() {
-                            Account.shared.remember(r.user)
-                            if let n = r.name, !n.isEmpty { name = n }
-                        }
-                        next()
+                    r.requestedScopes = [.fullName]
+                } onCompletion: { res in
+                    // (no account server yet: signed in on the phone; the name Apple gives becomes your name; put
+                    // away, on all the same)
+                    if case .success(let a) = res, let c = a.credential as? ASAuthorizationAppleIDCredential {
+                        Account.shared.remember(c.user)
+                        let n = [c.fullName?.givenName ?? "", c.fullName?.familyName ?? ""].joined(separator: " ")
+                            .trimmingCharacters(in: .whitespaces)
+                        if !n.isEmpty { name = n }
                     }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "apple.logo").font(.body.weight(.semibold))
-                        Text("Continue with Apple").font(.body.weight(.semibold))
-                    }
-                    .foregroundStyle(Palette.ink)
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .frame(width: W * 2 / 3, height: 44)
-                    .glassEffect(Glass.see.interactive(), in: .capsule)
+                    next()
                 }
-                .buttonStyle(.press)
-                .accessibilityLabel("Continue with Apple")
+                .signInWithAppleButtonStyle(.black)
+                .frame(width: W * 2 / 3, height: 44)
+                .clipShape(Capsule())
                 Text("Everything stays on your phone.")
                     .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     .padding(.bottom, 44)
