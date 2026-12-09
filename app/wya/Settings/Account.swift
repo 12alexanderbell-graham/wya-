@@ -103,7 +103,7 @@ struct DeletedCover: View {
                 LogoMark().frame(width: 88, height: 88)
                 VStack(spacing: 6) {
                     Text("Everything is deleted.").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Text("Close wya and open it again to start over.")
+                    Text("wya starts fresh the next time it opens.")
                         .font(.body).foregroundStyle(Palette.ink.opacity(0.5))
                         .multilineTextAlignment(.center)
                 }
