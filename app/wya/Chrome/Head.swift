@@ -2161,7 +2161,9 @@ struct SearchResults: View {
         let named = twin && !parent.isEmpty ? name + ", " + parent : name
         // (and a region beside a town of its country with a name that starts the same says it is a region, 2 Dec: the
         // district of Lisboa over the city of Lisbon, each beside its country alone, read as one place twice)
-        if let h, twin ? h.parent.isEmpty : near, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
+        // (every region row says what it is, not only one beside a town: New South Wales read "Australia" alone under
+        // US states reading "State · United States")
+        if let h, twin ? h.parent.isEmpty : true, let l = RegionCatalog.shared.levels[h.place.lowercased()], h.row >= 1, h.row <= l.count {
             // (one region is one of the two its level names: "State or territory" read beside New York; Northern
             // Territory, by its name, is a territory, the rest the first word, 3 Dec)
             let either = RegionsMenuModel.label(l[h.row - 1].one).components(separatedBy: " or ")
