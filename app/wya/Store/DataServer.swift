@@ -46,7 +46,7 @@ nonisolated struct DevDataClient: DataClient {
                 answer = h.statusCode == 200 ? .ok(d) : h.statusCode == 404 ? .missing : .failed
             }
         }
-        #if targetEnvironment(simulator)
+        #if DEBUG && targetEnvironment(simulator)
         if case .offline = answer, let d = Self.fromServerFolder(path) { answer = .ok(d) }
         #endif
         if case .ok(let d) = answer {
@@ -96,7 +96,7 @@ nonisolated struct DevDataClient: DataClient {
             req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
             if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { data = d }
         }
-        #if targetEnvironment(simulator)
+        #if DEBUG && targetEnvironment(simulator)
         if data == nil { data = fromServerFolder(path) }
         #endif
         return data
@@ -119,7 +119,7 @@ nonisolated struct DevDataClient: DataClient {
         return root.appending(path: "data/v1").appending(path: path)
     }
 
-    #if targetEnvironment(simulator)
+    #if DEBUG && targetEnvironment(simulator)
     /// the server's own gzipped copy, read from the Mac's disk (Simulator only)
     static func fromServerFolder(_ path: String) -> Data? {
         guard let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] else { return nil }
