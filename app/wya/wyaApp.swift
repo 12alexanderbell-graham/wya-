@@ -4,6 +4,8 @@ import CoreText
 @main
 struct wyaApp: App {
     init() {
+        // a delete asked for last run (Settings, Delete account) finished before any store reads its file
+        Account.finishDelete()
         // (before anything reads the map settings: whether this phone has run the app before, for the first open)
         Onboarding.noteEarlierRuns()
         // Tellus, the display font (fonts/Tellus in the repo), registered from the bundle
@@ -34,6 +36,9 @@ struct wyaApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // after Delete account: only that, until the app is opened again
+                .overlay { if Account.shared.deleted { DeletedCover() } }
+                .task { Account.shared.check() }
                 .preferredColorScheme(.light)
                 // the app's accent is its ink: the text caret, Apple's calendar's chosen day and the rest of the
                 // system's accents in black, never the system blue

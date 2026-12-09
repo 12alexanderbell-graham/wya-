@@ -225,7 +225,10 @@ struct OnboardingView: View {
                     Feel.tap()
                     Task {
                         // (no account server yet: signed in on the phone; the name Apple gives becomes your name)
-                        if let n = await AppleSignIn.run(), !n.isEmpty { name = n }
+                        if let r = await AppleSignIn.run() {
+                            Account.shared.remember(r.user)
+                            if let n = r.name, !n.isEmpty { name = n }
+                        }
                         next()
                     }
                 } label: {
@@ -488,14 +491,15 @@ struct OnboardingView: View {
     }
 }
 
-/// APPLE'S SIGN-IN, asked from the app's own button: the name Apple gives (given and family), or nil when it gives
-/// none or the sign-in is put away
+/// APPLE'S SIGN-IN, asked from the app's own button: Apple's id for you and the name it gives (given and family; Apple
+/// gives the name only the first time), or nil when the sign-in is put away
 @MainActor
 final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private var done: ((String?) -> Void)?
+    private var done: ((Result?) -> Void)?
+    struct Result { let user: String; let name: String? }
     private static var current: AppleSignIn?
 
-    static func run() async -> String? {
+    static func run() async -> Result? {
         await withCheckedContinuation { c in
             let me = AppleSignIn()
             current = me
@@ -509,9 +513,11 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
         }
     }
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization a: ASAuthorization) {
-        let n = (a.credential as? ASAuthorizationAppleIDCredential)?.fullName
+        let c = a.credential as? ASAuthorizationAppleIDCredential
+        let n = c?.fullName
         let words = [n?.givenName ?? "", n?.familyName ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        MainActor.assumeIsolated { done?(words.isEmpty ? nil : words) }
+        let r = c.map { Result(user: $0.user, name: words.isEmpty ? nil : words) }
+        MainActor.assumeIsolated { done?(r) }
     }
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         MainActor.assumeIsolated { done?(nil) }

@@ -6,7 +6,8 @@ import SwiftUI
 /// as Map settings' rows: the name, the value at 50%, a tap; a row of three opens its choices under it with the black
 /// band on the one in use. Kept in the app's defaults the moment it changes. ABOUT, last: Sources (pushed inside the page as
 /// Map settings pushes it: everything the app's maps, words, pictures, sounds and type come from, each with its
-/// licence), and the version. Three groups under their names (General, Your data, About), each name a page's section
+/// licence), Privacy and Terms (Account.swift), and the version. ACCOUNT first (Apple's sign-in, Sign out) and Delete
+/// account alone at the foot. Three groups under their names (General, Your data, About), each name a page's section
 /// title so it is never read as a row (2 Dec); Your data's Export saves everything you made as one file (DataExport).
 nonisolated enum AppSettings {
     static let unitsKey = "wya.units"
@@ -35,19 +36,28 @@ struct AppSettingsList: View {
     @State private var edit = ProfileEdit.shared
     /// the export is being made (its row says so until the share sheet comes)
     @State private var saving = false
+    @State private var account = Account.shared
+    /// Delete account's confirm is open under it
+    @State private var deleting = false
+
+    /// a page pushed inside Settings, and its title
+    private static let pages: [String: String] = ["sources": "Sources", "privacy": "Privacy", "terms": "Terms"]
 
     private static let unitChoices: [(String, String)] = [("phone", "Phone"), ("metric", "Metric"), ("imperial", "Imperial")]
 
     var body: some View {
-        let sources = edit.settingsPage == "sources"
+        let sub = edit.settingsPage.flatMap { Self.pages[$0] != nil ? $0 : nil }
         // (a push of its own, as Map settings': the list out to the left as Sources comes in from the right; back the
         // other way, by the page's back circle)
         ZStack(alignment: .top) {
-            if sources {
-                ScrollView { SourcesPage().padding(.top, 8) }
+            if let sub {
+                ScrollView {
+                    Group { if sub == "sources" { SourcesPage() } else { LegalPage(kind: sub) } }.padding(.top, 8)
+                }
+                    .id(sub)
                     .scrollBlur(underTabs: true)
                     .scrollIndicators(.hidden)
-                    .modifier(TopBar(title: "Sources", titleY: titleY, top: top))
+                    .modifier(TopBar(title: Self.pages[sub], titleY: titleY, top: top))
                     .modifier(FootBar(foot: foot))
                     .transition(.move(edge: .trailing))
             } else {
@@ -66,6 +76,37 @@ struct AppSettingsList: View {
     private var list: some View {
         ScrollView {
             VStack(spacing: 0) {
+                // ACCOUNT (the finish plan, Part A): Apple's sign-in, kept on this phone; no account server
+                heading("Account")
+                if account.signedIn {
+                    RowWords(name: "Apple", value: "Signed in")
+                        .accessibilityElement(children: .combine)
+                    Button {
+                        Feel.notch()
+                        withAnimation(Motion.chrome) { account.signOut() }
+                    } label: {
+                        RowWords(name: "Sign out", value: "")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Your stamps and lists stay on this phone")
+                } else {
+                    Button {
+                        Feel.tap()
+                        Task { await account.signIn() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "apple.logo").font(.body.weight(.semibold))
+                            Text("Continue with Apple")
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Continue with Apple")
+                }
                 heading("General")
                 Button {
                     Feel.tap()
@@ -113,15 +154,48 @@ struct AppSettingsList: View {
                 // ABOUT: Sources (the type's credit is there with the rest), the version (2 Dec: the type's own line and
                 // its explanation taken out)
                 heading("About")
-                Button {
-                    Feel.tap()
-                    withAnimation(Motion.chrome) { edit.settingsPage = "sources" }
-                } label: {
-                    RowWords(name: "Sources", value: "", chevron: true)
+                ForEach(["privacy", "terms", "sources"], id: \.self) { k in
+                    Button {
+                        Feel.tap()
+                        withAnimation(Motion.chrome) { edit.settingsPage = k }
+                    } label: {
+                        RowWords(name: Self.pages[k] ?? k, value: "", chevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 RowWords(name: "Version", value: Self.version)
                     .accessibilityElement(children: .combine)
+                // DELETE ACCOUNT, alone at the foot as Apple puts it: a tap opens what it does and the two answers in
+                // place (no alert); the black bar is the one that deletes
+                Button {
+                    Feel.tap()
+                    withAnimation(Motion.chrome) { deleting.toggle() }
+                } label: {
+                    RowWords(name: "Delete account", value: "")
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 28)
+                .accessibilityHint("Shows what it deletes")
+                if deleting {
+                    Text("Deletes your stamps, lists, pins, routes, drawings, photos and profile from this phone. It can't be undone. Export first to keep a copy.")
+                        .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                        .transition(.identity)
+                    ChoiceRow(name: "Delete everything", picked: true, delay: 0) {
+                        Feel.stamp(sound: false)
+                        account.deleteEverything()
+                    }
+                    .transition(.identity)
+                    .accessibilityAddTraits(.isButton)
+                    ChoiceRow(name: "Keep everything", picked: false, delay: 0.04) {
+                        Feel.tap()
+                        withAnimation(Motion.chrome) { deleting = false }
+                    }
+                    .transition(.identity)
+                    .accessibilityAddTraits(.isButton)
+                }
             }
             .padding(.top, 8)
         }
