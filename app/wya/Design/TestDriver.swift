@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import MapKit
 
@@ -1366,6 +1367,22 @@ final class TestDriver {
                 // lens on|off: the depth of focus behind cards (direction B), for a before and after
                 case "lens": MapRenderer.lensOff = a == "off"; map?.needsFrame = true
                 // stampdump ar,cl,...: each stamp's finished picture (art, words, today's date) saved to snaps/stamp-<id>.png
+                // liveshow on|off: a made-up plan's Live Activity on the lock screen and in the island, to look at
+                // (its plan is "test", which no real plan is; off ends only that one)
+                case "liveshow":
+                    if a == "off" {
+                        for act in Activity<PlanLiveAttributes>.activities where act.attributes.plan == "test" {
+                            await act.end(nil, dismissalPolicy: .immediate)
+                        }
+                    } else {
+                        let st = PlanLiveAttributes.ContentState(big: "3 days to Bangkok", dates: "12 \u{2013} 15 Dec",
+                                                                 line: "Chiang Mai, Krabi", short: "3d")
+                        do {
+                            _ = try Activity.request(attributes: PlanLiveAttributes(plan: "test", name: "Thailand"),
+                                                     content: ActivityContent(state: st, staleDate: nil))
+                            NSLog("wya liveshow started")
+                        } catch { NSLog("wya liveshow failed %@ (enabled %d)", String(describing: error), ActivityAuthorizationInfo().areActivitiesEnabled ? 1 : 0) }
+                    }
                 // stampmark on|off: the logo struck into each stamp, a sample, off (Part B)
                 case "stampmark": StampArt.marked = a == "on"
                 case "stampdump":
