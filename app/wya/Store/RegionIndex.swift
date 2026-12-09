@@ -15,7 +15,7 @@ final class RegionIndex {
         let id: String
         /// the region it lies in, one level up ( for a Florence County), or "" (regions-index-3)
         var parent: String = ""
-        var key: String { "r:\(place)-\(row)|\(id)" }
+        nonisolated var key: String { "r:\(place)-\(row)|\(id)" }
     }
     private(set) var ready = false
     @ObservationIgnored private var loading = false

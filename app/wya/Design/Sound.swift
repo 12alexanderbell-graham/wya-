@@ -39,7 +39,7 @@ enum Sound {
         return out
     }
     /// the players as made, handed from the background to the main thread once (never touched by both)
-    private final class Made: @unchecked Sendable { var all: [Name: AVAudioPlayer] = [:] }
+    nonisolated private final class Made: @unchecked Sendable { var all: [Name: AVAudioPlayer] = [:] }
 
     static func play(_ n: Name, volume: Float = 1) {
         // (Settings' Sounds off: none)

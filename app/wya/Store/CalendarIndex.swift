@@ -100,7 +100,7 @@ nonisolated struct CalendarIndex: Sendable {
 
 extension PartialDate {
     /// the last day it can mean: the day itself, the month's last day, or 31 December
-    var last: LocalDay {
+    nonisolated var last: LocalDay {
         guard let m else { return LocalDay(y: y, m: 12, d: 31) }
         if let d { return LocalDay(y: y, m: m, d: d) }
         return LocalDay(y: y, m: m, d: 1).plus(40).firstOfMonth.plus(-1)
@@ -108,5 +108,5 @@ extension PartialDate {
 }
 
 extension LocalDay {
-    var firstOfMonth: LocalDay { LocalDay(y: y, m: m, d: 1) }
+    nonisolated var firstOfMonth: LocalDay { LocalDay(y: y, m: m, d: 1) }
 }
