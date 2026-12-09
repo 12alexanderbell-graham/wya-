@@ -1637,7 +1637,8 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
 
     private func placeElements() -> [Any] {
         // Regions' list over the map, or Pins (Apple's map, its own pins): nothing of ours to read
-        guard let c = controller, let w = c.world, !c.pinsMode, !c.regionsMenu else { return [] }
+        // (a place's page up: it covers the map, so none of the map is read under it)
+        guard let c = controller, let w = c.world, !c.pinsMode, !c.regionsMenu, !PlacePageState.shared.isOpen else { return [] }
         let names = c.placesMode || c.regionTowns
             ? (townNames.nameFrames.keys.sorted() + townNames.thingNameFrames.keys.sorted()).joined(separator: "|").hashValue : 0
         let key = [c.restVersion, MarkStore.shared.changes, Int(bounds.width), Int(bounds.height), w.places.count,

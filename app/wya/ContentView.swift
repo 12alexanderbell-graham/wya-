@@ -93,7 +93,7 @@ struct ContentView: View {
                     let qe = q * q * (3 - 2 * q)
                     let off = columnFrom + ((columnOff ? 1 : 0) - columnFrom) * qe
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
-                               away: columnOff || water.regions || side.chromeOut)
+                               away: columnOff || water.regions || side.chromeOut || pageStack.isOpen)
                         .offset(x: side.chromeOut ? 90 : 0)
                         .offset(x: 90 * (1 - ease))
                         // no zoom column under Regions' menu (6.3): off the right edge while the menu is up (no slide on a

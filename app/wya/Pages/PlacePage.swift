@@ -3470,6 +3470,8 @@ private struct PageLayer: View {
                                 let y = g.frame(in: .scrollView(axis: .vertical)).minY + bar
                                 return c.offset(y: y < 0 && !reduce ? -y * 0.35 : 0)
                             }
+                            // (a picture of the place, under its name: nothing more for VoiceOver to say)
+                            .accessibilityHidden(true)
                         }
                         .clipped()
                         // its lower third dissolves into the page along a soft, uneven line, never a straight one (P05 §2)
@@ -3728,7 +3730,7 @@ private struct PageLayer: View {
             } else if let f = Flags.square(page.country) {
                 f.resizable().frame(width: 29, height: 29)
             }
-            Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+            Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // THE NAME'S HOLD MENU (16.7), the same actions as the page's sheet: Show in passport (a stamped country),
                 // Share (Its book and Add to a list wait for the books and Lists)
@@ -3837,7 +3839,7 @@ private struct PageLayer: View {
     private func highlights(_ all: [PlacePageState.Highlight], title: String = "Highlights", L: Layout) -> some View {
         let w = L.W - 32 - 24
         return VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 .risesWhenSeen()
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
@@ -3865,6 +3867,13 @@ private struct PageLayer: View {
         // pushed from this page, so the same place's card on a page further up the stack stays)
         let stack = PlacePageState.shared.pages
         let up = stack.firstIndex { $0 === page }.map { i in i + 1 < stack.count && stack[i + 1].key == key && stack[i + 1].fromPhoto != nil } ?? false
+        // its page, pushed on top, growing out of the card (16.7)
+        let openIt = {
+            ThingStore.shared.load(page.country)
+            PlacePageState.shared.push(key, name: h.name, what: h.line, country: page.country,
+                                       from: cardFrames.at[h.id] ?? .zero, photo: h.photo,
+                                       fromPhoto: h.photo.flatMap { Self.commons($0, width: 800) })
+        }
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 Group {
@@ -3874,6 +3883,8 @@ private struct PageLayer: View {
                 }
                 .frame(width: w, height: w * 10 / 16)
                 .clipped()
+                // (its name under it says what it is)
+                .accessibilityHidden(true)
                 Button {
                     Feel.tap()
                     Task {
@@ -3892,21 +3903,23 @@ private struct PageLayer: View {
             .opacity(up ? 0 : 1)
             .transaction { $0.animation = nil }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [cardFrames] f in cardFrames.at[h.id] = f }
-            Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-            // (without where this page already is)
-            Text(PlacePageState.curled(PlacePageState.lineHere(h.line, [page.name, page.key.kind == .country ? "" : (map.world?.placeIndex[page.country].map { map.world!.places[$0].n } ?? "")])))
-                .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                // (without where this page already is)
+                Text(PlacePageState.curled(PlacePageState.lineHere(h.line, [page.name, page.key.kind == .country ? "" : (map.world?.placeIndex[page.country].map { map.world!.places[$0].n } ?? "")])))
+                    .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+            }
+            // (the card read as one button, its name and line, before its wishlist plus)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openIt() }
+            .accessibilitySortPriority(1)
         }
         .frame(width: w, alignment: .leading)
         .contentShape(Rectangle())
-        // its page, pushed on top, growing out of the card (16.7)
-        .onTapGesture {
-            ThingStore.shared.load(page.country)
-            PlacePageState.shared.push(key, name: h.name, what: h.line, country: page.country,
-                                       from: cardFrames.at[h.id] ?? .zero, photo: h.photo,
-                                       fromPhoto: h.photo.flatMap { Self.commons($0, width: 800) })
-        }
+        .onTapGesture { openIt() }
+        .accessibilityElement(children: .contain)
     }
     /// each highlight card's frame on screen (a plain box: scrolling redraws nothing)
     @State private var cardFrames = CardFrames()
@@ -3940,7 +3953,7 @@ private struct PageLayer: View {
             items.append(("\(towns)", towns == 1 ? "city" : "cities"))
         }
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Your record").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text("Your record").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: 24) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                     VStack(spacing: 0) {
@@ -4007,6 +4020,10 @@ private struct PageLayer: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        // (read as one element, its name then its value, not as two loose words in the grid order)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(f.0)
+        .accessibilityValue(PlacePageState.curled(f.1))
         // A FACT HELD (11.5): Copy (its value) · Report a mistake (the page's sheet at Report a mistake, Wrong
         // number picked, 16.6)
         .contextMenu {
@@ -4114,7 +4131,7 @@ private struct InsideList: View {
         // (a list with nothing that matches goes while searching)
         if q.isEmpty || !rows.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 .risesWhenSeen()
             let alike = all.count > 1 && Set(all.map(\.line)).count == 1
             let heads = Set(all.map { $0.line.components(separatedBy: " · ").first ?? "" })
@@ -4441,7 +4458,7 @@ private struct ActivitiesList: View {
         let limit = q.isEmpty ? shown : rows.count
         if q.isEmpty || !rows.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Activities").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text("Activities").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 .risesWhenSeen()
             // (the photos' column only where at least half the rows shown have a photo, never a column of stand-ins)
             let seen = rows.prefix(limit)
@@ -4467,6 +4484,9 @@ private struct ActivitiesList: View {
                 .contentShape(Rectangle())
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] f in frames.at[a.name] = f }
                 .onTapGesture { open(a) }
+                // (one element, its name then its line, not two buttons)
+                .accessibilityElement(children: .combine)
+                .accessibilityAction { open(a) }
                 .accessibilityAddTraits(a.wd != nil ? .isButton : [])
                 .transition(.identity)
             }
@@ -4692,7 +4712,7 @@ private struct PageSuggestions: View {
         VStack(alignment: .leading, spacing: 4) {
             Color.clear.frame(height: 0)
             if !picks.isEmpty {
-                Text("Suggestions").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text("Suggestions").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 0) {
                     let pictured = picks.contains { !$0.0.photo.isEmpty }
                     ForEach(picks, id: \.0.key) { r, why in

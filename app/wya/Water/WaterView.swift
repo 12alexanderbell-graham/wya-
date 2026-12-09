@@ -362,6 +362,8 @@ struct SheetContent: View {
                             count: hc?.count ?? vw?.been ?? (map.placesMode ? (placesCaption?.count ?? map.stampedTowns(on: .everywhere)) : map.sunPicked ? map.streakWeeks : count),
                             tail: hc.map { "\($0.count.formatted()) \($0.tail)" } ?? vw.map { "of \($0.places.count)" } ?? (map.placesMode ? (placesCaption?.tail ?? (map.stampedTowns(on: .everywhere) == 1 ? "place" : "places")) : map.sunPicked ? (map.streakWeeks == 1 ? "week" : "weeks") : "of \(total)"),
                             night: FullView.night(form.page), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
+                            // (Places with its swipe: read as the set element's value instead; a page up: not read under it)
+                            spoken: !(map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil) && !PlacePageState.shared.isOpen,
                             quiet: water.modeSwitching,
                             // (Places: the name keeps clear of the back arrow on its line)
                             maxNameWidth: water.layout.W - 2 * (water.layout.sheetInset + (map.placesMode ? 60 : 24)),
@@ -369,8 +371,6 @@ struct SheetContent: View {
                 // (capped here, outside it, so its own scaled number is capped too: inside, the cap reached the words but
                 // not the 64 pt number, which at the accessibility sizes grew and pushed the name and its second line off)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                // (Places with its swipe: read as the set element's value instead, so it is not read twice)
-                .accessibilityHidden(captionShown && map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil)
                 .transaction(value: map.placesPicked) { $0.animation = nil; $0.disablesAnimations = true }
                 // always 72 pt under the top edge; its words are there only when the whole caption fits in the water
                 // above the capsule, and roll in and out by the text roll as the edge crosses that line (A2.5), so
@@ -786,6 +786,8 @@ struct Caption: View {
     /// A2.5: the words there (rolled in) or not (each line a placeholder of spaces of about its width, never an empty
     /// string, which SwiftUI would insert with a blur and a fade); in rises, out goes down
     var visible = true
+    /// read by VoiceOver (false where another element reads it, or a page stands over it)
+    var spoken = true
     /// a mode change: the new name, number and tail are simply there (no roll)
     var quiet = false
     /// the widest the name may be (inside the sheet's margins): a long one  never runs off the sheet and never gets
@@ -834,7 +836,7 @@ struct Caption: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tail.isEmpty ? "\(name), \(count)" : "\(name), \(count) \(tail)")
-        .accessibilityHidden(!visible)
+        .accessibilityHidden(!visible || !spoken)
     }
 
     /// a line's placeholder: one space per character (en spaces for words, figure spaces for digits)
