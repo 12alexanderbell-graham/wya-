@@ -117,7 +117,9 @@ struct ContentView: View {
                 // the tutorial's box (Part 5): under the head, once, after the first open
                 TutorialBox(layout: water.layout,
                             on: tab == 0 && onboarding.done && !head.searching && !head.settingsOpen && water.stop != .full
-                                && !pageStack.isOpen && !water.upload)
+                                && !pageStack.isOpen && !water.upload
+                                // (Regions' list of countries fills the screen: the box waits for the map)
+                                && !water.menuShown)
                 // the stamping card: over the map, under the sheet's glass and the head (Part 4.2)
                 StampCard(map: map, water: water)
                     // (its words up to the size its 44 pt buttons still hold on one line)
