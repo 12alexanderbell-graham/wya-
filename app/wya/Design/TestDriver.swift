@@ -918,6 +918,9 @@ final class TestDriver {
                     // card <id>: as a search pick opens it (the camera on the place, then the card); card off: closed
                     if a == "off", let m = map { CardState.shared.close(map: m); break }
                     if let m = map, let w = m.world, let i = w.places.firstIndex(where: { $0.id == a }) {
+                        // (the water to 25% as the flight sets off, as the search pick does: left at 50% it stood
+                        // through the flight with its solar system, a state no person reaches, critic 9 Dec)
+                        if let water, water.stop != .quarter && water.stop != .closed { water.go(.quarter) }
                         if let water { m.show(place: i, sheetTop: water.layout.top(.quarter)) }
                         await m.untilLanded(after: 900)
                         let p = w.places[i]
