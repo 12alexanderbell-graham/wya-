@@ -85,10 +85,15 @@ final class Account {
         clear(fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first) { $0 == "data" }
         clear(fm.urls(for: .documentDirectory, in: .userDomainMask).first)
         clear(fm.urls(for: .cachesDirectory, in: .userDomainMask).first)
-        // the shared ones: your stamps and the map's settings, and the shared defaults
+        // what was made to be sent or opened elsewhere: pin files, books as PDF, plans as calendar files, your photos
+        // and files copied in to upload (9 Dec: these stayed until iOS emptied the folder)
+        clear(fm.temporaryDirectory)
+        // the shared ones: your stamps and the map's settings, the plans' maps for the lock screen, and the shared
+        // defaults (9 Dec: the lock screen's map pictures in "live" stayed)
         if let g = fm.containerURL(forSecurityApplicationGroupIdentifier: MarkStore.group) {
             clear(g.appendingPathComponent("Library/Application Support", isDirectory: true))
             clear(g.appendingPathComponent("Library/Caches", isDirectory: true))
+            clear(g.appendingPathComponent("live", isDirectory: true))
         }
         UserDefaults(suiteName: MarkStore.group)?.removePersistentDomain(forName: MarkStore.group)
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
