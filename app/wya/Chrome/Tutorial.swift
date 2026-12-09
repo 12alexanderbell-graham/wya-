@@ -70,6 +70,8 @@ struct TutorialBox: View {
     let layout: Layout
     /// the map is on screen with nothing over it that the box would sit on
     let on: Bool
+    /// a country's region map is up: its first line names a region, as a region is what a tap opens there
+    var regionMap = false
     @State private var tutorial = Tutorial.shared
     @State private var card = CardState.shared
     @State private var region = RegionCardState.shared
@@ -87,7 +89,7 @@ struct TutorialBox: View {
                     tutorial.next()
                 } label: {
                     // (no count of how many lines come)
-                    Text(Tutorial.words[s] ?? "")
+                    Text(s == .card && regionMap ? "Tap a region to open it." : Tutorial.words[s] ?? "")
                         .font(.body)
                         .foregroundStyle(Palette.ink)
                         // (centred, as the head row over it is: the dot, the caption and its number all stand on the
