@@ -4786,8 +4786,7 @@ struct PageOpening: View {
     var body: some View {
         let short = Self.opening(text, 240)
         let more = !open && short.count < text.count
-        (Text(more ? short : text).foregroundStyle(Palette.ink)
-            + Text(more ? "  More" : "").foregroundStyle(Palette.ink.opacity(0.5)))
+        Text("\(Text(more ? short : text).foregroundStyle(Palette.ink))\(Text(more ? "  More" : "").foregroundStyle(Palette.ink.opacity(0.5)))")
             .font(.body)
             .contentTransition(.identity)
             .frame(maxWidth: .infinity, alignment: .topLeading)

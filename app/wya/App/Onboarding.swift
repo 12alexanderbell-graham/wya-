@@ -192,7 +192,7 @@ struct OnboardingView: View {
     /// the question big and close under the logo: the words in the app's black, the "?!" in its blue on the living
     /// field; on the map's glass, over the sea, the blue was lost, so there it is the logo's other colour, its lime
     private func question(_ words: String, mark: Color = Palette.blue) -> some View {
-        (Text(words).foregroundStyle(Palette.ink) + Text("?!").foregroundStyle(mark))
+        Text("\(Text(words).foregroundStyle(Palette.ink))\(Text("?!").foregroundStyle(mark))")
             // (one size on every page and phone, chosen so the longest question stands on one line on the narrowest
             // phone; never shrunk to fit; at the largest type it takes a second line)
             .font(Typeface.nature(38, relativeTo: .largeTitle))

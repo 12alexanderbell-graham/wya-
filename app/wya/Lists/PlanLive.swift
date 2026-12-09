@@ -145,9 +145,10 @@ enum PlanLive {
     static func scheduleNext() {
         let r = BGAppRefreshTaskRequest(identifier: task)
         r.earliestBeginDate = nextMidnight()
-        do { try BGTaskScheduler.shared.submit(r) } catch {
+        // (iOS 27's form, which also reports what goes wrong after the request is taken)
+        BGTaskScheduler.shared.submitTaskRequest(r) { error in
             #if DEBUG
-            NSLog("wya planlive: the midnight wake-up not booked: %@", String(describing: error))
+            if let error { NSLog("wya planlive: the midnight wake-up not booked: %@", String(describing: error)) }
             #endif
         }
     }
