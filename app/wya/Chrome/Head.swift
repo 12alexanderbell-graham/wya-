@@ -1223,6 +1223,10 @@ struct SearchResults: View {
             }
         }
         let countryStarts = countryStarts0 + countryWords
+        // (the places found that are no country and not named as typed whole: territories, Mount Athos for "mount")
+        let minorStarts = Set(countryStarts.filter { i in
+            w0.map { $0.places[i].k != "country" && $0.places[i].n.townFolded != typedFold } ?? false
+        })
         let countryOthers = hits.filter { !countryStarts.contains($0) }
         let wholeCountry = countryStarts.first { i in w0.map { $0.places[i].n.townFolded == typedFold || $0.aliases[typedFold] == $0.places[i].id } ?? false }
         let countryCities = Self.timed("cities") { countriesSearch && typed ? wholeCountry.flatMap { i in w0.map { Self.citiesOf($0.places[i].id) } } ?? [] : [] }
@@ -1278,12 +1282,12 @@ struct SearchResults: View {
                                named: namedRest, sights: sights, otherTowns: otherTowns,
                                others: Array(countryOthers.prefix(max(1, 8 - anyRegionHits.count - sights.count - bigTowns.count))),
                                small: smallRest, rest: otherRegions, named0: setNamed.map { ResultKey.item($0.key) } + thingNamed.map { ResultKey.thing($0.key) }, low: lowSights,
-                               cityNamed: cityNamed)).prefix(8))
+                               cityNamed: cityNamed, minor: minorStarts)).prefix(8))
             : Self.countryKeys(typed: typedFold, starts: countryStarts, cities: countryCities, towns: exactTowns, exact: exactRegions,
                                named: namedRest, sights: sights, otherTowns: otherTowns,
                                others: Array(countryOthers.prefix(max(1, 8 - anyRegionHits.count - sights.count - bigTowns.count))),
                                small: smallRest, rest: otherRegions, named0: setNamed.map { ResultKey.item($0.key) } + thingNamed.map { ResultKey.thing($0.key) }, low: lowSights,
-                               cityNamed: cityNamed)
+                               cityNamed: cityNamed, minor: minorStarts)
         // A CITY PEOPLE KNOW, TYPED WHOLE AND LEADING: its two best known sights straight under it, as Apple's Maps
         // lists them (26 Nov: "paris" gave Paris, Notre-Dame and Disneyland, then Parisi in Brazil and a parish in
         // Dominica, and never the Eiffel Tower or the Louvre, whose names don't hold the word)
@@ -1814,13 +1818,21 @@ struct SearchResults: View {
         for b in TownIndex.shared.biggest(in: c, count: 3) where out.count < 3 && !out.contains(where: { $0.id == b.id }) { out.append(b) }
         return out
     }
+    private static let featureWords: Set<String> = ["mount", "mt", "mountain", "lake", "cape", "isle", "island", "gulf",
+        "bay", "river", "sea", "desert", "falls", "volcano", "glacier", "peak", "valley", "canyon"]
     private static func countryKeys(typed: String, starts: [Int], cities: [TownIndex.Hit], towns: [TownIndex.Hit], exact: [RegionIndex.Hit],
                                     named: [RegionIndex.Hit], sights: [ResultKey], otherTowns: [TownIndex.Hit], others: [Int],
                                     small: [RegionIndex.Hit], rest: [RegionIndex.Hit], named0: [ResultKey] = [], low: Set<ResultKey> = [],
-                                    cityNamed: [String: Int] = [:]) -> [ResultKey] {
+                                    cityNamed: [String: Int] = [:], minor: Set<Int> = []) -> [ResultKey] {
         let town = { (t: TownIndex.Hit) -> ResultKey in ResultKey.town(t.key) }
         let region = { (r: RegionIndex.Hit) -> ResultKey in ResultKey.anyRegion(r.key) }
-        var out: [ResultKey] = starts.prefix(3).map { (i: Int) -> ResultKey in ResultKey.place(i) }
+        // (a word for a kind of land typed alone, "mount", "lake", "cape": the best known sights of it before a territory
+        // that only starts with it, critic 9 Dec: Mount Athos and a governorate of Lebanon above Mount Everest; a country
+        // still leads, and "new" keeps New Caledonia over New York University)
+        let lead = Array(starts.prefix(3)), famous = featureWords.contains(typed) ? sights.filter { !low.contains($0) } : []
+        let wait = famous.isEmpty ? [] : lead.filter { minor.contains($0) }
+        var out: [ResultKey] = lead.filter { !wait.contains($0) }.map { (i: Int) -> ResultKey in ResultKey.place(i) }
+        if !wait.isEmpty { out += famous + wait.map { ResultKey.place($0) } }
         out += cities.map(town)
         // (a big town found by its other name, when every town named as typed is small, goes first; only one whose
         // other name is exactly what was typed, so a town found loosely never leads)
