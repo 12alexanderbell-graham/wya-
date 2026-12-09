@@ -3465,10 +3465,10 @@ private struct PageLayer: View {
                             }
                             // DEPTH AS YOU SCROLL: the photo goes up at two thirds of the page's pace, so the words
                             // pass over a picture further away (pulled down, it grows instead)
-                            .visualEffect { [bar = Self.headBar(L)] c, g in
+                            .visualEffect { [bar = Self.headBar(L), reduce = Motion.reduce] c, g in
                                 // (measured from the screen's top: the head's bar makes the scroll's own top lower)
                                 let y = g.frame(in: .scrollView(axis: .vertical)).minY + bar
-                                return c.offset(y: y < 0 && !Motion.reduce ? -y * 0.35 : 0)
+                                return c.offset(y: y < 0 && !reduce ? -y * 0.35 : 0)
                             }
                         }
                         .clipped()
@@ -3842,10 +3842,10 @@ private struct PageLayer: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(all, id: \.self) { h in
                         highlightCard(h, w: w)
-                            .scrollTransition(.interactive, axis: .horizontal) { c, phase in
-                                c.rotation3DEffect(.degrees(Motion.reduce ? 0 : phase.value * -26), axis: (x: 0, y: 1, z: 0),
+                            .scrollTransition(.interactive, axis: .horizontal) { [reduce = Motion.reduce] c, phase in
+                                c.rotation3DEffect(.degrees(reduce ? 0 : phase.value * -26), axis: (x: 0, y: 1, z: 0),
                                                    anchor: phase.value > 0 ? .leading : .trailing, perspective: 0.55)
-                                    .scaleEffect(Motion.reduce ? 1 : 1 - abs(phase.value) * 0.07)
+                                    .scaleEffect(reduce ? 1 : 1 - abs(phase.value) * 0.07)
                             }
                     }
                 }

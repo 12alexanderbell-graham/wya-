@@ -5,8 +5,8 @@ import SwiftUI
 /// still under Reduce Motion.
 struct SettleIn: ViewModifier {
     func body(content: Content) -> some View {
-        content.scrollTransition(.interactive(timingCurve: .easeOut), axis: .vertical) { c, phase in
-            let p = Motion.reduce ? 0 : max(0, phase.value)
+        content.scrollTransition(.interactive(timingCurve: .easeOut), axis: .vertical) { [reduce = Motion.reduce] c, phase in
+            let p = reduce ? 0 : max(0, phase.value)
             return c
                 .rotation3DEffect(.degrees(p * -24), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.6)
                 .offset(y: p * 18)
@@ -26,7 +26,7 @@ struct RiseWhenSeen: ViewModifier {
     @State private var up = false
     func body(content: Content) -> some View {
         content
-            .visualEffect { [up] c, g in c.offset(y: up || Motion.reduce ? 0 : g.size.height * 1.05) }
+            .visualEffect { [up, reduce = Motion.reduce] c, g in c.offset(y: up || reduce ? 0 : g.size.height * 1.05) }
             .clipped()
             .onScrollVisibilityChange(threshold: 0.8) { seen in
                 guard seen, !up else { return }
