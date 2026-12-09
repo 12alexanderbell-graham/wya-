@@ -227,6 +227,10 @@ struct StampCard: View {
             // head's dot, and nothing may cross anything
             let ctrl = CGPoint(x: (card.at.x + c.x) / 2, y: (card.at.y + c.y) / 2)
             let half = max((g.bookW - 12) / 2, pillMin)
+            // THE PASSPORT GETS SMALLER: nothing is cut in half by a straight edge; while Details or Verify holds the card,
+            // the book shrinks from its top edge so its foot stays 12 pt above the rising water, never sliced by it
+            let bookTop = c.y - (168 + g.bookH) / 2 + 112
+            let fit: CGFloat = card.heldTop == nil ? 1 : max(0.3, min(1, (waterTop - 12 - bookTop) / g.bookH))
             VStack(spacing: 12) {
                 nameCapsule(w.places[i].n, width: g.nameW)
                     // THE NAME OPENS ITS PAGE (16): as the hold menu's Open its page, grown from the name
@@ -245,13 +249,14 @@ struct StampCard: View {
                              size: CGSize(width: g.bookW, height: g.bookH))
                     // (the passport book landed on it: the page under its glass is not drawn, so no stamp shows through)
                     .opacity(BookState.shared.shown && BookState.shared.p > 0.95 ? 0 : 1)
+                    .scaleEffect(fit, anchor: .top)
                 HStack(spacing: 12) {
                     detailsButton(state, key: key, name: w.places[i].n, w: half, words: r < 0.4)
                     verifyButton(state, key: key, name: w.places[i].n, place: i, w: half, words: r < 0.4)
                 }
                 .fixedSize()
                 .scaleEffect(max(0.001, 1 - r))
-                .offset(y: -34 * r)
+                .offset(y: -34 * r - g.bookH * (1 - fit))
                 .allowsHitTesting(r < 0.01 && !detailsUp)
             }
             .frame(width: g.bookW)
