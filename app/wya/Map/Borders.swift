@@ -1,7 +1,7 @@
 import Foundation
 
 enum Borders {
-    enum View: Equatable, Sendable {
+    nonisolated enum View: Equatable, Sendable {
         case deFacto, unitedNations
         /// a country's own map, by Natural Earth's key (South Korea is KO)
         case country(String)

@@ -171,11 +171,18 @@ nonisolated final class World: @unchecked Sendable {
     private var madeRaw: [[String]]?
 
     /// each place's names folded for search (case and accents gone), made once on first use, not per keystroke:
-    /// its own name first, then its official name and other names
-    private(set) lazy var searchNames: [[String]] = places.map { p in
+    /// its own name first, then its official name and other names (behind a lock, as the names above: a lazy var on
+    /// this class is not safe from two threads at once)
+    var searchNames: [[String]] {
+        searchLock.lock(); defer { searchLock.unlock() }
+        if let n = madeSearch { return n }
         let f = { (s: String) in s.townFolded }
-        return [f(p.n)] + ([p.official ?? ""] + p.alt).filter { !$0.isEmpty }.map(f)
+        let n = places.map { p in [f(p.n)] + ([p.official ?? ""] + p.alt).filter { !$0.isEmpty }.map(f) }
+        madeSearch = n
+        return n
     }
+    private let searchLock = NSLock()
+    private var madeSearch: [[String]]?
 
     init(wyam: Data, meta: Data, disputes: Data?, view: Borders.View) throws {
         let m = try JSONDecoder().decode(Meta.self, from: meta)

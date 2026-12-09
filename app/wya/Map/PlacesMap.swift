@@ -300,7 +300,7 @@ extension MapController {
 
     /// A PLACES MAP PICKED (7.5's cards): Everywhere (the world), a country (opened with its towns), a continent (its own
     /// framing, the rest of the world into the blue, as Countries' continent) or a world region (its countries framed)
-    enum PlacesPick: Hashable {
+    nonisolated enum PlacesPick: Hashable {
         case everywhere, country(Int), continent(String), region(String), collection(String)
         @MainActor var title: String {
             switch self {
