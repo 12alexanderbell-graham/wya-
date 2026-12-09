@@ -422,6 +422,8 @@ struct StampCard: View {
                 .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
+        // (on the wishlist it says so, as its blue does)
+        .accessibilityAddTraits(s.wished ? .isSelected : [])
     }
 
     /// VERIFY? (4.5): live once the place is stamped; reads Verify? / In process / Verified from the stamp's proof
@@ -640,6 +642,8 @@ struct PassportPage: View {
                         .resizable()
                         .frame(width: at.size.width, height: at.size.height)
                         .rotationEffect(.degrees(at.turn))
+                        // (named for VoiceOver: unnamed, a stamp was read only as an image)
+                        .accessibilityLabel(Self.stampName(pid, name))
                         .modifier(StampHold(items: menu?(pid), title: name?(pid) ?? pid.uppercased()))
                         // (the book's stamps keep where they are on the screen: a page opened from one grows out of it)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if menu != nil { Self.frames[pid] = $0 } }
@@ -649,6 +653,7 @@ struct PassportPage: View {
             }
             if number {
                 Text("\(page + 1)")
+                    .accessibilityLabel("Page \(page + 1)")
                     .font(.subheadline)
                     .foregroundStyle(Palette.ink.opacity(0.5))
                     .position(x: size.width / 2, y: size.height - 16)
@@ -658,6 +663,12 @@ struct PassportPage: View {
         .glassEffect(Glass.see, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
                                                          bottomTrailingRadius: corner, topTrailingRadius: corner,
                                                          style: .continuous))
+    }
+
+    /// a stamp as VoiceOver reads it: its place's name, as the map spells it
+    @MainActor static func stampName(_ pid: String, _ name: ((String) -> String)?) -> String {
+        let n = name?(pid) ?? PlacePageState.countryName(pid)
+        return (n.isEmpty ? pid.uppercased() : n) + " stamp"
     }
 
     /// a stable hash of the place (the scatter never changes between openings; FNV-1a)

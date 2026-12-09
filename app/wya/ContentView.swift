@@ -92,7 +92,8 @@ struct ContentView: View {
                     let q = columnFlip.map { min(1, max(0, tl.date.timeIntervalSince($0) / 0.38)) } ?? 1
                     let qe = q * q * (3 - 2 * q)
                     let off = columnFrom + ((columnOff ? 1 : 0) - columnFrom) * qe
-                    ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() })
+                    ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
+                               away: columnOff || water.regions || side.chromeOut)
                         .offset(x: side.chromeOut ? 90 : 0)
                         .offset(x: 90 * (1 - ease))
                         // no zoom column under Regions' menu (6.3): off the right edge while the menu is up (no slide on a

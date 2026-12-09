@@ -277,7 +277,7 @@ final class TestDriver {
                         if o.isAccessibilityElement {
                             seen += 1
                             let t = o.accessibilityTraits
-                            let kind = t.contains(.button) ? "button" : t.contains(.header) ? "header" : t.contains(.image) ? "image" : t.contains(.staticText) ? "text" : "-"
+                            let kind = (t.contains(.button) ? "button" : t.contains(.header) ? "header" : t.contains(.image) ? "image" : t.contains(.staticText) ? "text" : t.contains(.adjustable) ? "adjustable" : "-") + (t.contains(.selected) ? " selected" : "")
                             NSLog("wya axlist %@ [%@] {%@} %@", o.accessibilityLabel ?? "(no label)", o.accessibilityValue ?? "", kind,
                                   NSCoder.string(for: o.accessibilityFrame))
                             return

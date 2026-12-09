@@ -9,6 +9,8 @@ struct ZoomColumn: View {
     let head: HeadState
     /// the sideways mark's action (1.11)
     var sideways: () -> Void = {}
+    /// slid off the right edge (a card, the book, Regions' menu, sideways): not there for VoiceOver either
+    var away = false
     @State private var lockIn = false
 
     var body: some View {
@@ -32,13 +34,17 @@ struct ZoomColumn: View {
         }
         VStack(spacing: 0) {
             // at a limit a button dims to the one low-opacity black (50%) and can't be pressed
+            // (gone for VoiceOver once off the edge: past the card it still read the five buttons, 9 Dec. On the cell
+            // itself, under the limit's overlay: a hidden(false) over that overlay would undo its own hidden)
             holdCell("plus", dir: 1, label: "Zoom in", ink: ink, dim: map.atMax) { map.zoomIn() }
+                .accessibilityHidden(away || slide(0) >= 30)
                 .disabled(map.atMax)
                 // a press on a mark at its limit: `refuse` (Part 0.3; 1.9's table)
                 .overlay { if map.atMax { Color.clear.contentShape(Rectangle()).onTapGesture { Feel.refuse() }.accessibilityHidden(true) } }
                 .offset(x: slide(0))
                 .allowsHitTesting(slide(0) < 30)
             holdCell("minus", dir: -1, label: "Zoom out", ink: ink, dim: map.atHome) { map.zoomOut() }
+                .accessibilityHidden(away || slide(1) >= 30)
                 .disabled(map.atHome)
                 // a press on a mark at its limit: `refuse` (Part 0.3; 1.9's table)
                 .overlay { if map.atHome { Color.clear.contentShape(Rectangle()).onTapGesture { Feel.refuse() }.accessibilityHidden(true) } }
@@ -56,6 +62,7 @@ struct ZoomColumn: View {
                 }
                 else if let sc = map.regionScene { map.frameRegion(sc.place) } else { map.closePlace(); map.goHome() }
             }
+                .accessibilityHidden(away || slide(2) >= 30)
                 .disabled(rest)
                 // a press on a mark at its limit: `refuse` (Part 0.3; 1.9's table)
                 .overlay { if rest { Color.clear.contentShape(Rectangle()).onTapGesture { Feel.refuse() }.accessibilityHidden(true) } }
@@ -73,10 +80,12 @@ struct ZoomColumn: View {
                     }
                 }
                 .accessibilityAddTraits(map.locked ? .isSelected : [])
+                .accessibilityHidden(away || slide(3) >= 30)
                 .offset(x: slide(3))
                 .allowsHitTesting(slide(3) < 30)
             // (refused while an upload has the water: drawn at 50% then, so it never looks live and does nothing, UP9)
             cell("fullscreen", label: "Full screen", ink: ink, dim: water.upload, silent: true) { sideways() }
+                .accessibilityHidden(away || slide(4) >= 30)
                 .offset(x: slide(4))
                 .allowsHitTesting(slide(4) < 30)
         }
