@@ -17,8 +17,9 @@ nonisolated enum AppSettings {
     static var units: String { UserDefaults.standard.string(forKey: unitsKey) ?? "phone" }
     /// the app's sounds (a stamp's thud and the few others): on unless turned off here
     static var sounds: Bool { UserDefaults.standard.object(forKey: soundsKey) as? Bool ?? true }
-    /// a tab you come back to starts over (the default) or keeps your place ("keep")
-    static var tabsReset: Bool { (UserDefaults.standard.string(forKey: tabsKey) ?? "reset") == "reset" }
+    /// a tab you come back to keeps your place (the default; Reset is what starts one over) or starts over ("reset");
+    /// a choice made here is kept
+    static var tabsReset: Bool { (UserDefaults.standard.string(forKey: tabsKey) ?? "keep") == "reset" }
 }
 
 /// THE SETTINGS PAGE'S LIST: the whole screen's height as the Stats page's list, its name in the top row
@@ -30,7 +31,7 @@ struct AppSettingsList: View {
     let titleY: CGFloat
     @AppStorage(AppSettings.unitsKey) private var units = "phone"
     @AppStorage(AppSettings.soundsKey) private var sounds = true
-    @AppStorage(AppSettings.tabsKey) private var tabs = "reset"
+    @AppStorage(AppSettings.tabsKey) private var tabs = "keep"
     /// Units' choices are open under it
     @State private var open = false
     @State private var edit = ProfileEdit.shared
