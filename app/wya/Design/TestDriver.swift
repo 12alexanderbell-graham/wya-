@@ -392,6 +392,10 @@ final class TestDriver {
                             }
                         }
                     case "close": ls.close()
+                    // lists search <words> | off: the shelf's search with those words in it
+                    case "search":
+                        if p.count > 2, p[2] != "off" { ls.searching = true; ls.query = p[2...].joined(separator: " ") }
+                        else { ls.searching = false; ls.query = "" }
                     // lists pics 1|2: a list's row pictures, rounded 44 or the 56 strip at the edge
                     case "pics": ListsWater.picStyle = Int(p.count > 2 ? p[2] : "1") ?? 1; ls.kind = ls.kind
                     // lists put <cc> <name>: a place put in the open list (its country for the flag)

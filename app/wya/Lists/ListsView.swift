@@ -705,7 +705,10 @@ struct ListsWater: View {
 
     /// a search that found nothing says so, as the map's search does
     private var noResults: some View {
-        Text("No results").font(.body).foregroundStyle(Palette.ink)
+        // (what was searched, so an empty shelf reads as the search's answer, critic 9 Dec)
+        Text("No results for \u{201C}" + s.query.trimmingCharacters(in: .whitespaces) + "\u{201D}")
+            .font(.body).foregroundStyle(Palette.ink)
+            .multilineTextAlignment(.center).padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 120)
     }
     /// a kind with nothing in it: its words, quiet, in the middle of the shelf (: no words (R01): an empty kind is
