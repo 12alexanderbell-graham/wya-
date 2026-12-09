@@ -11,7 +11,19 @@ import Foundation
 nonisolated struct DevDataClient: DataClient {
     static let base = URL(string: "http://localhost:8787/v1/")!
 
+    #if DEBUG
+    /// TEST ONLY, the driver's phonelike switch: read nothing but the app's own pack, as a phone with no host would
+    nonisolated(unsafe) static var phoneLike = false
+    #endif
+
     func file(_ path: String) async -> ServerAnswer<Data> {
+        #if DEBUG
+        if Self.phoneLike {
+            if let d = DataPack.core.file(path) { return .ok(d) }
+            NSLog("wya phonelike miss %@", path)
+            return .offline
+        }
+        #endif
         if let d = try? Data(contentsOf: Self.cache(path)) { return .ok(d) }
         // the app's own copy next (DataPack): a phone with no server has these from its first open
         if let d = DataPack.core.file(path) { return .ok(d) }

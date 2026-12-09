@@ -1378,6 +1378,8 @@ final class TestDriver {
                 // plandrop <name>: a test's plan taken out again placesswipe on|off: Places' caption as the menu,
                 // swiped
                 case "placesswipe": UserDefaults.standard.set(a == "on", forKey: "wya.placesSwipe")
+                // phonelike on|off: the data client reads only the app's own pack (a phone with no host)
+                case "phonelike": DevDataClient.phoneLike = a == "on"
                 // lens on|off: the depth of focus behind cards (direction B), for a before and after
                 case "lens": MapRenderer.lensOff = a == "off"; map?.needsFrame = true
                 // stampdump ar,cl,...: each stamp's finished picture (art, words, today's date) saved to snaps/stamp-<id>.png
