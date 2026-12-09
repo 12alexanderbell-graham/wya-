@@ -66,26 +66,40 @@ nonisolated struct DevDataClient: DataClient {
     /// opened that country before.) Offline, nothing changes.
     /// Where the manifest also gives a file's fingerprint (`sha256`: hex of its unpacked bytes), that is compared
     /// instead: a rebuilt file of the same size was kept for ever when only sizes were compared (9 Dec dry run).
+    /// Every file is described in the `index` file the manifest names, when it names one (a list of all of them, kept
+    /// out of the manifest so the manifest read at each launch stays small; its name changes with each build, so no
+    /// cache can hand back an old one); its entries win over the manifest's own.
     static func refresh() async {
-        var data: Data?
-        if let base {
-            var req = URLRequest(url: base.appending(path: "manifest.json"), timeoutInterval: 20)
-            req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
-            if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { data = d }
-        }
-        #if targetEnvironment(simulator)
-        if data == nil { data = fromServerFolder("manifest.json") }
-        #endif
-        guard let d = data, let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let built = m["built"] as? String, let files = m["files"] as? [String: [String: Any]] else { return }
+        guard let d = await ask("manifest.json"), let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let built = m["built"] as? String, var files = m["files"] as? [String: [String: Any]] else { return }
         let seen = "wya.data.built"
         guard UserDefaults.standard.string(forKey: seen) != built else { return }
+        if let index = m["index"] as? String {
+            // (the index named but not had: try again next launch rather than refresh by half a list)
+            guard let x = await ask(index), let j = try? JSONSerialization.jsonObject(with: x) as? [String: Any],
+                  let all = j["files"] as? [String: [String: Any]] else { return }
+            files.merge(all) { _, new in new }
+        }
         var dropped = 0
         for (path, info) in files where changed(path, info) {
             forget(path); dropped += 1
         }
         UserDefaults.standard.set(built, forKey: seen)
         NSLog("wya data built %@: %d kept files dropped as changed", built, dropped)
+    }
+
+    /// one of the server's files, read fresh, never kept (the manifest and its index)
+    private static func ask(_ path: String) async -> Data? {
+        var data: Data?
+        if let base {
+            var req = URLRequest(url: base.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
+            if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { data = d }
+        }
+        #if targetEnvironment(simulator)
+        if data == nil { data = fromServerFolder(path) }
+        #endif
+        return data
     }
 
     /// a kept file the manifest now describes differently (no kept copy: nothing to compare)
