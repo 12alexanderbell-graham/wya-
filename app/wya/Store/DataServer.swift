@@ -3,13 +3,23 @@ import Foundation
 /// THE DATA CLIENT (Part 17.7): the files that are not in the app (finer region levels first; towns, things and
 /// collections later), asked for by their path under `v1/` and kept in a cache in Application Support, so a file read
 /// once works offline from then on. The base address is the Mac's dev server (`server/serve.py` on :8787, which the
-/// Simulator reaches as localhost) until the real host (Step 16, Cloudflare R2): one setting, here.
+/// Simulator reaches as localhost) until the real host (Step 16, Cloudflare R2): one setting, `hosted`, here.
+/// A Release build never asks localhost: with no host set it asks no server at all, and reads only its own pack.
 ///
 /// On the Simulator, when the dev server is not running, the same files are read from the server's own folder on the
 /// Mac (`server/public.nosync/v1/`, which the Simulator can read), so testing never depends on the server having been
 /// started. A phone has no such fallback: no server, no file ("Not ready", 6.6).
 nonisolated struct DevDataClient: DataClient {
-    static let base = URL(string: "http://localhost:8787/v1/")!
+    /// THE REAL HOST (its `v1/` folder, https), set once the bucket is up; nil until then
+    static let hosted: URL? = nil
+    /// where files are asked for: the host, else (Debug only) the Mac's dev server
+    static let base: URL? = {
+        #if DEBUG
+        return hosted ?? URL(string: "http://localhost:8787/v1/")!
+        #else
+        return hosted
+        #endif
+    }()
 
     #if DEBUG
     /// TEST ONLY, the driver's phonelike switch: read nothing but the app's own pack, as a phone with no host would
@@ -28,10 +38,12 @@ nonisolated struct DevDataClient: DataClient {
         // the app's own copy next (DataPack): a phone with no server has these from its first open
         if let d = DataPack.core.file(path) { return .ok(d) }
         var answer: ServerAnswer<Data> = .offline
-        var req = URLRequest(url: Self.base.appending(path: path), timeoutInterval: 20)
-        req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
-        if let (d, r) = try? await URLSession.shared.data(for: req), let h = r as? HTTPURLResponse {
-            answer = h.statusCode == 200 ? .ok(d) : h.statusCode == 404 ? .missing : .failed
+        if let base = Self.base {
+            var req = URLRequest(url: base.appending(path: path), timeoutInterval: 20)
+            req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
+            if let (d, r) = try? await URLSession.shared.data(for: req), let h = r as? HTTPURLResponse {
+                answer = h.statusCode == 200 ? .ok(d) : h.statusCode == 404 ? .missing : .failed
+            }
         }
         #if targetEnvironment(simulator)
         if case .offline = answer, let d = Self.fromServerFolder(path) { answer = .ok(d) }
@@ -52,10 +64,12 @@ nonisolated struct DevDataClient: DataClient {
     /// it is asked for. (A kept file was used for ever: a city's photo added on the server never reached a phone that had
     /// opened that country before.) Offline, nothing changes.
     static func refresh() async {
-        var req = URLRequest(url: base.appending(path: "manifest.json"), timeoutInterval: 20)
-        req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
         var data: Data?
-        if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { data = d }
+        if let base {
+            var req = URLRequest(url: base.appending(path: "manifest.json"), timeoutInterval: 20)
+            req.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
+            if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { data = d }
+        }
         #if targetEnvironment(simulator)
         if data == nil { data = fromServerFolder("manifest.json") }
         #endif
