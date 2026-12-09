@@ -319,7 +319,7 @@ struct DetailsSheet: View {
                 wishField("When", id: "wishWhen", max: 40, \.when)
             }
             section("Notes") {
-                wishField("What you'd do there", id: "why", max: 600, lines: true, \.why)
+                wishField("What you’d do there", id: "why", max: 600, lines: true, \.why)
                 wishField("Anything else", id: "wishNote", max: 600, lines: true, \.note)
             }
         }

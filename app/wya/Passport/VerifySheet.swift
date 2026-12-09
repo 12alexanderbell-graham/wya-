@@ -218,7 +218,7 @@ struct VerifySheet: View {
             case .denied:
                 s.hereWord = "Allow Location in Settings"
             case .none:
-                s.hereWord = "Can't find you"
+                s.hereWord = "Can’t find you"
             case .some(let c):
                 guard let w = map.world, let i = s.place else { return }
                 let p = EqualEarth.project(lon: c.longitude, lat: c.latitude)
@@ -231,9 +231,9 @@ struct VerifySheet: View {
                         Feel.land(speed: 0)
                     } else {
                         Feel.refuse()
-                        s.hereWord = "You're in \(u.map { sc.unitNames[$0] } ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")"
+                        s.hereWord = "You’re in \(u.map { sc.unitNames[$0] } ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")"
                         try? await Task.sleep(for: .seconds(2.5))
-                        if s.hereWord?.hasPrefix("You're in") == true { s.hereWord = nil }
+                        if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
                     }
                     return
                 }
@@ -244,9 +244,9 @@ struct VerifySheet: View {
                     Feel.land(speed: 0)
                 } else {
                     Feel.refuse()
-                    s.hereWord = "You're in \(at.map { w.places[$0].n } ?? "the sea")"
+                    s.hereWord = "You’re in \(at.map { w.places[$0].n } ?? "the sea")"
                     try? await Task.sleep(for: .seconds(2.5))
-                    if s.hereWord?.hasPrefix("You're in") == true { s.hereWord = nil }
+                    if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
                 }
             }
         }

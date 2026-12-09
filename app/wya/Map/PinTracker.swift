@@ -74,7 +74,7 @@ final class PinTracker: NSObject, CLLocationManagerDelegate {
     private func trackedMap() -> UUID {
         let d = UserDefaults.standard
         if let s = d.string(forKey: Self.idKey), let id = UUID(uuidString: s), PinMaps.shared.map(id) != nil { return id }
-        if let m = PinMaps.shared.all.first(where: { $0.name == "Where I've been" || $0.name == Self.mapName }) {
+        if let m = PinMaps.shared.all.first(where: { $0.name == "Where I’ve been" || $0.name == Self.mapName }) {
             if m.name != Self.mapName { PinMaps.shared.rename(m.id, to: Self.mapName) }
             d.set(m.id.uuidString, forKey: Self.idKey)
             return m.id

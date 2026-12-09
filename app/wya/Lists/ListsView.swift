@@ -1297,7 +1297,7 @@ struct ListsWater: View {
                 .glassEffect(PageGlass.control, in: .capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Adds a calendar file's events to this plan")
+        .accessibilityHint("Adds a calendar file’s events to this plan")
     }
     private func planPage(_ p: Plan, w: CGFloat) -> some View {
         ScrollViewReader { reader in

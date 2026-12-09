@@ -1828,14 +1828,14 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         let routeFrom = UIAction(title: "Route from here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.from, at: id) } }
         let routeTo = UIAction(title: "Route to here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.to, at: id) } }
         let open = PinStore.page(p, world: state.map?.world)
-        let page = UIAction(title: "Open its place's page", attributes: open == nil ? .disabled : []) { _ in
+        let page = UIAction(title: "Open its place’s page", attributes: open == nil ? .disabled : []) { _ in
             after { open?() }
         }
         let copy = UIAction(title: "Copy coordinates") { _ in
             UIPasteboard.general.string = String(format: "%.5f, %.5f", p.lat, p.lon)
         }
         // What's here? (A11.4): the nearest three names from our data, over Apple's map at the pin's tip
-        let here = UIAction(title: "What's here?") { _ in
+        let here = UIAction(title: "What’s here?") { _ in
             after {
                 guard let v = state.view, let m = state.map, let now = PinStore.shared.pin(id) else { return }
                 let at = v.convert(now.coordinate, toPointTo: nil)

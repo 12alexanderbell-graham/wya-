@@ -104,7 +104,7 @@ final class Actions {
             return true
         })
         // the Map setting between ours and Apple's (the test driver's `action review.mapapple`)
-        register(.init(id: "review.mapapple", name: "Map: ours or Apple's", role: .normal, available: { true }) { _, _ in
+        register(.init(id: "review.mapapple", name: "Map: ours or Apple’s", role: .normal, available: { true }) { _, _ in
             MapSettingsStore.shared.change { $0.map = $0.map == "apple" ? "native" : "apple" }
             return true
         })

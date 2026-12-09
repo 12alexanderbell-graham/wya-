@@ -404,7 +404,7 @@ final class UploadState {
             let got = out
             // nothing read from any file: A9.8 says why in the number's place
             let why: String? = !got.isEmpty || urls.isEmpty ? nil
-                : unreadable == urls.count ? "Couldn't read this file"
+                : unreadable == urls.count ? "Couldn’t read this file"
                 : notHistory > 0 && unreadable == 0 ? "That file is not a location history" : nil
             await MainActor.run { UploadState.shared.found(got, from: .history, read: urls.count, why: why, token: t) }
         }
@@ -433,7 +433,7 @@ final class UploadState {
             case .refused:
                 if direct { Feel.refuse(); found([], from: .history, read: 0, why: "Allow Location in Settings", token: t) } else { refuse(5, "Allow Location in Settings") }
             case .none:
-                if direct { Feel.refuse(); found([], from: .history, read: 0, why: "Can't find you", token: t) } else { refuse(5, "Can't find you") }
+                if direct { Feel.refuse(); found([], from: .history, read: 0, why: "Can’t find you", token: t) } else { refuse(5, "Can’t find you") }
             }
         }
     }
