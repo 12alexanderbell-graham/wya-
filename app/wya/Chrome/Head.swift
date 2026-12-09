@@ -832,14 +832,7 @@ struct ModeWheel: View {
         }
         // with the tools out a tap on the dot is the first tool; with settings open, a tap on the gear closes them;
         // the wheel itself is never tapped
-        .simultaneousGesture(TapGesture().onEnded {
-            if PlacePageState.shared.isOpen && !tools { Feel.tap(); PlacePageState.shared.close(); return }
-            if head.settingsOpen { Feel.tap(); head.closeSettings(); return }
-            guard tools else { return }
-            if head.filtersMenu { Feel.refuse(); return }
-            Feel.tap()
-            withAnimation(Motion.chrome) { head.quickStamp.toggle() }
-        })
+        .simultaneousGesture(TapGesture().onEnded { tapDot() })
         .onAppear { at = CGFloat(head.mode.rawValue); lastTick = head.mode.rawValue; lit = head.quickStamp ? 1 : 0 }
         .onChange(of: head.quickStamp) { _, v in
             // on or off is there at once (no fade, no grow)
@@ -863,6 +856,12 @@ struct ModeWheel: View {
         .accessibilityLabel(tools ? "Quick stamping, \(head.quickStamp ? "on" : "off")" : PlacePageState.shared.isOpen ? "Close page" : "Map mode")
         // (with the tools out it is quick stamping, on or off in its name: no mode under it)
         .accessibilityValue(tools ? "" : head.mode.name)
+        // (on a page it is the page's close as well as the wheel: a button, and VoiceOver's double tap does what a tap
+        // does, not left to a made-up touch finding the tap)
+        .accessibilityAction { tapDot() }
+        // (the action alone made it a button on the map too, where a tap on it does nothing)
+        .accessibilityAddTraits(PlacePageState.shared.isOpen || tools || head.settingsOpen ? .isButton : [])
+        .accessibilityRemoveTraits(PlacePageState.shared.isOpen || tools || head.settingsOpen ? [] : .isButton)
         .accessibilityAdjustableAction { dir in
             switch dir {
             case .increment: choose(min(3, head.mode.rawValue + 1))
@@ -870,6 +869,16 @@ struct ModeWheel: View {
             @unknown default: break
             }
         }
+    }
+
+    /// a tap on the dot: a page's close, settings' close, or with the tools out quick stamping on or off
+    private func tapDot() {
+        if PlacePageState.shared.isOpen && !tools { Feel.tap(); PlacePageState.shared.close(); return }
+        if head.settingsOpen { Feel.tap(); head.closeSettings(); return }
+        guard tools else { return }
+        if head.filtersMenu { Feel.refuse(); return }
+        Feel.tap()
+        withAnimation(Motion.chrome) { head.quickStamp.toggle() }
     }
 
     private func endHold() {

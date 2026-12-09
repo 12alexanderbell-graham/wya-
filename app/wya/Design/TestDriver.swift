@@ -1132,6 +1132,12 @@ final class TestDriver {
                     if a == "off" { map?.closePlace(); map?.goHome() }
                     else if let m = map, let i = m.world?.placeIndex[a] { m.openPlace(i) }
                 // page ru: a country's page opened from its box (Part 16); page off: closed
+                // listfind <text>: what a list's add row finds for the text, logged (names and lines)
+                case "listfind":
+                    RegionIndex.shared.load(); TownIndex.shared.load()
+                    try? await Task.sleep(for: .seconds(2))
+                    let q = p.dropFirst().joined(separator: " ")
+                    NSLog("wya listfind %@: %@", q, ListAddRow.find(q, listID: "").map { $0.name + " (" + $0.line + ")" }.joined(separator: " | "))
                 case "page":
                     if a == "off" { PlacePageState.shared.close() }
                     // page acts: the open page's first eight activities, logged (to read many countries' lists at once)

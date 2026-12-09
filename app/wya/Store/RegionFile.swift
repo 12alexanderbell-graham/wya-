@@ -141,6 +141,17 @@ nonisolated final class RegionCatalog: @unchecked Sendable {
         guard let rows = levels[place], let i = rows.firstIndex(where: { $0.first == true }) else { return nil }
         return (i + 1, rows[i])
     }
+    /// what a place calls its first parts, in a sentence (Länder, cantons, states and territories) and as a
+    /// title; regions where the table has no word for them
+    func partsWord(_ place: String) -> String {
+        guard let l = first(place.lowercased())?.level else { return "regions" }
+        let w = l.many
+        return w.unicodeScalars.allSatisfy(\.isASCII) ? w.lowercased() : w
+    }
+    func partsTitle(_ place: String) -> String {
+        let w = partsWord(place)
+        return w.prefix(1).uppercased() + w.dropFirst()
+    }
     /// the levels in use, coarsest first (the table's order is not top-down where a reform added a row at the end)
     func used(_ place: String) -> [(row: Int, level: Level)] {
         (levels[place] ?? []).enumerated().filter { $0.element.n > 0 }.map { ($0.offset + 1, $0.element) }

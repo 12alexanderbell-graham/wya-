@@ -114,7 +114,9 @@ struct ListAddRow: View {
         _ = RegionIndex.shared.ready
         if let c = starts.first(where: { fold($0.name) == fq }) {
             let n = RegionIndex.shared.firstLevel(c.id).count
-            if n > 1 { out.append(Found(name: "All regions of " + c.name, cc: c.id, line: "\(n) regions", set: "regions:" + c.id, count: n)) }
+            // (in the country's own word for its parts: Länder for Germany, cantons for Switzerland)
+            let w = RegionCatalog.shared.partsWord(c.id)
+            if n > 1 { out.append(Found(name: "All " + w + " of " + PlacePageState.withThe(c.name), cc: c.id, line: "\(n) " + w, set: "regions:" + c.id, count: n)) }
         }
         // THE PLACE BEFORE WHAT IS IN IT (17 Sep spec: country, region, place first, then deeper; 25 Nov: typing the
         // start of a city found its sights and never the city): a big town right after the countries; smaller towns

@@ -3531,7 +3531,8 @@ private struct PageLayer: View {
                         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("page")).minY }) { listsY = $0 }
                 }
                 if let f = page.facts, !f.regions.isEmpty {
-                    insideList("Regions", f.regions)
+                    // (under the country's own word for them: Germany's Länder, Switzerland's cantons, Japan's prefectures)
+                    insideList(RegionCatalog.shared.partsTitle(page.country), f.regions)
                         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("page")).minY }) { y in
                             if f.activities.isEmpty { listsY = y }
                         }
@@ -3932,7 +3933,7 @@ private struct PageLayer: View {
         if key.kind == .country, let f = page.facts {
             if !f.regions.isEmpty {
                 let n = f.regions.filter { MarkStore.shared.state($0.key).stamped }.count
-                items.append(("\(n)", "of \(f.regions.count) regions"))
+                items.append(("\(n)", "of \(f.regions.count) " + RegionCatalog.shared.partsWord(page.country)))
             }
             let cc = page.country + "/"
             let towns = MarkStore.shared.marks.filter { $0.key.kind == .town && $0.value.stamped && $0.key.id.hasPrefix(cc) }.count
@@ -3946,7 +3947,10 @@ private struct PageLayer: View {
                         Text(it.0).font(.system(size: recordBig, weight: .semibold, design: .rounded)).monospacedDigit()
                             .foregroundStyle(Palette.ink).contentTransition(.numericText())
                             .animation(Motion.quick, value: it.0)
+                        // (a country's own word for its parts can be long, Malaysia's states and federal territories:
+                        // at large text it wraps, under its number)
                         Text(it.1).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                            .multilineTextAlignment(.center)
                     }
                 }
             }
