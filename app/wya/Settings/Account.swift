@@ -50,6 +50,7 @@ final class Account {
     /// DELETE: the lock screen's plan taken off, every file you made removed, and the same asked of the next launch
     func deleteEverything() {
         Self.ask()
+        PlanLive.stop()
         Task { for a in Activity<PlanLiveAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
         Self.wipe()
         Self.ask()

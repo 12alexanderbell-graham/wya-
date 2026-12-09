@@ -102,7 +102,7 @@ enum PlanLive {
 
     /// the lock screen made right: the plan near now on it, any other taken off
     static func refresh() async {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard !stopped, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let running = Activity<PlanLiveAttributes>.activities
         guard let (p, toStart) = pick(ListsStore.shared.book.plans, today: PlanDates.key(local: Date())) else {
             for a in running { await a.end(nil, dismissalPolicy: .immediate) }
@@ -150,6 +150,14 @@ enum PlanLive {
             NSLog("wya planlive: the midnight wake-up not booked: %@", String(describing: error))
             #endif
         }
+    }
+    /// everything deleted: no refresh this run (the plans are still in memory and would put one back on the lock
+    /// screen), the one waiting and the midnight wake-up cancelled
+    private static var stopped = false
+    static func stop() {
+        stopped = true
+        soon?.cancel()
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task)
     }
     /// after a change to your plans: once, a moment later (typing a plan's name changes it at every letter)
     private static var soon: Task<Void, Never>?
