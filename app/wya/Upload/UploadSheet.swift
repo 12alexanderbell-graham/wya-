@@ -217,7 +217,7 @@ final class UploadState {
 
     /// the pair in: both icons and both words in one frame.
     private func grow(after d: Double, job me: Int) {
-        let start = { [self] in
+        let start: @MainActor @Sendable () -> Void = { [self] in
             guard me == job else { return }
             shapes = [true, true]
             withAnimation(Motion.quick) { words = true }

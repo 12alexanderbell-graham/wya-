@@ -120,7 +120,7 @@ final class PinMaps {
         var l = PinLayer(name: name)
         var stamped: (Set<UUID>, Set<UUID>, Set<UUID>) = ([], [], [])
         var pickedBefore: UUID?
-        let put = { [weak self] in
+        let put: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             var cur = self.map(id)?.layers ?? []
             if let f = first, !cur.contains(where: { $0.id == f.id }) {
@@ -137,7 +137,7 @@ final class PinMaps {
             self.save()
             PinsMapState.shared.redrawRoutes()
         }
-        let takeBack = { [weak self] in
+        let takeBack: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             var cur = self.map(id)?.layers ?? []
             if let now = cur.first(where: { $0.id == l.id }) { l = now }
@@ -164,14 +164,14 @@ final class PinMaps {
                    PinRoutes.shared.routes.filter { routes.contains($0.id) }.map { ($0.id, $0.layer) },
                    PinDrawings.shared.all.filter { drawings.contains($0.id) }.map { ($0.id, $0.layer) })
         let wasHidden = hidden(id, l)
-        let put = { [weak self] in
+        let put: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             self.setLayer((pins, routes, drawings), l)
             // (a hidden layer shown again, so what was just put in it is seen)
             if self.hidden(id, l) { self.setHidden(l, in: id, false) }
             PinsMapState.shared.redrawRoutes()
         }
-        let back = {
+        let back: @MainActor @Sendable () -> Void = {
             for (i, o) in was.0 { PinStore.shared.setLayer([i], o) }
             for (i, o) in was.1 { PinRoutes.shared.setLayer([i], o) }
             for (i, o) in was.2 { PinDrawings.shared.setLayer([i], o) }
@@ -253,7 +253,7 @@ final class PinMaps {
         var to: UUID?
         var unhid: UUID?
         var pickMoved = false
-        let take = { [weak self] in
+        let take: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, var cur = self.map(id)?.layers, cur.count > 1, let i = cur.firstIndex(where: { $0.id == l }) else { return }
             removed = cur[i]
             // (what is in it: its own, and the first layer's items with none or a gone one when it is the first)
@@ -273,7 +273,7 @@ final class PinMaps {
             self.save()
             PinsMapState.shared.redrawRoutes()
         }
-        let putBack = { [weak self] in
+        let putBack: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             var cur = self.map(id)?.layers ?? []
             guard !cur.contains(where: { $0.id == l }) else { return }
