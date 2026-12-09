@@ -41,12 +41,11 @@ struct PlanItemSheet: View {
                         .onAppear { if it.what.isEmpty { naming = true } }
                         .frame(minHeight: 52)
                     // ALL DAY, OR FROM A TIME TO A TIME
-                    Toggle(isOn: Binding(get: { it.at == nil }, set: { allDay in
-                        Feel.tap()
+                    // (two choices, one tap switches, its word at the right: as Settings' Sounds and Map settings'
+                    // two-choice rows; iOS's own switch was the one left on any page, 9 Dec)
+                    choice("All day", on: it.at == nil) { allDay in
                         change { $0.at = allDay ? nil : "09:00"; if allDay { $0.until = nil } }
-                    })) { Text("All day").font(.body).foregroundStyle(Palette.ink) }
-                    .tint(Palette.ink)
-                    .frame(minHeight: 48)
+                    }
                     if let at = it.at {
                         HStack(spacing: 12) {
                             timeBox(at) { v in change { $0.at = v } }
@@ -61,13 +60,10 @@ struct PlanItemSheet: View {
                     field("Note", it.note, lines: true) { v in change { $0.note = String(v.prefix(300)) } }
                     // ITS COLOUR (23 Oct: no pre-made colours, the app's own colour wheel): on or off as All day is,
                     // and when on, any colour on the wheel, kept when the finger lifts
-                    Toggle(isOn: Binding(get: { !it.c.isEmpty }, set: { on in
-                        Feel.tap()
+                    choice("Colour", on: !it.c.isEmpty) { on in
                         let first = ColourStore.shared.recent.first ?? ColourPick.from(srgb: Palette.named["lime"] ?? SIMD3(0.83, 0.89, 0.29))
                         withAnimation(Motion.quick) { change { $0.c = on ? ListColours.name(first) : "" } }
-                    })) { Text("Colour").font(.body).foregroundStyle(Palette.ink) }
-                    .tint(Palette.ink)
-                    .frame(minHeight: 48)
+                    }
                     if !it.c.isEmpty {
                         ColourPicker(colour: Binding(get: { live ?? ListColours.start(it.c) }, set: { live = $0 }),
                                      suggested: nil, width: max(200, rowW)) { c in
@@ -107,6 +103,25 @@ struct PlanItemSheet: View {
     static func plusHour(_ t: String) -> String {
         let m = min(23 * 60 + 59, (PlanItem.minutes(t) ?? 9 * 60) + 60)
         return String(format: "%02d:%02d", m / 60, m % 60)
+    }
+
+    /// a choice of two: its name, and On or Off at 50% at the row's end; a tap anywhere on the row switches it
+    private func choice(_ name: String, on: Bool, set: @escaping (Bool) -> Void) -> some View {
+        Button {
+            Feel.notch()
+            set(!on)
+        } label: {
+            HStack(spacing: 8) {
+                Text(name).foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer(minLength: 12)
+                Text(on ? "On" : "Off").foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+            }
+            .font(.body)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     private func field(_ label: String, _ v: String, keyboard: UIKeyboardType = .default, lines: Bool = false,
