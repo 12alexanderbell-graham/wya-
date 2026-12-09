@@ -70,9 +70,13 @@ struct VerifySheet: View {
     /// a way not built yet, just tapped: its row says coming soon for a moment
     @State private var soonWay: String?
 
-    static let ways: [(id: String, name: String)] = [
+    static let allWays: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
         ("camera", "Camera"), ("documents", "Ticket"), ("other", "Review")]
+    /// the rows shown: all six, or only the three that work when the first release hides the rest (FirstRelease)
+    static var ways: [(id: String, name: String)] {
+        FirstRelease.soonWays ? allWays : allWays.filter { ["here", "history", "library"].contains($0.id) }
+    }
 
     var body: some View {
         let L = water.layout
@@ -120,7 +124,7 @@ struct VerifySheet: View {
         }
     }
 
-    static func wayName(_ id: String) -> String { ways.first { $0.id == id }?.name ?? "Another way" }
+    static func wayName(_ id: String) -> String { allWays.first { $0.id == id }?.name ?? "Another way" }
 
     @ViewBuilder
     private func wayRow(_ id: String, _ name: String) -> some View {

@@ -129,4 +129,7 @@ final class MapSettingsStore {
 /// stats. Its code stays, switched off here, for the update that brings it.
 nonisolated enum FirstRelease {
     static let ai = false
+    /// Verify's three ways not built yet (Camera, Ticket, Review) shown in the "not yet" look, saying "coming soon" when
+    /// tapped; false leaves only the three that work (Location, History, Photo) for the first release
+    static let soonWays = true
 }

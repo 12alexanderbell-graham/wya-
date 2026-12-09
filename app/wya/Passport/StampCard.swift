@@ -424,21 +424,6 @@ struct StampCard: View {
         .buttonStyle(.plain)
     }
 
-    /// a button whose sheet is not built yet keeps its place in the look and refuses
-    private func notYet(_ word: String, w: CGFloat, live: Bool, dim: Bool = true, words: Bool = true) -> some View {
-        Button { Feel.refuse() } label: {
-            Text(words ? word : " ")
-                .font(.body.weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(Palette.ink.opacity(dim || !live ? 0.5 : 1))
-                .contentTransition(.identity)
-                .animation(Motion.quick, value: words)
-                .frame(width: w, height: 44)
-                .glassEffect(Glass.see.interactive(), in: .capsule)
-        }
-        .buttonStyle(.plain)
-    }
-
     /// VERIFY? (4.5): live once the place is stamped; reads Verify? / In process / Verified from the stamp's proof
     private func verifyButton(_ s: MarkState, key: PlaceKey, name: String, place: Int, w: CGFloat, words: Bool) -> some View {
         Button {
