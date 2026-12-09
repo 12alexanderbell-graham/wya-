@@ -179,7 +179,8 @@ struct AppSettingsList: View {
                         }
                     }
                 } label: {
-                    RowWords(name: "Delete account", value: "")
+                    // (no account without Apple's sign-in: then it is your data it deletes, critic 9 Dec)
+                    RowWords(name: account.signedIn ? "Delete account" : "Delete your data", value: "")
                 }
                 .simultaneousGesture(TapGesture().onEnded { Feel.tap() })
                 .padding(.top, 28)
