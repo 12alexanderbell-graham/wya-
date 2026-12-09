@@ -8,6 +8,9 @@ import SwiftUI
 final class Tutorial {
     static let shared = Tutorial()
     private static let key = "wya.tutorial.done"
+    /// begun once (set as its first line shows): a tutorial begun and left before its end, the app closed on it, comes
+    /// back at the next open; one never begun (the first open over before it existed) stays away
+    private static let begunKey = "wya.tutorial.begun"
 
     enum Step: Int, CaseIterable { case card, turn, hold, tabs }
     /// the line on screen (nil: no tutorial)
@@ -26,13 +29,20 @@ final class Tutorial {
     /// after the first open: once, unless it has been seen
     func begin() {
         guard !done, step == nil else { return }
+        UserDefaults.standard.set(true, forKey: Self.begunKey)
         withAnimation(Motion.chrome) { step = .card }
+    }
+    /// at an open after the first: the tutorial again if it was begun and not finished
+    func resume() {
+        guard UserDefaults.standard.bool(forKey: Self.begunKey) else { return }
+        begin()
     }
     /// shown again whatever was seen (the test driver)
     func replay() {
         UserDefaults.standard.removeObject(forKey: Self.key)
         step = nil
-        begin()
+        // (a test's look: not marked begun, so one left unfinished does not come back at the next open)
+        withAnimation(Motion.chrome) { step = .card }
     }
 
     /// that thing done (or the box tapped on it): the next line, or the end
@@ -49,7 +59,7 @@ final class Tutorial {
             withAnimation(Motion.chrome) { step = nil }
         }
     }
-    /// put away without being finished (it comes back next time the app opens)
+    /// put away without being finished (it comes back at the next open, resume())
     func stop() { withAnimation(Motion.chrome) { step = nil } }
 }
 

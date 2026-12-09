@@ -488,6 +488,10 @@ struct ContentView: View {
             // (the Profile's gradient shader made ready under the loading screen, not on the tab's first frame)
             FieldView.prewarm()
             await map.load()
+            // a tutorial begun at an earlier open and left before its end: again, once the map has settled
+            if onboarding.done {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Tutorial.shared.resume() }
+            }
             // finds left waiting at the last review are darkened again (9.6)
             UploadState.shared.restoreWaiting(map: map)
             // the stamp's and the page's sounds made ready in the background once the map is up, not as the first card opens
