@@ -13,17 +13,23 @@ struct PassportGeometry {
     static let aspect: CGFloat = 88.0 / 125.0
     static let above: CGFloat = 44 + 12 + 44 + 12
     static let below: CGFloat = 12 + 44
+    /// how much taller than one line the name is (a long name on two lines, never shrunk): the column counts it, so
+    /// where room is short the book gives way for it and the name never goes up into the head (on a 6.3 inch phone a
+    /// two-line name grew to 2 pt under the head's circles, and at the largest text into them, 10 Dec 15:00)
+    let nameExtra: CGFloat
 
-    init(L: Layout, sheetTop: CGFloat) {
+    init(L: Layout, sheetTop: CGFloat, nameHeight: CGFloat = 44) {
+        nameExtra = max(0, nameHeight - 44)
+        let above = Self.above + nameExtra
         let top = L.headBottom + 12, bottom = sheetTop - 12
         let wide = (L.W - 144) / Self.aspect
         let cy = L.H / 2
-        var h = min(wide, 2 * (cy - Self.above - top), 2 * (bottom - Self.below - cy))
+        var h = min(wide, 2 * (cy - above - top), 2 * (bottom - Self.below - cy))
         var y = cy
         // (on a short screen the centre gives way before the book gets small: it sits in the middle of the room)
         if h < 300 {
-            h = min(wide, bottom - top - Self.above - Self.below)
-            y = top + Self.above + h / 2 + max(0, (bottom - top - Self.above - Self.below - h) / 2)
+            h = min(wide, bottom - top - above - Self.below)
+            y = top + above + h / 2 + max(0, (bottom - top - above - Self.below - h) / 2)
         }
         bookH = max(200, h.rounded(.down))
         bookW = (bookH * Self.aspect).rounded(.down)
@@ -59,6 +65,8 @@ struct PassportOverMap: View {
     @State private var lowerBoth = false
     @State private var lowerWord = "Verify?"
     @State private var nameFrame: CGRect = .zero
+    /// the name's glass as laid out (44 on one line, taller on two), unscaled
+    @State private var nameHeight: CGFloat = 44
     @State private var shake: CGFloat = 0
     /// a country's controls out (1), or none (0: looked through from the tools, the book alone)
     @State private var country: CGFloat = 1
@@ -67,7 +75,7 @@ struct PassportOverMap: View {
         if pp.shown, pp.browsing || (pp.place.map { i in map.world.map { i < $0.places.count } ?? false } ?? false) {
             let L = water.layout
             let waterTop = water.form().top
-            let g = PassportGeometry(L: L, sheetTop: water.y(.quarter))
+            let g = PassportGeometry(L: L, sheetTop: water.y(.quarter), nameHeight: nameHeight)
             let id = pp.id
             let key = PlaceKey.country(id)
             let state = marks.state(key)
@@ -76,7 +84,7 @@ struct PassportOverMap: View {
             let up = details.isOpen || verify.isOpen
             // THE PASSPORT STEPS BACK FOR DETAILS (smaller, the way Apple does it): the column shrinks
             // toward its top so its foot stays 12 over the risen water, never cut by it
-            let columnTop = g.nameY - 22
+            let columnTop = g.nameY - 22 - g.nameExtra
             let foot = g.bookRect.maxY
             // (read from where the water's edge is in this frame, whatever raised it: keyed to Details being open it began
             // a few frames after the water, which sliced the passport's foot and its Details | Verify? for 0.1 s, 10 Dec 01:53)
@@ -203,6 +211,14 @@ struct PassportOverMap: View {
             .frame(minHeight: 44)
             // one line: the 44 capsule (radius 22, round ends as Capsule draws them); two: the same ends on a taller pill
             .glassEffect(Glass.see.interactive(), in: .rect(cornerRadius: 22, style: .circular))
+            // (its laid-out height, which the scale while it comes out does not change: the column makes room for it)
+            // (open, a name of another height moves the pair and the book in the page turn's time: in one frame they
+            // stepped 13 pt as France turned to South Georgia on a 6.3 inch phone, 10 Dec film 148)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                if pp.opened && !Motion.reduce {
+                    withAnimation(.smooth(duration: 0.34 * Passport.slow)) { nameHeight = h }
+                } else { nameHeight = h }
+            }
             .contentTransition(.identity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
             .onTapGesture {
