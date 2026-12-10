@@ -640,7 +640,7 @@ struct VerifySheet: View {
         let at = land(w, p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")
     }
-    /// THE PLACE YOU STAND IN, with the coast's slack (film 235: the phone in New York was told "You're in the sea";
+    /// THE PLACE YOU STAND IN, with the coast's slack (film 235: the phone in New York was told it was in the sea;
     /// the world's shapes are drawn for the whole map, and their coasts run a few km off the real ones, so a city on
     /// the water fell outside its country). Off every shape, the land within 10 km counts, the nearest ring first.
     private func land(_ w: World, _ p: SIMD2<Float>) -> Int? {
