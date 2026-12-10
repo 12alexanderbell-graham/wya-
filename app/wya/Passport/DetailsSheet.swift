@@ -250,7 +250,7 @@ struct DetailsSheet: View {
                         }
                         if !aThing, !regionUnits.isEmpty { regionsBlock }
                         if !aThing { placesBlock }
-                        section("Notes", blank: out) {
+                        section("Notes", blank: out, box: true) {
                             if out || shownLived != nil {
                                 fieldWords("What you did", s.d.did, gone: out)
                                 fieldWords("Anything else", s.d.note, gone: out)
@@ -1035,8 +1035,9 @@ struct DetailsSheet: View {
                     Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
                         .frame(width: 44, height: 44).glassEffect(out ? .identity : Glass.see, in: .circle)
                         .opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
-                        // its left edge under the group's name, its middle on the tiles' middle
-                        .frame(width: 44, height: 72)
+                        // its left edge under the group's name, its middle on the tiles' middle; with no tiles its own
+                        // height (10 Dec: 72 left 14 pt of water under it, the gap to With 18 pt taller than the others)
+                        .frame(width: 44, height: (s.d.photos ?? []).isEmpty ? 44 : 72)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1133,7 +1134,7 @@ struct DetailsSheet: View {
     }
 
     private var placesBlock: some View {
-        section("Places", blank: out) {
+        section("Places", blank: out, box: placeName.trimmingCharacters(in: .whitespaces).isEmpty) {
             ForEach(Array((s.d.places ?? []).enumerated()).map { (Self.key(placeIDs, $0.offset, "place"), $0.element) }, id: \.0) { k, p in
                 let gone = out || arriving.contains(k) || leaving.contains(k)
                 HStack(spacing: 12) {
@@ -1343,7 +1344,10 @@ struct DetailsSheet: View {
     // MARK: the parts
 
     /// a section: its name (17 pt semibold, black), then its rows
-    private func section<C: View>(_ name: String, blank: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
+    /// `box`: the part ends in a glass box. A box keeps 8 pt over and under it (grown boxes 16 apart), capsules 4; the
+    /// box gives 4 back at the part's end, so every part's last edge stands as far over the next name (10 Dec: the
+    /// gap over Notes and Rating was 4-8 pt taller than over Places and Photos)
+    private func section<C: View>(_ name: String, blank: Bool = false, box: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .contentTransition(.identity)
@@ -1351,6 +1355,7 @@ struct DetailsSheet: View {
                 .accessibilityAddTraits(.isHeader)
             c()
         }
+        .padding(.bottom, box ? -4 : 0)
     }
 
     /// a row: its name on the left, its value on the right, 52 pt; at the accessibility text sizes its value on the
@@ -1374,8 +1379,13 @@ struct DetailsSheet: View {
                 }
             }
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 52).edgeRow()
+        // (a part's row, Rating and With, is 44 with nothing over or under it, as a part's name is: the 4 + 4 that
+        // keeps list rows from touching stood 8-12 pt more water round those two than round the others, 10 Dec)
+        // (its words and stars centred in 44 leave 11 under them where a box or capsule leaves 4: the 7 is given back,
+        // so the gap under Rating is the gap under Notes)
+        .padding(.vertical, part ? 0 : 4)
+        .frame(minHeight: part ? 44 : 52).edgeRow()
+        .padding(.bottom, part ? -7 : 0)
     }
 
     /// a two-state row as Map settings' current choice: on = a black band the water's width with white words,
