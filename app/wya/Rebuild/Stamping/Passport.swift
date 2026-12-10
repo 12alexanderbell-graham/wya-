@@ -178,8 +178,15 @@ final class Passport {
         // Details or Verify up for another country: they go down as the passport moves on. A map touch can't do this
         // (the touch that puts the water down opens nothing), but search and the driver can, and left up they showed
         // Spain's details under a passport on Japan (filmed 10 Dec 01:55)
-        if let key = DetailsState.shared.key, key.id != pl.id { DetailsState.shared.close(water: water) }
-        if let key = VerifyState.shared.key, key.id != pl.id { VerifyState.shared.close(water: water) }
+        // (done after the passport's own state is set, at the end: closing them moves the water, and the passport's view
+        // was drawn between its place being set and its being shown, and the showing after it never drawn: a passport open on Spain that
+        // could not be seen, on the first run after an install, filmed 10 Dec 05:04 and 05:12)
+        let closeDetails = DetailsState.shared.key.map { $0.id != pl.id } ?? false
+        let closeVerify = VerifyState.shared.key.map { $0.id != pl.id } ?? false
+        defer {
+            if closeDetails { DetailsState.shared.close(water: water) }
+            if closeVerify { VerifyState.shared.close(water: water) }
+        }
         place = i
         id = pl.id
         name = pl.n
@@ -212,22 +219,22 @@ final class Passport {
         let turnRound = closing && shown
         closing = false
         home = from
-        // the water above its rest (50%, full): it goes down to 25% as the passport comes out, the way Apple Maps' sheet
-        // gives way to a place's card; left up, the passport came out under it and was hidden (filmed 10 Dec 01:27)
-        if let water, water.stop == .half || water.stop == .full, !water.settings { water.go(.quarter) }
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) {
+        still {
             page = p
             turnTo = nil; turn = 0; turnBegan = nil
             if !turnRound { out = 0; cover = 0 }
             shown = true
         }
+        // the water above its rest (50%, full): it goes down to 25% as the passport comes out, the way Apple Maps' sheet
+        // gives way to a place's card; left up, the passport came out under it and was hidden (filmed 10 Dec 01:27)
+        // (after the passport is shown: see touch)
+        if let water, water.stop == .half || water.stop == .full, !water.settings { water.go(.quarter) }
         Feel.tap()
         let job = openJob &+ 1
         openJob = job
         // REDUCE MOTION: no flight and no swing; open where it stands, faded in
         if Motion.reduce {
-            withTransaction(t) { cover = 90 }
+            still { cover = 90 }
             opened = true
         } else {
             opened = false
@@ -409,8 +416,7 @@ final class Passport {
         openJob &+= 1
         map?.kept = nil
         if instant {
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { reset() }
+            still { reset() }
             return
         }
         closing = true
@@ -433,6 +439,13 @@ final class Passport {
             }
         }
     }
+    /// A CHANGE WITH NO ANIMATION, MADE PLAINLY (10 Dec 05:20): these were withTransaction(disablesAnimations), and a
+    /// change of the passport's state inside an explicit transaction made SwiftUI draw the passport there and then,
+    /// inside the change, from the values before it: the passport's view lost its watch on the passport, and a passport
+    /// open on Spain was never drawn (the stack: comeOut, Registrar.willSet, PassportOverMap.body). None of these is
+    /// made inside an animation, so a plain change is already unanimated.
+    @inline(__always) private func still(_ change: () -> Void) { change() }
+
     private func reset() {
         place = nil; closing = false; shown = false; landed = []; opened = false; reserved = []; held = []; early = nil
         browsing = false
@@ -446,16 +459,15 @@ final class Passport {
     func go(to p: Int) {
         let to = max(0, min(p, pages - 1))
         // a turn already going: it lands where it was going first, then this one starts from there
-        var tr = Transaction(); tr.disablesAnimations = true
-        if let t = turnTo { withTransaction(tr) { page = t; turnTo = nil; turn = 0; turnBegan = nil } }
+        if let t = turnTo { still { page = t; turnTo = nil; turn = 0; turnBegan = nil } }
         guard to != page else { return }
         // (Reduce Motion: no leaf turning; the page is there)
         if Motion.reduce { page = to; return }
         let began = Date()
-        withTransaction(tr) { turnTo = to; turn = 0; turnBegan = began }
+        still { turnTo = to; turn = 0; turnBegan = began }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnTime) { [weak self] in
             guard let self, self.turnBegan == began else { return }
-            withTransaction(tr) { self.page = to; self.turnTo = nil; self.turn = 0; self.turnBegan = nil }
+            still { self.page = to; self.turnTo = nil; self.turn = 0; self.turnBegan = nil }
         }
     }
 
@@ -487,8 +499,7 @@ final class Passport {
             dragNone = false
             // a turn still going lands where it was going: the finger takes the page from there
             if let t = turnTo {
-                var tr = Transaction(); tr.disablesAnimations = true
-                withTransaction(tr) { page = t; turnTo = nil; turn = 0; turnBegan = nil }
+                still { page = t; turnTo = nil; turn = 0; turnBegan = nil }
             }
         }
         if dragTo == nil, !dragNone, abs(d.width) > 2 || abs(d.height) > 2 {
@@ -498,8 +509,7 @@ final class Passport {
         guard let to = dragTo, !Motion.reduce else { return }
         let back = to < page
         let k = Flow.clamp01((back ? d.width : -d.width) / Self.reach(w))
-        var tr = Transaction(); tr.disablesAnimations = true
-        withTransaction(tr) {
+        still {
             // (to 22 degrees at most, harder the further: at 14 it read as the page number sliding, 10 Dec 00:38)
             if to == page { lean = Double(Flow.rubber(k * 90, 22)) }
             else if to == -1 { cover = 90 * Double(1 - k) }
@@ -535,8 +545,7 @@ final class Passport {
             return
         }
         guard canBrowse else {
-            var tr = Transaction(); tr.disablesAnimations = true
-            withTransaction(tr) { turnTo = nil; turn = 0 }
+            still { turnTo = nil; turn = 0 }
             return
         }
         let target: CGFloat = over ? 1 : 0
@@ -545,8 +554,7 @@ final class Passport {
         let v = abs(left) > 0.01 ? Double(speed / left) : 0
         withAnimation(.interpolatingSpring(duration: 0.34, bounce: 0, initialVelocity: max(-12, min(12, v)))) { turn = target } completion: { [weak self] in
             guard let self, self.turnTo == to, !self.dragging else { return }
-            var tr = Transaction(); tr.disablesAnimations = true
-            withTransaction(tr) {
+            still {
                 if over { self.page = to }
                 self.turnTo = nil; self.turn = 0
             }
@@ -695,14 +703,13 @@ final class Passport {
     /// a stamp still moving when something else wants the passport: it is where it was going now, its write made
     private func finishFlight() {
         guard let f = flying else { return }
-        var t = Transaction(); t.disablesAnimations = true
         if landing {
             // (the contact it was on its way to, made now: felt, written, drawn in its slot)
-            withTransaction(t) { travel = 1; height = 0 }
+            still { travel = 1; height = 0 }
             contact(.country(f), name: flightName, place: place ?? 0)
             return
         } else {
-            withTransaction(t) { travel = 0; height = 1 }
+            still { travel = 0; height = 1 }
             if order.contains(f) { held.insert(f) }
             flying = nil
             if let o = pendingOrder { pendingOrder = nil; setOrder(o) }

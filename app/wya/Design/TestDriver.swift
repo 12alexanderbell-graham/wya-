@@ -185,6 +185,11 @@ final class TestDriver {
                     NSLog("wya where: mode %d search %d card %@ placeOpen %@ stop %@ page %d continent %@", head?.mode.rawValue ?? -1, head?.searching == true ? 1 : 0,
                           CardState.shared.isOpen ? "up" : "none", map?.placeOpen.map { "\($0)" } ?? "nil", water.map { "\($0.stop)" } ?? "?",
                           PlacePageState.shared.isOpen ? 1 : 0, map?.continent ?? "nil")
+                    // (and the passport: rebuild page 1)
+                    let pp = Passport.shared
+                    NSLog("wya passport: place %@ id %@ shown %d closing %d browsing %d out %.2f cover %.0f details %d verify %d", pp.place.map { "\($0)" } ?? "nil", pp.id,
+                          pp.shown ? 1 : 0, pp.closing ? 1 : 0, pp.browsing ? 1 : 0, Double(pp.out), pp.cover, DetailsState.shared.isOpen ? 1 : 0, VerifyState.shared.isOpen ? 1 : 0)
+                    if let w = water { NSLog("wya passport water: level %.0f formTop %.0f quarterTop %.0f held %d pageUp %d", Double(w.level), Double(w.form().top), Double(w.layout.top(.quarter)), w.held ? 1 : 0, w.pageUp ? 1 : 0) }
                     // (and the camera: its middle in map units, its zoom, the view's size)
                     if let m = map { NSLog("wya camera c %.4f %.4f k %.1f view %.0f x %.0f", m.c.x, m.c.y, m.k, m.view.width, m.view.height) }
                     // (and the region map's own box on screen, in points)
