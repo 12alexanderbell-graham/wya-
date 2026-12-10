@@ -60,7 +60,7 @@ struct ContentView: View {
         ZStack(alignment: .topLeading) {
             if water.layout.model.isEmpty {
                 // the very first frame, before the layout is known: just the sea, nothing in a wrong place
-                Palette.blue
+                Palette.sea
             } else {
                 if !Perf.shared.off.contains("map") { sidewaysMap }
                 // PINS (Part 8): Apple's map over ours while Pins is the mode; it takes our camera when it comes (in
@@ -263,7 +263,7 @@ struct ContentView: View {
         .frame(width: water.layout.model.isEmpty ? nil : water.layout.W, height: water.layout.model.isEmpty ? nil : water.layout.H,
                alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.blue)
+        .background(Palette.sea)
         // the screen and its safe areas, read from the full-screen frame: this phone's own numbers
         .background(GeometryReader { g in
             Color.clear.onChange(of: g.frame(in: .global), initial: true) { _, f in

@@ -10,6 +10,8 @@ nonisolated enum Palette {
     static let grey      = Color(hex: 0xd7d2c7)
     static let lime      = Color(hex: 0xd4e249)
     static let blue      = Color(hex: 0x78aef8)
+    /// THE SEA'S OWN BLUE (10 Dec): paler than the wish's, so the strong blue means one thing, a wish
+    static let sea       = Color(hex: 0xa6cdf2)
     static let teal      = Color(hex: 0xb0e0cd)
     static let yellow    = Color(hex: 0xffe04a)
     static let red       = Color(hex: 0xd94f3d)
@@ -20,7 +22,7 @@ nonisolated enum Palette {
         SIMD4(Float((v >> 16) & 0xff) / 255, Float((v >> 8) & 0xff) / 255, Float(v & 0xff) / 255, 1)
     }
     static let creamV = rgb(0xfbf6f2), beigeDarkV = rgb(0xbcb8b6), whiteV = rgb(0xffffff), inkV = rgb(0x000000)
-    static let greyV = rgb(0xd7d2c7), limeV = rgb(0xd4e249), blueV = rgb(0x78aef8)
+    static let greyV = rgb(0xd7d2c7), limeV = rgb(0xd4e249), blueV = rgb(0x78aef8), seaV = rgb(0xa6cdf2)
     static let tealV = rgb(0xb0e0cd), yellowV = rgb(0xffe04a), redV = rgb(0xd94f3d), brownV = rgb(0xa9784f)
     /// THE FILTER'S PASSES (Part 1.14): a colour multiplied into the land n times (1 to 5), in steps small enough that
     /// the fifth lime still reads lime, never green (the book's glitch; checked on the review sheet): the power runs

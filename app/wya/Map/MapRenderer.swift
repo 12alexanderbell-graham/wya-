@@ -103,7 +103,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         view.colorPixelFormat = .bgra8Unorm
         view.depthStencilPixelFormat = .stencil8
         view.sampleCount = 4
-        let deep = Palette.blueV
+        let deep = Palette.seaV
         view.clearColor = MTLClearColor(red: Double(deep.x), green: Double(deep.y), blue: Double(deep.z), alpha: 1)
         view.clearStencil = 0
         view.preferredFramesPerSecond = 120
@@ -305,7 +305,11 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 let p = EqualEarth.project(lon: lon, lat: lat)
                 let y = row == 0 ? p.y - far : row == ny ? p.y + far : p.y
                 let v = row == 0 ? -farUV : row == ny ? 1 + farUV : Float((90 - lat) / 180)
-                g += [p.x, y, Float((lon + 180) / 360), v]
+                // (the first and last columns far out too: the grid's side edges follow the projection's curve, so far
+                // south the clear colour showed past them as a strip of another blue beside Oceania, 11 Dec)
+                let x = col == 0 ? p.x - far : col == nx ? p.x + far : p.x
+                let u = col == 0 ? Float((lon + 180) / 360) - farUV : col == nx ? Float((lon + 180) / 360) + farUV : Float((lon + 180) / 360)
+                g += [x, y, u, v]
             }
         }
         var gi: [UInt32] = []

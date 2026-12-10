@@ -2240,8 +2240,10 @@ nonisolated enum ListOwnMap {
         let metres = frame.z / Double(W) * MKMetersPerMapPointAtLatitude(mid.coordinate.latitude)
         let lift = min(30, max(4, metres / 420))
         let light = simd_normalize(SIMD3<Double>(-1, -1, 1.35))
-        let sea = SIMD3(0.474, 0.680, 0.948), shelf = SIMD3(0.70, 0.83, 0.98)
-        let landLight = SIMD3(0.93, 0.95, 0.99), land = SIMD3(0.84, 0.865, 0.915), landDeep = SIMD3(0.52, 0.53, 0.56)
+        // (the map's own inks of 10 Dec: its paler sea, A6CDF2, the shelf its shallows, the land neutral white to grey;
+        // the cover's land was a cool lavender the map never had, and its sea the wish's blue)
+        let sea = SIMD3(0.651, 0.804, 0.949), shelf = SIMD3(0.755, 0.863, 0.965)
+        let landLight = SIMD3(0.975, 0.975, 0.97), land = SIMD3(0.90, 0.90, 0.895), landDeep = SIMD3(0.56, 0.56, 0.56)
         var px = [UInt8](repeating: 255, count: W * H * 4)
         for j in 0 ..< H {
             for i in 0 ..< W {
@@ -2383,7 +2385,9 @@ enum ListMapCovers {
         }
         // room round them, and the cover's own shape (never stretched)
         let aspect = size.width / size.height
-        var w = max(rect.size.width, MKMapSize.world.width / 60) * 1.4, h = max(rect.size.height, MKMapSize.world.height / 60) * 1.4
+        // (a sixtieth of the world at the least was some 8° across: one place inland was a blank square with a dot, 11 Dec;
+        // a twenty-fourth holds a coast or a neighbour round it)
+        var w = max(rect.size.width, MKMapSize.world.width / 24) * 1.4, h = max(rect.size.height, MKMapSize.world.height / 24) * 1.4
         if w / h < aspect { w = h * aspect } else { h = w / aspect }
         if w > MKMapSize.world.width { w = MKMapSize.world.width; h = w / aspect }
         if h > MKMapSize.world.height { h = MKMapSize.world.height; w = h * aspect }

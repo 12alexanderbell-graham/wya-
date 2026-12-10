@@ -10,13 +10,10 @@ struct WaterView: View {
 
     /// TEST ONLY (-wyaFrostTrial): the water frosted while it holds a text list (Settings, Details, Verify, the Stamped
     /// and Regions lists, Upload), to compare clear and frosted side by side; never in a phone build
+    /// (11 Dec: no longer a trial. Frost only where text needs it: a list of rows over the map, Settings' values over the
+    /// Congo's lime and relief, could not be read on clear glass. The count and the passport keep the clear water)
     static func frostTrial(_ w: Water) -> Bool {
-        #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains("-wyaFrostTrial") else { return false }
-        return w.settings || w.details || w.stampedList || w.regions || w.upload
-        #else
-        return false
-        #endif
+        w.settings || w.details || w.stampedList || w.regions || w.upload
     }
 
     var body: some View {

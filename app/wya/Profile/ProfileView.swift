@@ -256,7 +256,10 @@ struct ProfileView: View {
                         .foregroundStyle(n > ProfileStore.bioMax ? Palette.red : Palette.ink.opacity(0.5))
                 }
             } else {
-                Text(me.bio.isEmpty ? "Bio" : me.bio)
+                // (empty, each line says what a tap does)
+                Text(me.bio.isEmpty ? "Add a bio" : me.bio)
+                    // (empty, the size of the two lines under it: three asks of one kind, one size)
+                    .font(me.bio.isEmpty ? .subheadline : .body)
                     .lineLimit(3)
                     .lineSpacing(2)
                     .foregroundStyle(me.bio.isEmpty ? Palette.ink.opacity(0.5) : Palette.ink)
@@ -273,7 +276,7 @@ struct ProfileView: View {
     private var nationalitiesLine: some View {
         Group {
             if edit.nationalities.isEmpty {
-                Text("Passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                Text("Add your passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             } else {
                 HStack(spacing: 8) {
                     ForEach(edit.nationalities.prefix(ProfileEdit.passportCap(water.layout)), id: \.self) { FlagRect(cc: $0, width: 26) }
@@ -322,7 +325,7 @@ struct ProfileView: View {
                 }
                 .padding(.top, -12)
             } else {
-                Text(me.home?.name ?? "Home")
+                Text(me.home?.name ?? "Add your home town")
                     .font(.subheadline)
                     .foregroundStyle(me.home == nil ? Palette.ink.opacity(0.5) : Palette.ink)
                     .lineLimit(1)
@@ -332,7 +335,7 @@ struct ProfileView: View {
                     .padding(.top, -12)
                     .onTapGesture { Feel.tap(); edit.field = .home }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Home")
+                    .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Add your home town")
                     .accessibilityAddTraits(.isButton)
             }
         }

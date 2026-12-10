@@ -70,7 +70,7 @@ struct AntarcticaPolar: View {
         let st = marks.state(.country("aq"))
         ZStack(alignment: .topLeading) {
             // the open ocean's own blue round it all (the deep sea's colour)
-            Palette.blue
+            Palette.sea
             if let sea = Self.seaImage {
                 Image(uiImage: sea).resizable().interpolation(.high)
                     .frame(width: 2 * Self.seaReach * kk, height: 2 * Self.seaReach * kk)
