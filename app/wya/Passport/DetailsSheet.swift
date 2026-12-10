@@ -432,7 +432,7 @@ struct DetailsSheet: View {
             // exists), how and why; the × only when there is more than one
             ForEach(0 ..< n, id: \.self) { i in
                 visitRows(i, key: Self.key(tripIDs, i, "trip"), count: n)
-                    .padding(.top, i == 0 ? 0 : 12)   // a little air between one trip and the next
+                    .padding(.top, i == 0 ? 0 : 28)   // a part's gap between one visit and the next (now headed)
             }
             // (its plus says it adds, as Pins' New layer: the bare words read as a label, 15 Nov)
             // (10 Dec: on its clear glass circle, the steppers' and date's column; a bare plus floated at the edge)
@@ -458,6 +458,23 @@ struct DetailsSheet: View {
         let plain = out || shownLived != nil || rolling.contains(k)
         let rough = tk(i, \.whenRough), mode = tk(i, \.mode), purpose = tk(i, \.purpose)
         VStack(alignment: .leading, spacing: 0) {
+            // A VISIT'S NAME (10 Dec): with two or more, each opens with its number and its × (the second visit was a
+            // second When under the first's Why, nothing to say a new one began, and its × beside the date pushed the
+            // date out of the controls' column)
+            // (as a drawer: inserted bare, the heading stood over When for six frames while its space opened)
+            drawer(n > 1) {
+                HStack(spacing: 12) {
+                    Text(gone ? Caption.blank("Visit \(i + 1)", "\u{2002}") : "Visit \(i + 1)")
+                        .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .contentTransition(.identity)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    xCircle("visit \(i + 1)") { removeTrip(k) }
+                        .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
+                        .padding(.trailing, -8)
+                }
+                .frame(minHeight: 44).edgeRow()
+            }
             HStack(spacing: 12) {
                 Text(gone ? Caption.blank("When", "\u{2002}") : "When").font(.body).foregroundStyle(Palette.ink)
                     .contentTransition(.identity)
@@ -500,11 +517,6 @@ struct DetailsSheet: View {
                 .accessibilityValue(v.isEmpty ? "Not set" : v)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Opens the calendar")
-                if n > 1 {
-                    xCircle("visit \(i + 1)") { removeTrip(k) }
-                        .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
-                        .transition(.identity)
-                }
             }
             .frame(minHeight: 52).edgeRow()
             // THE CALENDAR OPENS AS A DRAWER (21 Nov): it stood whole at once over How long, How and Why while
