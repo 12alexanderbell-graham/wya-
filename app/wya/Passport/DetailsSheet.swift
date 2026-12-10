@@ -608,6 +608,9 @@ struct DetailsSheet: View {
                 .frame(minHeight: 36)
                 .glassEffect(gone || calOpen == i ? .identity : Glass.see, in: .capsule)
                 .background { Capsule().fill(Palette.ink).opacity(calOpen == i && !gone ? 1 : 0) }
+                // (the black in one frame, words and all: it faded over the calendar's 0.26 s, the date white on clear
+                // glass for two frames and grey on grey after, film 213)
+                .transaction(value: calOpen) { $0.animation = nil }
                 .frame(minHeight: 44).edgeRow()
                 .contentShape(Rectangle())
                 .onTapGesture { guard !plain else { return }; Feel.tap(); typing = nil; toggleCal(i) }
