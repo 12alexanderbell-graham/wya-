@@ -518,6 +518,11 @@ struct DetailsSheet: View {
     @State private var roughSwap = false
     /// the same for Lived here's pair
     @State private var livedSwap = false
+    /// I STILL LIVE HERE's swap (flipNow): what the last time's moving out shows, its words blanked, Add time's drawer
+    @State private var nowShown: Bool?
+    @State private var nowBlank = false
+    @State private var nowRows: Bool?
+    @State private var nowJob = 0
     /// Lived here's pick as the view holds it (the shared state's copy is for the write); held only there, the drawers
     /// swapped in one frame, never sliding (film 75)
     @State private var livedPick: Bool?
@@ -973,6 +978,12 @@ struct DetailsSheet: View {
                 let last = i == t.count - 1
                 let gone = blockOut || arriving.contains(k) || leaving.contains(k)
                 let plain = blockOut || shownLived != nil || rolling.contains(k)
+                // the last time's moving out as I still live here turns: what it showed until its words have rolled out
+                let cellNow = (nowShown ?? now) && last
+                let toGone = gone || (last && nowBlank)
+                // (the first time's × comes and goes with the second time, about its own centre: it stood whole in
+                // one frame as the second time's space began to open, film 231)
+                let xGone = gone || (t.count == 2 && t.contains { arriving.contains($0.0) || leaving.contains($0.0) })
                 // (the months in columns of one width, 10 Dec 06:50: two columns sharing what the length left
                 // moved Now 74 pt left the moment a month was typed and the length came; the length takes the rest)
                 HStack(spacing: 12) {
@@ -991,12 +1002,12 @@ struct DetailsSheet: View {
                     .padding(.horizontal, 12)
                     .background { Color.clear.frame(height: 36).glassEffect(gone ? .identity : Glass.see, in: .capsule) }
                     Group {
-                    if now && last {
-                        Text(gone ? Caption.blank("Now", "\u{2002}") : "Now").font(.body).foregroundStyle(Palette.ink)
-                            .contentTransition(rollT(gone))
+                    if cellNow {
+                        Text(toGone ? Caption.blank("Now", "\u{2002}") : "Now").font(.body).foregroundStyle(Palette.ink)
+                            .contentTransition(rollT(toGone))
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).edgeRow()
                     } else if plain {
-                        monthWords(stay.to, empty: "Moved out", gone: gone)
+                        monthWords(stay.to, empty: "Moved out", gone: toGone)
                     } else {
                         MonthField(empty: "Moved out", value: stay.to, focus: $typing, id: "out\(i)", notBefore: stay.from) { v in
                             var x = livedTimes; guard i < x.count else { return }; x[i].to = v; setLived(x)
@@ -1005,32 +1016,30 @@ struct DetailsSheet: View {
                     }
                     .frame(width: monthColumn, alignment: .center)
                     .padding(.horizontal, 12)
-                    .background { Color.clear.frame(height: 36).glassEffect(gone || (now && last) ? .identity : Glass.see, in: .capsule) }
+                    .background { Color.clear.frame(height: 36).glassEffect(toGone || cellNow ? .identity : Glass.see, in: .capsule) }
                     Spacer(minLength: 0)
-                    if let len = Self.length(stay.from, now && last ? nil : stay.to, toNow: now && last) {
+                    if let len = Self.length(stay.from, cellNow ? nil : stay.to, toNow: cellNow) {
                         // (on one line always, 10 Dec 07:00: beside a × it broke as over and
                         // made its row taller than the rest; where the words do not fit)
                         ViewThatFits(in: .horizontal) {
                             ForEach([len, Self.shortLength(len)], id: \.self) { w in
-                                Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
-                                    .lineLimit(1).fixedSize().contentTransition(rollT(gone))
+                                Text(toGone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
+                                    .lineLimit(1).fixedSize().contentTransition(rollT(toGone))
                             }
                         }
                     }
                     if t.count > 1 {
                         xCircle("lived time \(i + 1)") { removeLived(i) }
-                            .scaleEffect(gone ? 0.001 : 1)
+                            .scaleEffect(xGone ? 0.001 : 1)
                             // the first row's × comes and goes with the second row: about its own centre, never a fade
                             .transition(.identity)
                     }
                 }
             }
-            band("I still live here", on: now, blank: blockOut) {
-                Feel.tap()
-                s.d.livesNow = now ? nil : true
-                if !now { var x = livedTimes; x[x.count - 1].to = ""; setLived(x) }
-            }
-            if !now {
+            band("I still live here", on: now, blank: blockOut) { flipNow(now) }
+            // (Add time shuts as Moved out rolls away, and opens as it rolls back: it went and came in one frame, Why
+            // jumping a row)
+            drawer(!(nowRows ?? now)) {
                 // (its plus on glass, as Add a visit's: the bare words read as a label, 10 Dec)
                 row("Add time", blank: blockOut) {
                     Icon5(key: "plus", ink: Palette.ink, size: 15).frame(width: 36, height: 36)
@@ -1386,6 +1395,39 @@ struct DetailsSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
             withAnimation(.smooth(duration: 0.26)) { _ = arriving.remove(k) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = rolling.remove(k) }
+        }
+    }
+    /// I STILL LIVE HERE TAPPED (film 231: the band, Moved out's capsule turned to "Now", Add time and the rows under
+    /// it all changed in one frame): the band black or clear in one frame (the fill rule); the last time's moving out
+    /// rolls out, with Add time shutting when turning on; then the other rolls in, with Add time opening when off
+    private func flipNow(_ was: Bool) {
+        Feel.tap()
+        typing = nil
+        let k = Self.key(livedIDs, livedTimes.count - 1, "lived")
+        nowJob &+= 1
+        let job = nowJob
+        if Motion.reduce {
+            s.d.livesNow = was ? nil : true
+            if !was { var x = livedTimes; x[x.count - 1].to = ""; setLived(x) }
+            return
+        }
+        rolling.insert(k)
+        nowShown = was; nowRows = was
+        s.d.livesNow = was ? nil : true
+        DispatchQueue.main.async {
+            guard job == nowJob else { return }
+            withAnimation(Motion.quick) { nowBlank = true; if !was { nowRows = true } }
+        }
+        // (once rolled out whole: Motion.quick is 0.26 s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard job == nowJob else { return }
+            if !was { var x = livedTimes; x[x.count - 1].to = ""; setLived(x) }
+            nowShown = nil
+            DispatchQueue.main.async {
+                guard job == nowJob else { return }
+                withAnimation(Motion.quick) { nowBlank = false; nowRows = nil }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if job == nowJob { rolling.remove(k) } }
+            }
         }
     }
     private func addLived() {
