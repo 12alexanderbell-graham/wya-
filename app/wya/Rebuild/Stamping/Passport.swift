@@ -1,4 +1,5 @@
 import SwiftUI
+import LinkPresentation
 
 /// YOUR PASSPORT (rebuild, page 1: REBUILD/04-STAMPING-DESIGN.md). One object: it comes out of the tools circle, where
 /// it is kept, when you touch a country, opens on the page where that country's stamp is (or will go), and stays open
@@ -415,10 +416,11 @@ final class Passport {
                 }
             },
             // (10 Dec: Share and the Stamped list had no way in a person could reach since the rebuild)
+            // SHARE SENDS THE STAMP (10 Dec 11:50: it sent the word France and a wya:// link only the app opens, under a
+            // blank icon): the stamp as it is in the book, on its page's white, its place's name as the title
             StampMenuItem(title: "Share") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) {
-                    var items: [Any] = [name]
-                    if let u = URL(string: "wya://country/\(sid)") { items.append(u) }
+                    let items: [Any] = StampArt.image(sid).map { [StampShare(Self.onPaper($0), name: name)] } ?? [name]
                     let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
                     let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
                     var top = root
@@ -438,6 +440,17 @@ final class Passport {
                 Task { await MarkStore.shared.unstamp(key, name: name) }
             },
         ]
+    }
+
+    /// a stamp on its page's white, a quarter of its long side round it, at the art's own 3x
+    static func onPaper(_ art: UIImage) -> UIImage {
+        let pad = max(art.size.width, art.size.height) / 4
+        let size = CGSize(width: art.size.width + pad * 2, height: art.size.height + pad * 2)
+        let f = UIGraphicsImageRendererFormat(); f.scale = art.scale; f.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: f).image { _ in
+            UIColor.white.setFill(); UIRectFill(CGRect(origin: .zero, size: size))
+            art.draw(in: CGRect(x: pad, y: pad, width: art.size.width, height: art.size.height))
+        }
     }
 
     /// how long Apple's menu takes to go after a row is chosen (its fade, measured at 60 fps: 0.1 to 0.2 s)
@@ -809,4 +822,20 @@ final class Passport {
 
     /// the simulator's slow motion for frame checks (1 = real speed)
     static var slow: Double = 1
+}
+
+/// the stamp handed to the share sheet: the picture, and its place's name and picture over the sheet (a bare picture
+/// is titled "Image" there)
+final class StampShare: NSObject, UIActivityItemSource {
+    let image: UIImage, name: String
+    init(_ image: UIImage, name: String) { self.image = image; self.name = name }
+    func activityViewControllerPlaceholderItem(_ c: UIActivityViewController) -> Any { image }
+    func activityViewController(_ c: UIActivityViewController, itemForActivityType t: UIActivity.ActivityType?) -> Any? { image }
+    func activityViewController(_ c: UIActivityViewController, subjectForActivityType t: UIActivity.ActivityType?) -> String { name }
+    func activityViewControllerLinkMetadata(_ c: UIActivityViewController) -> LPLinkMetadata? {
+        let m = LPLinkMetadata()
+        m.title = name
+        m.imageProvider = NSItemProvider(object: image)
+        return m
+    }
 }
