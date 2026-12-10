@@ -76,6 +76,8 @@ struct VerifySheet: View {
     @State private var historyPicking = false
     /// THE PROOF ON THE CONSENT LINE (spec A4.16, 10 Dec): the photo itself (Photo, Camera) as the row picture, and
     /// History's day after the place's name
+    /// the ways still reading: their waiting words come only after 0.3 s, so a quick answer never flashes them (film 70)
+    @State private var busy: Set<String> = []
     @State private var proofImage: UIImage?
     @State private var proofDay: String?
     @State private var historyWord: String?
@@ -367,7 +369,12 @@ struct VerifySheet: View {
         guard !s.finding else { return }
         Feel.tap()
         s.finding = true
-        s.hereWord = "Finding you"
+        // (the waiting words only when the answer is slow: a fix the phone already holds came back in one frame and
+        // the waiting words flashed for 25 ms, film 70)
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if s.finding { s.hereWord = "Finding you" }
+        }
         Task {
             let r = await locator.once()
             s.finding = false
@@ -377,33 +384,19 @@ struct VerifySheet: View {
             case .none:
                 s.hereWord = "Can’t find you"
             case .some(let c):
-                guard let w = map.world, let i = s.place else { return }
-                let p = EqualEarth.project(lon: c.longitude, lat: c.latitude)
-                // a region is verified by its own shape (4.5), on the region map it is from
-                if let key = s.key, key.kind == .region, let sc = map.regionScene {
-                    let u = sc.unit(at: p)
-                    if let u, sc.unitIDs[u] == key.id {
-                        s.hereWord = nil
-                        s.consent = "here"
-                        Feel.land(speed: 0)
-                    } else {
-                        Feel.refuse()
-                        s.hereWord = "You’re in \(u.map { sc.unitNames[$0] } ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")"
-                        try? await Task.sleep(for: .seconds(2.5))
-                        if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
-                    }
-                    return
-                }
-                let at = w.place(at: p)
-                if at == i {
+                // (one test for every way: Location used its own copy of it, so a town was tested as its country)
+                switch inside(EqualEarth.project(lon: c.longitude, lat: c.latitude)) {
+                case .yes:
                     s.hereWord = nil
                     s.consent = "here"
                     Feel.land(speed: 0)
-                } else {
+                case .no(let w):
                     Feel.refuse()
-                    s.hereWord = "You’re in \(at.map { w.places[$0].n } ?? "the sea")"
+                    s.hereWord = "You’re in \(w)"
                     try? await Task.sleep(for: .seconds(2.5))
                     if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
+                case .unknown:
+                    s.hereWord = nil
                 }
             }
         }
@@ -412,8 +405,11 @@ struct VerifySheet: View {
     /// A PHOTO'S PLACE: read from the photo's own file (its GPS), tested as Location's is; inside, the consent line; a
     /// photo with no place, or one taken elsewhere, says so in the row for 2.5 s
     private func photo(_ it: PhotosPickerItem) {
-        photoWord = "Reading the photo"
+        photoWord = nil
+        busy.insert("photo")
+        Task { try? await Task.sleep(for: .milliseconds(300)); if busy.contains("photo"), photoWord == nil { photoWord = "Reading the photo" } }
         Task {
+            defer { busy.remove("photo") }
             let d = try? await it.loadTransferable(type: Data.self)
             let sample = d.flatMap { PhotosReader.sample(imageData: $0) }
             guard let sample else { await say("No place in photo"); return }
@@ -436,8 +432,11 @@ struct VerifySheet: View {
     /// YOUR HISTORY: the files read off the main thread (the four shapes Upload reads); their points, a tenth of a
     /// degree apart at most, tested inside the stamp's place; one inside is enough for the consent line
     private func history(_ urls: [URL]) {
-        historyWord = "Reading your history"
+        historyWord = nil
+        busy.insert("history")
+        Task { try? await Task.sleep(for: .milliseconds(300)); if busy.contains("history"), historyWord == nil { historyWord = "Reading your history" } }
         Task {
+            defer { busy.remove("history") }
             let points: [(Double, Double, Date)]? = await Task.detached(priority: .userInitiated) {
                 var any = false
                 var seen = Set<Int64>(), out: [(Double, Double, Date)] = []
@@ -511,8 +510,11 @@ struct VerifySheet: View {
     /// CAMERA: the photo is taken; where you are now is what proves it (the photo itself carries no place from
     /// Apple's camera here), tested as Location's is
     private func cameraTaken(_ d: Data) {
-        cameraWord = "Finding you"
+        cameraWord = nil
+        busy.insert("camera")
+        Task { try? await Task.sleep(for: .milliseconds(300)); if busy.contains("camera"), cameraWord == nil { cameraWord = "Finding you" } }
         Task {
+            defer { busy.remove("camera") }
             switch await locator.once() {
             case .denied: await sayCamera("Allow in Settings")
             case .none: await sayCamera("Can’t find you")
@@ -530,10 +532,13 @@ struct VerifySheet: View {
     }
     /// TICKET: its words read on the phone; the place's own name or one of its towns in them
     private func ticket(_ u: URL) {
-        ticketWord = "Reading the ticket"
+        ticketWord = nil
+        busy.insert("ticket")
+        Task { try? await Task.sleep(for: .milliseconds(300)); if busy.contains("ticket"), ticketWord == nil { ticketWord = "Reading the ticket" } }
         let name = s.name
         let cc = s.key?.kind == .country ? s.key?.id.lowercased() : nil
         Task {
+            defer { busy.remove("ticket") }
             let text = await Task.detached(priority: .userInitiated) { TicketReader.text(u) }.value
             guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("No words on it"); return }
             var names = [name]
@@ -577,8 +582,33 @@ struct VerifySheet: View {
             if let u, sc.unitIDs[u] == key.id { return .yes }
             return .no(u.map { sc.unitNames[$0] } ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")
         }
+        // A TOWN within 30 km of its point, A THING within 20 km (12 for a small one: a building, a stay, a station, a
+        // spot) (4.5's rule; 10 Dec: both were tested as their whole country, so Lyon passed from Lille). Missed, the
+        // words name the town nearest where you are. Towns not read yet: the country's test, as before.
+        if let key = s.key, key.kind == .town || key.kind == .thing {
+            let here = EqualEarth.unproject(SIMD2(Double(p.x), Double(p.y)))
+            var centre: (lat: Double, lon: Double, km: Double)?
+            if key.kind == .town, let h = TownIndex.shared.hit(key.id) { centre = (h.lat, h.lon, 30) }
+            if key.kind == .thing, let t = ThingStore.shared.thing(key.id)?.thing {
+                let q = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
+                let small = ["landmark", "stay", "station", "spot"].contains(t.kindName)
+                centre = (q.lat, q.lon, small ? 12 : 20)
+            }
+            if let c = centre {
+                if Self.km(here.lat, here.lon, c.lat, c.lon) <= c.km { return .yes }
+                let near = TownIndex.shared.nearest(lat: here.lat, lon: here.lon, km: 30)?.name
+                return .no(near ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")
+            }
+        }
         let at = w.place(at: p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")
+    }
+    /// the great-circle distance in km
+    static func km(_ la1: Double, _ lo1: Double, _ la2: Double, _ lo2: Double) -> Double {
+        let r = Double.pi / 180
+        let a = sin((la2 - la1) * r / 2), b = sin((lo2 - lo1) * r / 2)
+        let h = a * a + cos(la1 * r) * cos(la2 * r) * b * b
+        return 2 * 6371 * asin(min(1, sqrt(h)))
     }
 
     /// sent: kept as Waiting to send until there is a server to send it to (one undo step)

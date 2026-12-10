@@ -1383,6 +1383,25 @@ final class TestDriver {
                     if a == "off" { BookState.shared.close(); break }
                     if let n = Int(a) { BookState.shared.page = max(0, n - 1) }
                     BookState.shared.toggle()
+                // verifytown lyon @fr: that town stamped (as its hold menu's Stamp), or if stamped its Verify opened (as its Verify)
+                case "verifytown":
+                    TownIndex.shared.load()
+                    for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
+                    let words = p.dropFirst().filter { !$0.hasPrefix("@") }, inCC = p.first { $0.hasPrefix("@") }.map { String($0.dropFirst()).lowercased() }
+                    if let m = map, let w = m.world, let water,
+                       let t = TownIndex.shared.hits(words.joined(separator: " "), open: inCC).first(where: { inCC == nil || $0.file.lowercased() == inCC }),
+                       let place = w.placeIndex[t.file] {
+                        let key = PlaceKey(.town, t.id)
+                        // (not stamped: stamped only, as its menu's Stamp; run again to open its Verify, as a person would
+                        // after the first town's moment)
+                        if !MarkStore.shared.state(key).stamped {
+                            await TownStamps.stamp(key, name: t.name, cc: t.file, source: .hand, place: place, at: EqualEarth.project(lon: t.lon, lat: t.lat))
+                            break
+                        }
+                        RegionCardState.shared.open(key, name: t.name, parents: w.places[place].n, place: place, map: m)
+                        try? await Task.sleep(for: .milliseconds(450))
+                        VerifyState.shared.open(key, name: t.name, place: place, water: water)
+                    }
                 case "verify":
                     if let m = map, let w = m.world, let i = CardState.shared.place, let water {
                         CardState.shared.heldTop = water.form().top
