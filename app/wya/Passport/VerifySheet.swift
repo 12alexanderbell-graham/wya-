@@ -243,15 +243,14 @@ struct VerifySheet: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Palette.white : Palette.ink)
                 .contentTransition(.numericText(value: out ? 0 : 1))
-                // a new word swaps in place: when it changes with the consent line (Reading the photo to Photo as the
-                // line opens), the line's animation carried the text's width and the word slid 8 pt to centre (10 Dec film)
-                .transaction(value: s.hereWord) { $0.animation = nil }
-                .transaction(value: photoWord) { $0.animation = nil }
-                .transaction(value: historyWord) { $0.animation = nil }
-                .transaction(value: cameraWord) { $0.animation = nil }
-                .transaction(value: ticketWord) { $0.animation = nil }
             }
-                .transaction(value: word) { $0.animation = nil }
+                // A NEW WORD ROLLS IN PLACE, as every word in Details (film 234: Camera stood as No camera in one
+                // frame). It swapped with no animation on 10 Dec, when the word changed as the consent line moved and
+                // the line's animation slid it 8 pt to centre; a line open now shuts before another way answers
+                .transaction(value: word) { $0.animation = Motion.reduce ? nil : Motion.quick }
+                // (white or ink with the black, in its frame: the sheet's line animation faded the words' colour over
+                // it, so the chosen one stood black with no word for 2-4 frames, film 233)
+                .transaction(value: on) { $0.animation = nil }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
@@ -490,6 +489,14 @@ struct VerifySheet: View {
         return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
     private func tapWay(_ id: String) {
+        // ONE AFTER THE OTHER (film 233): with a line open, another way swapped it in place in one frame (Send to
+        // verify France for Review's field, and back); now the open line shuts up under the sheet's top first, then
+        // the next way opens its own
+        guard s.consent != nil, !Motion.reduce else { runWay(id); return }
+        s.consent = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { runWay(id) }
+    }
+    private func runWay(_ id: String) {
                     s.consent = nil
                     proofImage = nil; proofDay = nil
                     if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
