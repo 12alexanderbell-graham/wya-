@@ -82,6 +82,13 @@ final class DetailsState {
                 wish = false
             } else if let x = await MarkStore.shared.wishDetails(key) {
                 wd = x.details; want = x.want
+                // ONE NOTES FIELD, as a stamped place's (10 Dec: three note fields for one kind of thing were one too many):
+                // what you'd do there is joined into the note, a blank line between, nothing lost; kept once written
+                if let why = wd.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
+                    let note = wd.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    wd.note = note.isEmpty ? why : why + "\n\n" + note
+                }
+                wd.why = nil
                 wishStart = (wd, want)
                 wish = true
             } else { Feel.refuse(); return }
@@ -120,7 +127,11 @@ final class DetailsState {
             self.key = nil
             wishStart = nil
             water.closeDetails(rolled: rolled)
-            if changed { Task { await MarkStore.shared.setWishDetails(key, name: n, details: w, want: k) } }
+            // (a wish's Details said nothing either: the book's capsule says Saved, as a stamped place's does, film 272)
+            if changed { Task {
+                let kept = await MarkStore.shared.setWishDetails(key, name: n, details: w, want: k)
+                if kept, Passport.shared.isOpen { Passport.shared.showSaved(key) }
+            } }
             return
         }
         var dd = d
@@ -455,7 +466,13 @@ struct DetailsSheet: View {
         }
         .onChange(of: 1 + (s.d.trips?.count ?? 0), initial: true) { _, n in tripIDs = Self.synced(tripIDs, n) }
         .task(id: s.key) { await loadRegions() }
-        .onChange(of: s.key) { livedPick = nil; raisedForTyping = false }
+        .onChange(of: s.key) { _, k in
+            livedPick = nil; raisedForTyping = false
+            // THE KEYBOARD GOES WITH DETAILS (Done or a map tap while typing, film 268): it stood over the book for
+            // 0.6 s after the water had gone and then vanished in one frame, the field it served taken away with the
+            // rows; now it is sent down as Details starts going, so the two go down together (quietly: no water stop)
+            if k == nil, typing != nil { quietBlur = true; typing = nil }
+        }
         .onAppear { Self.test = { driver($0) } }
         .onChange(of: s.d.places?.count ?? 0, initial: true) { _, n in placeIDs = Self.synced(placeIDs, n) }
     }
@@ -467,7 +484,9 @@ struct DetailsSheet: View {
     private var wishBlock: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 0) {
-                row("How badly") { wishStars }
+                // THE STARS ACROSS THE WHOLE ROW, no word, as Rating's (10 Dec: small stars at the row's right end were
+                // hard to see and needed no word): 24 pt after "How badly" at the row's right end, the same fault on a wish
+                wishStars
                 choiceWords("When", [("someday", "Someday"), ("soon", "Sometime soon"), ("next", "Next trip")],
                             chosen: s.wd.prio) { s.wd.prio = $0 }
                 // the time in your words (40), empty as a visit's Rough line (10 Dec: it said When again
@@ -475,9 +494,8 @@ struct DetailsSheet: View {
                 wishField("In words", id: "wishWhen", max: 40, \.when)
             }
             .padding(.bottom, -4)
-            section("Notes") {
-                wishField("What you’d do there", id: "why", max: 600, lines: true, \.why)
-                wishField("Anything else", id: "wishNote", max: 600, lines: true, \.note)
+            section("Notes", box: true) {
+                wishField("Anything to remember", id: "wishNote", max: 2000, lines: true, \.note)
             }
         }
     }
@@ -486,16 +504,17 @@ struct DetailsSheet: View {
         HStack(spacing: 0) {
             ForEach(1 ... 5, id: \.self) { n in
                 RatingStar(on: n <= s.want)
-                    .frame(width: 24, height: 24)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: Self.starSize, height: Self.starSize)
+                    .frame(height: 64)
+                    .contentShape(Rectangle().inset(by: -16))
                     .onTapGesture {
                         if n == s.want && n == 1 { Feel.refuse(); return }
                         Feel.tap(); s.want = n == s.want ? 1 : n
                     }
+                if n < 5 { Spacer(minLength: 8) }
             }
         }
-        .padding(.trailing, -8)
+        .edgeRow()
         .accessibilityElement()
         .accessibilityLabel("How badly")
         .accessibilityValue("\(s.want) of 5")

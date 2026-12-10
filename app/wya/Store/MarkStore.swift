@@ -259,12 +259,14 @@ final class MarkStore {
         guard let d = try? await store.wishDetailsOf(key, account: acc) else { return nil }
         return (WishDetails(json: d.details), d.want)
     }
-    func setWishDetails(_ key: PlaceKey, name: String, details: WishDetails, want: Int) async {
+    @discardableResult
+    func setWishDetails(_ key: PlaceKey, name: String, details: WishDetails, want: Int) async -> Bool {
         unsavedWish[key] = nil
         let ok = await keep("wish \(key)", words: "\(label(key, name)) details") { store, acc in
             try await store.setWishDetails(key, account: acc, details: details.json, want: want)
         }
         if !ok { unsavedWish[key] = (details, want) }
+        return ok
     }
 
     /// the passport's order of stamped countries (oldest first), read fresh from the store
