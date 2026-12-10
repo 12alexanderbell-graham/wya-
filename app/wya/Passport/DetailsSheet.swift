@@ -206,7 +206,7 @@ struct DetailsSheet: View {
         // whole rows only at rest (0.7): the visible height ends in the gap between two rows, the soft edge over that
         // gap, and a scroll stops where the bottom lands in a gap (the top passes under the water's soft edge, 4.4.2)
         let wide = water.stop == .full
-        // BELOW FULL THE ROWS RUN DOWN TO THE TABS (10 Dec, ):
+        // BELOW FULL THE ROWS RUN DOWN TO THE TABS (10 Dec):
         // cut to whole rows, the sheet under the passport ended after How with 180 pt of empty water under it and
         // nothing to say 13 more parts were below. Now the rows fill the water and the last one goes under a soft
         // edge, as Apple's own half sheets show there is more; a drag up takes the water to full, where they scroll
@@ -225,8 +225,8 @@ struct DetailsSheet: View {
                     if s.wish {
                         wishBlock
                     } else {
-                        // YOUR VISITS ALWAYS, AND LIVED HERE AS ITS OWN PART UNDER THEM (19 Nov:
-                        // pressing it did too little): Lived here was a black band that swapped the visits
+                        // YOUR VISITS ALWAYS, AND LIVED HERE AS ITS OWN PART UNDER THEM (19 Nov: pressing it did too little):
+                        // Lived here was a black band that swapped the visits
                         // out for the moved in / moved out rows, so saying you lived somewhere hid every trip there,
                         // and the sheet opened on that band. Now the visits stay; Lived here is a row with its plus
                         // (as Add a visit) that opens its own part, which its × closes (the dates are kept)
@@ -416,6 +416,11 @@ struct DetailsSheet: View {
 
     /// the visit whose calendar is open under its When row
     @State private var calOpen: Int?
+    /// EXACT / ROUGH (4.4.3's pair, per visit): Rough picked in the open drawer (nil: as the visit is, Rough when it has
+    /// words and no days)
+    @State private var roughPick: Bool?
+    /// the pair's swap under way: the part going has closed and the one coming has not opened yet
+    @State private var roughSwap = false
     /// the rows' own scroll view, for the water under them (RowsScrollBand)
     @State private var rowsScroll = RowsScroll()
     @State private var settleJob = 0
@@ -458,10 +463,10 @@ struct DetailsSheet: View {
         let plain = out || shownLived != nil || rolling.contains(k)
         let rough = tk(i, \.whenRough), mode = tk(i, \.mode), purpose = tk(i, \.purpose)
         VStack(alignment: .leading, spacing: 0) {
-            // A VISIT'S NAME (10 Dec): with two or more, each opens with its number and its × (the second visit was a
+            // A VISIT'S NAME (10 Dec): with two or more, each opens with Visit 2 and its × (the second visit was a
             // second When under the first's Why, nothing to say a new one began, and its × beside the date pushed the
             // date out of the controls' column)
-            // (as a drawer: inserted bare, the heading stood over When for six frames while its space opened)
+            // (as a drawer: inserted bare, Visit 1 stood over When for six frames while its space opened)
             drawer(n > 1) {
                 HStack(spacing: 12) {
                     Text(gone ? Caption.blank("Visit \(i + 1)", "\u{2002}") : "Visit \(i + 1)")
@@ -524,32 +529,63 @@ struct DetailsSheet: View {
             // month is uncovered from the top as the rows below move; shutting, it slides up under the edge
             VStack(alignment: .leading, spacing: 0) {
                 if calOpen == i, !plain {
+                    // EXACT | ROUGH (4.4.3, 31 Jul / 3 Aug): which time the visit has, a pair over the drawer; Exact
+                    // its days on our calendar, Rough one line in words (40 letters). One time a visit:
+                    // a day picked clears the words, words written clear the days. (10 Dec: the words sat under the
+                    // month as , the pair not there at all)
+                    let from = tk(i, \.from), to = tk(i, \.to)
+                    let roughOn = roughPick ?? (s.d[keyPath: from] == nil && !(s.d[keyPath: rough] ?? "").isEmpty)
                     VStack(alignment: .leading, spacing: 0) {
-                        VisitCalendar(from: Binding(get: { s.d[keyPath: tk(i, \.from)] }, set: { s.d[keyPath: tk(i, \.from)] = $0 }),
-                                      to: Binding(get: { s.d[keyPath: tk(i, \.to)] }, set: { s.d[keyPath: tk(i, \.to)] = $0 }))
-                        HStack(spacing: 12) {
-                            Text("In words").font(.body).foregroundStyle(Palette.ink).frame(minHeight: 44)
-                            Spacer(minLength: 8)
-                            // when the days aren't known: the time in words (40 characters); the empty field says only Add
-                            // (10 Dec: on a glass capsule as When's date beside it, the capsule as wide as its words; a bare
-                            // grey word at the row's end did not read as a place to type)
-                            let rv = s.d[keyPath: rough] ?? ""
-                            // (room for one more letter, a W: filmed typing, each letter scrolled the words inside the
-                            // field for a frame before the capsule grew; the left padding gives that room back)
-                            Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
-                                .fixedSize()
-                                .overlay { field("Add", id: "rough\(i)", max: 40, trailing: true, rough) }
-                                .padding(.leading, rv.isEmpty ? 16 : 4)
-                                .padding(.trailing, 16)
-                                .background { Color.clear.frame(height: 36).glassEffect(Glass.see, in: .capsule) }
+                        chips([("exact", "Exact"), ("rough", "Rough")], chosen: roughOn ? "rough" : "exact") { id in
+                            // ONE AFTER THE OTHER: the part going closes, then the other opens (both at once, the month
+                            // slid up over the new In words row for two frames, film 73); the black moves at once
+                            let to = id == "rough"
+                            typing = nil
+                            guard to != roughOn else { if to { typing = "rough\(i)" }; return }
+                            withAnimation(Motion.quick) { roughPick = to; roughSwap = true }
+                            // (after the close's 0.26 s whole: at 0.24 the month's top line was still in for a frame)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                withAnimation(Motion.quick) { roughSwap = false }
+                                // (focused once its field is in: at once, it took the keyboard only some of the time)
+                                if to { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = "rough\(i)" } }
+                            }
                         }
-                        .frame(minHeight: 52).edgeRow()
-                        if s.d[keyPath: tk(i, \.from)] != nil {
-                            row("Clear the days", blank: false) { EmptyView() }
-                                .contentShape(Rectangle())
-                                .onTapGesture { Feel.tap(); s.d[keyPath: tk(i, \.from)] = nil; s.d[keyPath: tk(i, \.to)] = nil }
-                                .accessibilityAddTraits(.isButton)
+                        .padding(.bottom, 8)
+                        drawer(!roughOn && !roughSwap) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                VisitCalendar(from: Binding(get: { s.d[keyPath: from] }, set: { s.d[keyPath: from] = $0 }),
+                                              to: Binding(get: { s.d[keyPath: to] }, set: { s.d[keyPath: to] = $0 }))
+                                if s.d[keyPath: from] != nil {
+                                    row("Clear the days", blank: false) { EmptyView() }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { Feel.tap(); s.d[keyPath: from] = nil; s.d[keyPath: to] = nil }
+                                        .accessibilityAddTraits(.isButton)
+                                }
+                            }
                         }
+                        drawer(roughOn && !roughSwap) {
+                            HStack(spacing: 12) {
+                                Text("In words").font(.body).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                                Spacer(minLength: 8)
+                                // the time in words (40 characters); the empty field says only Add
+                                // (10 Dec: on a glass capsule as When's date beside it, the capsule as wide as its words; a bare
+                                // grey word at the row's end did not read as a place to type)
+                                let rv = s.d[keyPath: rough] ?? ""
+                                // (room for one more letter, a W: filmed typing, each letter scrolled the words inside the
+                                // field for a frame before the capsule grew; the left padding gives that room back)
+                                Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
+                                    .fixedSize()
+                                    .overlay { field("Add", id: "rough\(i)", max: 40, trailing: true, rough) }
+                                    .padding(.leading, rv.isEmpty ? 16 : 4)
+                                    .padding(.trailing, 16)
+                                    .background { Color.clear.frame(height: 36).glassEffect(Glass.see, in: .capsule) }
+                            }
+                            .frame(minHeight: 52).edgeRow()
+                        }
+                    }
+                    .onChange(of: s.d[keyPath: from]) { _, v in if v != nil, s.d[keyPath: rough] != nil { s.d[keyPath: rough] = nil } }
+                    .onChange(of: s.d[keyPath: rough]) { _, v in
+                        if let v, !v.isEmpty, s.d[keyPath: from] != nil { s.d[keyPath: from] = nil; s.d[keyPath: to] = nil }
                     }
                     .padding(.bottom, 8)
                     .transition(.asymmetric(insertion: .identity,
@@ -570,7 +606,7 @@ struct DetailsSheet: View {
                 if plain { fieldWords("How", s.d[keyPath: tk(i, \.modeOther)], gone: gone) }
                 else { field("How", id: "modeOther\(i)", max: 60, tk(i, \.modeOther)) }
             }
-            // (WhyTrip: the row asks why you went, after When and How)
+            // (Why, not the old field's name Trip: the row asks why you went, after When and How)
             choice("Why", Self.purposes, chosen: s.d[keyPath: purpose], blank: gone) { s.d[keyPath: purpose] = $0 }
             }
             if !aThing {
@@ -620,7 +656,7 @@ struct DetailsSheet: View {
     }
     private func toggleCal(_ i: Int) {
         let opening = calOpen != i
-        withAnimation(Motion.quick) { calOpen = opening ? i : nil }
+        withAnimation(Motion.quick) { calOpen = opening ? i : nil; roughPick = nil; roughSwap = false }
         if opening, water.stop != .full { water.go(.full) }
     }
     /// Lived here tapped: Lived changes now (the band in one frame); the blocks swap in three steps of 0.26 s
@@ -788,7 +824,7 @@ struct DetailsSheet: View {
                     Spacer(minLength: 0)
                     if let len = Self.length(stay.from, now && last ? nil : stay.to, toNow: now && last) {
                         // (on one line always, 10 Dec 07:00: beside a × it broke as over and
-                        // made its row taller than the rest; where the words do not fit, )
+                        // made its row taller than the rest; where the words do not fit)
                         ViewThatFits(in: .horizontal) {
                             ForEach([len, Self.shortLength(len)], id: \.self) { w in
                                 Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
@@ -820,7 +856,7 @@ struct DetailsSheet: View {
                     .onTapGesture { addLived() }
                     .accessibilityAddTraits(.isButton)
             }
-            // (here family is Family, not the trip's wider choice)
+            // (here family is Family, not the trip's )
             choiceWords("Why", Self.whys.map { ($0, $0 == "family" ? "Family" : Self.word($0)) }, chosen: s.d.livedWhy,
                         blank: out) {
                 s.d.livedWhy = $0
@@ -1279,8 +1315,8 @@ struct DetailsSheet: View {
                 .frame(minHeight: 44, alignment: .leading)
             // (animated: a choice that opens or shuts its field moves the rows under it, 21 Nov;
             // before, they jumped a row in one frame)
-            // (16 under the capsules: name 44 + capsules 44 + 16 = 104, two rows' height, as asked on 31 Jul for one
-            // row height or double it; 96 put every row after it off the 52 pt beat)
+            // (16 under the capsules: name 44 + capsules 44 + 16 = 104, two rows' height, 31 Jul: one row's
+            // height or twice it; 96 put every row after it off the 52 pt beat)
             chips(items, chosen: chosen, blank: blank) { id in withAnimation(Motion.quick) { set(chosen == id ? nil : id) } }
                 .padding(.bottom, 16)
         }
@@ -1355,7 +1391,7 @@ struct DetailsSheet: View {
                 guard let n else { Feel.refuse(); return }
                 Feel.tap(); s.d[keyPath: k] = n > 1 ? String(n - 1) : nil
             }
-            // (no length yet: zero days at 50%, as the stepper it is, not Add between its circles)
+            // (no length yet: 0 days at 50%, as the stepper it is, not Add between its circles)
             Text(blank ? Caption.blank("0 days", "\u{2002}") : n.map { $0 == 1 ? "1 day" : "\($0) days" } ?? "0 days")
                 .font(.body.weight(n == nil ? .regular : .semibold))
                 .foregroundStyle(Palette.ink.opacity(n == nil ? 0.5 : 1))
@@ -1429,7 +1465,7 @@ struct DetailsSheet: View {
             .frame(height: 44)
     }
     /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch
-    /// `what`: what it takes away, as VoiceOver says it (, )
+    /// `what`: what it takes away, as VoiceOver says it ()
     private func xCircle(_ what: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 12)
@@ -1499,7 +1535,7 @@ struct DetailsSheet: View {
             .replacingOccurrences(of: " months", with: " mo").replacingOccurrences(of: " month", with: " mo")
             .replacingOccurrences(of: "Under a mo", with: "Under 1 mo")
     }
-    ///  between two YYYY-MM (or to now)
+    /// between two YYYY-MM (or to now)
     static func length(_ a: String, _ b: String?, toNow: Bool) -> String? {
         func months(_ s: String) -> Int? {
             let p = s.split(separator: "-")
