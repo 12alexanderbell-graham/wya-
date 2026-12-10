@@ -2,7 +2,7 @@ import SwiftUI
 
 /// THE STAMPED LIST (Part 4.6): every country you have stamped, one list sorted by name, in the water at full under
 /// the caption (which stays). Opened and closed by the caption's number; a pull down closes it.
-/// Rows 56 pt: the square flag 28 pt (detailed), the name 17 pt, under it how often (13 pt black 50%).
+/// Rows 56 pt: the flag a 44 pt rounded square, the name 17 pt, under it how often (13 pt black 50%).
 /// A row: tap = the card from the place on the map (the water at 25%, the camera framing it first); swipe right =
 /// Details; swipe left = Unstamp; hold = Apple's menu. Black and white as Map settings and Details are.
 /// A4.19: the rows arrive each in its own place, top down, 0.025 s apart (the first 15; the rest are simply there),
@@ -392,10 +392,12 @@ struct StampedList: View {
     private func row(_ r: Row) -> some View {
         HStack(spacing: 12) {
             Group {
-                if let f = Flags.row(r.kind == .country ? r.placeID.lowercased() : r.flag.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
+                if let f = Flags.square(r.kind == .country ? r.placeID.lowercased() : r.flag.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
             }
-            .frame(width: 28, height: 21)
-            .frame(width: 28, height: 28)
+            // (10 Dec: the app's one row picture, a 44 pt rounded square as Lists' rows, ListsView.rowPicture; the 4:3
+            // flags at 28 pt were the look turned away on 26 Nov)
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .opacity(flagOut.contains(r.id) ? 1 : 0).transaction { $0.disablesAnimations = true; $0.animation = nil }
             // the words by the text roll (never scaled, never faded): a blank of the same length until they come
             let w = wordsOut.contains(r.id)
