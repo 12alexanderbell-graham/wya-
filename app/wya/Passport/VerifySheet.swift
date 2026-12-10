@@ -13,7 +13,7 @@ final class VerifyState {
     private(set) var place: Int?
     /// the stamp's proof as stored (nil: none yet)
     var proof: Verification?
-    /// what the row says now (nil: its own name)
+    /// what the Location row says now (nil: its own name)
     var hereWord: String?
     var finding = false
     /// the consent line is up for this way (4.5.2)
@@ -56,11 +56,11 @@ final class VerifyState {
 
 /// VERIFY IN THE WATER (Part 4.5): the ways to prove a stamp, chosen by you, rows of 52 pt with no title (the card's
 /// name is above). Laid out as Details and Map settings are: black and white, words on the water.
-/// As built (30 Oct): there is no server yet, so nothing can be checked by a person or by the server. 
+/// As built (30 Oct): there is no server yet, so nothing can be checked by a person or by the server.
 /// works on the phone (asked at this press only; the inside test on the stamp's real place) and a proof is kept as
-///  (the card reads ); Photo and History (26 Nov) work the same way from a photo's own
+/// (the card reads In process); Photo and History (26 Nov) work the same way from a photo's own
 /// place and from your location history file; the other three ways are in the not yet look and refuse.
-/// Remove the stamp works. Not here yet: the logo sphere while it waits (a plain for now), icons.
+/// Remove the stamp works. Not here yet: the logo sphere while it waits (plain words for now), icons.
 struct VerifySheet: View {
     let water: Water
     let map: MapController
@@ -75,15 +75,15 @@ struct VerifySheet: View {
     /// HISTORY (26 Nov): your location history file, read as Upload reads it, with a point inside the stamp's place
     @State private var historyPicking = false
     @State private var historyWord: String?
-    /// CAMERA (10 Dec, 2-3 Oct ; ): a photo taken now in Apple's camera, proved by where
+    /// CAMERA (10 Dec, the 2-3 Oct photo now): a photo taken now in Apple's camera, proved by where
     /// you are as you take it
     @State private var cameraOpen = false
     @State private var cameraWord: String?
-    /// TICKET (): a boarding pass, ticket or booking, a photo or a PDF, whose words name the place
+    /// TICKET (travel document): a boarding pass, ticket or booking, a photo or a PDF, whose words name the place
     /// or one of its towns (read on the phone)
     @State private var ticketPicking = false
     @State private var ticketWord: String?
-    /// REVIEW ( = a report to us, 29 Oct): your own words on how you were there, sent for a person to
+    /// REVIEW (a report to us, 29 Oct): your own words on how you were there, sent for a person to
     /// read
     @State private var reviewText = ""
     @FocusState private var reviewTyping: Bool
@@ -91,7 +91,7 @@ struct VerifySheet: View {
     static let allWays: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
         ("camera", "Camera"), ("documents", "Ticket"), ("other", "Review")]
-    /// the rows shown: all six work (10 Dec; Camera, Ticket and Review were )
+    /// the rows shown: all six work (10 Dec; Camera, Ticket and Review were greyed before)
     static var ways: [(id: String, name: String)] { allWays }
 
     var body: some View {
@@ -214,7 +214,9 @@ struct VerifySheet: View {
                  : id == "camera" ? (cameraWord ?? name) : id == "documents" ? (ticketWord ?? name) : name)
                 .font(.body)
                 .multilineTextAlignment(.center)
-                .lineLimit(2).minimumScaleFactor(0.8)
+                // (one line always, 10 Dec: two lines made one tile taller than its neighbour; the fixed words are
+                // short enough, a long place name after Taken in shrinks a little)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Palette.white : Palette.ink)
                 .contentTransition(.identity)
                 .padding(.horizontal, 12)
@@ -323,9 +325,9 @@ struct VerifySheet: View {
     }
 
     /// WHERE YOU ARE: location asked at this press only; inside the stamp's place: the consent line; outside: the row
-    /// rolls to for 2.5 s and back; location off: , a tap opens Settings
+    /// rolls to You're in X for 2.5 s and back; location off: Allow in Settings, a tap opens Settings
     private func here() {
-        if s.hereWord == "Allow Location in Settings" {
+        if s.hereWord == "Allow in Settings" {
             if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
             return
         }
@@ -338,13 +340,13 @@ struct VerifySheet: View {
             s.finding = false
             switch r {
             case .denied:
-                s.hereWord = "Allow Location in Settings"
+                s.hereWord = "Allow in Settings"
             case .none:
                 s.hereWord = "Can’t find you"
             case .some(let c):
                 guard let w = map.world, let i = s.place else { return }
                 let p = EqualEarth.project(lon: c.longitude, lat: c.latitude)
-                // a region is verified by its own shape (4.5: ), on the region map it is from
+                // a region is verified by its own shape (4.5), on the region map it is from
                 if let key = s.key, key.kind == .region, let sc = map.regionScene {
                     let u = sc.unit(at: p)
                     if let u, sc.unitIDs[u] == key.id {
@@ -381,7 +383,7 @@ struct VerifySheet: View {
         Task {
             let d = try? await it.loadTransferable(type: Data.self)
             let sample = d.flatMap { PhotosReader.sample(imageData: $0) }
-            guard let sample else { await say("No place in this photo"); return }
+            guard let sample else { await say("No place in photo"); return }
             switch inside(EqualEarth.project(lon: sample.lon, lat: sample.lat)) {
             case .yes:
                 photoWord = nil
@@ -415,7 +417,7 @@ struct VerifySheet: View {
                 }
                 return any ? out : nil
             }.value
-            guard let points else { await sayHistory("That file is not a location history"); return }
+            guard let points else { await sayHistory("Not a history file"); return }
             for (la, lo) in points {
                 if case .yes = inside(EqualEarth.project(lon: lo, lat: la)) {
                     historyWord = nil
@@ -447,7 +449,7 @@ struct VerifySheet: View {
                     }
                     else if id == "camera" {
                         if CameraPicker.available { Feel.tap(); cameraOpen = true }
-                        else { Feel.refuse(); Task { await sayCamera("No camera on this device") } }
+                        else { Feel.refuse(); Task { await sayCamera("No camera") } }
                     }
                     else if id == "documents" { Feel.tap(); ticketPicking = true }
                     else { Feel.tap(); reviewText = ""; s.consent = "other" }
@@ -466,7 +468,7 @@ struct VerifySheet: View {
         cameraWord = "Finding you"
         Task {
             switch await locator.once() {
-            case .denied: await sayCamera("Allow Location in Settings")
+            case .denied: await sayCamera("Allow in Settings")
             case .none: await sayCamera("Can’t find you")
             case .some(let c):
                 switch inside(EqualEarth.project(lon: c.longitude, lat: c.latitude)) {
@@ -484,7 +486,7 @@ struct VerifySheet: View {
         let cc = s.key?.kind == .country ? s.key?.id.lowercased() : nil
         Task {
             let text = await Task.detached(priority: .userInitiated) { TicketReader.text(u) }.value
-            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("No words on this ticket"); return }
+            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("No words on it"); return }
             var names = [name]
             if let cc, let towns = await TownStore.shared.towns(cc) {
                 names += towns.filter { $0.people >= 20_000 }.map(\.name)
@@ -493,7 +495,7 @@ struct VerifySheet: View {
             if found != nil {
                 ticketWord = nil; s.consent = "documents"; Feel.land(speed: 0)
             } else {
-                Feel.refuse(); await sayTicket("\(name) is not on this ticket")
+                Feel.refuse(); await sayTicket("Not on this ticket")
             }
         }
     }
@@ -566,8 +568,19 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         if m.authorizationStatus == .denied || m.authorizationStatus == .restricted { return .denied }
         return await withCheckedContinuation { c in
             wait = c
-            if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { m.requestLocation() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.finish(.none) }
+            if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { look() }
+        }
+    }
+    /// (10 Dec: the 12 s timeout ran from the tap, so it fired while Apple's prompt was still being read and
+    /// a refusal then read as Can't find you; now the 12 s start when the phone starts looking)
+    private var lookJob = 0
+    private func look() {
+        lookJob += 1
+        let me = lookJob
+        m.requestLocation()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self, self.lookJob == me else { return }
+            self.finish(.none)
         }
     }
     private func finish(_ r: Result) {
@@ -580,7 +593,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             guard self.wait != nil else { return }
             if st == .denied || st == .restricted { self.finish(.denied) }
-            else if st == .authorizedWhenInUse || st == .authorizedAlways { self.m.requestLocation() }
+            else if st == .authorizedWhenInUse || st == .authorizedAlways { self.look() }
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
