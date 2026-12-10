@@ -199,6 +199,11 @@ struct PassportOverMap: View {
         return Text(pp.name)
             .font(Typeface.nature(22, relativeTo: .title2))
             .foregroundStyle(Palette.ink)
+            // ANOTHER COUNTRY TOUCHED WITH THE BOOK OPEN: its name rolls in as the old one rolls out, in the page turn's
+            // time, and the capsule eases to its width with it (France was Spain, and Algeria Ukraine, in one frame, the
+            // capsule jumping to the new width, films 203-204)
+            .contentTransition(.numericText())
+            .animation(Motion.reduce ? nil : .smooth(duration: 0.34 * Passport.slow), value: pp.name)
             .modifier(LateWords(k: k))
             // NEVER SHRUNK (text keeps one size everywhere, for consistency): a name too long for one
             // line at the larger text sizes goes onto a second, the same size as every other name (South Georgia & South
@@ -219,7 +224,6 @@ struct PassportOverMap: View {
                     withAnimation(.smooth(duration: 0.34 * Passport.slow)) { nameHeight = h }
                 } else { nameHeight = h }
             }
-            .contentTransition(.identity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
             .onTapGesture {
                 Feel.tap()

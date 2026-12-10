@@ -151,7 +151,9 @@ struct PassportLeaves: View {
     /// leaf (drawn over the leaves and hidden while one turned, it came back in one frame as the leaf landed)
     @ViewBuilder
     private func ghost(on page: Int) -> some View {
-        if pp.ghost > 0, !pp.ghostID.isEmpty, let ui = StampArt.image(pp.ghostID, dated: false) {
+        // (drawn whenever there is a wish to show, at 0 under the Wishlist capsule past the page's top edge: made only
+        // while it was above 0, it was made at its end value and never travelled, film 208)
+        if !pp.ghostID.isEmpty, let ui = StampArt.image(pp.ghostID, dated: false) {
             let n = pp.book.firstIndex(of: pp.ghostID) ?? pp.book.count
             if n / 6 == page {
                 let at = Self.placement(pp.ghostID, slot: n % 6, size: size, image: ui.size)
@@ -160,14 +162,26 @@ struct PassportLeaves: View {
                 // see. (Its outline traced along its length followed every notch, round its little circle and its plane's
                 // box, a scribble over it, 10 Dec 09:00; its own lines already draw its shape)
                 // Without its date: the day is the one you will stamp it, so a day printed here was one never had there
-                Image(uiImage: ui)
-                    .renderingMode(.template)
-                    .resizable()
-                    .foregroundStyle(Palette.blue)
-                    .opacity(0.5 * Double(pp.ghost))
-                .frame(width: at.size.width, height: at.size.height)
-                .rotationEffect(.degrees(at.turn))
-                .position(at.center)
+                // OUT OF THE WISHLIST BUTTON, AS A STAMP OUT OF STAMP (films 206: it faded in where it lay, from nowhere):
+                // from under the Wishlist capsule, cut at the page's top edge, over the same arc as the ink, small to its
+                // size and turning to its slot; taken back, the same way in. (Reduce Motion: in and out where it lies)
+                let w = size.width
+                let half = max((w - 12) / 2, 104)
+                let small = min(1, (44 - 16) / max(1, at.size.height), (half - 24) / max(1, at.size.width))
+                let from = CGPoint(x: w / 2 + (half + 12) / 2, y: -0.5 * small * at.size.height - 2)
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    Image(uiImage: ui)
+                        .renderingMode(.template)
+                        .resizable()
+                        .foregroundStyle(Palette.blue)
+                        .opacity(Motion.reduce ? 0.5 * Double(pp.ghost) : 0.5)
+                        .frame(width: at.size.width, height: at.size.height)
+                        .modifier(StampFlight(travel: Motion.reduce ? 1 : pp.ghost, height: 0, from: from,
+                                              to: at.center, turn: at.turn, small: small))
+                }
+                .frame(width: size.width, height: size.height)
+                .clipped()
                 .allowsHitTesting(false)
             }
         }

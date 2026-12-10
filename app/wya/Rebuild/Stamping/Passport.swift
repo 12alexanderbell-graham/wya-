@@ -91,7 +91,7 @@ final class Passport {
 
     /// the wished place's stamp, faint and blue, in the slot it would take (0 to 1)
     var ghost: CGFloat = 0
-    /// whose it is (kept apart from the open place, so touching the next one fades it where it is)
+    /// whose it is (kept apart from the open place, so touching the next one takes it back from where it is)
     private(set) var ghostID = ""
     @ObservationIgnored private var ghostJob = 0
 
@@ -221,7 +221,7 @@ final class Passport {
         finishFlight()
         early = nil
         ghostJob += 1
-        // (the wish shown for the last place fades where it is; set to 0 at once it went in one frame)
+        // (the wish shown for the last place goes back into Wishlist; set to 0 at once it went in one frame)
         let hadWish = ghost > 0
         withAnimation(.smooth(duration: 0.2)) { ghost = 0 }
         let wasOpen = (place != nil || browsing) && !closing
@@ -517,7 +517,9 @@ final class Passport {
             }
             return
         }
-        withAnimation(.smooth(duration: 0.24)) { cover = 0; ghost = 0 }
+        // (a wish's stamp stays on its page under the closing cover: going back into Wishlist, it crossed the page as
+        // the cover came down over it)
+        withAnimation(.smooth(duration: 0.24)) { cover = 0 }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0 : 0.12)) { [weak self] in
             guard let self, self.openJob == job else { return }
             withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.38)) { self.out = 0 } completion: { [weak self] in
@@ -715,7 +717,9 @@ final class Passport {
         // 2.9 s; the ink takes its place on the frame it meets the paper)
         if ghost > 0 {
             ghostJob += 1
-            withAnimation(.smooth(duration: 0.12)) { ghost = 0 }
+            // (the ink takes its place on the frame it lands; it flies, so animated to 0 it would have gone back to
+            // the button under the ink)
+            ghost = 0
         }
         // the page gives under the press and comes back
         withAnimation(.smooth(duration: 0.07)) { give = 1 } completion: { [weak self] in
