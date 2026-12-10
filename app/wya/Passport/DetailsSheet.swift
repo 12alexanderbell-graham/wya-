@@ -14,6 +14,9 @@ final class DetailsState {
     var d = StampDetails() { didSet { if Self.picked(d) != Self.picked(oldValue) { showDay() } } }
     var times = 1
     var lived = false
+    /// THE DAY ON THIS PLACE'S STAMP (), shown as the first visit's When until days are picked (10 Dec
+    /// 15:51, : the visit already has a day, the one inked on its stamp)
+    private(set) var stampDay: String?
     /// Lived here's Exact | Rough as tapped this time (nil: as the record has it); read when Details closes
     var livedRoughPick: Bool?
     /// a wished place's Details (4.4.5) instead of a stamped one's
@@ -61,6 +64,13 @@ final class DetailsState {
             #endif
             if let x = await MarkStore.shared.details(key) {
                 d = x.details; times = max(1, x.times); lived = x.lived; livedRoughPick = nil
+                // NOTES ARE ONE FIELD (10 Dec): what was written in the three old fields is joined into one, a blank
+                // line between, nothing lost; kept that way only once Details is written
+                let parts = [d.did, d.note, d.links].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                if !(d.did ?? "").isEmpty || !(d.links ?? "").isEmpty {
+                    d.note = parts.isEmpty ? nil : parts.joined(separator: "\n\n"); d.did = nil; d.links = nil
+                }
+                stampDay = key.kind == .country ? await MarkStore.shared.passportDay(key, details: d) : nil
                 start = (d, times, lived)
                 if livedOn { lived = true }
                 wish = false
@@ -133,7 +143,11 @@ final class DetailsState {
         dayAsk &+= 1
         // (the day shown is let go once the write has landed: let go before, the stamp went back to its old day and
         // then forward again)
-        if changed { Task { await MarkStore.shared.setDetails(key, name: n, details: dd, times: t, lived: l); Passport.shared.endShownDays() } }
+        if changed { Task {
+            let kept = await MarkStore.shared.setDetails(key, name: n, details: dd, times: t, lived: l)
+            Passport.shared.endShownDays()
+            if kept, Passport.shared.isOpen { Passport.shared.showSaved(key) }
+        } }
         else { Passport.shared.endShownDays() }
     }
 }
@@ -171,16 +185,19 @@ struct DetailsSheet: View {
     @State private var tripIDs: [String] = []
     /// the visits whose adding raised Times, and from what to what
     @State private var raisedTimes: [String: (from: Int, to: Int)] = [:]
-    /// the block on screen while a Lived swap runs (nil: the one Lived says); `blockGone`: its words blank, its shapes 0
+    /// the block on screen while a Lived swap runs (nil: the one Lived says)
     @State private var shownLived: Bool?
-    @State private var blockGone = false
+    /// the block under Lived here shut while it swaps (a drawer)
+    @State private var blockClosed = false
     /// A4.21's Details end: opened from a Stamped list row, the sheet's words start as blanks and roll in (its shapes
     /// grow); closing back to the list they roll out first (`DetailsState.rollingOut`), then the list rises
     @State private var sheetGone = StampedList.backFromDetails
     /// how far below its place the sheet still is, coming up from the list (0 in place)
     @State private var rise: CGFloat = StampedList.backFromDetails ? 900 : 0
     /// every word blank and every shape at 0: the Lived block swapping, or the whole sheet coming from / going to the list
-    private var out: Bool { blockGone || sheetGone || s.rollingOut }
+    private var out: Bool { sheetGone || s.rollingOut }
+    /// the visits' or the lived block's words blank (the sheet's own roll; the Lived swap is a drawer, not a roll)
+    private var blockOut: Bool { out }
     @State private var swapJob = 0
     @State private var placeIDs: [String] = []
     @State private var arriving: Set<String> = []
@@ -229,46 +246,65 @@ struct DetailsSheet: View {
                 VStack(alignment: .leading, spacing: 28) {
                     // the place's name heads the sheet only when no card shows above it (at full the card has gone)
                     // (the passport too: its name capsule stands over Details, and Spain read twice, 10 Dec 04:40)
-                    if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen) {
-                        Text(sheetGone || s.rollingOut ? Caption.blank(s.name, "\u{2002}") : PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                    // DONE AT THE TOP ROW'S END, at every stop (10 Dec 15:51): closing
+                    // was only a tap on the map, which says nothing; Done closes the same way, writes, and the book's
+                    // Details capsule (or, with no book, the undo drop) says it was saved
+                    HStack(alignment: .center, spacing: 12) {
+                        // (under a card or the book, whose capsule already names the place, the row says what the
+                        // sheet is, so Done never stands alone at the end of an empty row)
+                        let named = form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
+                        let head = named ? PlacePageState.curled(s.name) : (s.wish ? "Wish details" : "Details")
+                        Text(sheetGone || s.rollingOut ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .lineLimit(1)
                             .contentTransition(.identity)
-                            .edgeRow()
                             .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        Button { Feel.tap(); s.close(water: water) } label: {
+                            Text(out ? Caption.blank("Done", "\u{2002}") : "Done")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .contentTransition(.identity)
+                                .padding(.horizontal, 22)
+                                .frame(height: 44)
+                                .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .edgeRow()
                     if s.wish {
                         wishBlock
                     } else {
-                        // YOUR VISITS ALWAYS, AND LIVED HERE AS ITS OWN PART UNDER THEM (19 Nov: pressing it did too little):
-                        // Lived here was a black band that swapped the visits
-                        // out for the moved in / moved out rows, so saying you lived somewhere hid every trip there,
-                        // and the sheet opened on that band. Now the visits stay; Lived here is a row with its plus
-                        // (as Add a visit) that opens its own part, which its × closes (the dates are kept)
-                        // (closed, Lived here is the row after Add a visit, no gap; open, its own part a section away)
+                        // LIVED HERE IS THE FIRST ROW, A BAND SIDE TO SIDE (10 Dec): on it turns black, and the sheet becomes the
+                        // lived record (its times and why), the visit rows put away (kept, back when it is turned off: living there is
+                        // not a visit). On 19 Nov it had become a row with a plus under Add a visit, hidden at the sheet's foot
+                        if !aThing {
+                            band("Lived here", on: s.lived, blank: out) { swapBlock() }
+                        }
+                        // (the two blocks swap as drawers, one after the other: the one going slides up under the band
+                        // and shuts, then the other opens down from under it, its rows uncovered from the top, 10 Dec)
+                        // (both blocks are built always and only shut by their height: built at the swap, the lived rows
+                        // took 65 ms to make and the drawer's first frames were lost, so they stood whole at once, film 159)
+                        let livedShown = !aThing && (shownLived ?? s.lived)
                         VStack(alignment: .leading, spacing: 0) {
-                            visitsBlock
-                            if !aThing { livedSection.padding(.top, s.lived ? 28 : 0) }
+                            shutter(!blockClosed && !livedShown) { visitsBlock }
+                            if !aThing { shutter(!blockClosed && livedShown) { livedBlock } }
                         }
                         if !aThing, !regionUnits.isEmpty { regionsBlock }
                         if !aThing { placesBlock }
+                        // ONE NOTES FIELD (10 Dec): what you did, anything else and links are all notes; the three already
+                        // written were joined into this one as Details opened
                         section("Notes", blank: out, box: true) {
-                            if out || shownLived != nil {
-                                fieldWords("What you did", s.d.did, gone: out)
-                                fieldWords("Anything else", s.d.note, gone: out)
-                                fieldWords("Links", s.d.links, gone: out)
-                            } else {
-                                field("What you did", id: "did", max: 600, lines: true, \.did)
-                                field("Anything else", id: "note", max: 600, lines: true, \.note)
-                                // (26 Sep: a links field; one address to a line, typed on the web keyboard)
-                                field("Links", id: "links", max: 600, lines: true, web: true, \.links)
-                            }
+                            if out { fieldWords("Anything to remember", s.d.note, gone: out) }
+                            else { field("Anything to remember", id: "note", max: 2000, lines: true, \.note) }
                         }
-                        row("Rating", blank: out, part: true) { stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil } }
+                        // THE STARS ACROSS THE WHOLE ROW, large, with no label (10 Dec: they were small and hard to see)
+                        stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
                         photosBlock
-                        VStack(alignment: .leading, spacing: 0) {
-                            row("With", blank: out, part: true) {
-                                // (10 Dec: on glass as every other field at a row's end; the bare grey word read as a label)
-                                capsuleField("Names", id: "with", max: 120, plain: out, \.with)
-                            }
+                        // WITH AS ONE FIELD THE ROWS' WIDTH, as Places' (10 Dec: it was a word at the left and a Names capsule
+                        // at the far right)
+                        section("With", blank: out, box: true) {
+                            if out { fieldWords("Who was there with you", s.d.with, gone: out) }
+                            else { field("Who was there with you", id: "with", max: 120, \.with) }
                         }
                     }
                 }
@@ -290,8 +326,9 @@ struct DetailsSheet: View {
             // from the Stamped list: the sheet comes up through its bottom soft edge as one block, its words in place,
             // as the list went down through it (21 Nov: it stood there whole in one frame; its words' roll was never seen)
             .offset(y: rise)
-            // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets and the Places shelf; at full they scroll (8 Nov: the rows took every drag, so the sheet could not be pulled)
-            .scrollDisabled(water.stop != .full)
+            // THE ROWS SCROLL AT HALF TOO (10 Dec): below full a drag on the rows was the water's, so the 13 parts under the
+            // passport could only be reached by taking the water to full. Now they scroll at half; a pull down from
+            // their top still brings the water down (WaterHandoff), and the water's top edge raises it
             .scrollDismissesKeyboard(.interactively)
             // the water's top blurs only once content scrolls under it (4.4.2); neither edge cuts a word sharply
             .mask(alignment: .top) {
@@ -404,7 +441,7 @@ struct DetailsSheet: View {
                 row("How badly") { wishStars }
                 choiceWords("When", [("someday", "Someday"), ("soon", "Sometime soon"), ("next", "Next trip")],
                             chosen: s.wd.prio) { s.wd.prio = $0 }
-                // the time in your words (40), empty In words as a visit's Rough line (10 Dec: it said When again
+                // the time in your words (40), empty as a visit's Rough line (10 Dec: it said When again
                 // under When's choices, the row's name twice); a box at the part's end gives 4 back, as section(box:)
                 wishField("In words", id: "wishWhen", max: 40, \.when)
             }
@@ -478,7 +515,7 @@ struct DetailsSheet: View {
     private var visitsBlock: some View {
         let n = 1 + (s.d.trips?.count ?? 0)
         return VStack(alignment: .leading, spacing: 0) {
-            row("Times", blank: out) { stepper }
+            row("Times", blank: blockOut) { stepper }
             // one row per trip (4.4.3): each visit its time in words (until our own calendar
             // exists), how and why; the × only when there is more than one
             ForEach(0 ..< n, id: \.self) { i in
@@ -487,7 +524,7 @@ struct DetailsSheet: View {
             }
             // (its plus says it adds, as Pins' New layer: the bare words read as a label, 15 Nov)
             // (10 Dec: on its clear glass circle, the steppers' and date's column; a bare plus floated at the edge)
-            row("Add a visit", blank: out) {
+            row("Add a visit", blank: blockOut) {
                 Icon5(key: "plus", ink: Palette.ink, size: 15).frame(width: 36, height: 36)
                     .glassEffect(out ? .identity : Glass.see, in: .circle)
                     .opacity(out ? 0 : 1)
@@ -505,8 +542,8 @@ struct DetailsSheet: View {
     }
     @ViewBuilder
     private func visitRows(_ i: Int, key k: String, count n: Int) -> some View {
-        let gone = out || arriving.contains(k) || leaving.contains(k)
-        let plain = out || shownLived != nil || rolling.contains(k)
+        let gone = blockOut || arriving.contains(k) || leaving.contains(k)
+        let plain = blockOut || shownLived != nil || rolling.contains(k)
         let rough = tk(i, \.whenRough), mode = tk(i, \.mode), purpose = tk(i, \.purpose)
         VStack(alignment: .leading, spacing: 0) {
             // A VISIT'S NAME (10 Dec): with two or more, each opens with Visit 2 and its × (the second visit was a
@@ -543,8 +580,11 @@ struct DetailsSheet: View {
                 // the visit's days (our own calendar, under this row), else its time in words, else Add; a tap opens
                 // or closes the calendar
                 let days = VisitCalendar.range(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)])
+                // THE DAY IT ALREADY HAS, never Add (10 Dec 15:51): the first visit
+                // shows the day inked on its stamp until its days are picked; another visit, the word for picking them
+                let stamped = i == 0 ? VisitCalendar.range(s.stampDay, nil) : nil
                 let v = days ?? s.d[keyPath: rough] ?? ""
-                let w = v.isEmpty ? "Add" : v
+                let w = v.isEmpty ? (stamped ?? "Pick the days") : v
                 // (10 Dec: the date on a clear glass capsule, as Apple's own date button, in the column of the
                 // steppers' capsules; Add in grey at the far edge read as a placeholder, not a thing to press)
                 HStack(spacing: 8) {
@@ -655,6 +695,14 @@ struct DetailsSheet: View {
             }
         }
     }
+    /// A BLOCK THAT IS ALWAYS BUILT, OPENED AND SHUT BY ITS HEIGHT: cut to nothing from its foot, uncovered from the
+    /// top as it opens, the rows below moving with its edge; nothing to make at the moment it opens
+    private func shutter<V: View>(_ open: Bool, @ViewBuilder _ c: () -> V) -> some View {
+        c()
+            .modifier(Shutter(open: open ? 1 : 0))
+            .allowsHitTesting(open)
+            .accessibilityHidden(!open)
+    }
     /// A PART THAT OPENS UNDER A ROW AS A DRAWER (21 Nov): a lasting holder the water's width, cut to its own height,
     /// so what comes in is uncovered from the top as the rows below move, and what goes slides up under the edge
     /// (inserted bare, it stood whole over the rows sliding down under it)
@@ -720,24 +768,32 @@ struct DetailsSheet: View {
         withAnimation(Motion.quick) { calOpen = opening ? i : nil; roughPick = nil; roughSwap = false }
         if opening, water.stop != .full { water.go(.full) }
     }
-    /// Lived here tapped: Lived changes now (the band in one frame); the blocks swap in three steps of 0.26 s
+    /// LIVED HERE TAPPED: the band turns black (or back) in one frame, the app's way for what is chosen; the block under
+    /// it swaps as two drawers, the going one shutting up under the band, then the coming one opening down from it.
+    /// (10 Dec 15:59, filmed: the old swap blanked the words, held an empty sheet for 0.3 s while Add time's plus faded
+    /// in alone, then put every lived word in at once in one frame)
     private func swapBlock() {
         typing = nil
+        // (a visit's calendar open goes with its block)
+        calOpen = nil
         let was = shownLived ?? s.lived
         s.lived.toggle()
         swapJob += 1
         let job = swapJob
+        if Motion.reduce { shownLived = nil; return }
         shownLived = was
-        withAnimation(.smooth(duration: 0.26)) { blockGone = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+        withAnimation(Motion.quick) { blockClosed = true }
+        // (once shut whole: Motion.quick is 0.26 s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             guard job == swapJob else { return }
-            withAnimation(Motion.quick) { shownLived = s.lived }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+            shownLived = nil
+            // (the open on the next turn: in the same update as the block's change it took that change's no-animation,
+            // and the lived rows stood whole in one frame, film 158 frame 147)
+            DispatchQueue.main.async {
                 guard job == swapJob else { return }
-                withAnimation(.smooth(duration: 0.26)) { blockGone = false }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if job == swapJob { shownLived = nil }
-                }
+                // (the open on the chrome curve, the one for what a tap moves: on the quick one the lived rows, much
+                // taller than the half sheet shows, were 77% open after 0.115 s, two frames of film 161; 57% on this)
+                withAnimation(Motion.chrome) { blockClosed = false }
             }
         }
     }
@@ -848,9 +904,9 @@ struct DetailsSheet: View {
         // the Moved in / Moved out rows, Rough one line in words (40 letters). The pair as a
         // visit's, the parts swapping one after the other; which one is kept is settled when Details closes
         let roughOn = livedPick ?? ((s.d.from ?? "").isEmpty && !(s.d.livedRough ?? "").isEmpty)
-        let plainAll = out || shownLived != nil
+        let plainAll = blockOut || shownLived != nil
         return VStack(alignment: .leading, spacing: 0) {
-            chips([("exact", "Exact"), ("rough", "Rough")], chosen: roughOn ? "rough" : "exact", blank: out) { id in
+            chips([("exact", "Exact"), ("rough", "Rough")], chosen: roughOn ? "rough" : "exact", blank: blockOut) { id in
                 let to = id == "rough"
                 // (the pair tapped while typing: the list is being worked on, it stays where it is)
                 if typing != nil { quietBlur = true }
@@ -880,8 +936,8 @@ struct DetailsSheet: View {
                 let stay = row.1
                 let k = row.0
                 let last = i == t.count - 1
-                let gone = out || arriving.contains(k) || leaving.contains(k)
-                let plain = out || shownLived != nil || rolling.contains(k)
+                let gone = blockOut || arriving.contains(k) || leaving.contains(k)
+                let plain = blockOut || shownLived != nil || rolling.contains(k)
                 // (the months in columns of one width, 10 Dec 06:50: two columns sharing what the length left
                 // moved Now 74 pt left the moment a month was typed and the length came; the length takes the rest)
                 HStack(spacing: 12) {
@@ -934,14 +990,14 @@ struct DetailsSheet: View {
                     }
                 }
             }
-            band("I still live here", on: now, blank: out) {
+            band("I still live here", on: now, blank: blockOut) {
                 Feel.tap()
                 s.d.livesNow = now ? nil : true
                 if !now { var x = livedTimes; x[x.count - 1].to = ""; setLived(x) }
             }
             if !now {
                 // (its plus on glass, as Add a visit's: the bare words read as a label, 10 Dec)
-                row("Add time", blank: out) {
+                row("Add time", blank: blockOut) {
                     Icon5(key: "plus", ink: Palette.ink, size: 15).frame(width: 36, height: 36)
                         .glassEffect(out ? .identity : Glass.see, in: .circle)
                         .opacity(out ? 0 : 1)
@@ -954,11 +1010,11 @@ struct DetailsSheet: View {
             }
             // (here family is Family, not the trip's )
             choiceWords("Why", Self.whys.map { ($0, $0 == "family" ? "Family" : Self.word($0)) }, chosen: s.d.livedWhy,
-                        blank: out) {
+                        blank: blockOut) {
                 s.d.livedWhy = $0
             }
             drawer(s.d.livedWhy == "other") {
-                if out || shownLived != nil { fieldWords("Why", s.d.livedWhyOther, gone: out) }
+                if blockOut || shownLived != nil { fieldWords("Why", s.d.livedWhyOther, gone: blockOut) }
                 else { field("Why", id: "whyOther", max: 60, \.livedWhyOther) }
             }
         }
@@ -1406,11 +1462,16 @@ struct DetailsSheet: View {
             }
         }
             .foregroundStyle(on ? .white : Palette.ink)
-            .frame(maxWidth: .infinity, minHeight: sub == nil ? 52 : 60, alignment: .leading).edgeRow()
+            // (the words 16 in from the rows' edge, on and off: they never move as it turns)
             .padding(.horizontal, 16)
-            // on: a plain black band edge to edge, square-ended, as Map settings' current choice (no oval); it shrinks
-            // about its centre while the band's block goes (and grows as it comes)
-            .padding(.horizontal, -16)
+            .frame(maxWidth: .infinity, minHeight: sub == nil ? 52 : 60, alignment: .leading)
+            // OFF, A CLEAR GLASS CAPSULE THE ROWS' WIDTH (10 Dec 15:59: off it was plain words, nothing to say it could
+            // be pressed, as every other choice here is a glass capsule); on, the black band
+            .background {
+                Capsule().fill(.clear).frame(height: 44)
+                    .glassEffect(on || blank ? .identity : Glass.see, in: .capsule)
+            }
+            .edgeRow()
             // edge to edge of the screen, no gap at the sides
             .screenWide(on && !blank ? Palette.ink : .clear)
             .contentShape(Rectangle())
@@ -1433,8 +1494,8 @@ struct DetailsSheet: View {
                 .frame(minHeight: 44, alignment: .leading)
             // (animated: a choice that opens or shuts its field moves the rows under it, 21 Nov;
             // before, they jumped a row in one frame)
-            // (16 under the capsules: name 44 + capsules 44 + 16 = 104, two rows' height, 31 Jul: one row's
-            // height or twice it; 96 put every row after it off the 52 pt beat)
+            // (16 under the capsules: name 44 + capsules 44 + 16 = 104, two rows' height, 31 Jul: one vertical
+            // amount of space or double it; 96 put every row after it off the 52 pt beat)
             chips(items, chosen: chosen, blank: blank) { id in withAnimation(Motion.quick) { set(chosen == id ? nil : id) } }
                 .padding(.bottom, 16)
         }
@@ -1530,11 +1591,11 @@ struct DetailsSheet: View {
     }
 
     private var stepper: some View {
-        stepperGlass(blank: out) {
+        stepperGlass(blank: blockOut) {
             // the floor is the number of visit rows
-            circle("minus", blank: out, dim: s.times <= timesFloor) { if s.times > timesFloor { s.times -= 1; Feel.tap() } else { Feel.refuse() } }
-            Text(out ? Caption.blank("\(s.times)", "\u{2002}") : "\(s.times)").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                .contentTransition(.numericText(value: out ? -1 : Double(s.times)))
+            circle("minus", blank: blockOut, dim: s.times <= timesFloor) { if s.times > timesFloor { s.times -= 1; Feel.tap() } else { Feel.refuse() } }
+            Text(blockOut ? Caption.blank("\(s.times)", "\u{2002}") : "\(s.times)").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                .contentTransition(.numericText(value: blockOut ? -1 : Double(s.times)))
                 .animation(Motion.quick, value: s.times)
                 .frame(minWidth: slot - 16, minHeight: 36).edgeRow()
                 .contentShape(Rectangle())
@@ -1550,7 +1611,7 @@ struct DetailsSheet: View {
                     dragFrom = nil
                     atFloor = false
                 })
-            circle("plus", blank: out) { s.times += 1; Feel.tap() }
+            circle("plus", blank: blockOut) { s.times += 1; Feel.tap() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Times")
@@ -1597,19 +1658,24 @@ struct DetailsSheet: View {
         .accessibilityLabel("Remove \(what)")
     }
 
-    /// 5 stars, a normal five-pointed star, 24 pt; yellow up to the rating, the rest clear glass (1 Oct); the same star
+    static let starSize: CGFloat = 52
+    /// 5 stars, a normal five-pointed star; yellow up to the rating, the rest clear glass (1 Oct); the same star
     /// again clears
+    /// (10 Dec: they were small and hard to see, with a Rating word. Now 52 pt, the first on the rows' left edge and
+    /// the last on their right, the gaps between them equal, each star's touch reaching half way to the next)
     private var stars: some View {
         HStack(spacing: 0) {
             ForEach(1 ... 5, id: \.self) { n in
                 RatingStar(on: n <= (s.d.stars ?? 0))
-                    .frame(width: 24, height: 24)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: Self.starSize, height: Self.starSize)
+                    .frame(height: 64)
+                    // (a touch reaches half way to the next star)
+                    .contentShape(Rectangle().inset(by: -16))
                     .onTapGesture { Feel.tap(); s.d.stars = s.d.stars == n ? nil : n }
+                if n < 5 { Spacer(minLength: 8) }
             }
         }
-        .padding(.trailing, -8)
+        .edgeRow()
         .accessibilityElement()
         .accessibilityLabel("Rating")
         .accessibilityValue("\(s.d.stars ?? 0) of 5")
@@ -1800,6 +1866,31 @@ struct RatingStar: View {
     }
 }
 
+/// SHUT BY ITS HEIGHT, ITS OPENING A NUMBER (0 shut, 1 open) that SwiftUI steps frame by frame: the block keeps its
+/// own height measured, shows the top `open` of it and is cut below. (10 Dec 16:10, film 160: as a frame height from 0
+/// to nil the opening began and then stood whole in the next frame; a number the animation steps cannot jump)
+struct Shutter: ViewModifier, Animatable {
+    var open: CGFloat
+    var animatableData: CGFloat {
+        get { open }
+        set { open = newValue }
+    }
+    @State private var h: CGFloat = 0
+    func body(content: Content) -> some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 }
+            // (shut at 2% from shut, not at 0: the spring's last 1% of a 600 pt block left a 6 pt sliver of the black
+            // Exact capsule under the band for four frames, film 161 frames 231 to 234)
+            .frame(height: max(0, h * (open - 0.02) / 0.98), alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .clipShape(SideOpenRect())
+            // (a shut block's rows are not rows: they still told EdgeRows where they lay, 600 pt of lived rows under
+            // Add a visit, and at full the rows were cut to end there, Regions to Photos left as empty water, 16:15)
+            .transformPreference(EdgeRows.self) { if open < 0.001 { $0 = [] } }
+    }
+}
+
 /// a normal five-pointed star
 struct Star: Shape {
     func path(in r: CGRect) -> Path {
@@ -1895,9 +1986,10 @@ struct EdgeRows: PreferenceKey {
     }
 }
 extension View {
-    /// A TEXT BOX (10 Dec: the notes, links and own-words fields were bare grey words on the water, read as labels,
-    /// not places to type). Clear glass, rounded as every other box (input boxes square beside rounded ones read as
-    /// two languages), labelled only by its empty word inside, as search is; 36 pt at one line as the capsules beside it, its corners holding as it grows; a tap
+    /// A TEXT BOX (10 Dec, the 08:45 : the notes, links and own-words fields
+    /// were bare grey words on the water, read as labels, not places to type). Clear glass, rounded as every other box
+    /// (the words: why were the input boxes square when the others were rounded), labelled only by its empty word
+    /// inside, as search is; 36 pt at one line as the capsules beside it, its corners holding as it grows; a tap
     /// anywhere on it types (the text's own line was all that took one). `gone`: the glass goes with the words
     @ViewBuilder func boxed(_ on: Bool, gone: Bool, tap: (() -> Void)? = nil) -> some View {
         if on {

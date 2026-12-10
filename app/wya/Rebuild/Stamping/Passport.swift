@@ -30,6 +30,20 @@ final class Passport {
     /// on the screen: from the frame it starts out until it is back in the circle
     private(set) var shown = false
     private(set) var closing = false
+    /// DETAILS JUST KEPT: the place whose Details capsule says Saved, black, for 2 s (10 Dec: nothing said Details
+    /// was kept; the undo drop's France saved waits while the book is up,
+    /// so as Details closed into the book nothing said it was kept)
+    private(set) var savedKey: PlaceKey?
+    @ObservationIgnored private var savedJob = 0
+    func showSaved(_ key: PlaceKey) {
+        savedJob += 1
+        let job = savedJob
+        savedKey = key
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, job == self.savedJob else { return }
+            self.savedKey = nil
+        }
+    }
     var isOpen: Bool { (place != nil || browsing) && !closing }
     /// where it flies from and back to: the tools circle's centre (set from the layout when it opens)
     private(set) var home: CGPoint = .zero

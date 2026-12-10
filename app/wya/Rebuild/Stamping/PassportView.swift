@@ -270,7 +270,8 @@ struct PassportOverMap: View {
         // Reduce Motion, where nothing tucks it into the page; 10 Dec 00:29)
         if k > 0.01 {
         HStack(spacing: 12) {
-            capsule("Details", w: g.half, tint: nil, ink: Palette.ink, out: k) {
+            let saved = pp.savedKey == key
+            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved) {
                 guard !pp.closing else { return }
                 details.open(key, name: pp.name, water: water)
             }
@@ -289,7 +290,7 @@ struct PassportOverMap: View {
         }
     }
 
-    private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, act: @escaping () -> Void) -> some View {
+    private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
         Button(action: act) {
             // (In process stays words alone: the spec's turning mark to its left needs about 132 pt and the capsule is
             // half the book, 118 on a 6.9 inch phone; the words ran into its end, 10 Dec. An open choice: an uneven pair)
@@ -302,7 +303,9 @@ struct PassportOverMap: View {
                 // (words change at once, the app's rule: no roll, no fade)
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
-                .glassEffect((tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
+                // (filled: the app's black for what is done, in one frame and out in one, never a fade)
+                .animation(nil) { $0.background { Capsule().fill(filled ? Palette.ink : .clear) } }
+                .glassEffect(filled ? .identity : (tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }

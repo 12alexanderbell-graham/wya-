@@ -96,8 +96,9 @@ private struct HandoffProbe: UIViewRepresentable {
             guard let sv = scroll, let win = sv.window else { return }
             switch g.state {
             case .began:
-                // only at full: below it the rows do not scroll and the water's own drag has the finger
-                startedAtTop = water.stop == .full && !water.held && atTop(sv)
+                // at any height the rows scroll at (full for most; Details at half too, 10 Dec 15:51); a list that
+                // does not scroll there never pans, and the water's own drag has the finger
+                startedAtTop = !water.held && atTop(sv)
                 handing = false
             case .changed:
                 let dy = g.translation(in: win).y

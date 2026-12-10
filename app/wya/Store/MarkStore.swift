@@ -200,12 +200,16 @@ final class MarkStore {
         let acc = account
         return (try? await store.passportDay(key, account: acc, details: details.json)) ?? nil
     }
-    func setDetails(_ key: PlaceKey, name: String, details: StampDetails, times: Int, lived: Bool) async {
+    /// true once kept (the passport's Details capsule then says Saved)
+    @discardableResult
+    func setDetails(_ key: PlaceKey, name: String, details: StampDetails, times: Int, lived: Bool) async -> Bool {
         unsavedDetails[key] = nil
-        let ok = await keep("details \(key)", words: "\(label(key, name)) details") { store, acc in
+        // (the drop says it is kept, 10 Dec: nothing said Details had been saved)
+        let ok = await keep("details \(key)", words: "\(label(key, name)) saved") { store, acc in
             try await store.setDetails(key, account: acc, details: details.json, times: times, lived: lived)
         }
         if !ok { unsavedDetails[key] = (details, times, lived) }
+        return ok
     }
 
     /// a stamp's proof (4.5): read, and written as one undo step
