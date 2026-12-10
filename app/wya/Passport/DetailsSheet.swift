@@ -221,7 +221,9 @@ struct DetailsSheet: View {
         // cut to whole rows, the sheet under the passport ended after How with 180 pt of empty water under it and
         // nothing to say 13 more parts were below. Now the rows fill the water and the last one goes under a soft
         // edge, as Apple's own half sheets show there is more; a drag up takes the water to full, where they scroll
-        let h = wide ? EdgeRows.fit(room, cuts: cuts) : room
+        // (not over the keyboard, 10 Dec: the cut is measured from the list's top, and with the list scrolled to the
+        // field being typed in it left up to 155 pt of empty water above the keyboard; the keyboard's edge is the foot)
+        let h = wide && kb == 0 ? EdgeRows.fit(room, cuts: cuts) : room
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
@@ -264,8 +266,8 @@ struct DetailsSheet: View {
                         photosBlock
                         VStack(alignment: .leading, spacing: 0) {
                             row("With", blank: out, part: true) {
-                                if out { fieldWords("Names", s.d.with, gone: out, trailing: true) }
-                                else { field("Names", id: "with", max: 120, trailing: true, \.with) }
+                                // (10 Dec: on glass as every other field at a row's end; the bare grey word read as a label)
+                                capsuleField("Names", id: "with", max: 120, plain: out, \.with)
                             }
                         }
                     }
@@ -301,7 +303,9 @@ struct DetailsSheet: View {
                 }
                 .animation(Motion.reduce ? nil : .easeInOut(duration: 0.15), value: foot)
             }
-            .scrollTargetBehavior(GapSnap(cuts: cuts))
+            // (not while typing, 10 Dec: the keyboard's edge is the foot then, as in settleRows, and the list goes where
+            // the field being typed in is revealed)
+            .scrollTargetBehavior(GapSnap(cuts: cuts, off: typing != nil))
             .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
             .onScrollGeometryChange(for: CGFloat.self, of: { [spans] g in EdgeRows.foot(g.contentOffset.y + g.containerSize.height, spans) }) { _, v in foot = v }
             .onChange(of: scrollAsk) { _, id in
@@ -315,8 +319,14 @@ struct DetailsSheet: View {
                 // typing takes Details to full, card or not (the card goes back as the water rises; 30 Oct
                 // 10:59); the field scrolls above the keyboard; keyboard down, back to 50%
                 if let id {
+                    // (the keyboard coming shortens the rows; their frame leaves the safe area under them, and UIKit moved
+                    // the list 112 pt down in one frame for that inset, 10 Dec: held still until the field is revealed)
+                    // the field rises with the keyboard (kb's change below); with the keyboard already up, at once; and
+                    // once more after, should no keyboard come (a hardware one)
+                    if kb == 0 { rowsScroll.hold(0.7) }
                     if water.stop != .full { raisedForTyping = true; water.go(.full) }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation(Motion.quick) { proxy.scrollTo(id, anchor: .center) } }
+                    if kb > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { revealTyping() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { revealTyping() }
                 } else if water.details, water.stop == .full, !water.stampedList, calOpen == nil, raisedForTyping {
                     raisedForTyping = false
                     // (not with a calendar open: below full it could not be scrolled to)
@@ -343,9 +353,19 @@ struct DetailsSheet: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            kb = f.minY >= L.H - 1 ? 0 : L.H - f.minY
+            // (the rows' foot moves with the keyboard, in its time: set at once, the rows under it went in one frame
+            // while the keyboard was still coming up from the screen's foot, 10 Dec)
+            let t = (n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.35
+            withAnimation(Motion.reduce || t <= 0 ? nil : .easeOut(duration: t)) { kb = f.minY >= L.H - 1 ? 0 : L.H - f.minY }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in kb = 0 }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { n in
+            let t = (n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.35
+            withAnimation(Motion.reduce || t <= 0 ? nil : .easeOut(duration: t)) { kb = 0 }
+        }
+        // the keyboard arriving: the field being typed in goes up with it (just after the rows take their new height)
+        .onChange(of: kb) { was, now in
+            if was == 0, now > 0, typing != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { revealTyping() } }
+        }
         // the rows' identities follow the stored rows (a change from outside, an undo, makes them fresh)
         .onChange(of: livedTimes.count, initial: true) { _, n in livedIDs = Self.synced(livedIDs, n) }
         // the place no longer stamped (or no longer wished) under it: undone by a shake or a three-finger swipe, or
@@ -422,7 +442,8 @@ struct DetailsSheet: View {
         .font(.body)
         .foregroundStyle(Palette.ink)
         .lineLimit(lines ? 1 ... 12 : 1 ... 1)
-        .frame(minHeight: lines ? 52 : 44).edgeRow()
+        .boxed(true, gone: false) { typing = id }
+        .edgeRow()
         .focused($typing, equals: id)
         .id(id)
     }
@@ -592,15 +613,7 @@ struct DetailsSheet: View {
                                 // the time in words (40 characters); the empty field says only Add
                                 // (10 Dec: on a glass capsule as When's date beside it, the capsule as wide as its words; a bare
                                 // grey word at the row's end did not read as a place to type)
-                                let rv = s.d[keyPath: rough] ?? ""
-                                // (room for one more letter, a W: filmed typing, each letter scrolled the words inside the
-                                // field for a frame before the capsule grew; the left padding gives that room back)
-                                Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
-                                    .fixedSize()
-                                    .overlay { field("Add", id: "rough\(i)", max: 40, trailing: true, rough) }
-                                    .padding(.leading, rv.isEmpty ? 16 : 4)
-                                    .padding(.trailing, 16)
-                                    .background { Color.clear.frame(height: 36).glassEffect(Glass.see, in: .capsule) }
+                                capsuleField("Add", id: "rough\(i)", max: 40, rough)
                             }
                             .frame(minHeight: 52).edgeRow()
                         }
@@ -651,6 +664,29 @@ struct DetailsSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .clipShape(SideOpenRect())
+    }
+    /// THE FIELD BEING TYPED IN COMES UP ABOVE THE KEYBOARD, to the middle of the rows left visible (10 Dec: the
+    /// reader's scrollTo did nothing here, and With, Photos, Links stayed under the keyboard while typed in). Aimed at
+    /// where the keyboard ends, not where it is: the rows' foot follows the keyboard up, so it rises with it
+    private func revealTyping() {
+        guard typing != nil, let sv = rowsScroll.view else { return }
+        func focused(_ v: UIView) -> UIView? {
+            if v.isFirstResponder { return v }
+            for c in v.subviews { if let f = focused(c) { return f } }
+            return nil
+        }
+        guard let f = focused(sv) else { return }
+        let w = sv.convert(sv.bounds, to: nil)
+        let inset = sv.adjustedContentInset
+        let topY = w.minY + inset.top
+        let botY = kb > 0 ? min(w.maxY, water.layout.H - kb - 8) : w.maxY - inset.bottom
+        let r = f.convert(f.bounds, to: nil)
+        // already wholly in view, well clear of both edges: left where it is
+        if r.minY > topY + 24, r.maxY < botY - 24 { return }
+        let lo = -inset.top
+        let hi = max(lo, sv.contentSize.height + (kb > 0 ? 0 : inset.bottom) - (botY - w.minY))
+        let to = min(hi, max(lo, sv.contentOffset.y + r.midY - (topY + botY) / 2))
+        rowsScroll.put(to, time: Motion.reduce ? 0 : 0.35)
     }
     /// visit i's calendar opened or closed; opening it below full takes the water to full, as typing does (below
     /// full the rows don't scroll, and a month is taller than the room there)
@@ -708,7 +744,9 @@ struct DetailsSheet: View {
         return Text(gone ? Caption.blank(t, "\u{2002}") : t).font(.body)
             .foregroundStyle((v ?? "").isEmpty ? Palette.ink.opacity(0.5) : Palette.ink)
             .contentTransition(.identity)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: trailing ? .trailing : .leading).edgeRow()
+            .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+            .boxed(!trailing, gone: out)
+            .frame(maxWidth: .infinity, minHeight: trailing ? 44 : 0, alignment: trailing ? .trailing : .leading).edgeRow()
     }
 
     /// A4.14: the space opens, then the visit's words roll in; Times goes up to the visits there are when it was lower
@@ -829,16 +867,7 @@ struct DetailsSheet: View {
                         .contentTransition(.identity).frame(minHeight: 44)
                     Spacer(minLength: 8)
                     // (as a visit's In words: a glass capsule as wide as its words, a W of room ahead of the typing)
-                    let rv = s.d.livedRough ?? ""
-                    Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
-                        .fixedSize()
-                        .overlay {
-                            if plainAll { fieldWords("Add", s.d.livedRough, gone: out, trailing: true) }
-                            else { field("Add", id: "livedRough", max: 40, trailing: true, \.livedRough) }
-                        }
-                        .padding(.leading, rv.isEmpty ? 16 : 4)
-                        .padding(.trailing, 16)
-                        .background { Color.clear.frame(height: 36).glassEffect(out ? .identity : Glass.see, in: .capsule) }
+                    capsuleField("Add", id: "livedRough", max: 40, plain: plainAll, \.livedRough)
                 }
                 .frame(minHeight: 52).edgeRow()
             }
@@ -1123,9 +1152,13 @@ struct DetailsSheet: View {
                 if out { fieldWords("Add a place", placeName, gone: true) } else {
                 TextField("", text: Binding(get: { placeName }, set: { v in
                     // (never cut off while typing, 24 Sep: the count turns red past 60, and what fits is added)
-                    placeName = v
+                    // (the kinds open with the first letter and close with the last, as drawers do)
+                    if v.trimmingCharacters(in: .whitespaces).isEmpty != placeName.trimmingCharacters(in: .whitespaces).isEmpty {
+                        withAnimation(Motion.quick) { placeName = v }
+                    } else { placeName = v }
                 }), prompt: Text("Add a place").foregroundStyle(Palette.ink.opacity(0.5)))
                 .font(.body).foregroundStyle(Palette.ink)
+                .boxed(true, gone: false) { typing = "place" }
                 .focused($typing, equals: "place").id("place")
                 .submitLabel(.done)
                 .onAppear { if s.key?.kind == .country { TownIndex.shared.load() } }
@@ -1136,17 +1169,23 @@ struct DetailsSheet: View {
                 }
                 // Add only once there is something to add (a name and its kind); no greyed-out button
                 if canAdd {
-                    Text("Add").font(.body.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).frame(height: 36).background(Palette.ink, in: .capsule)
+                    // (clear glass as every control; black is only what is chosen, and Add beside the chosen kind
+                    // was a second black, 10 Dec)
+                    Text("Add").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 16).frame(height: 36).glassEffect(Glass.see, in: .capsule)
                         .frame(minHeight: 44).contentShape(Rectangle()).edgeRow()
                         .onTapGesture { addPlace() }
                         .accessibilityAddTraits(.isButton)
+                        .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
                 }
             }
             .frame(minHeight: 52).edgeRow()
             // its kind, asked once a name is being typed
-            if !placeName.trimmingCharacters(in: .whitespaces).isEmpty {
-                chips(Self.kinds.map { ($0, Self.word($0)) }, chosen: kind) { kind = kind == $0 ? nil : $0 }
+            // (a drawer, 10 Dec: Add cleared the name and the 12 kinds went in one frame, the rows under them jumping
+            // up 50 pt and sliding down again as the new place's row opened)
+            drawer(!placeName.trimmingCharacters(in: .whitespaces).isEmpty) {
+                // (Add comes in beside the name as the name's box gives way, 10 Dec: it stood there in one frame)
+                chips(Self.kinds.map { ($0, Self.word($0)) }, chosen: kind) { k in withAnimation(Motion.quick) { kind = kind == k ? nil : k } }
             }
         }
     }
@@ -1158,10 +1197,12 @@ struct DetailsSheet: View {
         placeIDs = Self.synced(placeIDs, s.d.places?.count ?? 0)
         arriving.insert(id)
         let went = StampDetails.Went(n: String(placeName.trimmingCharacters(in: .whitespaces).prefix(60)), k: k)
-        withAnimation(Motion.quick) { placeIDs.append(id); s.d.places = (s.d.places ?? []) + [went] }
+        withAnimation(Motion.quick) {
+            placeIDs.append(id); s.d.places = (s.d.places ?? []) + [went]
+            placeName = ""
+            kind = nil
+        }
         arrive(id)
-        placeName = ""
-        kind = nil
         if k == "city", let c = s.key, c.kind == .country { stampTown(went.n, cc: c.id) }
     }
     /// A TOWN WRITTEN INTO A COUNTRY'S PLACES is a town you went to: stamped too, with its regions (as the town's own
@@ -1534,7 +1575,8 @@ struct DetailsSheet: View {
         Button(action: act) {
             Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 12)
                 .frame(width: 28, height: 28).glassEffect(Glass.see, in: .circle)
-                .frame(width: 44, height: 44)
+                // (its edge on the rows' edge, as every plus's: centred in its 44 it stood 8 pt in, 10 Dec)
+                .frame(width: 44, height: 44, alignment: .trailing)
                 // the whole 44 pt touches (only the 24 pt circle did)
                 .contentShape(Rectangle())
         }
@@ -1564,10 +1606,11 @@ struct DetailsSheet: View {
         }
     }
 
-    /// a field: text on the water, its empty word in black 50% (the system's own placeholder), no box, no line;
+    /// a field: its empty word in black 50% (the system's own placeholder) inside a clear glass box (TextBox), or at a
+    /// row's end on its capsule (capsuleField);
     /// past the limit the words go on, the count under them in red; what fits is kept when Details closes
     private func field(_ empty: String, id: String, max: Int, lines: Bool = false, trailing: Bool = false,
-                       web: Bool = false, _ k: WritableKeyPath<StampDetails, String?>) -> some View {
+                       web: Bool = false, scrollID: Bool = true, _ k: WritableKeyPath<StampDetails, String?>) -> some View {
         s.limits[k] = max
         let n = (s.d[keyPath: k] ?? "").count
         return VStack(alignment: trailing ? .trailing : .leading, spacing: 0) {
@@ -1583,14 +1626,36 @@ struct DetailsSheet: View {
             .keyboardType(web ? .URL : .default)
             .textInputAutocapitalization(web ? .never : .sentences)
             .autocorrectionDisabled(web)
-            .frame(minHeight: lines ? 52 : 44)
+            .boxed(!trailing, gone: out) { typing = id }
+            .frame(minHeight: trailing ? 44 : 0)
             if n > max {
                 Text("\(n)/\(max)").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.red).padding(.bottom, 6)
             }
         }
         .edgeRow()
         .focused($typing, equals: id)
-        .id(id)
+        .id(scrollID ? id : "\(id).in")
+    }
+
+    /// A FIELD AT A ROW'S END ON A GLASS CAPSULE as wide as its words (When's date beside it is one; a bare grey word
+    /// there did not read as a place to type, 10 Dec). Room for one more letter, a W: filmed typing, each letter scrolled
+    /// the words inside the field for a frame before the capsule grew; the left padding gives that room back.
+    /// `plain`: drawn as words (the sheet's words rolling), its glass gone with `out`
+    private func capsuleField(_ empty: String, id: String, max: Int, plain: Bool = false,
+                              _ k: WritableKeyPath<StampDetails, String?>) -> some View {
+        let v = s.d[keyPath: k] ?? ""
+        return Text(v.isEmpty ? empty : String(v.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
+            .fixedSize()
+            .overlay {
+                if plain { fieldWords(empty, s.d[keyPath: k], gone: out, trailing: true) }
+                else { field(empty, id: id, max: max, trailing: true, scrollID: false, k) }
+            }
+            .padding(.leading, v.isEmpty ? 16 : 4)
+            .padding(.trailing, 16)
+            .background { Color.clear.frame(height: 36).glassEffect(out ? .identity : Glass.see, in: .capsule) }
+            // (the scroll to a field being typed in finds the capsule: an id inside its overlay was not found, and
+            // With, the last row, stayed under the keyboard while names were typed, 10 Dec)
+            .id(id)
     }
 
     /// a length's short words, for a narrow row: 
@@ -1815,13 +1880,55 @@ struct EdgeRows: PreferenceKey {
     }
 }
 extension View {
+    /// A TEXT BOX (10 Dec: the notes, links and own-words fields were bare grey words on the water, read as labels,
+    /// not places to type). Clear glass, rounded as every other box (input boxes square beside rounded ones read as
+    /// two languages), labelled only by its empty word inside, as search is; 36 pt at one line as the capsules beside it, its corners holding as it grows; a tap
+    /// anywhere on it types (the text's own line was all that took one). `gone`: the glass goes with the words
+    @ViewBuilder func boxed(_ on: Bool, gone: Bool, tap: (() -> Void)? = nil) -> some View {
+        if on {
+            self.padding(.horizontal, 16).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .background { Color.clear.glassEffect(gone ? .identity : Glass.see, in: .rect(cornerRadius: 18)) }
+                .contentShape(.rect(cornerRadius: 18))
+                .simultaneousGesture(TapGesture().onEnded { tap?() })
+                // 8 pt over and under, a 52 pt row at one line: grown with its lines, the next box stays 16 pt away
+                .padding(.vertical, 8)
+        } else { self }
+    }
     /// a row whose frame a list keeps whole at rest (EdgeRows)
     func edgeRow() -> some View {
         background(GeometryReader { g in Color.clear.preference(key: EdgeRows.self, value: [g.frame(in: .named(EdgeRows.space))]) })
     }
 }
 /// the scroll view of a sheet's rows, found from inside them (RowsScrollProbe) for the water under them
-@MainActor final class RowsScroll { weak var view: UIScrollView? }
+@MainActor final class RowsScroll {
+    weak var view: UIScrollView? { didSet { if let v = view, v !== oldValue { watch(v) } } }
+    private var seen: NSKeyValueObservation?
+    private var until = Date.distantPast
+    private var putting = false
+    /// the list stays where it is for a moment, whatever moves it but a finger (the keyboard arriving)
+    func hold(_ s: TimeInterval) { until = Date().addingTimeInterval(s) }
+    /// the list moved on purpose (a hold lets this through): in the keyboard's time and curve, so they move as one
+    func put(_ y: CGFloat, time: TimeInterval) {
+        guard let v = view else { return }
+        putting = true
+        UIView.animate(withDuration: time, delay: 0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
+            v.contentOffset.y = y
+        }
+        putting = false
+    }
+    private func watch(_ v: UIScrollView) {
+        seen = v.observe(\.contentOffset, options: [.old, .new]) { [weak self] sv, ch in
+            MainActor.assumeIsolated {
+                guard let self, !self.putting, Date() < self.until, !sv.isTracking, !sv.isDragging, !sv.isDecelerating,
+                      let o = ch.oldValue, let n = ch.newValue, o != n else { return }
+                self.putting = true
+                sv.contentOffset = o
+                self.putting = false
+            }
+        }
+    }
+}
 /// put inside the rows: finds the scroll view they are in
 struct RowsScrollProbe: UIViewRepresentable {
     let box: RowsScroll
