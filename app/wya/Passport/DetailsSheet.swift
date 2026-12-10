@@ -746,7 +746,7 @@ struct DetailsSheet: View {
             .contentTransition(.identity)
             .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
             .boxed(!trailing, gone: out)
-            .frame(maxWidth: .infinity, minHeight: trailing ? 44 : 0, alignment: trailing ? .trailing : .leading).edgeRow()
+            .frame(maxWidth: .infinity, minHeight: trailing ? 44 : nil, alignment: trailing ? .trailing : .leading).edgeRow()
     }
 
     /// A4.14: the space opens, then the visit's words roll in; Times goes up to the visits there are when it was lower
@@ -1627,7 +1627,9 @@ struct DetailsSheet: View {
             .textInputAutocapitalization(web ? .never : .sentences)
             .autocorrectionDisabled(web)
             .boxed(!trailing, gone: out) { typing = id }
-            .frame(minHeight: trailing ? 44 : 0)
+            // (nil, never 0, for a box: a frame given only a least height takes the height it is offered up to its
+            // own, and a drawer offers 0, so Other's How and Why fields opened with no height at all, 10 Dec)
+            .frame(minHeight: trailing ? 44 : nil)
             if n > max {
                 Text("\(n)/\(max)").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.red).padding(.bottom, 6)
             }
