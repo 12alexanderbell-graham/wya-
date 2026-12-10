@@ -175,7 +175,9 @@ struct PassportOverMap: View {
             .foregroundStyle(Palette.ink)
             .modifier(LateWords(k: k))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            // (a long name at the larger text sizes, 10 Dec 06:12: South Georgia & South Sandwich Islands was cut short to
+            // Islan... at the largest; it shrinks instead, at most to half, which there is about its everyday size)
+            .minimumScaleFactor(0.5)
             .padding(.horizontal, 16)
             .frame(height: 44)
             .frame(maxWidth: water.layout.W - 32)

@@ -863,6 +863,9 @@ struct StartCredit: View {
         let fits = form.top <= L.capsule.minY - 134 && form.top >= L.top(.half) - 2 && !(water.stop == .closed && !water.held)
         Text(shown ? "© OpenStreetMap" : "\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}\u{2002}")
             .font(.subheadline)
+            // (a credit, not reading matter: at the largest text sizes it grew to some 60 pt across the World
+            // capsule, 10 Dec 06:13)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .foregroundStyle(Palette.ink.opacity(0.5))
             .contentTransition(.identity)
             .fixedSize()
@@ -873,7 +876,10 @@ struct StartCredit: View {
             .accessibilityHidden(!shown)
             .accessibilityLabel("Map data from OpenStreetMap")
             // (and away while a card is up: opened in its first seconds, the words sat on the card's Details button)
-            .onChange(of: water.credit && fits && !CardState.shared.shown && !RegionCardState.shared.shown) { _, on in
+            // (and the passport: opened in the first seconds, the words stood by its Details and over the World
+            // capsule, 10 Dec 06:13)
+            .onChange(of: water.credit && fits && !CardState.shared.shown && !RegionCardState.shared.shown
+                      && !Passport.shared.isOpen) { _, on in
                 withAnimation(on ? Motion.quick : .smooth(duration: 0.15)) { shown = on }
             }
     }
