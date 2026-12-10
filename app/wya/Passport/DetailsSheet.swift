@@ -754,7 +754,11 @@ struct DetailsSheet: View {
                         }
                     }
                     }
-                    .frame(width: monthColumn, alignment: .leading)
+                    .frame(width: monthColumn, alignment: .center)
+                    // (10 Dec: a month on its clear glass capsule, as When's date: two grey words side by side did
+                    // not read as two things to type in)
+                    .padding(.horizontal, 12)
+                    .background { Color.clear.frame(height: 36).glassEffect(gone ? .identity : Glass.see, in: .capsule) }
                     Group {
                     if now && last {
                         Text(gone ? Caption.blank("Now", "\u{2002}") : "Now").font(.body).foregroundStyle(Palette.ink)
@@ -768,7 +772,9 @@ struct DetailsSheet: View {
                         }
                     }
                     }
-                    .frame(width: monthColumn, alignment: .leading)
+                    .frame(width: monthColumn, alignment: .center)
+                    .padding(.horizontal, 12)
+                    .background { Color.clear.frame(height: 36).glassEffect(gone || (now && last) ? .identity : Glass.see, in: .capsule) }
                     Spacer(minLength: 0)
                     if let len = Self.length(stay.from, now && last ? nil : stay.to, toNow: now && last) {
                         // (on one line always, 10 Dec 07:00: beside a × it broke as over and
@@ -794,7 +800,12 @@ struct DetailsSheet: View {
                 if !now { var x = livedTimes; x[x.count - 1].to = ""; setLived(x) }
             }
             if !now {
-                row("Add time", blank: out) { EmptyView() }
+                // (its plus on glass, as Add a visit's: the bare words read as a label, 10 Dec)
+                row("Add time", blank: out) {
+                    Icon5(key: "plus", ink: Palette.ink, size: 15).frame(width: 36, height: 36)
+                        .glassEffect(out ? .identity : Glass.see, in: .circle)
+                        .opacity(out ? 0 : 1)
+                }
                     .contentShape(Rectangle())
                     .onTapGesture { addLived() }
                     .accessibilityAddTraits(.isButton)
