@@ -63,6 +63,11 @@ final class Passport {
     var height: CGFloat = 0
     /// the page giving under the press: 0 at rest, 1 pressed in (0.8%)
     var give: CGFloat = 0
+    /// THE GLASS LIFTING OFF THE INK after the press: the glass it was carried in rises off the page and goes, the ink
+    /// stays. 0 on the paper, 1 gone
+    private(set) var liftingOff: String?
+    var liftOff: CGFloat = 0
+    @ObservationIgnored private var liftOffJob = 0
     /// the flight's direction: landing (true) or lifting off (false)
     private(set) var landing = true
     /// the name of the place whose stamp is in flight (the write's words, if another country is touched meanwhile)
@@ -511,7 +516,7 @@ final class Passport {
         place = nil; closing = false; shown = false; landed = []; opened = false; reserved = []; held = []; early = nil
         browsing = false
         out = 0; cover = 0; ghost = 0; turnTo = nil; turn = 0; turnBegan = nil; lean = 0; dragTo = nil; dragging = false
-        flying = nil; travel = 0; height = 0; give = 0
+        flying = nil; travel = 0; height = 0; give = 0; liftingOff = nil; liftOff = 0
     }
 
     // MARK: turning pages
@@ -665,6 +670,15 @@ final class Passport {
         for x in g where !landed.contains(x) { landed.append(x) }
         held.formUnion(g.filter { $0 != key.id })
         flying = nil
+        // the glass it came in lifts off the ink: up a little (8%), thinning to nothing, quickest at the start as a hand
+        // lifting a stamp
+        liftOffJob += 1
+        let job = liftOffJob
+        still { liftingOff = key.id; liftOff = 0 }
+        withAnimation(.easeOut(duration: 0.26 * Self.slow)) { liftOff = 1 } completion: { [weak self] in
+            guard let self, self.liftOffJob == job else { return }
+            self.liftingOff = nil; self.liftOff = 0
+        }
         // (wished a moment ago: its outline was still on the slot and stayed round the ink for up to
         // 2.9 s; the ink takes its place on the frame it meets the paper)
         if ghost > 0 {

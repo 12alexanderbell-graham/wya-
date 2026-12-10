@@ -337,8 +337,14 @@ struct PassportOverMap: View {
                 .frame(width: at.size.width, height: at.size.height)
                 .modifier(StampFlight(travel: pp.travel, height: pp.height, from: from, to: to, turn: at.turn,
                                       small: Self.inButton(g, at.size)))
+                // (a soft edge, 10 pt: cut on the foot's line, its top edge stood under the button as a thin line for
+                // three frames and then came out past a hard cut, filmed 10 Dec 12:05)
                 .mask(alignment: .top) {
-                    VStack(spacing: 0) { Color.clear.frame(height: g.stampButton.y + 22); Color.black }
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: g.stampButton.y + 22)
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                        Color.black
+                    }
                 }
                 .allowsHitTesting(false)
         }
@@ -364,9 +370,26 @@ struct PassportOverMap: View {
             let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
             // (a drop from the capsule's foot, 56 wide: the whole capsule's size joined Wishlist and the page's top into
             // one blob, 10 Dec 09:00; at 56 it is 46 pt from Wishlist, past the glass's 18 pt joining distance)
-            FlightGlass(travel: pp.travel, from: Self.foot(g), to: to,
+            FlightGlass(travel: pp.travel, height: pp.height, from: Self.foot(g), to: to,
                         start: CGSize(width: 56, height: 28), end: CGSize(width: at.size.width, height: at.size.height))
                 .allowsHitTesting(false)
+        } else if let f = pp.liftingOff, let ui = StampArt.image(f), let n = pp.book.firstIndex(of: f) {
+            // pressed: the glass rises off the ink where it lies and goes
+            let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
+            let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
+            let k = pp.liftOff
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.clear)
+                    .frame(width: at.size.width, height: at.size.height)
+                    .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .rotationEffect(.degrees(at.turn))
+                    .scaleEffect(1 + 0.08 * k)
+                    .opacity(Double(1 - k))
+                    .position(to)
+            }
+            .allowsHitTesting(false)
         }
     }
 }
@@ -531,21 +554,37 @@ struct StampFlight: ViewModifier, Animatable {
     }
 }
 
-/// the glass round the flying stamp: the Stamp capsule's own shape and size at the button, the stamp's at its slot
+/// the glass round the flying stamp: the Stamp capsule's own shape and size at the button, the stamp's at its slot,
+/// as large as the ink it carries (held up, 18% larger). CARRIED OVER THE PAGE, NOT SLID ON IT: clear glass on the
+/// white page shows nothing, and the ink's own shadow is only its thin lines, so the stamp read as a sticker sliding
+/// over the stamps it crossed (filmed 10 Dec 12:00, Greece over Istanbul). The glass casts one soft shadow on the page,
+/// wide and low while it is held up, drawn in to nothing as it presses
 struct FlightGlass: View, Animatable {
     var travel: CGFloat
+    var height: CGFloat
     let from: CGPoint
     let to: CGPoint
     let start: CGSize
     let end: CGSize
-    var animatableData: CGFloat { get { travel } set { travel = newValue } }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(travel, height) }
+        set { travel = newValue.first; height = newValue.second }
+    }
     var body: some View {
         let t = max(0, min(1, travel))
-        let w = start.width + (end.width - start.width) * t, h = start.height + (end.height - start.height) * t
+        let up = 1 + 0.18 * height * t
+        let w = (start.width + (end.width - start.width) * t) * up, h = (start.height + (end.height - start.height) * t) * up
         let r = 14 + (8 - 14) * t
         let p = StampFlight.arc(t, from, to)
+        // the shadow only once the glass is out over the page (none on the button's own glass)
+        let lift = height * max(0, min(1, (t - 0.25) / 0.35))
         ZStack(alignment: .topLeading) {
             Color.clear
+            RoundedRectangle(cornerRadius: r, style: .continuous)
+                .fill(.black.opacity(0.13 * lift))
+                .frame(width: w * 0.94, height: h * 0.94)
+                .blur(radius: 3 + 7 * lift)
+                .position(x: p.x, y: p.y + 11 * lift)
             Color.clear
                 .frame(width: w, height: h)
                 .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: r, style: .continuous))
