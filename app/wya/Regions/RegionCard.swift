@@ -100,28 +100,38 @@ struct RegionCard: View {
             let p = card.p
             // each piece's own share of the opening, lowest first (0.4 of the way apart)
             let a = Self.part(p, 0), b = Self.part(p, 1), c = Self.part(p, 2)
+            // UNDER DETAILS OR VERIFY (the country card's A4.8): the water rising past its 25% top takes Details |
+            // Verify? down into it over its first 56 pt; past that the name and Stamp | Wishlist ride up on it, 12 pt
+            // over it, until the name is 12 pt under the head, and then the water rises over them. The card stood
+            // still and the sheet covered it, the town's name and its lime Stamped showing through the glass (10 Dec)
+            // (the water itself, never whether a sheet is open: closing Verify dropped the card back under the still
+            // high glass for 0.3 s; 2 pt of give for the water's spring at rest)
+            let rise = max(0, base + 12 - water.form().top - 2)
+            let r = min(1, rise / 56)
+            let nameTop = base - 2 * (44 + 12) - 8 - nameFrame.height
+            let up = min(max(0, rise - 56), max(0, nameTop - L.headBottom - 12))
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
-                    button(details.isOpen ? " " : "Details", w: half, live: s.stamped || s.wished, words: a > 0.95) {
+                    button(details.isOpen ? " " : "Details", w: half, live: s.stamped || s.wished, words: a > 0.95 && r < 0.01) {
                         guard s.stamped || s.wished else { Feel.refuse(); return }
                         Feel.tap()
                         details.open(key, name: card.name, water: water)
                     }
                     // VERIFY (4.5): a region by its shape; live once it is stamped
-                    button("Verify?", w: half, live: s.stamped, words: a > 0.95) {
+                    button("Verify?", w: half, live: s.stamped, words: a > 0.95 && r < 0.01) {
                         guard s.stamped, let place = card.place else { Feel.refuse(); return }
                         Feel.tap()
                         VerifyState.shared.open(key, name: card.name, place: place, water: water)
                     }
                 }
-                .scaleEffect(max(0.001, a), anchor: .bottom)
+                .scaleEffect(max(0.001, a * (1 - r)), anchor: .bottom)
                 .position(x: L.W / 2, y: base - 22)
                 HStack(spacing: 12) {
                     stampButton(s, key: key, w: half, words: b > 0.95)
                     wishButton(s, key: key, w: half, words: b > 0.95)
                 }
                 .scaleEffect(max(0.001, b), anchor: .bottom)
-                .position(x: L.W / 2, y: base - 44 - 12 - 22)
+                .position(x: L.W / 2, y: base - 44 - 12 - 22 - up)
                 // (two lines each at most, held by their bottom over Stamp | Wishlist: a big type size grows them up,
                 // never down over the buttons)
                 VStack(spacing: 2) {
@@ -153,7 +163,7 @@ struct RegionCard: View {
                 .onTapGesture { openPage(key) }
                 .frame(width: w + 32, height: 160, alignment: .bottom)
                 .scaleEffect(max(0.001, c), anchor: .bottom)
-                .position(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 80)
+                .position(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 80 - up)
             }
             .frame(width: L.W, height: L.H, alignment: .topLeading)
             // (up and down with Apple's map as the camera flies, never a jump)

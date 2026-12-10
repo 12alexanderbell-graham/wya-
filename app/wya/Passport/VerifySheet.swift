@@ -113,8 +113,9 @@ struct VerifySheet: View {
         let cut: CGFloat? = nil
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                // (no name while the passport's name capsule stands over it, as under the old card)
-                if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen) {
+                // (no name while the passport's name capsule stands over it, as under the old card; nor while a town's
+                // or region's card stands over it, its name 12 pt above: Lyon twice, 10 Dec)
+                if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen) {
                     Text(PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                         .padding(.bottom, 12)
                         .accessibilityAddTraits(.isHeader)
