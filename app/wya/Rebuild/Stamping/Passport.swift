@@ -3,7 +3,7 @@ import SwiftUI
 /// YOUR PASSPORT (rebuild, page 1: REBUILD/04-STAMPING-DESIGN.md). One object: it comes out of the tools circle, where
 /// it is kept, when you touch a country, opens on the page where that country's stamp is (or will go), and stays open
 /// while you touch the next country, and the next: the pages turn to each one. Stamping, lifting a stamp, the
-/// wishlist's "stamp goes here", the pages turning: all of it lives here, the view only draws it.
+/// wishlist's , the pages turning: all of it lives here, the view only draws it.
 @MainActor
 @Observable
 final class Passport {
@@ -67,7 +67,7 @@ final class Passport {
     /// the name of the place whose stamp is in flight (the write's words, if another country is touched meanwhile)
     @ObservationIgnored private var flightName = ""
 
-    // MARK: "stamp goes here"
+    // MARK: 
 
     /// the outline of where this place's stamp would go, drawn along its own length (0 to 1)
     var ghost: CGFloat = 0
@@ -160,7 +160,7 @@ final class Passport {
         held = held.filter { !now.contains($0) && (landed.contains($0) || reserved.contains($0) || order.contains($0)) }
     }
     /// THE PLACES THIS STAMP WRITES: itself, and its country when it is a territory and the country isn't stamped yet
-    /// (MarkStore.stamp's own rule, the setting's default "stamp the country too")
+    /// (MarkStore.stamp's own rule, the setting's default )
     private func group(_ id: String) -> [String] {
         var g = [id]
         if MapSettingsStore.shared.value.territories != "separate", let c = Territories.sovereign[id.lowercased()],
@@ -234,6 +234,9 @@ final class Passport {
     /// and Verify? greyed under an unstamped country)
     func show(_ i: Int, map: MapController, water: Water) {
         if place == i, !closing { return }
+        // its Provinces read now, as the old card did (StampCard): opened later, Details had them from its first frame;
+        // read only on opening, they came late and pushed every row under them down (lost in the rebuild, 10 Dec)
+        if let w = map.world, i < w.places.count { DetailsRegions.prefetch(w.places[i].id.lowercased()) }
         touch(i, map: map, water: water)
     }
 
@@ -314,7 +317,7 @@ final class Passport {
     }
     // MARK: looking through it
 
-    /// open with no country: from the tools' "Your passport", a list's or a page's "Show in passport", Siri. The book
+    /// open with no country: from the tools' , a list's or a page's , Siri. The book
     /// alone; a stamp's tap shows its place, its hold Apple's menu; a country touched makes it that country's passport
     private(set) var browsing = false
     /// when it last went away (the touch that put it away opens nothing under it: one press, one job)
@@ -409,6 +412,25 @@ final class Passport {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) { [weak self] in
                     self?.close()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { VerifyState.shared.open(key, name: name, place: place, water: water) }
+                }
+            },
+            // (10 Dec: Share and the Stamped list had no way in a person could reach since the rebuild)
+            StampMenuItem(title: "Share") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) {
+                    var items: [Any] = [name]
+                    if let u = URL(string: "wya://country/\(sid)") { items.append(u) }
+                    let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+                    let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+                    var top = root
+                    while let next = top?.presentedViewController { top = next }
+                    top?.present(vc, animated: true)
+                }
+            },
+            StampMenuItem(title: "All stamps") { [weak self] in
+                guard let self, let water = self.water else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) { [weak self] in
+                    self?.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { water.openList() }
                 }
             },
             StampMenuItem(title: "Unstamp", destructive: true) {
@@ -630,7 +652,7 @@ final class Passport {
         for x in g where !landed.contains(x) { landed.append(x) }
         held.formUnion(g.filter { $0 != key.id })
         flying = nil
-        // (wished a moment ago: its "stamp goes here" outline was still on the slot and stayed round the ink for up to
+        // (wished a moment ago: its outline was still on the slot and stayed round the ink for up to
         // 2.9 s; the ink takes its place on the frame it meets the paper)
         if ghost > 0 {
             ghostJob += 1
@@ -748,7 +770,7 @@ final class Passport {
 
     // MARK: the wishlist
 
-    /// WISHLIST: blue at once; "stamp goes here", the outline of this stamp's own shape in the slot it would take,
+    /// WISHLIST: blue at once; , the outline of this stamp's own shape in the slot it would take,
     /// drawn along its length, held 2.4 s (a little longer, 17 Sep), undrawn the same way. A stamped place
     /// refuses (29 Oct: you can't wish for a place you've been).
     func wish() {

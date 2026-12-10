@@ -126,8 +126,11 @@ struct VisitCalendar: View {
 
     private func arrow(_ key: String, dim: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: { Feel.tap(); act() }) {
-            Icon5Still(key: key, progress: 0, ink: Palette.white, size: 15)
-                .frame(width: 36, height: 36).background(Palette.ink.opacity(dim ? 0.5 : 1), in: .circle)
+            // (10 Dec: clear glass, Details' one control look; a black disc and a grey one before. The month after
+            // today: its glyph at 30%, as the steppers' minus at its floor)
+            Icon5Still(key: key, progress: 0, ink: Palette.ink, size: 15)
+                .opacity(dim ? 0.3 : 1)
+                .frame(width: 36, height: 36).glassEffect(Glass.see, in: .circle)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -203,7 +206,7 @@ extension LocalDay {
 }
 
 /// the screen the app is on, from its window scene (UIScreen.main is deprecated in iOS 26): its width for fills that
-/// run edge to edge whatever their row's insets, its height for "is this on screen yet", its scale for drawings
+/// run edge to edge whatever their row's insets, its height for , its scale for drawings
 enum Screen {
     @MainActor private static var current: UIScreen? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

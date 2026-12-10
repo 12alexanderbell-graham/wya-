@@ -32,7 +32,7 @@ nonisolated struct StampDetails: Codable, Equatable, Sendable {
     /// the visits after the first (one row per trip), each with its own time in words, how and why;
     /// the first visit is the fields above, as the old app kept it
     struct Trip: Codable, Equatable, Sendable {
-        /// the visit's days, ("to" the last day there); picked on our own calendar in Details
+        /// the visit's days, (to the last day there); picked on our own calendar in Details
         var from: String?
         var to: String?
         /// how long, when the days aren't known: day / days / week / weeks / month / longer
@@ -74,7 +74,11 @@ nonisolated struct StampDetails: Codable, Equatable, Sendable {
     var links: String?
     /// photos added here (new; the book's Photo object): our own small copy's file (Passport/DetailPhotos) and Photos'
     /// id when the picker gave one
-    struct Photo: Codable, Equatable, Sendable { var file: String; var asset: String? }
+    /// `lat`/`lon`: where the photo was taken, read from the original as it was picked (our 1200 px copy keeps no
+    /// place), for its hold menu's Use to verify
+    struct Photo: Codable, Equatable, Sendable {
+        var file: String; var asset: String?; var lat: Double? = nil; var lon: Double? = nil
+    }
     var photos: [Photo]?
 
     var isEmpty: Bool { self == StampDetails() }
@@ -101,6 +105,9 @@ nonisolated struct Verification: Codable, Equatable, Sendable {
     /// the proving day,
     var when: String?
     var file: String?
+    /// Review's words: how you were there, in your own words, for us to read (29 Oct: a report to us ... through
+    /// our app into our database)
+    var note: String?
 
     init(how: String, state: String, at: Date = Date(), when: String? = nil) {
         self.how = how; self.state = state; self.at = at; self.when = when

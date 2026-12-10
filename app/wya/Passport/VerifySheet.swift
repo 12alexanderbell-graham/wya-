@@ -18,6 +18,8 @@ final class VerifyState {
     var finding = false
     /// the consent line is up for this way (4.5.2)
     var consent: String?
+    /// a photo's place handed over by Details' Use to verify: tested as Verify opens
+    var pendingPoint: (lat: Double, lon: Double)?
 
     var isOpen: Bool { key != nil }
     /// VERIFY IS WHAT THE WATER HOLDS: kept through a close, so its own rows go down with the water; the water stays in
@@ -53,12 +55,12 @@ final class VerifyState {
 }
 
 /// VERIFY IN THE WATER (Part 4.5): the ways to prove a stamp, chosen by you, rows of 52 pt with no title (the card's
-/// name is above). Laid out as Details and Map settings are: black and white, words on the water. As built: there is
-/// no server yet, so nothing can be checked by a person or by the server. works on the phone (asked at this press
-/// only; the inside test on the stamp's real place) and a proof is kept as (the card reads); Photo and History work the same
-/// way from a photo's own place and from your location history file; the other three ways are in the look and
-/// refuse. Remove the stamp works. Not here yet: the logo sphere while it waits (a plain for now),
-/// icons.
+/// name is above). Laid out as Details and Map settings are: black and white, words on the water.
+/// As built (30 Oct): there is no server yet, so nothing can be checked by a person or by the server. 
+/// works on the phone (asked at this press only; the inside test on the stamp's real place) and a proof is kept as
+///  (the card reads ); Photo and History (26 Nov) work the same way from a photo's own
+/// place and from your location history file; the other three ways are in the not yet look and refuse.
+/// Remove the stamp works. Not here yet: the logo sphere while it waits (a plain for now), icons.
 struct VerifySheet: View {
     let water: Water
     let map: MapController
@@ -73,26 +75,36 @@ struct VerifySheet: View {
     /// HISTORY (26 Nov): your location history file, read as Upload reads it, with a point inside the stamp's place
     @State private var historyPicking = false
     @State private var historyWord: String?
-    /// a way not built yet, just tapped: its row says coming soon for a moment
-    @State private var soonWay: String?
+    /// CAMERA (10 Dec, 2-3 Oct ; ): a photo taken now in Apple's camera, proved by where
+    /// you are as you take it
+    @State private var cameraOpen = false
+    @State private var cameraWord: String?
+    /// TICKET (): a boarding pass, ticket or booking, a photo or a PDF, whose words name the place
+    /// or one of its towns (read on the phone)
+    @State private var ticketPicking = false
+    @State private var ticketWord: String?
+    /// REVIEW ( = a report to us, 29 Oct): your own words on how you were there, sent for a person to
+    /// read
+    @State private var reviewText = ""
+    @FocusState private var reviewTyping: Bool
 
     static let allWays: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
         ("camera", "Camera"), ("documents", "Ticket"), ("other", "Review")]
-    /// the rows shown: all six, or only the three that work when the first release hides the rest (FirstRelease)
-    static var ways: [(id: String, name: String)] {
-        FirstRelease.soonWays ? allWays : allWays.filter { ["here", "history", "library"].contains($0.id) }
-    }
+    /// the rows shown: all six work (10 Dec; Camera, Ticket and Review were )
+    static var ways: [(id: String, name: String)] { allWays }
 
     var body: some View {
         let L = water.layout
         let top = max(form.top + 20, L.headBottom + 8)
         let bottom = L.capsule.minY - 24
         let h = max(60, bottom - top)
-        // below full only whole rows show (8 pt of give: the last row's bottom is within a point of the cut at rest,
-        // so it waited for the water's spring to settle its last points and came two frames after the others; its
-        // words sit in its middle, never cut)
-        let cut: CGFloat? = water.stop == .full ? nil : top + h + 9
+        // below full only whole rows show (the last one was cut in half at 50%, 8 Nov)
+        // (8 pt of give: the last row's bottom is within a point of the cut at rest, so it waited for the water's spring
+        // to settle its last points and came two frames after the others; its words sit in its middle, never cut)
+        // (10 Dec: no longer. Whole rows hid Remove the stamp below full; the rows now run to the tabs under a soft
+        // edge, as Details' do, and a drag up takes them to full)
+        let cut: CGFloat? = nil
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 // (no name while the passport's name capsule stands over it, as under the old card)
@@ -107,11 +119,31 @@ struct VerifySheet: View {
                         .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                         .frame(minHeight: 52, alignment: .leading)
                         .whole(cut)
+                    // TAKE IT BACK (10 Dec: once sent, the ways were gone for good, a wrong proof could never be undone
+                    // or another way tried): the proof taken back, the six ways again
+                    if p.state != "verified" {
+                        Text("Take it back")
+                            .font(.body).foregroundStyle(Palette.ink)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { takeBack() }
+                            .accessibilityAddTraits(.isButton)
+                    }
                 } else {
-                    ForEach(Self.ways, id: \.id) { w in wayRow(w.id, w.name).whole(cut) }
+                    // (10 Dec: six bare words read as a label list, not six things to press; now clear glass capsules,
+                    // two by two, as Details' choices: the chosen one black. Its consent line over them, whole width)
+                    if let c = s.consent, let w = Self.ways.first(where: { $0.id == c }) { wayRow(w.id, w.name).padding(.bottom, 4) }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(Self.ways, id: \.id) { w in wayRow(w.id, w.name, tile: true) }
+                    }
+                    .padding(.vertical, 4)
                 }
+                // (its own group, a gap above it, as Apple's destructive rows stand apart, 14 Nov)
                 removeRow.padding(.top, 16).whole(cut)
             }
+            // (sent, taken back, a consent line in or out: the rows move there, never jump in one frame)
+            .animation(Motion.reduce ? nil : Motion.quick, value: s.consent)
+            .animation(Motion.reduce ? nil : Motion.quick, value: s.proof == nil)
             // (a pull down from the list's top at full brings the water down, Water/WaterHandoff)
             .background(WaterHandoff())
             .padding(.horizontal, 16)
@@ -119,23 +151,85 @@ struct VerifySheet: View {
         }
         .scrollBlur()
         .scrollIndicators(.hidden)
-        // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets and
-        // the Places shelf; at full they scroll
+        // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets and the Places shelf; at full they scroll (8 Nov: the rows took every drag, so the sheet could not be pulled)
         .scrollDisabled(water.stop != .full)
+        .mask(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: water.stop == .full ? 16 : 44)
+            }
+        }
         .frame(width: L.W - 2 * L.sheetInset, height: h)
         .position(x: L.W / 2, y: top + h / 2)
         .photosPicker(isPresented: $photoPicking, selection: $photoItem, matching: .images, photoLibrary: .shared())
         .onChange(of: photoItem) { _, it in if let it { photo(it) } }
-        .fileImporter(isPresented: $historyPicking, allowedContentTypes: [.json], allowsMultipleSelection: true) { r in
-            if case .success(let urls) = r { history(urls) }
+        .background {
+            // (two importers on one view: SwiftUI keeps only the last, so each on its own empty view)
+            Color.clear.fileImporter(isPresented: $historyPicking, allowedContentTypes: [.json], allowsMultipleSelection: true) { r in
+                if case .success(let urls) = r { history(urls) }
+            }
+            Color.clear.fileImporter(isPresented: $ticketPicking, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: false) { r in
+                if case .success(let urls) = r, let u = urls.first { ticket(u) }
+            }
+        }
+        .fullScreenCover(isPresented: $cameraOpen) {
+            CameraPicker { d in cameraOpen = false; if d != nil { cameraTaken() } }.ignoresSafeArea()
+        }
+        .onAppear {
+            // Use to verify, from a photo in Details: its place tested as a picked photo's is
+            if let pt = s.pendingPoint {
+                s.pendingPoint = nil
+                switch inside(EqualEarth.project(lon: pt.lon, lat: pt.lat)) {
+                case .yes: s.consent = "library"; Feel.land(speed: 0)
+                case .no(let w): Feel.refuse(); Task { await say("Taken in \(w)") }
+                case .unknown: break
+                }
+            }
         }
     }
 
     static func wayName(_ id: String) -> String { allWays.first { $0.id == id }?.name ?? "Another way" }
 
     @ViewBuilder
-    private func wayRow(_ id: String, _ name: String) -> some View {
-        if s.consent == id {
+    private func wayRow(_ id: String, _ name: String, tile: Bool = false) -> some View {
+        if tile {
+            let on = s.consent == id
+            Text(id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name)
+                 : id == "camera" ? (cameraWord ?? name) : id == "documents" ? (ticketWord ?? name) : name)
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .foregroundStyle(on ? Palette.white : Palette.ink)
+                .contentTransition(.identity)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
+                .glassEffect(on ? .identity : Glass.see, in: .capsule)
+                .contentShape(Capsule())
+                .onTapGesture { tapWay(id) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(on ? .isSelected : [])
+        } else if s.consent == id, id == "other" {
+            // REVIEW: your words, then the send glyph (nothing to send until there are some)
+            HStack(spacing: 12) {
+                TextField("How you were there", text: $reviewText, axis: .vertical)
+                    .font(.body).foregroundStyle(Palette.ink)
+                    .lineLimit(1 ... 4)
+                    .focused($reviewTyping)
+                    .onChange(of: reviewText) { _, v in if v.count > 400 { reviewText = String(v.prefix(400)); Feel.refuse() } }
+                Button { send(id) } label: {
+                    Icon5Still(key: "send", progress: 0, ink: Palette.ink, size: 22)
+                        .opacity(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send")
+            }
+            .frame(minHeight: 52)
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { reviewTyping = true } }
+        } else if s.consent == id {
             // THE CONSENT LINE (4.5.2): before anything leaves the phone; the send glyph sends (bare, no coloured
             // circle behind it), anything else rolls it back
             HStack(spacing: 12) {
@@ -151,30 +245,19 @@ struct VerifySheet: View {
             }
             .frame(minHeight: 52)
         } else {
-            let live = id == "here" || id == "library" || id == "history"
             Text(id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name)
-                 : soonWay == id ? name + ", coming soon" : name)
+                 : id == "camera" ? (cameraWord ?? name) : id == "documents" ? (ticketWord ?? name) : name)
                 .font(.body)
-                .foregroundStyle(Palette.ink.opacity(live ? 1 : 0.5))
+                .foregroundStyle(Palette.ink)
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: s.hereWord)
                 .animation(Motion.quick, value: photoWord)
                 .animation(Motion.quick, value: historyWord)
-                .animation(Motion.quick, value: soonWay)
+                .animation(Motion.quick, value: cameraWord)
+                .animation(Motion.quick, value: ticketWord)
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    s.consent = nil
-                    if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
-                    else if id == "history" { Feel.tap(); historyPicking = true } else {
-                        Feel.refuse()
-                        soonWay = id
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.6))
-                            if soonWay == id { soonWay = nil }
-                        }
-                    }
-                }
+                .onTapGesture { tapWay(id) }
                 .accessibilityAddTraits(.isButton)
         }
     }
@@ -207,8 +290,8 @@ struct VerifySheet: View {
                 Task {
                     // after the water is back down (nothing moves into the card while it changes)
                     try? await Task.sleep(for: .milliseconds(450))
-                    // the same unstamp as the card's Stamped: a region takes back the parents stamped only through
-                    // it, a town or thing its country stamped only through it
+                    // the same unstamp as the card's Stamped: a region takes back the parents stamped only through it,
+                    // a town or thing its country stamped only through it (8 Nov answer 13)
                     if key.kind == .region, let sc = map.regionScene, let u = sc.unitIDs.firstIndex(of: key.id) {
                         await RegionStamps.unstamp(u, in: sc)
                     } else if key.kind == .town || key.kind == .thing, let i = pl, let w = map.world, i < w.places.count {
@@ -224,7 +307,7 @@ struct VerifySheet: View {
     }
 
     /// WHERE YOU ARE: location asked at this press only; inside the stamp's place: the consent line; outside: the row
-    /// rolls to for 2.5 s and back; location off:, a tap opens Settings
+    /// rolls to for 2.5 s and back; location off: , a tap opens Settings
     private func here() {
         if s.hereWord == "Allow Location in Settings" {
             if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
@@ -245,7 +328,7 @@ struct VerifySheet: View {
             case .some(let c):
                 guard let w = map.world, let i = s.place else { return }
                 let p = EqualEarth.project(lon: c.longitude, lat: c.latitude)
-                // a region is verified by its own shape (4.5:), on the region map it is from
+                // a region is verified by its own shape (4.5: ), on the region map it is from
                 if let key = s.key, key.kind == .region, let sc = map.regionScene {
                     let u = sc.unit(at: p)
                     if let u, sc.unitIDs[u] == key.id {
@@ -329,6 +412,72 @@ struct VerifySheet: View {
             await sayHistory("Not in your history")
         }
     }
+    private func tapWay(_ id: String) {
+                    s.consent = nil
+                    if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
+                    else if id == "history" { Feel.tap(); historyPicking = true }
+                    else if id == "camera" {
+                        if CameraPicker.available { Feel.tap(); cameraOpen = true }
+                        else { Feel.refuse(); Task { await sayCamera("No camera on this device") } }
+                    }
+                    else if id == "documents" { Feel.tap(); ticketPicking = true }
+                    else { Feel.tap(); reviewText = ""; s.consent = "other" }
+                    }
+    /// the proof taken back (one undo step, as sending was)
+    private func takeBack() {
+        guard let key = s.key else { return }
+        Feel.lift()
+        withAnimation(Motion.quick) { s.proof = nil }
+        let n = s.name
+        Task { await MarkStore.shared.setVerification(key, name: n, nil) }
+    }
+    /// CAMERA: the photo is taken; where you are now is what proves it (the photo itself carries no place from
+    /// Apple's camera here), tested as Location's is
+    private func cameraTaken() {
+        cameraWord = "Finding you"
+        Task {
+            switch await locator.once() {
+            case .denied: await sayCamera("Allow Location in Settings")
+            case .none: await sayCamera("Can’t find you")
+            case .some(let c):
+                switch inside(EqualEarth.project(lon: c.longitude, lat: c.latitude)) {
+                case .yes: cameraWord = nil; s.consent = "camera"; Feel.land(speed: 0)
+                case .no(let w): Feel.refuse(); await sayCamera("You’re in \(w)")
+                case .unknown: cameraWord = nil
+                }
+            }
+        }
+    }
+    /// TICKET: its words read on the phone; the place's own name or one of its towns in them
+    private func ticket(_ u: URL) {
+        ticketWord = "Reading the ticket"
+        let name = s.name
+        let cc = s.key?.kind == .country ? s.key?.id.lowercased() : nil
+        Task {
+            let text = await Task.detached(priority: .userInitiated) { TicketReader.text(u) }.value
+            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("No words on this ticket"); return }
+            var names = [name]
+            if let cc, let towns = await TownStore.shared.towns(cc) {
+                names += towns.filter { $0.people >= 20_000 }.map(\.name)
+            }
+            let found = await Task.detached { TicketReader.names(text, any: names) }.value
+            if found != nil {
+                ticketWord = nil; s.consent = "documents"; Feel.land(speed: 0)
+            } else {
+                Feel.refuse(); await sayTicket("\(name) is not on this ticket")
+            }
+        }
+    }
+    private func sayCamera(_ w: String) async {
+        cameraWord = w
+        try? await Task.sleep(for: .seconds(2.5))
+        if cameraWord == w { cameraWord = nil }
+    }
+    private func sayTicket(_ w: String) async {
+        ticketWord = w
+        try? await Task.sleep(for: .seconds(2.5))
+        if ticketWord == w { ticketWord = nil }
+    }
     private func sayHistory(_ w: String) async {
         historyWord = w
         try? await Task.sleep(for: .seconds(2.5))
@@ -357,7 +506,13 @@ struct VerifySheet: View {
         guard let key = s.key else { return }
         Feel.tap()
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        let v = Verification(how: how, state: "waiting", when: f.string(from: Date()))
+        var v = Verification(how: how, state: "waiting", when: f.string(from: Date()))
+        if how == "other" {
+            let t = reviewText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { Feel.refuse(); return }
+            v.note = t
+            reviewTyping = false
+        }
         s.proof = v
         s.consent = nil
         let n = s.name

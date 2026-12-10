@@ -6,8 +6,8 @@ import SwiftUI
 @Observable
 final class DetailsState {
     static let shared = DetailsState()
-    /// each text field's limit, as its row was drawn: typing past it is never cut off, and what is kept is what fits,
-    /// when Details closes
+    /// each text field's limit, as its row was drawn: typing past it is never cut off (24 Sep: the count turns red
+    /// instead), and what is kept is what fits, when Details closes
     @ObservationIgnored var limits: [WritableKeyPath<StampDetails, String?>: Int] = [:]
     private(set) var key: PlaceKey?
     private(set) var name = ""
@@ -178,8 +178,8 @@ struct DetailsSheet: View {
 
     static let modes = ["visit", "airport", "through", "other"]
     static let purposes = ["holiday", "work", "family", "study", "other"]
-    /// HOW LONG a visit was when its days aren't known: a number of days, never a range or a word; kept as the number
-    /// ("12"). A length picked before in words reads as its days until it is changed.
+    /// HOW LONG a visit was when its days aren't known: a number of days, never a range or a word (13 Sep); kept as
+    /// the number (12). A length picked before in words reads as its days until it is changed.
     static let wordDays: [String: Int] = ["day": 1, "days": 3, "week": 7, "weeks": 14, "month": 30, "longer": 60]
     static func lengthDays(_ v: String?) -> Int? { v.flatMap { Int($0) ?? wordDays[$0] } }
     static let whys = ["grew-up", "work", "study", "family", "partner", "other"]
@@ -192,10 +192,10 @@ struct DetailsSheet: View {
         }
     }
 
-    /// A PLACE THAT IS NOT SOMEWHERE YOU STAY (a mountain, a museum, a park, a sea, a place of your own): nobody
-    /// lives on Mount Everest or is there. Its Details are when you were there, how often, your notes, your rating
-    /// and who with: no Lived here, no How, no Trip, no places inside it. A country, a region and a town keep them
-    /// all.
+    /// A PLACE THAT IS NOT SOMEWHERE YOU STAY (a mountain, a museum, a park, a sea, a place of your own): nobody lives
+    /// on Mount Everest or is there . Its Details are when you were there, how often, your notes,
+    /// your rating and who with: no Lived here, no How, no Trip, no places inside it. A country, a region and a town
+    /// keep them all.
     private var aThing: Bool { s.key?.kind == .thing || s.key?.kind == .yours }
 
     var body: some View {
@@ -205,8 +205,12 @@ struct DetailsSheet: View {
         let room = max(60, bottom - top)
         // whole rows only at rest (0.7): the visible height ends in the gap between two rows, the soft edge over that
         // gap, and a scroll stops where the bottom lands in a gap (the top passes under the water's soft edge, 4.4.2)
-        let h = EdgeRows.fit(room, cuts: cuts)
         let wide = water.stop == .full
+        // BELOW FULL THE ROWS RUN DOWN TO THE TABS (10 Dec, ):
+        // cut to whole rows, the sheet under the passport ended after How with 180 pt of empty water under it and
+        // nothing to say 13 more parts were below. Now the rows fill the water and the last one goes under a soft
+        // edge, as Apple's own half sheets show there is more; a drag up takes the water to full, where they scroll
+        let h = wide ? EdgeRows.fit(room, cuts: cuts) : room
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
@@ -221,12 +225,12 @@ struct DetailsSheet: View {
                     if s.wish {
                         wishBlock
                     } else {
-                        // YOUR VISITS ALWAYS, AND LIVED HERE AS ITS OWN PART UNDER THEM: Lived here was a black band
-                        // that swapped the visits out for the moved in / moved out rows, so saying you lived
-                        // somewhere hid every trip there, and the sheet opened on that band. Now the visits stay;
-                        // Lived here is a row with its plus (as Add a visit) that opens its own part, which its ×
-                        // closes (the dates are kept) (closed, Lived here is the row after Add a visit, no gap; open,
-                        // its own part a section away)
+                        // YOUR VISITS ALWAYS, AND LIVED HERE AS ITS OWN PART UNDER THEM (19 Nov:
+                        // pressing it did too little): Lived here was a black band that swapped the visits
+                        // out for the moved in / moved out rows, so saying you lived somewhere hid every trip there,
+                        // and the sheet opened on that band. Now the visits stay; Lived here is a row with its plus
+                        // (as Add a visit) that opens its own part, which its × closes (the dates are kept)
+                        // (closed, Lived here is the row after Add a visit, no gap; open, its own part a section away)
                         VStack(alignment: .leading, spacing: 0) {
                             visitsBlock
                             if !aThing { livedSection.padding(.top, s.lived ? 28 : 0) }
@@ -241,13 +245,14 @@ struct DetailsSheet: View {
                             } else {
                                 field("What you did", id: "did", max: 600, lines: true, \.did)
                                 field("Anything else", id: "note", max: 600, lines: true, \.note)
+                                // (26 Sep: a links field; one address to a line, typed on the web keyboard)
                                 field("Links", id: "links", max: 600, lines: true, web: true, \.links)
                             }
                         }
-                        row("Rating", blank: out) { stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil } }
+                        row("Rating", blank: out, part: true) { stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil } }
                         photosBlock
                         VStack(alignment: .leading, spacing: 0) {
-                            row("With", blank: out) {
+                            row("With", blank: out, part: true) {
                                 if out { fieldWords("Names", s.d.with, gone: out, trailing: true) }
                                 else { field("Names", id: "with", max: 120, trailing: true, \.with) }
                             }
@@ -269,11 +274,10 @@ struct DetailsSheet: View {
             }
             .scrollBlur()
             .scrollIndicators(.hidden)
-            // from the Stamped list: the sheet comes up through its bottom soft edge as one block, its words in
-            // place, as the list went down through it
+            // from the Stamped list: the sheet comes up through its bottom soft edge as one block, its words in place,
+            // as the list went down through it (21 Nov: it stood there whole in one frame; its words' roll was never seen)
             .offset(y: rise)
-            // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets
-            // and the Places shelf; at full they scroll
+            // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets and the Places shelf; at full they scroll (8 Nov: the rows took every drag, so the sheet could not be pulled)
             .scrollDisabled(water.stop != .full)
             .scrollDismissesKeyboard(.interactively)
             // the water's top blurs only once content scrolls under it (4.4.2); neither edge cuts a word sharply
@@ -282,7 +286,7 @@ struct DetailsSheet: View {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: scrolled ? 20 : 0)
                     Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: foot)
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: wide ? foot : 44)
                 }
                 .animation(Motion.reduce ? nil : .easeInOut(duration: 0.15), value: foot)
             }
@@ -297,8 +301,8 @@ struct DetailsSheet: View {
             .onChange(of: typing) { _, id in
                 // (typing ended by a row taken away stays where it is: the list is being worked on)
                 if id == nil, quietBlur { quietBlur = false; return }
-                // typing takes Details to full, card or not; the field scrolls above the keyboard; keyboard down,
-                // back to 50%
+                // typing takes Details to full, card or not (the card goes back as the water rises; 30 Oct
+                // 10:59); the field scrolls above the keyboard; keyboard down, back to 50%
                 if let id {
                     if water.stop != .full { water.go(.full) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation(Motion.quick) { proxy.scrollTo(id, anchor: .center) } }
@@ -417,7 +421,7 @@ struct DetailsSheet: View {
     @State private var settleJob = 0
     /// typing ended by a row taken away, not by the person: the water stays where it is
     @State private var quietBlur = false
-    /// a lived row's month column: 03 / 2019 (71 pt) and Moved out (80 pt) at the body size, with a little to spare,
+    /// a lived row's month column: (71 pt) and (80 pt) at the body size, with a little to spare,
     /// growing with the text size
     @ScaledMetric(relativeTo: .body) private var monthColumn: CGFloat = 88
     private var visitsBlock: some View {
@@ -430,7 +434,13 @@ struct DetailsSheet: View {
                 visitRows(i, key: Self.key(tripIDs, i, "trip"), count: n)
                     .padding(.top, i == 0 ? 0 : 12)   // a little air between one trip and the next
             }
-            row("Add a visit", blank: out) { Icon5(key: "plus", ink: Palette.ink, size: 17).frame(width: 28, height: 28).opacity(out ? 0 : 1) }
+            // (its plus says it adds, as Pins' New layer: the bare words read as a label, 15 Nov)
+            // (10 Dec: on its clear glass circle, the steppers' and date's column; a bare plus floated at the edge)
+            row("Add a visit", blank: out) {
+                Icon5(key: "plus", ink: Palette.ink, size: 15).frame(width: 36, height: 36)
+                    .glassEffect(out ? .identity : Glass.see, in: .circle)
+                    .opacity(out ? 0 : 1)
+            }
                 .contentShape(Rectangle())
                 .onTapGesture { addTrip() }
                 .accessibilityAddTraits(.isButton)
@@ -462,20 +472,26 @@ struct DetailsSheet: View {
                         }
                     }
                 Spacer(minLength: 8)
-                // the visit's days (our own calendar, under this row), else its time in words, else "Add"; a tap opens
+                // the visit's days (our own calendar, under this row), else its time in words, else Add; a tap opens
                 // or closes the calendar
                 let days = VisitCalendar.range(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)])
                 let v = days ?? s.d[keyPath: rough] ?? ""
                 let w = v.isEmpty ? "Add" : v
+                // (10 Dec: the date on a clear glass capsule, as Apple's own date button, in the column of the
+                // steppers' capsules; Add in grey at the far edge read as a placeholder, not a thing to press)
                 HStack(spacing: 8) {
                     Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body)
-                        .foregroundStyle(v.isEmpty ? Palette.ink.opacity(0.5) : Palette.ink)
+                        .foregroundStyle(calOpen == i && !gone ? Palette.white : Palette.ink)
                         .contentTransition(.identity)
                     if let n = VisitCalendar.days(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)]), !gone {
                         Text(n).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     }
                 }
                 .lineLimit(2)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
+                .glassEffect(gone || calOpen == i ? .identity : Glass.see, in: .capsule)
+                .background { Capsule().fill(Palette.ink).opacity(calOpen == i && !gone ? 1 : 0) }
                 .frame(minHeight: 44).edgeRow()
                 .contentShape(Rectangle())
                 .onTapGesture { guard !plain else { return }; Feel.tap(); typing = nil; toggleCal(i) }
@@ -491,9 +507,9 @@ struct DetailsSheet: View {
                 }
             }
             .frame(minHeight: 52).edgeRow()
-            // THE CALENDAR OPENS AS A DRAWER: it stood whole at once over How long, How and Why while they slid down
-            // under it. Now its own lasting holder grows to it and is cut to its height, so the month is uncovered
-            // from the top as the rows below move; shutting, it slides up under the edge
+            // THE CALENDAR OPENS AS A DRAWER (21 Nov): it stood whole at once over How long, How and Why while
+            // they slid down under it. Now its own lasting holder grows to it and is cut to its height, so the
+            // month is uncovered from the top as the rows below move; shutting, it slides up under the edge
             VStack(alignment: .leading, spacing: 0) {
                 if calOpen == i, !plain {
                     VStack(alignment: .leading, spacing: 0) {
@@ -502,7 +518,7 @@ struct DetailsSheet: View {
                         HStack(spacing: 12) {
                             Text("In words").font(.body).foregroundStyle(Palette.ink).frame(minHeight: 44)
                             Spacer(minLength: 8)
-                            // when the days aren't known: the time in words (40 characters); the empty field says only "Add"
+                            // when the days aren't known: the time in words (40 characters); the empty field says only Add
                             field("Add", id: "rough\(i)", max: 40, trailing: true, rough)
                         }
                         .frame(minHeight: 52).edgeRow()
@@ -518,8 +534,8 @@ struct DetailsSheet: View {
                                             removal: .modifier(active: DrawerSlide(y: -24), identity: DrawerSlide(y: 0))))
                 }
             }
-            // the water's width always (empty, the holder had none, so its cut grew sideways too and the month came
-            // in from the left, "N",, one column at a time): only its foot moves
+            // the water's width always (empty, the holder had none, so its cut grew sideways too and the month
+            // came in from the left, N, Novemb, one column at a time): only its foot moves
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .clipShape(SideOpenRect())
             // how long: the days counted when they're known (on the When row), else picked in words
@@ -532,6 +548,7 @@ struct DetailsSheet: View {
                 if plain { fieldWords("How", s.d[keyPath: tk(i, \.modeOther)], gone: gone) }
                 else { field("How", id: "modeOther\(i)", max: 60, tk(i, \.modeOther)) }
             }
+            // (WhyTrip: the row asks why you went, after When and How)
             choice("Why", Self.purposes, chosen: s.d[keyPath: purpose], blank: gone) { s.d[keyPath: purpose] = $0 }
             }
             if !aThing {
@@ -542,9 +559,9 @@ struct DetailsSheet: View {
             }
         }
     }
-    /// A PART THAT OPENS UNDER A ROW AS A DRAWER: a lasting holder the water's width, cut to its own height, so what
-    /// comes in is uncovered from the top as the rows below move, and what goes slides up under the edge (inserted
-    /// bare, it stood whole over the rows sliding down under it)
+    /// A PART THAT OPENS UNDER A ROW AS A DRAWER (21 Nov): a lasting holder the water's width, cut to its own height,
+    /// so what comes in is uncovered from the top as the rows below move, and what goes slides up under the edge
+    /// (inserted bare, it stood whole over the rows sliding down under it)
     private func drawer<V: View>(_ open: Bool, @ViewBuilder _ c: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if open {
@@ -664,10 +681,10 @@ struct DetailsSheet: View {
         s.d.stays = rest.isEmpty ? nil : rest
     }
 
-    /// one lasting part, never a swap: closed it was a row and open a header, swapped in one frame, so the × cut the
-    /// whole part away. Now the words stay where they are (only their weight turns), the plus and the × change about
-    /// their own middle, and the part under them opens and shuts as a drawer: its rows are there at once, shown as
-    /// the part's edge moves down, and on the × they stay, sliding up under the edge as it closes
+    /// (21 Nov) one lasting part, never a swap: closed it was a row and open a header, swapped in one frame, so the ×
+    /// cut the whole part away. Now the words stay where they are (only their weight turns), the plus and the × change
+    /// about their own middle, and the part under them opens and shuts as a drawer: its rows are there at once,
+    /// shown as the part's edge moves down, and on the × they stay, sliding up under the edge as it closes
     @ViewBuilder private var livedSection: some View {
         let on = s.lived
         VStack(alignment: .leading, spacing: 0) {
@@ -679,12 +696,12 @@ struct DetailsSheet: View {
                 Spacer(minLength: 8)
                 // one mark, not two swapped: the plus turns an eighth into the × (two marks swapped sat apart while
                 // the row moved, the leaving one where the row had been); no circle under it, nothing grows from a point
-                Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
+                Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 15)
                 .rotationEffect(.degrees(on ? 45 : 0))
-                .frame(width: 44, height: 44)
+                .frame(width: 36, height: 36)
+                .glassEffect(out ? .identity : Glass.see, in: .circle)
                 .opacity(out ? 0 : 1)
-                // (the ×'s middle under the plus of Add a visit above: the 44 pt touch reaches 8 pt past)
-                .padding(.trailing, -8)
+                .frame(width: 36, height: 44)
             }
             .frame(minHeight: on ? 44 : 52).edgeRow()
             .contentShape(Rectangle())
@@ -742,8 +759,8 @@ struct DetailsSheet: View {
                     .frame(width: monthColumn, alignment: .leading)
                     Spacer(minLength: 0)
                     if let len = Self.length(stay.from, now && last ? nil : stay.to, toNow: now && last) {
-                        // (on one line always, 10 Dec 07:00: beside a × it broke as 3 years, over 5 months and
-                        // made its row taller than the rest; where the words do not fit, 3 yr, 5 mo)
+                        // (on one line always, 10 Dec 07:00: beside a × it broke as over and
+                        // made its row taller than the rest; where the words do not fit, )
                         ViewThatFits(in: .horizontal) {
                             ForEach([len, Self.shortLength(len)], id: \.self) { w in
                                 Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
@@ -770,7 +787,7 @@ struct DetailsSheet: View {
                     .onTapGesture { addLived() }
                     .accessibilityAddTraits(.isButton)
             }
-            // (here is Family, not the trip's)
+            // (here family is Family, not the trip's wider choice)
             choiceWords("Why", Self.whys.map { ($0, $0 == "family" ? "Family" : Self.word($0)) }, chosen: s.d.livedWhy,
                         blank: out) {
                 s.d.livedWhy = $0
@@ -782,12 +799,12 @@ struct DetailsSheet: View {
         }
     }
 
-    /// REGIONS YOU WENT TO (the web's): the country's first level of regions as choices, one tap stamping or
-    /// unstamping it as the Regions map does (its parents too), so the chips and the map always agree
+    /// REGIONS YOU WENT TO (the web's ): the country's first level of regions as choices, one tap
+    /// stamping or unstamping it as the Regions map does (its parents too), so the chips and the map always agree
     struct RegionChoice: Sendable {
  let id: String; let name: String; let parent: String? }
     @State private var regionUnits: [RegionChoice] = []
-    /// the test driver's: a row brought to the top
+    /// the test driver's : a row brought to the top
     @State private var scrollAsk: String?
     private static let topRow = "detailsTop"
     @State private var regionLevel: (row: Int, name: String)?
@@ -823,6 +840,8 @@ struct DetailsSheet: View {
         }
     }
     /// the country's bundled first level, read off the main thread (the biggest is 1 MB), names in order
+    /// (18 Nov, D14: read once and kept, and begun as the country's card opens, so the Provinces are there from Details'
+    /// first frame; read only once Details was up, they pushed in above Places and Notes a moment later)
     private func loadRegions() async {
         guard let k = s.key, k.kind == .country, !s.wish else { regionUnits = []; regionLevel = nil; regionCC = nil; return }
         let cc = k.id.lowercased()
@@ -840,17 +859,19 @@ struct DetailsSheet: View {
         regionCC = cc
     }
 
-    /// PHOTOS (4.4.3): the plus circle (44 pt, solid black, white plus) opens Apple's picker (no permission asked);
-    /// each photo a 72 pt postage stamp after it; hold one for Remove. (The camera, and in the hold menu, are not
-    /// built yet.)
+    /// PHOTOS (4.4.3): the plus circle (44 pt, solid black, white plus) opens Apple's picker (no permission asked); each
+    /// photo a 72 pt postage stamp after it; hold one for Remove. (The camera, and in the hold menu,
+    /// are not built yet.)
     @State private var photoPicking = false
     @State private var picked: [PhotosPickerItem] = []
+    /// (10 Dec: the camera, BUILD-BOOK 4.4.3 ; held, the plus offers it)
+    @State private var cameraOpen = false
     private var photosBlock: some View {
         section("Photos", blank: out) {
             FlowLayout(spacing: 8) {
                 Button { Feel.tap(); typing = nil; photoPicking = true } label: {
-                    Icon5Still(key: "plus", progress: 0, ink: Palette.white, size: 17)
-                        .frame(width: 44, height: 44).background(Palette.ink, in: .circle)
+                    Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
+                        .frame(width: 44, height: 44).glassEffect(out ? .identity : Glass.see, in: .circle)
                         .opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
                         // its left edge under the group's name, its middle on the tiles' middle
                         .frame(width: 44, height: 72)
@@ -858,12 +879,19 @@ struct DetailsSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add photos")
+                // held: from the library or the camera ()
+                .contextMenu {
+                    Button("Photos") { Feel.tap(); typing = nil; photoPicking = true }
+                    if CameraPicker.available { Button("Camera") { Feel.tap(); typing = nil; cameraOpen = true } }
+                }
                 // (over the photos, which slide out from under it)
                 .zIndex(1)
                 ForEach(Array((s.d.photos ?? []).enumerated()), id: \.element.file) { i, ph in
                     PhotoStampTile(file: ph.file)
                         .opacity(out ? 0 : 1)
                         .contextMenu {
+                            // (10 Dec: BUILD-BOOK 4.4.3's Use to verify, never built: a photo taken there proves it)
+                            if let la = ph.lat, let lo = ph.lon, !s.wish { Button("Use to verify") { useToVerify(la, lo) } }
                             Button("Remove", role: .destructive) { removePhoto(ph.file) }
                         }
                         .accessibilityLabel("Photo \(i + 1)")
@@ -876,6 +904,18 @@ struct DetailsSheet: View {
             .edgeRow()
         }
         .id("photos")
+        .fullScreenCover(isPresented: $cameraOpen) {
+            CameraPicker { d in
+                cameraOpen = false
+                guard let d else { return }
+                let forKey = s.key
+                Task {
+                    let f = await Task.detached(priority: .userInitiated) { DetailPhotos.keep(d) }.value
+                    guard let f, s.key == forKey, s.key != nil else { return }
+                    addPhotos([StampDetails.Photo(file: f, asset: nil)])
+                }
+            }.ignoresSafeArea()
+        }
         .photosPicker(isPresented: $photoPicking, selection: $picked, maxSelectionCount: 20, matching: .images,
                       photoLibrary: .shared())
         .onChange(of: picked) { _, items in
@@ -888,8 +928,13 @@ struct DetailsSheet: View {
                 for it in items {
                     guard let d = try? await it.loadTransferable(type: Data.self) else { continue }
                     // (decoded, shrunk and written off the main thread: twenty photos made the sheet stutter)
-                    if let f = await Task.detached(priority: .userInitiated, operation: { DetailPhotos.keep(d) }).value {
-                        add.append(StampDetails.Photo(file: f, asset: it.itemIdentifier))
+                    let kept = await Task.detached(priority: .userInitiated, operation: { () -> (String, Double?, Double?)? in
+                        guard let f = DetailPhotos.keep(d) else { return nil }
+                        let g = PhotosReader.sample(imageData: d)
+                        return (f, g?.lat, g?.lon)
+                    }).value
+                    if let (f, la, lo) = kept {
+                        add.append(StampDetails.Photo(file: f, asset: it.itemIdentifier, lat: la, lon: lo))
                     }
                 }
                 picked = []
@@ -897,6 +942,20 @@ struct DetailsSheet: View {
                 guard !add.isEmpty else { Feel.refuse(); return }
                 addPhotos(add)
             }
+        }
+    }
+    /// a photo's place handed to Verify: Details closes (written as on any close), Verify opens on the same place
+    /// and tests it at once
+    private func useToVerify(_ la: Double, _ lo: Double) {
+        guard let key = s.key, let map, let w = map.world else { return }
+        let id = key.kind == .country ? key.id : String(key.id.prefix(2))
+        guard let i = w.places.firstIndex(where: { $0.id.lowercased() == id.lowercased() }) else { return }
+        let n = s.name
+        Feel.tap()
+        s.close(water: water)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            VerifyState.shared.pendingPoint = (la, lo)
+            VerifyState.shared.open(key, name: n, place: i, water: water)
         }
     }
     private func addPhotos(_ add: [StampDetails.Photo]) {
@@ -930,6 +989,7 @@ struct DetailsSheet: View {
             HStack(spacing: 12) {
                 if out { fieldWords("Add a place", placeName, gone: true) } else {
                 TextField("", text: Binding(get: { placeName }, set: { v in
+                    // (never cut off while typing, 24 Sep: the count turns red past 60, and what fits is added)
                     placeName = v
                 }), prompt: Text("Add a place").foregroundStyle(Palette.ink.opacity(0.5)))
                 .font(.body).foregroundStyle(Palette.ink)
@@ -1020,6 +1080,8 @@ struct DetailsSheet: View {
         let k = livedIDs[i]
         removeRow(k, index: { livedIDs.firstIndex(of: k) }) { j in
             var x = livedTimes; x.remove(at: j)
+            // (still living there and the last time taken away: the time before it is now, so its moving out goes;
+            // it stayed kept under Now and read as both, 15 Nov)
             if s.d.livesNow == true, j == x.count, !x.isEmpty { x[x.count - 1].to = "" }
             setLived(x); livedIDs.remove(at: j)
         }
@@ -1119,8 +1181,10 @@ struct DetailsSheet: View {
 
     /// a row: its name on the left, its value on the right, 52 pt; at the accessibility text sizes its value on the
     /// right under its name (the two no longer fit side by side), and 4 pt above and below so rows never touch
-    private func row<V: View>(_ name: String, blank: Bool = false, @ViewBuilder _ value: () -> V) -> some View {
-        let label = Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body).foregroundStyle(Palette.ink)
+    /// `part`: the row is a part of its own (Rating, With), its name semibold as Places', Notes' and Photos' names
+    /// (10 Dec: two parts in plain weight between three in semibold read as rows that had lost their section)
+    private func row<V: View>(_ name: String, blank: Bool = false, part: Bool = false, @ViewBuilder _ value: () -> V) -> some View {
+        let label = Text(blank ? Caption.blank(name, "\u{2002}") : name).font(part ? .body.weight(.semibold) : .body).foregroundStyle(Palette.ink)
             .contentTransition(.identity)
         return Group {
             if typeSize.isAccessibilitySize {
@@ -1180,11 +1244,15 @@ struct DetailsSheet: View {
             Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body).foregroundStyle(Palette.ink)
                 .contentTransition(.identity)
                 .frame(minHeight: 44, alignment: .leading)
+            // (animated: a choice that opens or shuts its field moves the rows under it, 21 Nov;
+            // before, they jumped a row in one frame)
+            // (16 under the capsules: name 44 + capsules 44 + 16 = 104, two rows' height, as asked on 31 Jul for one
+            // row height or double it; 96 put every row after it off the 52 pt beat)
             chips(items, chosen: chosen, blank: blank) { id in withAnimation(Motion.quick) { set(chosen == id ? nil : id) } }
-                .padding(.bottom, 8)
+                .padding(.bottom, 16)
         }
         // the name and its choices are one row: the sheet's edge never stops under a name with its choices cut off
-        // ("Trip" stood alone at the bottom of Details at 50%)
+        // (Trip stood alone at the bottom of Details at 50%)
         .edgeRow()
     }
     /// 17 pt words, 36 pt capsules with 44 pt touch areas, 8 pt apart; the first word lines up with the names above
@@ -1240,7 +1308,7 @@ struct DetailsSheet: View {
     /// white glyphs); the number rolls; refuse at the floor
     @State private var dragFrom: Int?
     static let valueSlot: CGFloat = 72
-    /// the slot grows with the text size (3 Dec: at the accessibility sizes "0 days" broke onto two lines in 72 pt and
+    /// the slot grows with the text size (3 Dec: at the accessibility sizes 0 days broke onto two lines in 72 pt and
     /// pushed How long's minus out of Times' column)
     @ScaledMetric(relativeTo: .body) private var slot: CGFloat = DetailsSheet.valueSlot
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1249,24 +1317,23 @@ struct DetailsSheet: View {
     private func longStepper(_ i: Int, blank: Bool) -> some View {
         let k = tk(i, \.long)
         let n = Self.lengthDays(s.d[keyPath: k])
-        return HStack(spacing: 4) {
+        return stepperGlass(blank: blank) {
             circle("minus", blank: blank, dim: n == nil) {
                 guard let n else { Feel.refuse(); return }
                 Feel.tap(); s.d[keyPath: k] = n > 1 ? String(n - 1) : nil
             }
-            // (no length yet: at 50%, as the stepper it is, not "Add" between its circles)
+            // (no length yet: zero days at 50%, as the stepper it is, not Add between its circles)
             Text(blank ? Caption.blank("0 days", "\u{2002}") : n.map { $0 == 1 ? "1 day" : "\($0) days" } ?? "0 days")
                 .font(.body.weight(n == nil ? .regular : .semibold))
                 .foregroundStyle(Palette.ink.opacity(n == nil ? 0.5 : 1))
                 .contentTransition(.numericText(value: Double(n ?? 0)))
                 .animation(Motion.quick, value: n)
                 // (one 72 pt slot for the value in both steppers, so Times' and How long's circles share their
-                // columns: "1" and "0 days" put the minuses 28 pt apart, 25 Nov)
+                // columns: 1 and 0 days put the minuses 28 pt apart, 25 Nov)
                 .lineLimit(1).fixedSize()
-                .frame(minWidth: slot, minHeight: 44)
+                .frame(minWidth: slot - 16, minHeight: 36)
             circle("plus", blank: blank) { Feel.tap(); s.d[keyPath: k] = String((n ?? 0) + 1) }
         }
-        .padding(.trailing, -4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("How long")
         .accessibilityValue(n.map { "\($0) days" } ?? "Not set")
@@ -1276,13 +1343,13 @@ struct DetailsSheet: View {
     }
 
     private var stepper: some View {
-        HStack(spacing: 4) {
+        stepperGlass(blank: out) {
             // the floor is the number of visit rows
             circle("minus", blank: out, dim: s.times <= timesFloor) { if s.times > timesFloor { s.times -= 1; Feel.tap() } else { Feel.refuse() } }
             Text(out ? Caption.blank("\(s.times)", "\u{2002}") : "\(s.times)").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .contentTransition(.numericText(value: out ? -1 : Double(s.times)))
                 .animation(Motion.quick, value: s.times)
-                .frame(minWidth: slot, minHeight: 44).edgeRow()
+                .frame(minWidth: slot - 16, minHeight: 36).edgeRow()
                 .contentShape(Rectangle())
                 .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { g in
                     let base = dragFrom ?? s.times
@@ -1298,7 +1365,6 @@ struct DetailsSheet: View {
                 })
             circle("plus", blank: out) { s.times += 1; Feel.tap() }
         }
-        .padding(.trailing, -4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Times")
         .accessibilityValue("\(s.times)")
@@ -1308,28 +1374,33 @@ struct DetailsSheet: View {
     }
     /// Times never goes below the visit rows there are
     private var timesFloor: Int { 1 + (s.d.trips?.count ?? 0) }
-    /// `dim`: it can do nothing now (the minus at the floor): 50%, as the zoom column's minus is at home
+    /// `dim`: it can do nothing now (the minus at the floor): its glyph at 30%
+    /// (10 Dec, of the sheet, and 31 Jul : two solid
+    /// black discs and a grey one, the heaviest things under the passport, for a count. Now the glyphs only, inside
+    /// one clear glass capsule with the number, as iOS 26's own stepper: black stays for what is chosen)
     private func circle(_ g: String, blank: Bool = false, dim: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            // the app's own icons only, never SF Symbols (0.8.7): "plus" and "minus" from Icons5
-            Icon5Still(key: g, progress: 0, ink: Palette.white, size: 17)
-                .frame(width: 36, height: 36)
-                // its fill and its going away change in one frame, never a fade; only those: the whole circle without
-                // animation also stopped it moving with its row, so when a calendar opened or shut above it the
-                // circles stood at the row's new place over the month while the words glided there
-                .animation(nil) { $0.background(Palette.ink.opacity(dim ? 0.5 : 1), in: .circle).opacity(blank ? 0 : 1) }
+            Icon5Still(key: g, progress: 0, ink: Palette.ink, size: 15)
+                .opacity(blank ? 0 : dim ? 0.3 : 1)
+                .animation(nil, value: dim)
                 .frame(width: 44, height: 44)
-                // the whole 44 pt touches (only the drawn circle did)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
-    /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch `what`: what it
-    /// takes away, as VoiceOver says it
+    /// the stepper's one capsule: clear glass round minus, value, plus (36 pt drawn in a 44 pt row)
+    private func stepperGlass<V: View>(blank: Bool, @ViewBuilder _ c: () -> V) -> some View {
+        HStack(spacing: 0) { c() }
+            .frame(height: 36)
+            .glassEffect(blank ? .identity : Glass.see, in: .capsule)
+            .frame(height: 44)
+    }
+    /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch
+    /// `what`: what it takes away, as VoiceOver says it (, )
     private func xCircle(_ what: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Icon5Still(key: "cross", progress: 0, ink: Palette.white, size: 13)
-                .frame(width: 24, height: 24).background(Palette.ink, in: .circle)
+            Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 12)
+                .frame(width: 28, height: 28).glassEffect(Glass.see, in: .circle)
                 .frame(width: 44, height: 44)
                 // the whole 44 pt touches (only the 24 pt circle did)
                 .contentShape(Rectangle())
@@ -1338,8 +1409,8 @@ struct DetailsSheet: View {
         .accessibilityLabel("Remove \(what)")
     }
 
-    /// 5 stars, a normal five-pointed star, 24 pt; yellow up to the rating, the rest clear glass; the same star again
-    /// clears
+    /// 5 stars, a normal five-pointed star, 24 pt; yellow up to the rating, the rest clear glass (1 Oct); the same star
+    /// again clears
     private var stars: some View {
         HStack(spacing: 0) {
             ForEach(1 ... 5, id: \.self) { n in
@@ -1368,6 +1439,7 @@ struct DetailsSheet: View {
         let n = (s.d[keyPath: k] ?? "").count
         return VStack(alignment: trailing ? .trailing : .leading, spacing: 0) {
             TextField("", text: Binding(get: { s.d[keyPath: k] ?? "" }, set: { v in
+                // (past the limit the words go on and the count under them turns red, 24 Sep; one refuse as it passes)
                 if v.count > max, (s.d[keyPath: k] ?? "").count <= max { Feel.refuse() }
                 s.d[keyPath: k] = v.isEmpty ? nil : v
             }), prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)), axis: lines ? .vertical : .horizontal)
@@ -1388,13 +1460,13 @@ struct DetailsSheet: View {
         .id(id)
     }
 
-    /// a length's short words, for a narrow row (3 yr, 5 mo)
+    /// a length's short words, for a narrow row: 
     static func shortLength(_ w: String) -> String {
         w.replacingOccurrences(of: " years", with: " yr").replacingOccurrences(of: " year", with: " yr")
             .replacingOccurrences(of: " months", with: " mo").replacingOccurrences(of: " month", with: " mo")
             .replacingOccurrences(of: "Under a mo", with: "Under 1 mo")
     }
-    /// between two (or to now)
+    ///  between two YYYY-MM (or to now)
     static func length(_ a: String, _ b: String?, toNow: Bool) -> String? {
         func months(_ s: String) -> Int? {
             let p = s.split(separator: "-")
@@ -1421,7 +1493,7 @@ struct DetailsSheet: View {
     }
 }
 
-/// MM / YYYY typed on the number pad; a bad month turns red (d94f3d) and only the year is kept ("YYYY-MM" or "YYYY");
+/// MM / YYYY typed on the number pad; a bad month turns red (d94f3d) and only the year is kept (YYYY-MM or YYYY);
 /// a year before 1900 or past this one turns red and nothing is kept, and a month after this one is a bad month
 struct MonthField: View {
     let empty: String
@@ -1436,7 +1508,7 @@ struct MonthField: View {
     @State private var blink = false
 
     var body: some View {
-        // THE FIELD HOLDS ONLY THE DIGITS TYPED, and MM / YYYY is drawn over it: the field's own text
+        // THE FIELD HOLDS ONLY THE DIGITS TYPED, and MM / YYYY is drawn over it (10 Dec 06:55): the field's own text
         // rewritten as MM / YYYY after each key lost keys typed in between (032019 typed fast stood as 03 / 2, and
         // quick deletes left 03 behind, read as the year 0320 and 1706 years); a field never rewritten loses none.
         // Its own digits and caret are clear; the caret is drawn after the shown words.
@@ -1490,7 +1562,7 @@ struct MonthField: View {
             bad = !(1 ... 12).contains(m) || (y == thisYear && m > thisMonth)
             let v = "\(d.suffix(4))-\(d.prefix(2))"
             if !bad, !notBefore.isEmpty, v < (notBefore.count == 4 ? notBefore + "-01" : notBefore) {
-                // (moved out before moving in: it stood in black with no length, and was kept)
+                // (moved out before moving in, 10 Dec 06:58: it stood in black with no length, and was kept)
                 bad = true; set("")
             } else {
                 set(bad ? String(d.suffix(4)) : v)
@@ -1503,7 +1575,7 @@ struct MonthField: View {
     }
 }
 
-/// A RATING STAR: a full star always, never an outline; clear Liquid Glass until it is picked, then yellow
+/// A RATING STAR (1 Oct): a full star always, never an outline; clear Liquid Glass until it is picked, then yellow
 struct RatingStar: View {
     var on: Bool
     var body: some View {
@@ -1645,7 +1717,7 @@ struct RowsScrollProbe: UIViewRepresentable {
     /// ends typing for a tap on the water below a scroll view's rows (never one on them: a row's own tap is its own)
     final class EndTyping: UITapGestureRecognizer {
         // never in the way of a row's own tap (10 Dec 07:07: on the rows' scroll view it took the tap on the words
-        // Lived here, which then did nothing): it takes only touches below the rows, and never stops another
+        // , which then did nothing): it takes only touches below the rows, and never stops another
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             if let sv = view as? UIScrollView, let t = touches.first {
                 let y = t.location(in: sv).y
@@ -1696,6 +1768,9 @@ struct GapSnap: ScrollTargetBehavior {
         if y <= 0.5 { return 0 }
         let top = max(0, content - H)
         let want = y + H - 8
+        // (and the list's very end, 21 Nov: a lazy list measures only the rows it has drawn, so the gaps past them
+        // were never among the cuts, and every scroll snapped back before the last row; the Oceans list never showed
+        // the Arctic)
         // (and past the drawn rows, the gaps go on at the drawn rows' own pitch, 3 Dec: Italy's 62 World Heritage sites
         // drew six rows, the sixth's end was taken for the list's, and every scroll fell back to it with empty water
         // below; the 56 others could never be reached)
@@ -1716,7 +1791,7 @@ struct GapSnap: ScrollTargetBehavior {
 }
 
 
-/// A COUNTRY'S FIRST-LEVEL REGIONS FOR DETAILS, read once and kept, begun as its card opens
+/// A COUNTRY'S FIRST-LEVEL REGIONS FOR DETAILS, read once and kept (18 Nov, D14), begun as its card opens
 @MainActor
 enum DetailsRegions {
     struct Entry: Sendable { let units: [DetailsSheet.RegionChoice]; let row: Int; let name: String }
