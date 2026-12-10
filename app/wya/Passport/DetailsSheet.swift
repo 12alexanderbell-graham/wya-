@@ -175,6 +175,9 @@ struct DetailsSheet: View {
     @State private var marks = MarkStore.shared
     @FocusState private var typing: String?
     @State private var kb: CGFloat = 0
+    /// the keyboard on its way down (its time and a frame more): the rows are still growing back to their height
+    @State private var kbGoing = false
+    @State private var kbGoingJob = 0
     @State private var kind: String?
     @State private var placeName = ""
     @State private var scrolled = false
@@ -353,7 +356,10 @@ struct DetailsSheet: View {
             }
             // (not while typing, 10 Dec: the keyboard's edge is the foot then, as in settleRows, and the list goes where
             // the field being typed in is revealed)
-            .scrollTargetBehavior(GapSnap(cuts: cuts, off: typing != nil))
+            // (nor while the keyboard is still going down, film 229: the rows grow back over its 0.25 s and the rule
+            // took each height on the way as the list's, aiming it at a new gap each frame; the list shook and came to
+            // rest 70 to 240 pt lower, the field just typed in and the rows under it carried off down the screen)
+            .scrollTargetBehavior(GapSnap(cuts: cuts, off: typing != nil || kbGoing))
             .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
             .onScrollGeometryChange(for: CGFloat.self, of: { [spans] g in EdgeRows.foot(g.contentOffset.y + g.containerSize.height, spans) }) { _, v in foot = v }
             .onChange(of: scrollAsk) { _, id in
@@ -408,6 +414,10 @@ struct DetailsSheet: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { n in
             let t = (n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.35
+            kbGoing = true
+            kbGoingJob &+= 1
+            let job = kbGoingJob
+            DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.1) { if job == kbGoingJob { kbGoing = false } }
             withAnimation(Motion.reduce || t <= 0 ? nil : .easeOut(duration: t)) { kb = 0 }
         }
         // the keyboard arriving: the field being typed in goes up with it (just after the rows take their new height)
@@ -1172,6 +1182,9 @@ struct DetailsSheet: View {
             // one stamp to the left and back in one frame, film 176)
             .defaultScrollAnchor(.leading)
             .defaultScrollAnchor(.leading, for: .sizeChanges)
+            // (a tap on the strip's empty run puts the keyboard away as the water between rows does: the sideways
+            // scroll took it, so the keyboard stayed up under a tap right of the add stamp, film 227)
+            .simultaneousGesture(TapGesture().onEnded { if typing != nil { typing = nil } })
             .edgeRow()
         }
         .id("photos")
