@@ -14,6 +14,8 @@ final class DetailsState {
     var d = StampDetails() { didSet { if Self.picked(d) != Self.picked(oldValue) { showDay() } } }
     var times = 1
     var lived = false
+    /// Lived here's Exact | Rough as tapped this time (nil: as the record has it); read when Details closes
+    var livedRoughPick: Bool?
     /// a wished place's Details (4.4.5) instead of a stamped one's
     private(set) var wish = false
     var wd = WishDetails()
@@ -58,7 +60,7 @@ final class DetailsState {
             defer { NSLog("wya details open %.0f ms", (CACurrentMediaTime() - t0) * 1000) }
             #endif
             if let x = await MarkStore.shared.details(key) {
-                d = x.details; times = max(1, x.times); lived = x.lived
+                d = x.details; times = max(1, x.times); lived = x.lived; livedRoughPick = nil
                 start = (d, times, lived)
                 if livedOn { lived = true }
                 wish = false
@@ -114,7 +116,16 @@ final class DetailsState {
             dd[keyPath: k] = cut
         }
         dd.lived = lived ? true : nil
-        let changed = start.map { $0.0 != d || $0.1 != times || $0.2 != lived } ?? false
+        // ONE LIVED TIME, the one the pair shows (as a visit's): Rough with words keeps only the words; Exact with a
+        // month keeps only the months. Settled here, not as you type: one letter of Rough would have taken every
+        // Moved in / Moved out row away while you were still trying the pair
+        let words = !(dd.livedRough ?? "").isEmpty
+        let months = !(dd.from ?? "").isEmpty || (dd.stays ?? []).contains { !$0.from.isEmpty || !$0.to.isEmpty }
+        if livedRoughPick == true, words { dd.from = nil; dd.to = nil; dd.stays = nil }
+        if livedRoughPick == false, months { dd.livedRough = nil }
+        // (the pair settling one time counts as a change; dd's own lived flag and cut fields are not compared here)
+        let settled = dd.from != d.from || dd.stays != d.stays || dd.livedRough != d.livedRough
+        let changed = (start.map { $0.0 != d || $0.1 != times || $0.2 != lived } ?? false) || (start != nil && settled)
         let (t, l) = (times, lived)
         self.key = nil
         start = nil
@@ -304,9 +315,10 @@ struct DetailsSheet: View {
                 // typing takes Details to full, card or not (the card goes back as the water rises; 30 Oct
                 // 10:59); the field scrolls above the keyboard; keyboard down, back to 50%
                 if let id {
-                    if water.stop != .full { water.go(.full) }
+                    if water.stop != .full { raisedForTyping = true; water.go(.full) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation(Motion.quick) { proxy.scrollTo(id, anchor: .center) } }
-                } else if water.details, water.stop == .full, !water.stampedList, calOpen == nil {
+                } else if water.details, water.stop == .full, !water.stampedList, calOpen == nil, raisedForTyping {
+                    raisedForTyping = false
                     // (not with a calendar open: below full it could not be scrolled to)
                     // (opened from the Stamped list it stays at full, the list's height: lower was the list's pull down)
                     // the rows go home to their top as the water comes down: below full they cannot be scrolled,
@@ -357,6 +369,7 @@ struct DetailsSheet: View {
         }
         .onChange(of: 1 + (s.d.trips?.count ?? 0), initial: true) { _, n in tripIDs = Self.synced(tripIDs, n) }
         .task(id: s.key) { await loadRegions() }
+        .onChange(of: s.key) { livedPick = nil; raisedForTyping = false }
         .onAppear { Self.test = { driver($0) } }
         .onChange(of: s.d.places?.count ?? 0, initial: true) { _, n in placeIDs = Self.synced(placeIDs, n) }
     }
@@ -421,6 +434,15 @@ struct DetailsSheet: View {
     @State private var roughPick: Bool?
     /// the pair's swap under way: the part going has closed and the one coming has not opened yet
     @State private var roughSwap = false
+    /// the same for Lived here's pair
+    @State private var livedSwap = false
+    /// Lived here's pick as the view holds it (the shared state's copy is for the write); held only there, the drawers
+    /// swapped in one frame, never sliding (film 75)
+    @State private var livedPick: Bool?
+    /// the water was below full when typing began and the typing took it up: only then does the keyboard going take it
+    /// back to half (pulled to full by hand, it stayed there no more: put the keyboard away and the list jumped to its
+    /// top and the water fell to half, film 76)
+    @State private var raisedForTyping = false
     /// the rows' own scroll view, for the water under them (RowsScrollBand)
     @State private var rowsScroll = RowsScroll()
     @State private var settleJob = 0
@@ -781,7 +803,47 @@ struct DetailsSheet: View {
     private var livedBlock: some View {
         let t = livedTimes.enumerated().map { (Self.key(livedIDs, $0.offset, "lived"), $0.element) }
         let now = s.d.livesNow == true
+        // EXACT | ROUGH FOR A LIVED TIME (3 Aug spec, the old app's livedWhen; lost in the rebuild, 10 Dec): Exact
+        // the Moved in / Moved out rows, Rough one line in words (40 letters). The pair as a
+        // visit's, the parts swapping one after the other; which one is kept is settled when Details closes
+        let roughOn = livedPick ?? ((s.d.from ?? "").isEmpty && !(s.d.livedRough ?? "").isEmpty)
+        let plainAll = out || shownLived != nil
         return VStack(alignment: .leading, spacing: 0) {
+            chips([("exact", "Exact"), ("rough", "Rough")], chosen: roughOn ? "rough" : "exact", blank: out) { id in
+                let to = id == "rough"
+                // (the pair tapped while typing: the list is being worked on, it stays where it is)
+                if typing != nil { quietBlur = true }
+                typing = nil
+                guard to != roughOn else { if to { typing = "livedRough" }; return }
+                s.livedRoughPick = to
+                withAnimation(Motion.quick) { livedPick = to; livedSwap = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    withAnimation(Motion.quick) { livedSwap = false }
+                    if to { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = "livedRough" } }
+                }
+            }
+            .padding(.bottom, 8)
+            drawer(roughOn && !livedSwap) {
+                HStack(spacing: 12) {
+                    Text(out ? Caption.blank("In words", "\u{2002}") : "In words").font(.body).foregroundStyle(Palette.ink)
+                        .contentTransition(.identity).frame(minHeight: 44)
+                    Spacer(minLength: 8)
+                    // (as a visit's In words: a glass capsule as wide as its words, a W of room ahead of the typing)
+                    let rv = s.d.livedRough ?? ""
+                    Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
+                        .fixedSize()
+                        .overlay {
+                            if plainAll { fieldWords("Add", s.d.livedRough, gone: out, trailing: true) }
+                            else { field("Add", id: "livedRough", max: 40, trailing: true, \.livedRough) }
+                        }
+                        .padding(.leading, rv.isEmpty ? 16 : 4)
+                        .padding(.trailing, 16)
+                        .background { Color.clear.frame(height: 36).glassEffect(out ? .identity : Glass.see, in: .capsule) }
+                }
+                .frame(minHeight: 52).edgeRow()
+            }
+            drawer(!roughOn && !livedSwap) {
+            VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(t.enumerated()), id: \.element.0) { i, row in
                 let stay = row.1
                 let k = row.0
@@ -855,6 +917,8 @@ struct DetailsSheet: View {
                     .contentShape(Rectangle())
                     .onTapGesture { addLived() }
                     .accessibilityAddTraits(.isButton)
+            }
+            }
             }
             // (here family is Family, not the trip's )
             choiceWords("Why", Self.whys.map { ($0, $0 == "family" ? "Family" : Self.word($0)) }, chosen: s.d.livedWhy,
