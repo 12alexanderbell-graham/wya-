@@ -539,8 +539,7 @@ final class Passport {
         let back = to < page
         let k = Flow.clamp01((back ? d.width : -d.width) / Self.reach(w))
         still {
-            // THE LAST PAGE DOES NOT LIFT (his 10 Dec: "why can i turn the last page of the passport to see a page behind
-            // it?"): it leaned up to 22 degrees and the glass under it read as one more page. A passport's last page has
+            // THE LAST PAGE DOES NOT LIFT (it could be lifted to show a page behind it): it leaned up to 22 degrees and the glass under it read as one more page. A passport's last page has
             // only its back cover behind it: it stays down, and the finger feels the end once, a notch
             if to == page { if k > 0.08, !notched { notched = true; Feel.notch() } }
             else if to == -1 { cover = 90 * Double(1 - k) }

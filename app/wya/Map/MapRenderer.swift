@@ -1037,7 +1037,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             for u in units { fan(unitRun[u]) }
             return true
         }
-        // GREY WHILE CHOSEN (his 10 Dec: "they should just turn grey and say that while selected"): pressed, or kept
+        // GREY WHILE CHOSEN (grey, and grey for as long as it is chosen): pressed, or kept
         // while its passport is open, a place is the one grey whatever its mark, its relief still showing (it was its
         // own colour darkened, a dark lime or dark blue that read as a different mark)
         if !drained, let p = pressed, mark(p) {

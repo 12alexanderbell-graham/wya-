@@ -130,7 +130,7 @@ final class MapController {
     var kept: Int? { didSet { if kept != oldValue { needsFrame = true } } }
     /// a tapped place held darkened from the finger's lift until its tap is handed over (the double-tap window): let go
     /// at the lift, it went back to its colour for those frames and darkened again as the passport took it, a flicker
-    /// (his 10 Dec: "the countries glitch and phase out when pressed")
+    /// (a country flickering as it was pressed)
     var tapHeld: Int? { didSet { if tapHeld != oldValue { needsFrame = true } } }
     /// SOMETHING OF THE HEAD'S IS OVER THE MAP (search's results): the map behind goes softly out of focus, as behind
     /// a card (MapRenderer's lens), so the glass reads over soft colour, not over the map's detail

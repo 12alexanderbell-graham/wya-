@@ -142,25 +142,22 @@ struct PassportLeaves: View {
         .frame(width: size.width, height: size.height)
     }
 
-    /// "STAMP GOES HERE": the stamp's own outline in the slot it would take, drawn along its length, its words inside
+    /// A WISH: the stamp itself, faint and blue, in the slot it would take
     @ViewBuilder
     private var ghost: some View {
         if pp.ghost > 0, pp.turnTo == nil, let ui = StampArt.image(pp.id) {
             let n = pp.book.firstIndex(of: pp.id) ?? pp.book.count
             if n / 6 == pp.page {
                 let at = Self.placement(pp.id, slot: n % 6, size: size, image: ui.size)
-                ZStack {
-                    StampOutline.shape(pp.id, image: ui)
-                        .trim(from: 0, to: pp.ghost)
-                        .stroke(Palette.ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                    Text("Stamp goes here")
-                        .font(.subheadline.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Palette.ink)
-                        .frame(width: at.size.width * 0.8)
-                        .minimumScaleFactor(0.8)
-                        .opacity(Double(max(0, min(1, (pp.ghost - 0.5) * 2))))
-                }
+                // THE STAMP YOU WILL GET, NOT WORDS (words telling you a stamp is missing read as sad): the stamp
+                // itself in its slot, faint and in the wishlist's blue, the one this place will put here: a promise you can
+                // see. (Its outline traced along its length followed every notch, round its little circle and its plane's
+                // box, a scribble over it, 10 Dec 09:00; its own lines already draw its shape)
+                Image(uiImage: ui)
+                    .renderingMode(.template)
+                    .resizable()
+                    .foregroundStyle(Palette.blue)
+                    .opacity(0.5 * Double(pp.ghost))
                 .frame(width: at.size.width, height: at.size.height)
                 .rotationEffect(.degrees(at.turn))
                 .position(at.center)

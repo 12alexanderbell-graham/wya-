@@ -93,6 +93,7 @@ struct PassportOverMap: View {
                             lowerPair(g, key: key, stamped: stamped, wished: wished)
                         }
                         book(g)
+                        flightGlass(g)
                     }
                 }
                 .scaleEffect(fit, anchor: UnitPoint(x: 0.5, y: columnTop / L.H))
@@ -324,13 +325,45 @@ struct PassportOverMap: View {
             let n = pp.book.firstIndex(of: f) ?? pp.book.count
             let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
             let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
-            let from = g.stampButton
+            let from = Self.foot(g)
             // (every frame on its arc: worked out from the animated travel and height inside the flight, never in
             // body, where SwiftUI gave the end values at once and the stamp slid straight, already turned, 10 Dec 01:12)
+            // OUT FROM UNDER THE BUTTON: seen only below the Stamp capsule's foot, so it slides out from under it and
+            // never lies over its word (it did for half its way, 10 Dec 09:00)
             Image(uiImage: ui)
                 .resizable()
                 .frame(width: at.size.width, height: at.size.height)
-                .modifier(StampFlight(travel: pp.travel, height: pp.height, from: from, to: to, turn: at.turn))
+                .modifier(StampFlight(travel: pp.travel, height: pp.height, from: from, to: to, turn: at.turn,
+                                      small: Self.inButton(g, at.size)))
+                .mask(alignment: .top) {
+                    VStack(spacing: 0) { Color.clear.frame(height: g.stampButton.y + 22); Color.black }
+                }
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// the stamp's size as it leaves the button (as tall as the capsule's inside, 28 pt)
+    static func inButton(_ g: PassportGeometry, _ size: CGSize) -> CGFloat {
+        min(1, (44 - 16) / max(1, size.height), (g.half - 24) / max(1, size.width))
+    }
+    /// where the stamp sets off: under the Stamp capsule, its middle 14 pt above the capsule's foot (so at the start it
+    /// is all under the capsule)
+    static func foot(_ g: PassportGeometry) -> CGPoint { CGPoint(x: g.stampButton.x, y: g.stampButton.y + 22 - 14) }
+
+    /// THE GLASS THE STAMP LEAVES IN (the stamp coming out of Stamp, made properly: it was a
+    /// speck of ink growing over the button's word, nothing of the button in it). In the controls' glass, so it buds
+    /// off the Stamp capsule as it goes and runs into the page's glass: the stamp is carried out of the button and into
+    /// the page, on the same arc as its ink; taking it back runs the glass back into the button
+    @ViewBuilder
+    private func flightGlass(_ g: PassportGeometry) -> some View {
+        if let f = pp.flying, let ui = StampArt.image(f) {
+            let n = pp.book.firstIndex(of: f) ?? pp.book.count
+            let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
+            let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
+            // (a drop from the capsule's foot, 56 wide: the whole capsule's size joined Wishlist and the page's top into
+            // one blob, 10 Dec 09:00; at 56 it is 46 pt from Wishlist, past the glass's 18 pt joining distance)
+            FlightGlass(travel: pp.travel, from: Self.foot(g), to: to,
+                        start: CGSize(width: 56, height: 28), end: CGSize(width: at.size.width, height: at.size.height))
                 .allowsHitTesting(false)
         }
     }
@@ -471,22 +504,51 @@ struct StampFlight: ViewModifier, Animatable {
     let from: CGPoint
     let to: CGPoint
     let turn: Double
+    /// its size in the button (of its own)
+    var small: CGFloat = 0.08
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(travel, height) }
         set { travel = newValue.first; height = newValue.second }
     }
     func body(content: Content) -> some View {
         let t = travel
-        let c = CGPoint(x: (from.x + to.x) / 2, y: min(from.y, to.y) - 40)
-        let u = 1 - t
-        let p = CGPoint(x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y)
-        let small: CGFloat = 0.08
+        let p = Self.arc(t, from, to)
         let s = (small + (1 - small) * t) * (1 + 0.18 * height)
         content
             .rotationEffect(.degrees(turn * Double(t)))
             .shadow(color: .black.opacity(0.22 * height), radius: 10 * height, y: 8 * height)
             .scaleEffect(s)
             .position(p)
+    }
+    /// the arc: up off the button a little, over, and down onto the slot
+    static func arc(_ t: CGFloat, _ from: CGPoint, _ to: CGPoint) -> CGPoint {
+        // (down out of the button, then over to the slot: never up over the button's word or the name)
+        let c = CGPoint(x: from.x, y: from.y + (to.y - from.y) * 0.55)
+        let u = 1 - t
+        return CGPoint(x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y)
+    }
+}
+
+/// the glass round the flying stamp: the Stamp capsule's own shape and size at the button, the stamp's at its slot
+struct FlightGlass: View, Animatable {
+    var travel: CGFloat
+    let from: CGPoint
+    let to: CGPoint
+    let start: CGSize
+    let end: CGSize
+    var animatableData: CGFloat { get { travel } set { travel = newValue } }
+    var body: some View {
+        let t = max(0, min(1, travel))
+        let w = start.width + (end.width - start.width) * t, h = start.height + (end.height - start.height) * t
+        let r = 14 + (8 - 14) * t
+        let p = StampFlight.arc(t, from, to)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            Color.clear
+                .frame(width: w, height: h)
+                .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: r, style: .continuous))
+                .position(p)
+        }
     }
 }
 
