@@ -531,7 +531,17 @@ struct DetailsSheet: View {
                             Text("In words").font(.body).foregroundStyle(Palette.ink).frame(minHeight: 44)
                             Spacer(minLength: 8)
                             // when the days aren't known: the time in words (40 characters); the empty field says only Add
-                            field("Add", id: "rough\(i)", max: 40, trailing: true, rough)
+                            // (10 Dec: on a glass capsule as When's date beside it, the capsule as wide as its words; a bare
+                            // grey word at the row's end did not read as a place to type)
+                            let rv = s.d[keyPath: rough] ?? ""
+                            // (room for one more letter, a W: filmed typing, each letter scrolled the words inside the
+                            // field for a frame before the capsule grew; the left padding gives that room back)
+                            Text(rv.isEmpty ? "Add" : String(rv.suffix(22)) + "W").font(.body).lineLimit(1).hidden()
+                                .fixedSize()
+                                .overlay { field("Add", id: "rough\(i)", max: 40, trailing: true, rough) }
+                                .padding(.leading, rv.isEmpty ? 16 : 4)
+                                .padding(.trailing, 16)
+                                .background { Color.clear.frame(height: 36).glassEffect(Glass.see, in: .capsule) }
                         }
                         .frame(minHeight: 52).edgeRow()
                         if s.d[keyPath: tk(i, \.from)] != nil {
