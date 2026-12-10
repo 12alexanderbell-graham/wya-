@@ -195,6 +195,15 @@ final class Passport {
         comeOut(page: pageOf(pl.id), from: CGPoint(x: water.layout.rightX, y: water.layout.headY))
     }
 
+    /// THE PASSPORT ON THIS COUNTRY, from a route that is not a touch on the map (a search pick, the Stamped list,
+    /// Antarctica's own map): as a touch, but never the second touch that puts it away. Those routes still opened the
+    /// old stamping card (filmed 10 Dec 04:28: Peru picked in search came up in the old card, its name plain, Details
+    /// and Verify? greyed under an unstamped country)
+    func show(_ i: Int, map: MapController, water: Water) {
+        if place == i, !closing { return }
+        touch(i, map: map, water: water)
+    }
+
     /// OUT OF THE TOOLS CIRCLE (it is not stored in the country): shut, cover up, on one arc, opening
     /// on this page
     private func comeOut(page p: Int, from: CGPoint) {

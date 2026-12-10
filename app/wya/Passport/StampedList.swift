@@ -472,8 +472,8 @@ struct StampedList: View {
             // nothing else came meanwhile (another row, settings, Upload, a page, another mode's map, the list again)
             guard me == Self.openJob, let w = map.world, !water.settings, !water.upload, !water.stampedList, !water.details,
                   !PlacePageState.shared.isOpen, !map.placesMode, !map.pinsMode, map.regionScene == nil else { return }
-            let p = w.places[r.place]
-            CardState.shared.open(r.place, at: map.screenPoint(SIMD2(p.c[0], p.c[1])), map: map, water: water)
+            guard r.place < w.places.count else { return }
+            Passport.shared.show(r.place, map: map, water: water)
         }
     }
 

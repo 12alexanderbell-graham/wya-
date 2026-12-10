@@ -500,12 +500,9 @@ struct HeadView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 + 0.1) {
             // nothing came over the map meanwhile (another pick, search again, the tools, Upload, a page)
             guard me == Self.pickJob, let w = map.world, !map.placesMode, !map.pinsMode, map.regionScene == nil, !head.searching,
-                  !head.toolsOpen, !water.upload, !water.settings, !PlacePageState.shared.isOpen else { return }
-            let p = w.places[i]
-            let room = water.layout.room(sheetTop: water.layout.top(.quarter))
-            let at = polar ? CGPoint(x: water.layout.W / 2, y: (room.lowerBound + room.upperBound) / 2)
-                : map.screenPoint(SIMD2(p.c[0], p.c[1]))
-            CardState.shared.open(i, at: at, map: map, water: water)
+                  !head.toolsOpen, !water.upload, !water.settings, !PlacePageState.shared.isOpen, i < w.places.count else { return }
+            // (the passport, rebuild page 1: it comes out of the tools circle as from a touch on the map)
+            Passport.shared.show(i, map: map, water: water)
         }
     }
 

@@ -159,6 +159,6 @@ struct AntarcticaPolar: View {
     private func tap(_ i: Int, at pt: CGPoint) {
         guard !map.placesMode, !map.pinsMode, map.regionScene == nil else { Feel.refuse(); return }
         Feel.tap()
-        CardState.shared.open(i, at: pt, map: map, water: water)
+        Passport.shared.touch(i, map: map, water: water)
     }
 }
