@@ -270,6 +270,8 @@ struct PassportOverMap: View {
 
     private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, act: @escaping () -> Void) -> some View {
         Button(action: act) {
+            // (In process stays words alone: the spec's turning mark to its left needs about 132 pt and the capsule is
+            // half the book, 118 on a 6.9 inch phone; the words ran into its end, 10 Dec. An open choice: an uneven pair)
             Text(word)
                 .font(.body.weight(.semibold))
                 .lineLimit(1)

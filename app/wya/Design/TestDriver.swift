@@ -303,6 +303,9 @@ final class TestDriver {
                     }
                     if let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first { list(w, 0) }
                     NSLog("wya axlist done, %d elements", seen)
+                // verifyhere <words> | verifyhere off: the Location tile's words, to see a waiting word's look
+                case "verifyhere":
+                    VerifyState.shared.hereWord = a == "off" ? nil : p.dropFirst().joined(separator: " ")
                 // failwrites on|off: every Details, wish or proof write refused (Not kept, try again)
                 case "failwrites":
                     MarkStore.shared.failWrites = a == "on"

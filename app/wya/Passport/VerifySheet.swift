@@ -208,14 +208,22 @@ struct VerifySheet: View {
         }
     }
 
+    /// the words a way shows while it works
+    static let waiting: Set<String> = ["Finding you", "Reading the photo", "Reading your history", "Reading the ticket"]
+
     static func wayName(_ id: String) -> String { allWays.first { $0.id == id }?.name ?? "Another way" }
 
     @ViewBuilder
     private func wayRow(_ id: String, _ name: String, tile: Bool = false) -> some View {
         if tile {
             let on = s.consent == id
-            Text(id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name)
-                 : id == "camera" ? (cameraWord ?? name) : id == "documents" ? (ticketWord ?? name) : name)
+            let word = id == "here" ? (s.hereWord ?? name) : id == "library" ? (photoWord ?? name) : id == "history" ? (historyWord ?? name)
+                : id == "camera" ? (cameraWord ?? name) : id == "documents" ? (ticketWord ?? name) : name
+            // while it waits (finding you, reading a photo, a history or a ticket) the logo turns to the words' left,
+            // 6 pt gap, the pair centred (4.5's table: Part 12's small size, 20 pt); it comes and goes with the words
+            HStack(spacing: 6) {
+                if Self.waiting.contains(word) { WorkingMark(size: 20) }
+                Text(word)
                 .font(.body)
                 .multilineTextAlignment(.center)
                 // (one line always, 10 Dec: two lines made one tile taller than its neighbour; the fixed words are
@@ -230,6 +238,8 @@ struct VerifySheet: View {
                 .transaction(value: historyWord) { $0.animation = nil }
                 .transaction(value: cameraWord) { $0.animation = nil }
                 .transaction(value: ticketWord) { $0.animation = nil }
+            }
+                .transaction(value: word) { $0.animation = nil }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
@@ -305,8 +315,12 @@ struct VerifySheet: View {
         Text("Remove the stamp")
             .font(.body)
             .foregroundStyle(Palette.red)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            // touched on its words (52 pt high, 12 pt past their end), not across the sheet: a tap in the empty space
+            // right of them, 32 pt under Review, took the stamp away (10 Dec 10:04)
+            .padding(.trailing, 12)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
             .onTapGesture {
                 guard let key = s.key else { return }
                 Feel.tap()
