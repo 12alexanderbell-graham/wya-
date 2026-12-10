@@ -231,6 +231,7 @@ struct DetailsSheet: View {
                 .padding(.horizontal, 16 + (wide ? L.sheetInset : 0))
                 .padding(.top, 4)
                 .padding(.bottom, 24)
+                .id(Self.topRow)
                 .coordinateSpace(name: EdgeRows.space)
                 .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0) }
             }
@@ -268,6 +269,9 @@ struct DetailsSheet: View {
                 } else if water.details, water.stop == .full, !water.stampedList, calOpen == nil {
                     // (not with a calendar open: below full it could not be scrolled to)
                     // (opened from the Stamped list it stays at full, the list's height: lower was the list's pull down)
+                    // the rows go home to their top as the water comes down: below full they cannot be scrolled,
+                    // and they stayed wherever the typing had left them (10 Dec 05:54: mid-Provinces under the passport)
+                    withAnimation(Motion.quick) { proxy.scrollTo(Self.topRow, anchor: .top) }
                     water.go(.half)
                 }
             }
@@ -691,6 +695,7 @@ struct DetailsSheet: View {
     @State private var regionUnits: [RegionChoice] = []
     /// the test driver's: a row brought to the top
     @State private var scrollAsk: String?
+    private static let topRow = "detailsTop"
     @State private var regionLevel: (row: Int, name: String)?
     @State private var regionCC: String?
     private var regionsBlock: some View {
