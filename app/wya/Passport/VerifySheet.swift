@@ -70,6 +70,8 @@ struct VerifySheet: View {
     /// PHOTO (26 Nov, a way that was only a word): a photo of yours, picked in Apple's picker (no Photos access needed),
     /// whose own place is inside the stamp's place
     @State private var photoPicking = false
+    /// a tile's width, to choose a country's whole or short name
+    @State private var tileW: CGFloat = 0
     @State private var photoItem: PhotosPickerItem?
     @State private var photoWord: String?
     /// HISTORY (26 Nov): your location history file, read as Upload reads it, with a point inside the stamp's place
@@ -225,6 +227,22 @@ struct VerifySheet: View {
 
     static func wayName(_ id: String) -> String { allWays.first { $0.id == id }?.name ?? "Another way" }
 
+    /// a tile's words, whole first, then with a country's short name (USA, UK) when it has one
+    private func fitted(_ word: String, room: CGFloat) -> String {
+        let all = fits(word)
+        guard all.count > 1, room > 0 else { return word }
+        let f = UIFont.preferredFont(forTextStyle: .body)
+        return all.first { ($0 as NSString).size(withAttributes: [.font: f]).width <= room } ?? all.last!
+    }
+    private func fits(_ word: String) -> [String] {
+        guard let w = map.world else { return [word] }
+        for (id, short) in SearchResults.shortCountry {
+            guard let i = w.placeIndex[id] ?? w.placeIndex[id.uppercased()] else { continue }
+            let whole = w.places[i].n
+            if whole != short, word.hasSuffix(" " + whole) { return [word, String(word.dropLast(whole.count)) + short] }
+        }
+        return [word]
+    }
     @ViewBuilder
     private func wayRow(_ id: String, _ name: String, tile: Bool = false) -> some View {
         if tile {
@@ -235,7 +253,7 @@ struct VerifySheet: View {
             // 6 pt gap, the pair centred (4.5's table: Part 12's small size, 20 pt); it comes and goes with the words
             HStack(spacing: 6) {
                 if Self.waiting.contains(word) { WorkingMark(size: 20) }
-                Text(said(word))
+                Text(said(fitted(word, room: tileW - 24 - (Self.waiting.contains(word) ? 26 : 0))))
                 .font(.body)
                 .multilineTextAlignment(.center)
                 // (one line always, 10 Dec: two lines made one tile taller than its neighbour; the fixed words are
@@ -253,6 +271,7 @@ struct VerifySheet: View {
                 .transaction(value: on) { $0.animation = nil }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileW = $0 }
                 .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
                 .glassEffect(on || out ? .identity : Glass.see, in: .capsule)
                 .contentShape(Capsule())
@@ -598,7 +617,7 @@ struct VerifySheet: View {
         if let key = s.key, key.kind == .region, let sc = map.regionScene {
             let u = sc.unit(at: p)
             if let u, sc.unitIDs[u] == key.id { return .yes }
-            return .no(u.map { sc.unitNames[$0] } ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")
+            return .no(u.map { sc.unitNames[$0] } ?? land(w, p).map { w.places[$0].n } ?? "the sea")
         }
         // A TOWN within 30 km of its point, A THING within 20 km (12 for a small one: a building, a stay, a station, a
         // spot) (4.5's rule; 10 Dec: both were tested as their whole country, so Lyon passed from Lille). Missed, the
@@ -615,11 +634,27 @@ struct VerifySheet: View {
             if let c = centre {
                 if Self.km(here.lat, here.lon, c.lat, c.lon) <= c.km { return .yes }
                 let near = TownIndex.shared.nearest(lat: here.lat, lon: here.lon, km: 30)?.name
-                return .no(near ?? w.place(at: p).map { w.places[$0].n } ?? "the sea")
+                return .no(near ?? land(w, p).map { w.places[$0].n } ?? "the sea")
             }
         }
-        let at = w.place(at: p)
+        let at = land(w, p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")
+    }
+    /// THE PLACE YOU STAND IN, with the coast's slack (film 235: the phone in New York was told "You're in the sea";
+    /// the world's shapes are drawn for the whole map, and their coasts run a few km off the real ones, so a city on
+    /// the water fell outside its country). Off every shape, the land within 10 km counts, the nearest ring first.
+    private func land(_ w: World, _ p: SIMD2<Float>) -> Int? {
+        if let i = w.place(at: p) { return i }
+        let here = EqualEarth.unproject(SIMD2(Double(p.x), Double(p.y)))
+        for km in [2.5, 5, 10] {
+            for a in stride(from: 0.0, to: 360, by: 30) {
+                let r = a * .pi / 180
+                let la = here.lat + km / 111 * cos(r)
+                let lo = here.lon + km / (111 * max(cos(here.lat * .pi / 180), 0.05)) * sin(r)
+                if let i = w.place(at: EqualEarth.project(lon: lo, lat: la)) { return i }
+            }
+        }
+        return nil
     }
     /// the great-circle distance in km
     static func km(_ la1: Double, _ lo1: Double, _ la2: Double, _ lo2: Double) -> Double {
