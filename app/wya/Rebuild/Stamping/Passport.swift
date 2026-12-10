@@ -656,6 +656,8 @@ final class Passport {
     /// slot, and presses. On the frame it meets the paper: the heavy haptic, the write (so the map fills and the count
     /// rolls on contact, not on the tap) and the page giving under it.
     func stamp() {
+        // (Stamp tapped while its stamp is going back into the button: it turns round again where it is and comes down)
+        if let f = flying, f == id, f == turnedBack, !landing, let i = place, !closing, !Motion.reduce { turnDown(f, place: i); return }
         guard let i = place, !closing, flying == nil else { Feel.refuse(); return }
         let key = PlaceKey.country(id), name = self.name, id = self.id
         flightName = name
@@ -745,6 +747,9 @@ final class Passport {
     /// STAMPED tapped: the same act backwards. The stamp leaves the paper (the light haptic and the write on that frame:
     /// the map empties as it lifts), rises, and flies back into the button, smaller as it goes in.
     func lift() {
+        // (Stamped tapped while its stamp is still on the way down: it turns round where it is and goes back into the
+        // button, nothing written. Refused there, the tap did nothing you could see, the stamp landing under it, film 252)
+        if let f = flying, f == id, landing, !Motion.reduce { turnBack(f); return }
         guard place != nil, !closing, flying == nil else { Feel.refuse(); return }
         let key = PlaceKey.country(id), name = self.name, id = self.id
         guard book.contains(id) else { return }
@@ -801,6 +806,47 @@ final class Passport {
         if s != map.stamped { map.stamped = s }
         if wi != map.wished { map.wished = wi }
     }
+    /// A STAMP TURNED ROUND IN FLIGHT: the button is Stamp again on this frame (the fill rule), and the stamp goes back
+    /// along its arc into it from where it is. Its write was never made:
+    /// that is made on the contact
+    @ObservationIgnored private var backJob = 0
+    /// the stamp going back after a turn round (only then, not a lift's: a lift's write is already made)
+    @ObservationIgnored private var turnedBack: String?
+    private func turnBack(_ id: String) {
+        landing = false
+        reserved = []
+        turnedBack = id
+        Feel.lift()
+        backJob &+= 1
+        let job = backJob, slow = Self.slow
+        withAnimation(.smooth(duration: 0.12 * slow)) { height = 1 }
+        // (a spring, as the flight is: a spring takes over the running one's speed, so the stamp slows, turns and goes
+        // back; a timing curve is added on top of it, and the stamp went on falling to the page under Stamp, film 253)
+        withAnimation(.smooth(duration: 0.30 * slow)) { travel = 0 } completion: { [weak self] in
+            guard let self, self.backJob == job, self.flying == id, !self.landing else { return }
+            self.flying = nil
+            self.turnedBack = nil
+            if let o = self.pendingOrder { self.pendingOrder = nil; self.setOrder(o) }
+        }
+    }
+
+    private func turnDown(_ id: String, place i: Int) {
+        let key = PlaceKey.country(id), name = self.name
+        flightName = name
+        reserved = group(id)
+        landing = true
+        turnedBack = nil
+        backJob &+= 1
+        let slow = Self.slow
+        withAnimation(.smooth(duration: 0.30 * slow)) { travel = 1 } completion: { [weak self] in
+            guard let self, self.flying == id, self.landing else { return }
+            withAnimation(.easeIn(duration: 0.09 * slow)) { self.height = 0 } completion: { [weak self] in
+                guard let self, self.flying == id, self.landing else { return }
+                self.contact(key, name: name, place: i)
+            }
+        }
+    }
+
     /// a write refused: the map shows what the store holds for them
     private func putMapBack(_ ids: [String]) {
         guard let map, let w = map.world else { return }
