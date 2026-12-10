@@ -247,13 +247,50 @@ struct DetailsSheet: View {
     /// on Mount Everest or is there . Its Details are when you were there, how often, your notes,
     /// your rating and who with: no Lived here, no How, no Trip, no places inside it. A country, a region and a town
     /// keep them all.
+    /// the sheet's name (or what it is) and Done, over the rows
+    @ViewBuilder private var headRow: some View {
+        // the place's name heads the sheet only when no card shows above it (at full the card has gone)
+        // (the passport too: its name capsule stands over Details, and Spain read twice, 10 Dec 04:40)
+        // DONE AT THE TOP ROW'S END, at every stop (10 Dec 15:51, his "how do I even submit this?"): closing
+        // was only a tap on the map, which says nothing; Done closes the same way, writes, and the book's
+        // Details capsule (or, with no book, the undo drop) says it was saved
+        HStack(alignment: .center, spacing: 12) {
+            // (under a card or the book, whose capsule already names the place, the row says what the
+            // sheet is, so Done never stands alone at the end of an empty row)
+            let named = form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
+            let head = named ? PlacePageState.curled(s.name) : (s.wish ? "Wish details" : "Details")
+            // (the words roll out as settings' do before the water is given back: with .identity they went
+            // in one frame and World 9 cut in after them, film 192)
+            Text(sheetGone || s.rollingOut ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .contentTransition(.numericText(value: out ? 0 : 1))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button { Feel.tap(); s.close(water: water) } label: {
+                Text(out ? Caption.blank("Done", "\u{2002}") : "Done")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText(value: out ? 0 : 1))
+                    .padding(.horizontal, 22)
+                    .frame(height: 44)
+                    .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private var aThing: Bool { s.key?.kind == .thing || s.key?.kind == .yours }
 
     var body: some View {
         let L = water.layout
         let top = max(form.top + 20, L.headBottom + 8)
         let bottom = kb > 0 ? L.H - kb - 8 : L.capsule.minY - 24
-        let room = max(60, bottom - top)
+        // THE HEAD ROW STAYS (10 Dec 15:51, his "how do I even submit this?"): the name and Done were the list's first
+        // row, so typing at full, the list scrolled to the field took Done off the top, and nothing said how to finish.
+        // They stand over the rows now, as a sheet's bar does in Apple's apps: 4 over them, 44 tall, 24 to the rows (the
+        // list's own 4 on its top making the 28 between rows); at rest everything stands where it stood
+        let lead: CGFloat = 72
+        let room = max(60, bottom - top - lead)
         // whole rows only at rest (0.7): the visible height ends in the gap between two rows, the soft edge over that
         // gap, and a scroll stops where the bottom lands in a gap (the top passes under the water's soft edge, 4.4.2)
         let wide = water.stop == .full
@@ -267,35 +304,6 @@ struct DetailsSheet: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
-                    // the place's name heads the sheet only when no card shows above it (at full the card has gone)
-                    // (the passport too: its name capsule stands over Details, and Spain read twice, 10 Dec 04:40)
-                    // DONE AT THE TOP ROW'S END, at every stop (10 Dec 15:51): closing
-                    // was only a tap on the map, which says nothing; Done closes the same way, writes, and the book's
-                    // Details capsule (or, with no book, the undo drop) says it was saved
-                    HStack(alignment: .center, spacing: 12) {
-                        // (under a card or the book, whose capsule already names the place, the row says what the
-                        // sheet is, so Done never stands alone at the end of an empty row)
-                        let named = form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
-                        let head = named ? PlacePageState.curled(s.name) : (s.wish ? "Wish details" : "Details")
-                        // (the words roll out as settings' do before the water is given back: with .identity they went
-                        // in one frame and World 9 cut in after them, film 192)
-                        Text(sheetGone || s.rollingOut ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                            .lineLimit(1)
-                            .contentTransition(.numericText(value: out ? 0 : 1))
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 0)
-                        Button { Feel.tap(); s.close(water: water) } label: {
-                            Text(out ? Caption.blank("Done", "\u{2002}") : "Done")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                                .contentTransition(.numericText(value: out ? 0 : 1))
-                                .padding(.horizontal, 22)
-                                .frame(height: 44)
-                                .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .edgeRow()
                     if s.wish {
                         wishBlock
                     } else {
@@ -408,7 +416,13 @@ struct DetailsSheet: View {
         // at full the water meets the screen's edges, so the rows' area does too (a band or a calendar week runs
         // edge to edge); below full it stops at the water's rounded sides
         .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: h)
-        .position(x: L.W / 2, y: top + h / 2)
+        .position(x: L.W / 2, y: top + lead + h / 2)
+        .overlay(alignment: .topLeading) {
+            headRow
+                .padding(.horizontal, 16 + (wide ? L.sheetInset : 0))
+                .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: 44)
+                .offset(x: wide ? 0 : L.sheetInset, y: top + 4 + rise)
+        }
         // THE WATER UNDER THE ROWS (10 Dec 06:31): at rest the rows end in a gap between two rows (whole rows only,
         // 0.7), and with a tall block next (a visit's Why) that left 60 pt of empty water above the tabs where a drag
         // did nothing: after Add a visit the list looked cut off and would not scroll from there. A drag that starts
