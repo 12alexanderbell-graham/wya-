@@ -525,5 +525,9 @@ extension RealStamps {
             Slot(what: .date("{yyyy} {MON} {dd}"), x: 26, y: 224, font: .barlow, size: 22, weight: 700, anchor: .start, tracking: 0.6, fill: "#2a2a2a", m: .identity, fit: 259, length: nil),
             Slot(what: .date("{yyyy+90} {MON+90} {dd+90}"), x: 26, y: 316, font: .barlow, size: 22, weight: 700, anchor: .start, tracking: 0.6, fill: "#2a2a2a", m: .identity, fit: 259, length: nil)
         ]),
+        // Libya: the long octagon of the entry stamp, Tripoli airport's port over the date, entry under it
+        "ly": Stamp(id: "ly", w: 440, h: 210, ink: "#5b4a8c", round: false, slots: [
+            Slot(what: .date("{dd}.{MM}.{yyyy}"), x: 220, y: 126, font: .barlow, size: 44, weight: 500, anchor: .middle, tracking: 4, fill: "#5b4a8c", m: .identity, fit: 280, length: nil)
+        ]),
     ]
 }
