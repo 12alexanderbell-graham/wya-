@@ -1350,7 +1350,11 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                     : !plain && controller.wished.contains(i) && controller.showsWished ? Palette.blueV
                     // unmarked: a territory pure white, everything else cream
                     : pl.k == "territory" ? Palette.whiteV : Palette.creamV
-                if i == pressed || (controller.found.contains(i) && !controller.stamped.contains(i)) { c *= SIMD4<Float>(0.80, 0.79, 0.77, 1) }
+                // GREY WHILE CHOSEN, as a country's fill is (his 10 Dec: "they should just turn grey and say that while
+                // selected"): Liechtenstein stamped with its passport open went a dark olive, the darkened lime the
+                // countries dropped for reading as another mark (filmed 10 Dec 15:29); a find keeps its own colour darkened
+                if i == pressed { c = Palette.whiteV * SIMD4<Float>(0.80, 0.79, 0.77, 1) }
+                else if controller.found.contains(i) && !controller.stamped.contains(i) { c *= SIMD4<Float>(0.80, 0.79, 0.77, 1) }
                 // away from the continent you're on, the diamond shrinks into its own point at its own colour (A1.15:
                 // 0.72 of its size at a quarter of the blend, gone at its end, its place drawn under it), and grows back
                 // from it coming out; never blended into the blue
