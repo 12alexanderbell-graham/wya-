@@ -684,11 +684,19 @@ final class Passport {
         liftOffJob += 1
         let job = liftOffJob
         // (Reduce Motion: no flight, so no glass to lift)
-        if !Motion.reduce { still { liftingOff = key.id; liftOff = 0 } }
-        if !Motion.reduce { withAnimation(.easeOut(duration: 0.26 * Self.slow)) { liftOff = 1 } completion: { [weak self] in
-            guard let self, self.liftOffJob == job else { return }
-            self.liftingOff = nil; self.liftOff = 0
-        } }
+        // (on screen at its start in the frame the flight's glass goes, then lifted two frames later: put on and sent in
+        // one instant it was first drawn near its end, so the glass blinked off for two frames at the contact, came
+        // back, and thinned in a third of its time, 10 Dec film 130)
+        if !Motion.reduce {
+            liftingOff = key.id; liftOff = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.034) { [weak self] in
+                guard let self, self.liftOffJob == job else { return }
+                withAnimation(.easeOut(duration: 0.26 * Self.slow)) { self.liftOff = 1 } completion: { [weak self] in
+                    guard let self, self.liftOffJob == job else { return }
+                    self.liftingOff = nil; self.liftOff = 0
+                }
+            }
+        }
         // (wished a moment ago: its outline was still on the slot and stayed round the ink for up to
         // 2.9 s; the ink takes its place on the frame it meets the paper)
         if ghost > 0 {
