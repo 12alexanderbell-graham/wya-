@@ -355,13 +355,19 @@ final class Passport {
             },
             StampMenuItem(title: "Details") { [weak self] in
                 guard let self, let water = self.water else { return }
-                self.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { DetailsState.shared.open(key, name: name, water: water) }
+                // (Apple's menu runs a row as it starts to fade: the cover shut under the fade and was seen for its last
+                // two frames only, filmed 10 Dec 03:00; the passport goes away once the menu has gone)
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) { [weak self] in
+                    self?.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { DetailsState.shared.open(key, name: name, water: water) }
+                }
             },
             StampMenuItem(title: "Verify") { [weak self] in
                 guard let self, let water = self.water, let place else { return }
-                self.close()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { VerifyState.shared.open(key, name: name, place: place, water: water) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) { [weak self] in
+                    self?.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { VerifyState.shared.open(key, name: name, place: place, water: water) }
+                }
             },
             StampMenuItem(title: "Unstamp", destructive: true) {
                 Feel.lift()
@@ -369,6 +375,9 @@ final class Passport {
             },
         ]
     }
+
+    /// how long Apple's menu takes to go after a row is chosen (its fade, measured at 60 fps: 0.1 to 0.2 s)
+    static let menuGone = 0.25
 
     enum Early { case stamp, wish }
     /// a button tapped while it was still coming out of the page
