@@ -56,10 +56,10 @@ final class VerifyState {
 
 /// VERIFY IN THE WATER (Part 4.5): the ways to prove a stamp, chosen by you, rows of 52 pt with no title (the card's
 /// name is above). Laid out as Details and Map settings are: black and white, words on the water.
-/// As built (30 Oct): there is no server yet, so nothing can be checked by a person or by the server.
+/// As built (30 Oct): there is no server yet, so nothing can be checked by a person or by the server. Location
 /// works on the phone (asked at this press only; the inside test on the stamp's real place) and a proof is kept as
-/// (the card reads In process); Photo and History (26 Nov) work the same way from a photo's own
-/// place and from your location history file; the other three ways are in the not yet look and refuse.
+/// Waiting to send (the card reads In process); Photo and History (26 Nov) work the same way from a photo's own
+/// place and from your location history file; the other three ways are in the "not yet" look and refuse.
 /// Remove the stamp works. Not here yet: the logo sphere while it waits (plain words for now), icons.
 struct VerifySheet: View {
     let water: Water
@@ -74,8 +74,12 @@ struct VerifySheet: View {
     @State private var photoWord: String?
     /// HISTORY (26 Nov): your location history file, read as Upload reads it, with a point inside the stamp's place
     @State private var historyPicking = false
+    /// THE PROOF ON THE CONSENT LINE (spec A4.16, 10 Dec): the photo itself (Photo, Camera) as the row picture, and
+    /// History's day after the place's name
+    @State private var proofImage: UIImage?
+    @State private var proofDay: String?
     @State private var historyWord: String?
-    /// CAMERA (10 Dec, the 2-3 Oct photo now): a photo taken now in Apple's camera, proved by where
+    /// CAMERA (10 Dec, the 2-3 Oct photo now; every way works): a photo taken now in Apple's camera, proved by where
     /// you are as you take it
     @State private var cameraOpen = false
     @State private var cameraWord: String?
@@ -189,7 +193,7 @@ struct VerifySheet: View {
             }
         }
         .fullScreenCover(isPresented: $cameraOpen) {
-            CameraPicker { d in cameraOpen = false; if d != nil { cameraTaken() } }.ignoresSafeArea()
+            CameraPicker { d in cameraOpen = false; if let d { cameraTaken(d) } }.ignoresSafeArea()
         }
         .onAppear {
             // Use to verify, from a photo in Details: its place tested as a picked photo's is
@@ -219,6 +223,13 @@ struct VerifySheet: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Palette.white : Palette.ink)
                 .contentTransition(.identity)
+                // a new word swaps in place: when it changes with the consent line (Reading the photo to Photo as the
+                // line opens), the line's animation carried the text's width and the word slid 8 pt to centre (10 Dec film)
+                .transaction(value: s.hereWord) { $0.animation = nil }
+                .transaction(value: photoWord) { $0.animation = nil }
+                .transaction(value: historyWord) { $0.animation = nil }
+                .transaction(value: cameraWord) { $0.animation = nil }
+                .transaction(value: ticketWord) { $0.animation = nil }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
@@ -251,7 +262,15 @@ struct VerifySheet: View {
             // THE CONSENT LINE (4.5.2): before anything leaves the phone; the send glyph sends (bare, no coloured
             // circle behind it), anything else rolls it back
             HStack(spacing: 12) {
-                Text("Send to verify \(s.name)").font(.body).foregroundStyle(Palette.ink)
+                // the proof itself at the line's start, as the app's row picture (44 pt, corner 10)
+                if let img = proofImage {
+                    Image(uiImage: img).resizable().scaledToFill()
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityLabel(id == "camera" ? "Your photo now" : "Your photo")
+                }
+                Text("Send to verify \(s.name)" + (proofDay.map { ", \($0)" } ?? "")).font(.body).foregroundStyle(Palette.ink)
+                    .lineLimit(2)
                 Spacer(minLength: 8)
                 Button { send(id) } label: {
                     Icon5Still(key: "send", progress: 0, ink: Palette.ink, size: 22)
@@ -387,6 +406,9 @@ struct VerifySheet: View {
             switch inside(EqualEarth.project(lon: sample.lon, lat: sample.lat)) {
             case .yes:
                 photoWord = nil
+                proofImage = d.flatMap { UIImage(data: $0)?.preparingThumbnail(of: CGSize(width: 132, height: 132)) }
+                // the day on the camera's own clock, as Upload reads a photo's day
+                proofDay = Self.dayWords(LocalDay(sample.at, in: TimeZone(secondsFromGMT: sample.offset ?? 0) ?? .gmt))
                 s.consent = "library"
                 Feel.land(speed: 0)
             case .no(let elsewhere):
@@ -402,9 +424,9 @@ struct VerifySheet: View {
     private func history(_ urls: [URL]) {
         historyWord = "Reading your history"
         Task {
-            let points: [(Double, Double)]? = await Task.detached(priority: .userInitiated) {
+            let points: [(Double, Double, Date)]? = await Task.detached(priority: .userInitiated) {
                 var any = false
-                var seen = Set<Int64>(), out: [(Double, Double)] = []
+                var seen = Set<Int64>(), out: [(Double, Double, Date)] = []
                 for u in urls {
                     let ok = u.startAccessingSecurityScopedResource()
                     defer { if ok { u.stopAccessingSecurityScopedResource() } }
@@ -412,15 +434,16 @@ struct VerifySheet: View {
                     any = true
                     for p in r.samples where out.count < 20_000 {
                         let c = Int64((p.lat * 10).rounded()) * 10_000 + Int64((p.lon * 10).rounded())
-                        if seen.insert(c).inserted { out.append((p.lat, p.lon)) }
+                        if seen.insert(c).inserted { out.append((p.lat, p.lon, p.at)) }
                     }
                 }
                 return any ? out : nil
             }.value
             guard let points else { await sayHistory("Not a history file"); return }
-            for (la, lo) in points {
+            for (la, lo, at) in points {
                 if case .yes = inside(EqualEarth.project(lon: lo, lat: la)) {
                     historyWord = nil
+                    proofDay = Self.dayWords(LocalDay(at, in: .current))
                     s.consent = "history"
                     Feel.land(speed: 0)
                     return
@@ -431,17 +454,26 @@ struct VerifySheet: View {
         }
     }
     /// this place among the visits your uploaded history made (kept ones and finds still waiting for their review)
-    private func uploadedHistory() -> Bool {
-        guard let key = s.key else { return false }
-        return MarkStore.shared.calendar.spans.contains { $0.key == key && $0.source == MarkSource.history.rawValue }
+    private func uploadedHistory() -> LocalDay? {
+        guard let key = s.key else { return nil }
+        return MarkStore.shared.calendar.spans.filter { $0.key == key && $0.source == MarkSource.history.rawValue }
+            .map(\.from).min()
+    }
+    /// a day as the line says it: 1 Apr 2024
+    static func dayWords(_ d: LocalDay) -> String {
+        var c = DateComponents(); c.year = d.y; c.month = d.m; c.day = d.d
+        guard let date = Calendar(identifier: .gregorian).date(from: c) else { return "" }
+        return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
     private func tapWay(_ id: String) {
                     s.consent = nil
+                    proofImage = nil; proofDay = nil
                     if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
                     else if id == "history" {
-                        // (10 Dec, the spec: a history already uploaded is searched at once; a place your Upload
+                        // (10 Dec, the spec: a history already uploaded is searched at once: a place your Upload
                         // already found in your history is in it; the file is asked for only when it is not)
-                        if uploadedHistory() {
+                        if let day = uploadedHistory() {
+                            proofDay = Self.dayWords(day)
                             s.consent = "history"
                             Feel.land(speed: 0)
                             Task { await sayHistory("In your history") }
@@ -464,7 +496,7 @@ struct VerifySheet: View {
     }
     /// CAMERA: the photo is taken; where you are now is what proves it (the photo itself carries no place from
     /// Apple's camera here), tested as Location's is
-    private func cameraTaken() {
+    private func cameraTaken(_ d: Data) {
         cameraWord = "Finding you"
         Task {
             switch await locator.once() {
@@ -472,7 +504,10 @@ struct VerifySheet: View {
             case .none: await sayCamera("Can’t find you")
             case .some(let c):
                 switch inside(EqualEarth.project(lon: c.longitude, lat: c.latitude)) {
-                case .yes: cameraWord = nil; s.consent = "camera"; Feel.land(speed: 0)
+                case .yes:
+                    cameraWord = nil
+                    proofImage = UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 132, height: 132))
+                    s.consent = "camera"; Feel.land(speed: 0)
                 case .no(let w): Feel.refuse(); await sayCamera("You’re in \(w)")
                 case .unknown: cameraWord = nil
                 }
