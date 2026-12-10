@@ -688,7 +688,11 @@ final class Passport {
             guard let self, self.flying == id, !self.landing else { return }
             withAnimation(.easeOut(duration: 0.12 * slow)) { self.height = 1 } completion: { [weak self] in
                 guard let self, self.flying == id, !self.landing else { return }
-                withAnimation(.smooth(duration: 0.28 * slow)) { self.travel = 0 } completion: { [weak self] in
+                // THE WAY IN, RUN BACKWARDS (an undo is the same act backwards): the way in leaves the button at its
+                // fastest and slows into the slot (measured per frame, it is timingCurve(0.25, 0.20, 0.15, 0.95) over
+                // 0.32 s); this is its time reverse, slow off the slot, fastest into the button. On the same .smooth
+                // as the way in, it crossed the page in three frames and then crept into the button as a dot for 0.2 s
+                withAnimation(.timingCurve(0.85, 0.05, 0.75, 0.80, duration: 0.32 * slow)) { self.travel = 0 } completion: { [weak self] in
                     guard let self, self.flying == id else { return }
                     // (back in the button, it stays off the paper until the order has lost it: it showed in its slot
                     // again for 0.2 s before going, filmed 10 Dec 00:14)
