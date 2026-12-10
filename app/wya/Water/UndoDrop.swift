@@ -19,6 +19,12 @@ struct UndoDrop: View {
         let L = water.layout
         let atFull = form.page > 0.5
         let edge = water.stop == .closed && !water.held ? L.capsule.minY : form.top
+        // the water shut to its capsule: while in, the pill is no wider than the capsule that holds it (at the screen's
+        // width less 48 it stuck out of both ends of the ~275 pt capsule as a lump of glass after it sank, 10 Dec film 117)
+        let shut = water.stop == .closed && !water.held
+        let text = min(Self.width(words), Self.most(L) - 28 - 23)
+        let content = (notice ? 0 : 15 + 8) + text
+        let inner = up || !shut ? content : min(content, L.capsule.width - 28)
         Button {
             // Not kept: a tap tries the write again (when there is one to try; else it only sinks)
             // (it stays up while the write is tried: kept, its words become the change's with the undo; refused again,
@@ -32,16 +38,16 @@ struct UndoDrop: View {
             sink()
         } label: {
             HStack(spacing: notice ? 0 : 8) {
-                // the icon is there only while the drop is out (it just appears; nothing of it inside the water); with
-                // no undo icon drawn yet in the set, the words alone, centred (no empty slot beside them)
+                // the icon and words show only above the water's edge (the mask below)
                 // the undo mark (never an SF Symbol): the set's share arrow turned to point back, on the 8 by 8 grid
                 // (IconsDrawn "undo"; the hand-drawn bow before it had a bent head)
                 Icon5Still(key: "undo", progress: 0, ink: Palette.ink, size: 15)
-                    .opacity(up && !notice ? 1 : 0)
+                    .opacity(notice ? 0 : 1)
                     // (a notice has no undo: its slot goes too, so its words stand centred, 10 Dec)
                     .frame(width: notice ? 0 : nil)
-                    .transaction { $0.animation = nil }
-                Text(up ? words : String(repeating: "\u{2002}", count: max(1, words.count)))
+                    // (it moves with the drop: with its animation taken away it jumped to the drop's end place while
+                    // the rest moved, onto the I of the words on the rise and into the water first on the sink, 121)
+                Text(words)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
@@ -49,10 +55,22 @@ struct UndoDrop: View {
                     // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
                     .truncationMode(.middle)
                     .contentTransition(.identity)
-                    .frame(width: min(Self.width(words), Self.most(L) - 28 - 23))
+                    .frame(width: text)
             }
+            // the words and the icon are cut at the water's edge: they come up out of the water with the drop and go
+            // back down into it as it sinks (they switched on whole at the first frame of the rise, so for 4 frames
+            // they were written over the tab icons inside the capsule, 10 Dec film 118; and they went blank on the
+            // first frame of the sink). The mask's foot is the edge, in the label's own space: 30 pt under its middle
+            // while up, 22 pt above it while in, moved with the same animation as the drop
+            .mask { Rectangle().frame(height: 400).offset(y: (up ? 30 : -22) - 200) }
+            // (its own size, always: offered the narrow width, the row squeezed the icon away first, 120)
+            .fixedSize()
+            // the words keep their width; only the glass narrows round them as the drop goes into a shut capsule, and
+            // cuts their ends (laid out at the narrow width they were cut in the middle for the sink's frames)
+            .frame(width: inner)
             .padding(.horizontal, 14)
             .frame(height: 36)
+            .clipShape(.capsule)
             // as wide as its words + 28 pt (the icon's 23 pt too), up to the screen less 24 pt a side
             .fixedSize()
             // its words at the standard sizes only: the pill is 36 pt high
