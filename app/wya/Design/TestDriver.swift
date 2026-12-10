@@ -303,6 +303,9 @@ final class TestDriver {
                     }
                     if let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first { list(w, 0) }
                     NSLog("wya axlist done, %d elements", seen)
+                // failwrites on|off: every Details, wish or proof write refused (Not kept, try again)
+                case "failwrites":
+                    MarkStore.shared.failWrites = a == "on"
                 case "placetap":
                     if let m = map, let i = m.world?.placeIndex[a] { let r = m.screenRect(of: i); m.onPlaceTap?(i, CGPoint(x: r.midX, y: r.midY)) }
                 // whatshere x y | whatshere off: What's here? at that screen point (A11.4), or taken away

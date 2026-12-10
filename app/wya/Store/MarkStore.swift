@@ -187,6 +187,8 @@ final class MarkStore {
     /// DETAILS (Part 4.4): read a stamped place's, and write them back once when Details closes (one undo step;
     /// nothing changed, nothing written and no undo drop)
     func details(_ key: PlaceKey) async -> (details: StampDetails, times: Int, lived: Bool)? {
+        // (a write not kept yet: its changes, as you left them, not the store's older ones)
+        if let u = unsavedDetails[key] { return u }
         guard let store else { return nil }
         let acc = account
         guard let d = try? await store.detailsOf(key, account: acc) else { return nil }
@@ -199,23 +201,26 @@ final class MarkStore {
         return (try? await store.passportDay(key, account: acc, details: details.json)) ?? nil
     }
     func setDetails(_ key: PlaceKey, name: String, details: StampDetails, times: Int, lived: Bool) async {
-        guard let store else { return }
-        let acc = account
-        guard let r = try? await store.setDetails(key, account: acc, details: details.json, times: times, lived: lived) else { return }
-        apply(r, words: "\(label(key, name)) details", origin: nil, who: .you)
+        unsavedDetails[key] = nil
+        let ok = await keep("details \(key)", words: "\(label(key, name)) details") { store, acc in
+            try await store.setDetails(key, account: acc, details: details.json, times: times, lived: lived)
+        }
+        if !ok { unsavedDetails[key] = (details, times, lived) }
     }
 
     /// a stamp's proof (4.5): read, and written as one undo step
     func verification(_ key: PlaceKey) async -> Verification? {
+        if let u = unsavedProof[key] { return u }
         guard let store else { return nil }
         let acc = account
         return Verification(json: (try? await store.verificationOf(key, account: acc)) ?? nil)
     }
     func setVerification(_ key: PlaceKey, name: String, _ v: Verification?) async {
-        guard let store else { return }
-        let acc = account
-        guard let r = try? await store.setVerification(key, account: acc, data: v?.json) else { return }
-        apply(r, words: "\(label(key, name)) proof", origin: nil, who: .you)
+        unsavedProof[key] = nil
+        let ok = await keep("proof \(key)", words: "\(label(key, name)) proof") { store, acc in
+            try await store.setVerification(key, account: acc, data: v?.json)
+        }
+        if !ok { unsavedProof[key] = .some(v) }
     }
 
     /// every stamped record's facts, for the badges and the stats
@@ -244,16 +249,18 @@ final class MarkStore {
 
     /// a wished place's details (4.4.5), read and written once as Details closes
     func wishDetails(_ key: PlaceKey) async -> (details: WishDetails, want: Int)? {
+        if let u = unsavedWish[key] { return u }
         guard let store else { return nil }
         let acc = account
         guard let d = try? await store.wishDetailsOf(key, account: acc) else { return nil }
         return (WishDetails(json: d.details), d.want)
     }
     func setWishDetails(_ key: PlaceKey, name: String, details: WishDetails, want: Int) async {
-        guard let store else { return }
-        let acc = account
-        guard let r = try? await store.setWishDetails(key, account: acc, details: details.json, want: want) else { return }
-        apply(r, words: "\(label(key, name)) details", origin: nil, who: .you)
+        unsavedWish[key] = nil
+        let ok = await keep("wish \(key)", words: "\(label(key, name)) details") { store, acc in
+            try await store.setWishDetails(key, account: acc, details: details.json, want: want)
+        }
+        if !ok { unsavedWish[key] = (details, want) }
     }
 
     /// the passport's order of stamped countries (oldest first), read fresh from the store
@@ -337,6 +344,49 @@ final class MarkStore {
     /// rises with and no undo in it
     private(set) var notKept = 0
     private func refused() { notKept &+= 1; Feel.refuse() }
+
+    /// NOT KEPT, TRY AGAIN (4.4.6, 10 Dec): Details, a wish's details and a proof are what you typed or chose, so a
+    /// refused write keeps them, here in memory and on screen (Details opened again shows them as you left them), and
+    /// the drop says "Not kept, try again": a tap writes them again; left alone (the spec's Later), the next write that
+    /// is kept takes them too, and so does the app going to the background
+    @ObservationIgnored private var unsaved: [String: () async -> Bool] = [:]
+    @ObservationIgnored private var unsavedDetails: [PlaceKey: (details: StampDetails, times: Int, lived: Bool)] = [:]
+    @ObservationIgnored private var unsavedWish: [PlaceKey: (details: WishDetails, want: Int)] = [:]
+    @ObservationIgnored private var unsavedProof: [PlaceKey: Verification?] = [:]
+    var canTryAgain: Bool { !unsaved.isEmpty }
+    #if DEBUG
+    /// the driver's `failwrites on|off`: every kept write refused, to see Not kept
+    @ObservationIgnored var failWrites = false
+    #endif
+    /// one write of what you typed or chose: true when kept; refused, it stays to be tried again (its newer
+    /// version, under the same id, replaces it)
+    @discardableResult
+    private func keep(_ id: String, words: String,
+                      _ write: @escaping (TravelStore, String) async throws -> TravelStore.Result) async -> Bool {
+        guard let store else { return false }
+        let acc = account
+        var r: TravelStore.Result?
+        #if DEBUG
+        if !failWrites { r = try? await write(store, acc) }
+        #else
+        r = try? await write(store, acc)
+        #endif
+        guard let r else {
+            unsaved[id] = { [weak self] in await self?.keep(id, words: words, write) ?? false }
+            refused()
+            return false
+        }
+        unsaved[id] = nil
+        apply(r, words: words, origin: nil, who: .you)
+        if !unsaved.isEmpty { Task { await tryAgain() } }
+        return true
+    }
+    /// every write not kept, tried again (the drop's tap, the next kept write, the app put away)
+    func tryAgain() async {
+        let waiting = unsaved
+        unsaved = [:]
+        for (_, again) in waiting { _ = await again() }
+    }
 
     func did(_ words: String, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
         undoStack.append(([], words, back, forth))
