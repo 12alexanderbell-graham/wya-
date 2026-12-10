@@ -53,7 +53,9 @@ final class Tutorial {
     func next() {
         guard let s = step else { return }
         if let n = Step(rawValue: s.rawValue + 1) {
-            step = n
+            // (animated: the old line rolls up out of the box as the next rolls in, the box easing to the new line's
+            // height; set bare, the words and the height changed in one frame, film 181)
+            withAnimation(Motion.chrome) { step = n }
         } else {
             UserDefaults.standard.set(true, forKey: Self.key)
             withAnimation(Motion.chrome) { step = nil }
@@ -79,6 +81,8 @@ struct TutorialBox: View {
     @State private var card = CardState.shared
     @State private var region = RegionCardState.shared
     @State private var passport = Passport.shared
+    /// the box's height, for how far it slides back under the head row
+    @State private var boxH: CGFloat = 52
 
     var body: some View {
         let L = layout
@@ -95,28 +99,38 @@ struct TutorialBox: View {
                     tutorial.next()
                 } label: {
                     // (no count of how many lines come)
-                    Text(s == .card && regionMap ? "Tap a region to open it." : Tutorial.words[s] ?? "")
-                        .font(.body)
-                        .foregroundStyle(Palette.ink)
-                        // (centred, as the head row over it is: the dot, the caption and its number all stand on the
-                        // screen's middle line, 2 Dec)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.identity)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
-                        .frame(minHeight: 52)
-                        .contentShape(Rectangle())
+                    let line = s == .card && regionMap ? "Tap a region to open it." : Tutorial.words[s] ?? ""
+                    ZStack {
+                        Text(line)
+                            .font(.body)
+                            .foregroundStyle(Palette.ink)
+                            // (centred, as the head row over it is: the dot, the caption and its number all stand on
+                            // the screen's middle line, 2 Dec)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .frame(minHeight: 52)
+                            // (the next line: this one rolls up out of the box and the next comes up from under it,
+                            // edge to edge, cut at the box's edge, never faded; by the box's height, not 90: further,
+                            // the box stood empty between the two, film 182)
+                            .id(line)
+                            .transition(.asymmetric(insertion: .offset(y: boxH), removal: .offset(y: -boxH)))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .frame(width: w)
                 .glassEffect(PageGlass.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxH = $0 }
                 .padding(.top, 8)
                 .accessibilityHint("Goes on")
-                // (out from under the head row: moved its own height and the gap, cut at the row's foot)
-                .transition(.offset(y: -120))
+                // (out from under the head row: moved its own height and the gap, cut at the row's foot; exactly
+                // that, not 120: a 60 pt box moved 120 was gone before half its way and left in a frame, film 181)
+                .transition(.offset(y: -(boxH + 8)))
             }
         }
         .frame(width: L.W, height: 140, alignment: .top)

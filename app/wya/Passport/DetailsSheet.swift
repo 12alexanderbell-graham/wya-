@@ -48,6 +48,12 @@ final class DetailsState {
     }
     /// closing back to the Stamped list (A4.21 reversed): the sheet's words roll out for 0.26 s before it closes
     private(set) var rollingOut = false
+    /// the words rolling out as the water lands, before it is given back (as Map settings'), and back in if Details
+    /// are opened again meanwhile
+    func rollWords(out: Bool, still: Bool = false) {
+        if still { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { rollingOut = out }; return }
+        withAnimation(out ? .smooth(duration: 0.15) : Motion.quick) { rollingOut = out }
+    }
 
     /// `lived`: opened with Lived here on (a hold menu's Lived here, 11.5)
     func open(_ key: PlaceKey, name: String, water: Water, lived livedOn: Bool = false) {
@@ -254,16 +260,18 @@ struct DetailsSheet: View {
                         // sheet is, so Done never stands alone at the end of an empty row)
                         let named = form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
                         let head = named ? PlacePageState.curled(s.name) : (s.wish ? "Wish details" : "Details")
+                        // (the words roll out as settings' do before the water is given back: with .identity they went
+                        // in one frame and World 9 cut in after them, film 192)
                         Text(sheetGone || s.rollingOut ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                             .lineLimit(1)
-                            .contentTransition(.identity)
+                            .contentTransition(.numericText(value: out ? 0 : 1))
                             .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 0)
                         Button { Feel.tap(); s.close(water: water) } label: {
                             Text(out ? Caption.blank("Done", "\u{2002}") : "Done")
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
-                                .contentTransition(.identity)
+                                .contentTransition(.numericText(value: out ? 0 : 1))
                                 .padding(.horizontal, 22)
                                 .frame(height: 44)
                                 .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
@@ -1499,7 +1507,7 @@ struct DetailsSheet: View {
     private func band(_ name: String, sub: String? = nil, on: Bool, blank: Bool = false, tap: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(blank ? Caption.blank(name, "\u{2002}") : name)
-                .contentTransition(.identity)
+                .contentTransition(.numericText(value: blank ? 0 : 1))
                 .font(.body)
             // what it does, under it (the old app said what Lived here does)
             if let sub {

@@ -194,16 +194,35 @@ final class Water {
             onLand = nil
             detailsFrom = stop
             detailsWords = true
+            if DetailsState.shared.rollingOut { DetailsState.shared.rollWords(out: false) }
             if stop == .closed || stop == .quarter { go(.half) }
             return
         }
         guard !details else { return }
         detailsFrom = stop
         // (as settings: the rows are in the water from the first frame)
+        // FROM THE CAPTION (25% or closed): the caption's words roll out where they stand, then the water rises with
+        // Details' words rolling in, as a way down waits for them (`go`); World 9 was Details and Done in one frame
+        // before the water moved, film 193
+        let low = stop == .closed || stop == .quarter
+        let rolls = low && !VerifyState.shared.inWater
+        if rolls { DetailsState.shared.rollWords(out: true, still: true) }
         details = true
-        if stop == .closed || stop == .quarter { go(.half) }
         detailsJob += 1
         detailsWords = true
+        if rolls {
+            let me = detailsJob
+            // (counted from the frame the sheet is first drawn, 0.2 s for the caption's 0.15 s roll: building the sheet
+            // stalls that frame, 0.5 s in the simulator, and a wait counted from the tap ran out inside the stall, the
+            // water rising past letters still mid-roll, films 194-196)
+            DispatchQueue.main.async { DispatchQueue.main.async {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self, me == self.detailsJob, self.details, !self.detailsClosing else { return }
+                    DetailsState.shared.rollWords(out: false)
+                    if self.stop == .closed || self.stop == .quarter { self.go(.half) }
+                }
+            } }
+        } else if low { go(.half) }
     }
     /// `rolled`: the sheet's words have already rolled out (back to the Stamped list, A4.21), so no wait for them
     func closeDetails(rolled: Bool = false) {
@@ -213,11 +232,23 @@ final class Water {
         let me = detailsJob
         let back = detailsFrom
         detailsFrom = nil
-        let done = { [weak self] in
+        let gone = { [weak self] in
             guard let self, me == self.detailsJob else { return }
             self.detailsWords = false
             self.detailsClosing = false
             self.details = false
+        }
+        // landed: the rows' words roll out, then Details let the water go and the caption rolls in, as settings' do
+        // (both were swapped in one frame, Details and Done for World 9, film 191)
+        let done = { [weak self] in
+            guard let self, me == self.detailsJob else { return }
+            if rolled || VerifyState.shared.inWater { gone(); return }
+            DetailsState.shared.rollWords(out: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                guard me == self.detailsJob else { return }
+                gone()
+                DetailsState.shared.rollWords(out: false)
+            }
         }
         // back to where it was with its rows still in it (they go as the water lands, as settings' do), unless a
         // pull's release already took it somewhere below 50%; back to the Stamped list, at once (A4.21)

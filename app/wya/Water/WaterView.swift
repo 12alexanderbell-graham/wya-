@@ -523,6 +523,9 @@ struct SheetContent: View {
                     // (and out as they take it there: rolled, not cut, as the system now sinks away under their rows)
                     || (!fits && taken && !takenWas && (water.settings || water.details) && water.stop == .half
                         && abs(form.top - L.top(.half)) < 2)
+                    // (and out as Details take the water from the caption: it waits for them, film 193)
+                    || (!fits && water.details && !takenWas && !water.settings && !water.upload
+                        && (water.stop == .quarter || water.stop == .closed) && DetailsState.shared.rollingOut)
                 if water.modeSwitching || water.tabSwitching || (taken != takenWas && !still) { captionShown = fits }
                 else { withAnimation(fits ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { captionShown = fits } }
             }

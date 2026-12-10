@@ -266,9 +266,6 @@ struct PassportOverMap: View {
     private func lowerPair(_ g: PassportGeometry, key: PlaceKey, stamped: Bool, wished: Bool) -> some View {
         let k = min(out, lower)
         let both = lowerBoth
-        // (tucked in it is not drawn at all: glass takes no opacity, and an empty capsule stood under the book with
-        // Reduce Motion, where nothing tucks it into the page; 10 Dec 00:29)
-        if k > 0.01 {
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
             capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved) {
@@ -283,11 +280,10 @@ struct PassportOverMap: View {
             }
         }
         .fixedSize()
-        .scaleEffect(grown(k))
-        .opacity(faded(k))
-        .position(x: g.mid.x, y: emerge(g.lowerY, from: g.bookRect.maxY - 22, k))
+        // (the drop read frame by frame: worked out in this body from the end value, the pair was made at its place in
+        // one frame and never travelled, the glass's own blur covering it, film 184-185)
+        .modifier(DropOut(k: k, x: g.mid.x, y: g.lowerY, from: g.bookRect.maxY - 22, reduce: Motion.reduce))
         .allowsHitTesting(k > 0.99)
-        }
     }
 
     private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
@@ -306,6 +302,9 @@ struct PassportOverMap: View {
                 // (filled: the app's black for what is done, in one frame and out in one, never a fade)
                 .animation(nil) { $0.background { Capsule().fill(filled ? Palette.ink : .clear) } }
                 .glassEffect(filled ? .identity : (tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
+                // (no glass appearing effect of its own: Details | Verify? are made as they drop out of the book, and
+                // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
+                .glassEffectTransition(.identity)
         }
         .buttonStyle(.plain)
     }
@@ -624,6 +623,25 @@ struct FlightGlass: View, Animatable {
 /// A CONTROL'S WORDS come once it is past 55% of its way out of the page, read every frame. Worked out in the body from
 /// the controls' animated state they took the end's value, faded in from the first frame, and "France" and "Stamped
 /// Wishlist" stood inside the page's top before their glass had left it (critic, 10 Dec 01:23; filmed 01:47)
+/// out from under the book's edge as k goes 0 to 1, read on every frame: half size at the edge, whole at its place;
+/// tucked in (k at 0) drawn at no size: glass takes no opacity, and an empty capsule stood under the book with Reduce
+/// Motion, where nothing tucks it into the page (10 Dec 00:29). Never taken out and put back: made again partway, its
+/// words started at their end and stood bare before the glass, films 186-189
+struct DropOut: ViewModifier, Animatable {
+    var k: CGFloat
+    let x: CGFloat
+    let y: CGFloat
+    let from: CGFloat
+    let reduce: Bool
+    var animatableData: CGFloat { get { k } set { k = newValue } }
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(k <= 0.01 ? 0.001 : (reduce ? 1 : 0.5 + 0.5 * k))
+            .opacity(reduce ? Double(k) : 1)
+            .position(x: x, y: reduce ? y : from + (y - from) * k)
+    }
+}
+
 struct LateWords: ViewModifier, Animatable {
     var k: CGFloat
     var animatableData: CGFloat { get { k } set { k = newValue } }
