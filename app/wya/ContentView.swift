@@ -693,7 +693,9 @@ struct ContentView: View {
             // the tutorial's first line once the map has settled
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Tutorial.shared.begin() }
         }
-        .onChange(of: head.toolsOpen) { _, v in if v { closeCard(); WhatsHere.shared.close(); PinRoutes.shared.close() } else { BookState.shared.close() } }
+        // (the tools closed by a page opening over the book leave the book: Open its page from a stamp grows the page
+        // out of the stamp with the passport open under it, and the passport was gone when the page closed, 10 Dec 03:07)
+        .onChange(of: head.toolsOpen) { _, v in if v { closeCard(); WhatsHere.shared.close(); PinRoutes.shared.close() } else if !pageStack.isOpen { BookState.shared.close() } }
         .onChange(of: water.stop) { _, s in
             if head.settingsOpen, s == .quarter || s == .closed { head.closeSettings() }
             // the water raised over a card (no Details or Verify from it): the card goes, its changes kept, rather than
