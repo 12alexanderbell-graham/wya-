@@ -182,7 +182,8 @@ struct DetailsSheet: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
                     // the place's name heads the sheet only when no card shows above it (at full the card has gone)
-                    if form.page > 0.5 || !CardState.shared.isOpen {
+                    // (the passport too: its name capsule stands over Details, and Spain read twice, 10 Dec 04:40)
+                    if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen) {
                         Text(sheetGone || s.rollingOut ? Caption.blank(s.name, "\u{2002}") : PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                             .contentTransition(.identity)
                             .edgeRow()

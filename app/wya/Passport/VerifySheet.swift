@@ -89,7 +89,8 @@ struct VerifySheet: View {
         let cut: CGFloat? = water.stop == .full ? nil : top + h + 9
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                if form.page > 0.5 || !CardState.shared.isOpen {
+                // (no name while the passport's name capsule stands over it, as under the old card)
+                if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen) {
                     Text(PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                         .padding(.bottom, 12)
                         .accessibilityAddTraits(.isHeader)
