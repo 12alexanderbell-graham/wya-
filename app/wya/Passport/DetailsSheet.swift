@@ -251,7 +251,7 @@ struct DetailsSheet: View {
     @ViewBuilder private var headRow: some View {
         // the place's name heads the sheet only when no card shows above it (at full the card has gone)
         // (the passport too: its name capsule stands over Details, and Spain read twice, 10 Dec 04:40)
-        // DONE AT THE TOP ROW'S END, at every stop (10 Dec 15:51, his "how do I even submit this?"): closing
+        // DONE AT THE TOP ROW'S END, at every stop (10 Dec 15:51): closing
         // was only a tap on the map, which says nothing; Done closes the same way, writes, and the book's
         // Details capsule (or, with no book, the undo drop) says it was saved
         HStack(alignment: .center, spacing: 12) {
@@ -285,7 +285,7 @@ struct DetailsSheet: View {
         let L = water.layout
         let top = max(form.top + 20, L.headBottom + 8)
         let bottom = kb > 0 ? L.H - kb - 8 : L.capsule.minY - 24
-        // THE HEAD ROW STAYS (10 Dec 15:51, his "how do I even submit this?"): the name and Done were the list's first
+        // THE HEAD ROW STAYS (10 Dec 15:51): the name and Done were the list's first
         // row, so typing at full, the list scrolled to the field took Done off the top, and nothing said how to finish.
         // They stand over the rows now, as a sheet's bar does in Apple's apps: 4 over them, 44 tall, 24 to the rows (the
         // list's own 4 on its top making the 28 between rows); at rest everything stands where it stood
