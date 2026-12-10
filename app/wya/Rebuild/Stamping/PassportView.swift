@@ -370,7 +370,7 @@ struct CoverSwing2: ViewModifier, Animatable {
             if angle < 89.5 {
                 content.rotation3DEffect(.degrees(-angle), axis: (0, 1, 0), anchor: .leading, perspective: 0.3)
             }
-            if angle > 0.5 { Rectangle().fill(OwnCover.colour).frame(width: 1.5) }
+            if angle > 0.5 { Rectangle().fill(CoverArt.current?.edge ?? OwnCover.colour).frame(width: 1.5) }
         }
     }
 }
@@ -388,14 +388,60 @@ struct Shake: GeometryEffect {
     }
 }
 
-/// THE COVER: a dark blue passport (dark blue: our blue, half and half with black), its words and chip in gold
-/// (the one gold everywhere: our yellow and our brown, half and half), the spine side square
+/// YOUR PASSPORT'S OWN COVER (never a blank one where the real cover was found): the real cover of the passport you
+/// hold, your first nationality, else the phone's region; each one 1:1 as Wikimedia Commons has it drawn (77 of them,
+/// Resources/Covers, credits beside them; covers rebuilt by hand were refused, only the real drawings are used)
+@MainActor enum CoverArt {
+    struct Art { let image: UIImage; let edge: Color }
+    /// the passport you hold: your first nationality, else where the phone is set
+    static var code: String? {
+        (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).first?.lowercased()
+            ?? Locale.current.region?.identifier.lowercased()
+    }
+    static var current: Art? { code.flatMap(art) }
+    private static var cache: [String: Art?] = [:]
+    static func art(_ cc: String) -> Art? {
+        if let a = cache[cc] { return a }
+        var made: Art?
+        if let path = Bundle.main.path(forResource: "cover-" + cc, ofType: "jpg"), let ui = UIImage(contentsOfFile: path) {
+            made = Art(image: ui.preparingForDisplay() ?? ui, edge: spine(ui))
+        }
+        cache[cc] = made
+        return made
+    }
+    /// the cover's colour at its spine (the band left at the spine as it stands open)
+    private static func spine(_ ui: UIImage) -> Color {
+        guard let cg = ui.cgImage?.cropping(to: CGRect(x: 2, y: cg0(ui) / 4, width: 6, height: cg0(ui) / 2)) else { return OwnCover.colour }
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ctx?.interpolationQuality = .medium
+        ctx?.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Color(red: Double(px[0]) / 255, green: Double(px[1]) / 255, blue: Double(px[2]) / 255)
+    }
+    private static func cg0(_ ui: UIImage) -> Int { ui.cgImage?.height ?? 0 }
+}
+
+/// THE COVER: your passport's own (CoverArt); a passport with no real drawing found is a dark blue one (dark blue: our
+/// blue, half and half with black), its words and chip in gold (the one gold everywhere), the spine side square
 struct OwnCover: View {
     let size: CGSize
     let corner: CGFloat
     static let colour = Color(hex: 0x3c577c)
     static let gold = Color(hex: 0xd4ac4c)
     var body: some View {
+        if let art = CoverArt.current {
+            Image(uiImage: art.image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size.width, height: size.height)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                                  bottomTrailingRadius: corner, topTrailingRadius: corner, style: .continuous))
+        } else {
+            blank
+        }
+    }
+    private var blank: some View {
         ZStack {
             Self.colour
             VStack(spacing: 0) {

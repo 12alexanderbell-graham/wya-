@@ -1,0 +1,696 @@
+{
+ "_about": "Passport covers: each the real cover as Wikimedia Commons has it drawn (SVG), drawn to 900 x 1278 for the book. Who made each and its licence.",
+ "covers": {
+  "ae": {
+   "country": "United Arab Emirates",
+   "credit": {
+    "by": "Swapnil1101",
+    "lic": "Public domain",
+    "url": "https://commons.wikimedia.org/wiki/File:UAE_Passport.svg",
+    "file": "File:UAE Passport.svg"
+   }
+  },
+  "af": {
+   "country": "Afghanistan",
+   "credit": {
+    "file": "Afghan Passport.svg",
+    "lic": "CC BY 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Afghan_Passport.svg"
+   }
+  },
+  "ai": {
+   "country": "Anguilla",
+   "credit": {
+    "file": "Anguilla Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Anguilla_Passport.svg"
+   }
+  },
+  "al": {
+   "country": "Albania",
+   "credit": {
+    "file": "Albanian Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Albanian_Passport.svg"
+   }
+  },
+  "am": {
+   "country": "Armenia",
+   "credit": {
+    "file": "Armenia Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Armenia_Passport.svg"
+   }
+  },
+  "ao": {
+   "country": "Angola",
+   "credit": {
+    "file": "Angolan passport.svg",
+    "lic": "CC0",
+    "by": "The Radioactive Box",
+    "url": "https://commons.wikimedia.org/wiki/File:Angolan_passport.svg"
+   }
+  },
+  "az": {
+   "country": "Azerbaijan",
+   "credit": {
+    "file": "Azerbaijan Passport.svg",
+    "lic": "Public domain",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Azerbaijan_Passport.svg"
+   }
+  },
+  "ba": {
+   "country": "Bosnia and Herzegovina",
+   "credit": {
+    "file": "Bosnia and Herzegovina Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Bosnia_and_Herzegovina_Passport.svg"
+   }
+  },
+  "bd": {
+   "country": "Bangladesh",
+   "credit": {
+    "file": "Bangladeshi E-Passport.svg",
+    "lic": "CC BY-SA 3.0",
+    "by": "Xi Knight\n\nOriginally vectorized &amp; uploaded by: Dr. Editorial",
+    "url": "https://commons.wikimedia.org/wiki/File:Bangladeshi_E-Passport.svg"
+   }
+  },
+  "bm": {
+   "country": "Bermuda",
+   "credit": {
+    "file": "Bermuda Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Bermuda_Passport.svg"
+   }
+  },
+  "bn": {
+   "country": "Brunei",
+   "credit": {
+    "file": "Brunei Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Brunei_Passport.svg"
+   }
+  },
+  "by": {
+   "country": "Belarus",
+   "credit": {
+    "file": "Belarus Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Belarus_Passport.svg"
+   }
+  },
+  "ca": {
+   "country": "Canada",
+   "credit": {
+    "file": "Canadian passport.svg",
+    "lic": "Public domain",
+    "by": "SpinnerLaserzthe2nd",
+    "url": "https://commons.wikimedia.org/wiki/File:Canadian_passport.svg"
+   }
+  },
+  "cn": {
+   "country": "China",
+   "credit": {
+    "file": "People's Republic of China Passport 2012.svg",
+    "lic": "Public domain",
+    "by": "Government of the People's Republic of China",
+    "url": "https://commons.wikimedia.org/wiki/File:People%27s_Republic_of_China_Passport_2012.svg"
+   }
+  },
+  "dk": {
+   "country": "Denmark",
+   "credit": {
+    "file": "Danish Passport Cover.svg",
+    "lic": "Public domain",
+    "by": "RainbowSilver2ndBackup",
+    "url": "https://commons.wikimedia.org/wiki/File:Danish_Passport_Cover.svg"
+   }
+  },
+  "ee": {
+   "country": "Estonia",
+   "credit": {
+    "file": "Estonia Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Estonia_Passport.svg"
+   }
+  },
+  "eg": {
+   "country": "Egypt",
+   "credit": {
+    "file": "Egyptian Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "User:Tgbsww",
+    "url": "https://commons.wikimedia.org/wiki/File:Egyptian_Passport.svg"
+   }
+  },
+  "es": {
+   "country": "Spain",
+   "credit": {
+    "file": "Pasaporte ES.svg",
+    "licence": "Public domain",
+    "author": "Spain Government \n\nvectorized by:Amartin2671"
+   }
+  },
+  "fr": {
+   "country": "France",
+   "credit": {
+    "file": "French Passport Cover.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "RainbowSilver2ndBackup &amp; Futurhit12",
+    "url": "https://commons.wikimedia.org/wiki/File:French_Passport_Cover.svg"
+   }
+  },
+  "gb": {
+   "country": "Britain",
+   "credit": {
+    "file": "British Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:British_Passport.svg"
+   }
+  },
+  "ge": {
+   "country": "Georgia",
+   "credit": {
+    "file": "Georgia Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Georgia_Passport.svg"
+   }
+  },
+  "gg": {
+   "country": "Guernsey",
+   "credit": {
+    "file": "Guernsey Passport.svg",
+    "lic": "CC BY-SA 3.0",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Guernsey_Passport.svg"
+   }
+  },
+  "gi": {
+   "country": "Gibraltar",
+   "credit": {
+    "file": "Gibraltar Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Gibraltar_Passport.svg"
+   }
+  },
+  "gr": {
+   "country": "Greece",
+   "credit": {
+    "file": "Greek Passport.svg",
+    "lic": "Public domain",
+    "by": "Friday divine",
+    "url": "https://commons.wikimedia.org/wiki/File:Greek_Passport.svg"
+   }
+  },
+  "hk": {
+   "country": "Hong Kong",
+   "credit": {
+    "file": "HongKong-PASSPORT.svg",
+    "lic": "Public domain",
+    "by": "Chatsven",
+    "url": "https://commons.wikimedia.org/wiki/File:HongKong-PASSPORT.svg"
+   }
+  },
+  "hr": {
+   "country": "Croatia",
+   "credit": {
+    "file": "Croatia Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Croatia_Passport.svg"
+   }
+  },
+  "id": {
+   "country": "Indonesia",
+   "credit": {
+    "file": "Indonesia Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Indonesia_Passport.svg"
+   }
+  },
+  "ie": {
+   "country": "Ireland",
+   "credit": {
+    "file": "Irish Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Swapnil1101",
+    "url": "https://commons.wikimedia.org/wiki/File:Irish_Passport.svg"
+   }
+  },
+  "il": {
+   "country": "Israel",
+   "credit": {
+    "file": "Israeli Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Swapnil1101",
+    "url": "https://commons.wikimedia.org/wiki/File:Israeli_Passport.svg"
+   }
+  },
+  "im": {
+   "country": "Isle of Man",
+   "credit": {
+    "file": "Isle of Man Passport.svg",
+    "lic": "CC BY-SA 3.0",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Isle_of_Man_Passport.svg"
+   }
+  },
+  "in": {
+   "country": "India",
+   "credit": {
+    "file": "Indian Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Swapnil1101",
+    "url": "https://commons.wikimedia.org/wiki/File:Indian_Passport.svg"
+   }
+  },
+  "it": {
+   "country": "Italy",
+   "credit": {
+    "file": "Italy passport.svg",
+    "lic": "Public domain",
+    "by": "Unknown",
+    "url": "https://commons.wikimedia.org/wiki/File:Italy_passport.svg"
+   }
+  },
+  "je": {
+   "country": "Jersey",
+   "credit": {
+    "file": "Jersey Passport.svg",
+    "lic": "CC BY-SA 3.0",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Jersey_Passport.svg"
+   }
+  },
+  "kg": {
+   "country": "Kyrgyzstan",
+   "credit": {
+    "file": "Kyrgyz Passport.svg",
+    "licence": "CC BY-SA 4.0",
+    "author": "มองโกเลีย๔๔"
+   }
+  },
+  "kh": {
+   "country": "Cambodia",
+   "credit": {
+    "file": "Cambodian Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Cambodian_Passport.svg"
+   }
+  },
+  "ky": {
+   "country": "Cayman Islands",
+   "credit": {
+    "file": "Cayman Islands Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Cayman_Islands_Passport.svg"
+   }
+  },
+  "kz": {
+   "country": "Kazakhstan",
+   "credit": {
+    "file": "Kazakhstan Passport.svg",
+    "lic": "Public domain",
+    "by": "Murat Karibay",
+    "url": "https://commons.wikimedia.org/wiki/File:Kazakhstan_Passport.svg"
+   }
+  },
+  "la": {
+   "country": "Laos",
+   "credit": {
+    "file": "Laos Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Laos_Passport.svg"
+   }
+  },
+  "lt": {
+   "country": "Lithuania",
+   "credit": {
+    "file": "Lithuanian Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Lithuanian_Passport.svg"
+   }
+  },
+  "lu": {
+   "country": "Luxembourg",
+   "credit": {
+    "file": "Luxembourg Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Jonas Magnus Lystad",
+    "url": "https://commons.wikimedia.org/wiki/File:Luxembourg_Passport.svg"
+   }
+  },
+  "lv": {
+   "country": "Latvia",
+   "credit": {
+    "file": "Latvia Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Latvia_Passport.svg"
+   }
+  },
+  "ma": {
+   "country": "Morocco",
+   "credit": {
+    "file": "Moroccan passport.svg",
+    "lic": "Public domain",
+    "by": "Pintaxy",
+    "url": "https://commons.wikimedia.org/wiki/File:Moroccan_passport.svg"
+   }
+  },
+  "md": {
+   "country": "Moldova",
+   "credit": {
+    "file": "Moldova Passport.svg",
+    "lic": "Public domain",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Moldova_Passport.svg"
+   }
+  },
+  "me": {
+   "country": "Montenegro",
+   "credit": {
+    "file": "Montenegro Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Montenegro_Passport.svg"
+   }
+  },
+  "mg": {
+   "country": "Madagascar",
+   "credit": {
+    "file": "Malagasy Passport Cover 2013.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "CrabeXBug ; Aryanto Andriamanantena",
+    "url": "https://commons.wikimedia.org/wiki/File:Malagasy_Passport_Cover_2013.svg"
+   }
+  },
+  "mk": {
+   "country": "North Macedonia",
+   "credit": {
+    "file": "Macedonian Passport.svg",
+    "lic": "CC0",
+    "by": "Pta345MK",
+    "url": "https://commons.wikimedia.org/wiki/File:Macedonian_Passport.svg"
+   }
+  },
+  "mm": {
+   "country": "Myanmar",
+   "credit": {
+    "file": "Myanmar Passport Cover.svg",
+    "lic": "Public domain",
+    "by": "Albert Poliakoff",
+    "url": "https://commons.wikimedia.org/wiki/File:Myanmar_Passport_Cover.svg"
+   }
+  },
+  "mn": {
+   "country": "Mongolia",
+   "credit": {
+    "file": "Mongolia Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Mongolia_Passport.svg"
+   }
+  },
+  "mo": {
+   "country": "Macau",
+   "credit": {
+    "file": "Macao-PASSPORT.svg",
+    "lic": "Public domain",
+    "by": "Chatsven",
+    "url": "https://commons.wikimedia.org/wiki/File:Macao-PASSPORT.svg"
+   }
+  },
+  "ms": {
+   "country": "Montserrat",
+   "credit": {
+    "file": "Montserrat Passport.svg",
+    "lic": "CC BY-SA 3.0",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Montserrat_Passport.svg"
+   }
+  },
+  "mv": {
+   "country": "Maldives",
+   "credit": {
+    "file": "Maldives passport.svg",
+    "lic": "CC BY 4.0",
+    "by": "Maldives Immigration, Republic of Maldives",
+    "url": "https://commons.wikimedia.org/wiki/File:Maldives_passport.svg"
+   }
+  },
+  "mx": {
+   "country": "Mexico",
+   "credit": {
+    "by": "Colohisto",
+    "lic": "Public domain",
+    "url": "https://commons.wikimedia.org/wiki/File:Pasaporte_electr%C3%B3nico_Mexicano_2021.svg",
+    "file": "File:Pasaporte electrónico Mexicano 2021.svg"
+   }
+  },
+  "my": {
+   "country": "Malaysia",
+   "credit": {
+    "file": "Malaysia Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Malaysia_Passport.svg"
+   }
+  },
+  "no": {
+   "country": "Norway",
+   "credit": {
+    "file": "Norway passport 1999 Ordinary.svg",
+    "lic": "Public domain",
+    "by": "Cyygma",
+    "url": "https://commons.wikimedia.org/wiki/File:Norway_passport_1999_Ordinary.svg"
+   }
+  },
+  "ph": {
+   "country": "Philippines",
+   "credit": {
+    "file": "File:Regular Philippine Passport.svg",
+    "lic": "Public domain",
+    "by": "Department of Foreign Affairs; vectorization Sean Ronquillo (Ubediplomacy)",
+    "url": "https://commons.wikimedia.org/wiki/File:Regular_Philippine_Passport.svg"
+   }
+  },
+  "ro": {
+   "country": "Romania",
+   "credit": {
+    "file": "Romania Passport (2024).svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Romania_Passport_%282024%29.svg"
+   }
+  },
+  "rs": {
+   "country": "Serbia",
+   "credit": {
+    "file": "Serbian Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Serbian_Passport.svg"
+   }
+  },
+  "ru": {
+   "country": "Russia",
+   "credit": {
+    "file": "Russian Passport (External).svg",
+    "lic": "Public domain",
+    "by": "Swapnil1101",
+    "url": "https://commons.wikimedia.org/wiki/File:Russian_Passport_%28External%29.svg"
+   }
+  },
+  "sa": {
+   "country": "Saudi Arabia",
+   "credit": {
+    "file": "Saudi Arabia Passport.svg",
+    "lic": "Public domain",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Saudi_Arabia_Passport.svg"
+   }
+  },
+  "se": {
+   "country": "Sweden",
+   "credit": {
+    "file": "Swedish passport 2022.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Fer1997",
+    "url": "https://commons.wikimedia.org/wiki/File:Swedish_passport_2022.svg"
+   }
+  },
+  "sg": {
+   "country": "Singapore",
+   "credit": {
+    "file": "Singapore Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Singapore_Passport.svg"
+   }
+  },
+  "sh": {
+   "country": "Saint Helena",
+   "credit": {
+    "file": "St. Helena and Dep Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:St._Helena_and_Dep_Passport.svg"
+   }
+  },
+  "si": {
+   "country": "Slovenia",
+   "credit": {
+    "file": "Slovenia Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Slovenia_Passport.svg"
+   }
+  },
+  "sy": {
+   "country": "Syria",
+   "credit": {
+    "file": "Syrian passport.svg",
+    "lic": "Public domain",
+    "by": "JohnGold6000",
+    "url": "https://commons.wikimedia.org/wiki/File:Syrian_passport.svg"
+   }
+  },
+  "tc": {
+   "country": "Turks and Caicos Islands",
+   "credit": {
+    "file": "Turks and Caicos Islands Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:Turks_and_Caicos_Islands_Passport.svg"
+   }
+  },
+  "th": {
+   "country": "Thailand",
+   "credit": {
+    "file": "Thai Passport V.3 (2020-2021).svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Thai_Passport_V.3_%282020-2021%29.svg"
+   }
+  },
+  "tj": {
+   "country": "Tajikistan",
+   "credit": {
+    "file": "Tajikistan Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Tajikistan_Passport.svg"
+   }
+  },
+  "tl": {
+   "country": "East Timor",
+   "credit": {
+    "file": "East Timorese Passport.svg",
+    "lic": "CC0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:East_Timorese_Passport.svg"
+   }
+  },
+  "tm": {
+   "country": "Turkmenistan",
+   "credit": {
+    "file": "Turkmen Passport.svg",
+    "lic": "Public domain",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Turkmen_Passport.svg"
+   }
+  },
+  "tr": {
+   "country": "Turkey",
+   "credit": {
+    "file": "Turkish Passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "Swapnil1101",
+    "url": "https://commons.wikimedia.org/wiki/File:Turkish_Passport.svg"
+   }
+  },
+  "tw": {
+   "country": "Taiwan",
+   "credit": {
+    "file": "Taiwan ordinary passport cover.svg",
+    "lic": "CC0",
+    "by": "Balance31",
+    "url": "https://commons.wikimedia.org/wiki/File:Taiwan_ordinary_passport_cover.svg"
+   }
+  },
+  "ua": {
+   "country": "Ukraine",
+   "credit": {
+    "file": "Ukrainian Passport Cover.svg",
+    "lic": "Public domain",
+    "by": "Уряд України",
+    "url": "https://commons.wikimedia.org/wiki/File:Ukrainian_Passport_Cover.svg"
+   }
+  },
+  "us": {
+   "country": "States",
+   "credit": {
+    "file": "United States Passport.svg",
+    "lic": "Public domain",
+    "by": "Siirski",
+    "url": "https://commons.wikimedia.org/wiki/File:United_States_Passport.svg"
+   }
+  },
+  "uz": {
+   "country": "Uzbekistan",
+   "credit": {
+    "by": "Government of Uzbekistan",
+    "lic": "Public domain",
+    "url": "https://commons.wikimedia.org/wiki/File:Uzbek_passport.svg",
+    "file": "File:Uzbek passport.svg"
+   }
+  },
+  "vg": {
+   "country": "British Virgin Islands",
+   "credit": {
+    "file": "British Virgin Islands Passport.svg",
+    "lic": "Public domain",
+    "by": "Geordie Bosanko",
+    "url": "https://commons.wikimedia.org/wiki/File:British_Virgin_Islands_Passport.svg"
+   }
+  },
+  "vn": {
+   "country": "Vietnam",
+   "credit": {
+    "file": "Vietnam passport.svg",
+    "lic": "CC BY-SA 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Vietnam_passport.svg"
+   }
+  },
+  "ye": {
+   "country": "Yemen",
+   "credit": {
+    "file": "Yemen Passport.svg",
+    "lic": "CC BY 4.0",
+    "by": "มองโกเลีย๔๔",
+    "url": "https://commons.wikimedia.org/wiki/File:Yemen_Passport.svg"
+   }
+  }
+ }
+}

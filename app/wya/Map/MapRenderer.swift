@@ -973,7 +973,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         let hatch: Float = dwc ? 1 : 0, dots: Float = dwc ? 2 : 0
         // the place being pressed: drawn by the press below, not by its group
         // under a finger, or held while its stamping card is up
-        let pressed = controller.pressed ?? controller.kept ?? controller.menuHeld
+        let pressed = controller.pressed ?? controller.tapHeld ?? controller.kept ?? controller.menuHeld
         // Style Simple (Part 1.4): an unmarked territory is white with its full lines, every other unmarked land cream
         // (the diamonds' rule, the old MapStyle.fill); Detailed draws all land by its relief
         if controller.simple {
@@ -1037,12 +1037,13 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             for u in units { fan(unitRun[u]) }
             return true
         }
+        // GREY WHILE CHOSEN (his 10 Dec: "they should just turn grey and say that while selected"): pressed, or kept
+        // while its passport is open, a place is the one grey whatever its mark, its relief still showing (it was its
+        // own colour darkened, a dark lime or dark blue that read as a different mark)
         if !drained, let p = pressed, mark(p) {
-            let look = controller.look(of: p, stamped: controller.stamped, wished: controller.wished, filter: controller.filter)
-            let base: SIMD4<Float>? = look == .lime ? Palette.limeV : look == .blue ? Palette.blueV : nil
             let shade = SIMD4<Float>(0.80, 0.79, 0.77, 1)
             enc.setDepthStencilState(insideGroup); enc.setStencilReferenceValue(2)
-            relief(2, (base ?? Palette.whiteV) * shade)
+            relief(2, Palette.whiteV * shade)
         }
         // 3b. THE REGIONS (6.5): over the country, its regions: plain land, then yours lime and wished blue, the one under
         // the finger darkened in its own colour (never outlined)
@@ -2059,7 +2060,7 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
         // one window for the double tap and for a single tap's wait, so one gesture never does both)
         if !cancelled, let d0 = downAt, let t, t.timestamp - downTime < 0.3 {
             if t.timestamp - lastTapTime < Map.doubleTapWindow, hypot(d0.x - lastTapAt.x, d0.y - lastTapAt.y) < 30 {
-                c.doubleTap(at: d0); lastTapTime = 0; c.dropSetPress()
+                c.tapHeld = nil; c.doubleTap(at: d0); lastTapTime = 0; c.dropSetPress()
             } else {
                 lastTapTime = t.timestamp; lastTapAt = d0
                 // THE JOURNEY (13.4): a capsule or a leg within 12 pt takes the tap (once the double-tap window has
@@ -2092,9 +2093,13 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
                 else if let hit = c.pressed {
                     // A CONFIRMED TAP (Part 4.2.1): once the double-tap window has passed with no second tap, the place
                     // is handed over (the stamping card opens); a double tap within the window never opens anything
+                    // (held darkened meanwhile: MapController.tapHeld)
                     let stamp = t.timestamp
+                    c.tapHeld = hit
                     DispatchQueue.main.asyncAfter(deadline: .now() + Map.doubleTapWindow) { [weak self, weak c] in
-                        guard let self, let c, self.lastTapTime == stamp, self.downAt == nil else { return }
+                        guard let c else { return }
+                        defer { if c.tapHeld == hit { c.tapHeld = nil } }
+                        guard let self, self.lastTapTime == stamp, self.downAt == nil else { return }
                         c.onPlaceTap?(hit, d0)
                     }
                 }

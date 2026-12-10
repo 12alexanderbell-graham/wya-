@@ -504,6 +504,8 @@ final class Passport {
     @ObservationIgnored private var dragTo: Int?
     @ObservationIgnored private var dragging = false
     @ObservationIgnored private var dragNone = false
+    /// the notch at the last page already felt in this drag
+    @ObservationIgnored private var notched = false
     /// the page leaning up off the book under the finger where there is no page past it (degrees; never dead)
     var lean: Double = 0
     private var canBrowse: Bool { (place != nil || browsing) && !closing && opened && flying == nil }
@@ -523,6 +525,7 @@ final class Passport {
             dragging = true
             dragTo = nil
             dragNone = false
+            notched = false
             // a turn still going lands where it was going: the finger takes the page from there
             if let t = turnTo {
                 still { page = t; turnTo = nil; turn = 0; turnBegan = nil }
@@ -536,8 +539,10 @@ final class Passport {
         let back = to < page
         let k = Flow.clamp01((back ? d.width : -d.width) / Self.reach(w))
         still {
-            // (to 22 degrees at most, harder the further: at 14 it read as the page number sliding, 10 Dec 00:38)
-            if to == page { lean = Double(Flow.rubber(k * 90, 22)) }
+            // THE LAST PAGE DOES NOT LIFT (his 10 Dec: "why can i turn the last page of the passport to see a page behind
+            // it?"): it leaned up to 22 degrees and the glass under it read as one more page. A passport's last page has
+            // only its back cover behind it: it stays down, and the finger feels the end once, a notch
+            if to == page { if k > 0.08, !notched { notched = true; Feel.notch() } }
             else if to == -1 { cover = 90 * Double(1 - k) }
             else { turnTo = to; turn = Self.follow(k, back: back) }
         }
@@ -560,12 +565,7 @@ final class Passport {
             if over { if to == -1 { close() } else if to != page { page = to; Feel.tick() } }
             return
         }
-        if to == page {
-            // (no page past the last: felt as a notch, the old book's)
-            if k > 0.05 { Feel.notch() }
-            withAnimation(.spring(duration: 0.4, bounce: 0.2)) { lean = 0 }
-            return
-        }
+        if to == page { return }
         if to == -1 {
             if over { close() } else { withAnimation(.smooth(duration: 0.3)) { cover = 90 } }
             return
