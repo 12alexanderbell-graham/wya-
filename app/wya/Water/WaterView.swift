@@ -265,9 +265,19 @@ struct SheetContent: View {
             // DETAILS (Part 4.4): the same place in the water as settings, the Cosmos out of the way the same way
             // (its contents are there in one frame once the water has risen; no fade, no words rolling yet)
             if water.details && water.detailsWords {
-                // the same place in the water holds Verify (4.5) when that is what opened it
-                if VerifyState.shared.inWater { VerifySheet(water: water, map: map, form: form).transition(.identity) }
-                else { DetailsSheet(water: water, form: form, map: map).transition(.identity) }
+                // (never cut by the water's sides, 10 Dec 07:24: pulled down past the World card's height, the water
+                // draws in toward the tab capsule, and the rows riding its edge were cut on both sides, Times read
+                // as mes for as long as the finger held it there. The rows go as the sides start in, with the
+                // water's place, not a timer: gone before the sides reach the words (9 pt in, the words are 24 pt in),
+                // and back the same way if it is pulled up again; kept alive, so typing and the scroll survive it)
+                let room = Flow.clamp01((form.sheet - 0.9) / 0.1)
+                Group {
+                    // the same place in the water holds Verify (4.5) when that is what opened it
+                    if VerifyState.shared.inWater { VerifySheet(water: water, map: map, form: form).transition(.identity) }
+                    else { DetailsSheet(water: water, form: form, map: map).transition(.identity) }
+                }
+                .opacity(room)
+                .allowsHitTesting(room > 0.99)
             }
             // THE STAMPED LIST (Part 4.6) under the caption, which stays; hidden while Details from a row is up
             let captionY = max(L.headBottom + 12 + 52, form.top + 72)
