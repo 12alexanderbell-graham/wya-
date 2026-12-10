@@ -448,11 +448,15 @@ struct CoverSwing2: ViewModifier, Animatable {
         set { angle = newValue }
     }
     func body(content: Content) -> some View {
-        ZStack(alignment: .leading) {
-            if angle < 89.5 {
-                content.rotation3DEffect(.degrees(-angle), axis: (0, 1, 0), anchor: .leading, perspective: 0.3)
+        // THE COVER TURNS AS A LEAF DOES, seen from over the page's middle (PassportLeaves.eye): standing open at the
+        // spine it is a thin wedge leaning out to the left, its inside face (no red line, 10 Dec 16:40)
+        GeometryReader { g in
+            let front = angle < PassportLeaves.backFrom(g.size.width)
+            ZStack {
+                content.opacity(front ? 1 : 0)
+                LeafBack().opacity(front ? 0 : 1)
             }
-            if angle > 0.5 { Rectangle().fill(CoverArt.current?.edge ?? OwnCover.colour).frame(width: 1.5) }
+            .modifier(LeafTurn(angle: angle, d: PassportLeaves.eye(g.size.width)))
         }
     }
 }

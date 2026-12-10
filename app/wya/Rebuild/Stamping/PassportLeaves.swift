@@ -62,7 +62,7 @@ struct PassportLeaves: View {
         let book = pp.book
         let from = pp.page
         let turning = pp.turnTo
-        let d = size.width * 2.5
+        let d = Self.eye(size.width)
         return ZStack(alignment: .topLeading) {
             if let to = turning {
                 let forward = to > from
@@ -73,7 +73,12 @@ struct PassportLeaves: View {
                 // only where the leaf has lifted off it (the leaf's free edge, in perspective)
                 page(under, book: book)
                     .modifier(Uncovered(angle: angle, d: d))
+                // (its back once it stands past the angle the eye stops seeing its face: blank, as a visa page's back
+                // reads from in front of the book; one frame, as a real leaf's face goes from view)
+                // (the face is chosen from the angle the leaf is drawn at, frame by frame: chosen from the turn's end,
+                // a released leaf faded to white over five frames while still half up, film 168 frames 245-251)
                 page(leaf, book: book)
+                    .modifier(Faces(angle: angle, w: size.width))
                     .modifier(Sheen(angle: angle))
                     .modifier(LeafTurn(angle: angle, d: d))
             } else {
@@ -177,11 +182,22 @@ struct PassportLeaves: View {
             .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(edge)).frame(width: 1) }
     }
 
-    /// where the leaf's free edge is on the screen at `angle` (0 flat, 90 edge-on), seen in perspective from `d`
+    /// THE EYE: over the page's middle, nine page widths away (10 Dec: a page turned halfway vanished, and the open
+    /// cover was an odd red line; it should feel like a real object): seen from
+    /// the spine, as it was, a leaf standing up flattened to a line and was gone, and the open cover was a 1.5 pt red
+    /// line drawn for it. Seen from over the middle, as you hold a book, a leaf standing at the spine is a thin wedge
+    /// leaning out to the left (its free edge w/16 past the spine, 12% taller; at six widths, w/10 and 20%, it stood
+    /// over the capsules above and below as a white slab, 16:44): the cover stands there open, every
+    /// turned leaf lands on it, and nothing goes into nothing
+    static func eye(_ w: CGFloat) -> CGFloat { w * 9 }
+    /// the angle past which the eye sees a standing leaf's back, not its face (tan a = 2d / w)
+    static func backFrom(_ w: CGFloat) -> Double { atan(2 * Double(eye(w)) / Double(max(1, w))) * 180 / .pi }
+    /// where the leaf's free edge is on the screen at `angle` (0 flat, 90 standing), seen from `d` over the middle
     static func edgeX(width w: CGFloat, angle: Double, d: CGFloat) -> CGFloat {
         let a = angle * .pi / 180
         let z = w * CGFloat(sin(a))
-        return max(0, min(w, w * CGFloat(cos(a)) / max(0.2, 1 - z / d)))
+        let x = w * CGFloat(cos(a)) - w / 2
+        return max(0, min(w, w / 2 + x / max(0.2, 1 - z / d)))
     }
 }
 
@@ -238,10 +254,38 @@ struct LeafTurn: GeometryEffect {
         m.m34 = 0
         var p = CATransform3DIdentity
         p.m34 = -1 / d
-        let toMiddle = CATransform3DMakeTranslation(0, -size.height / 2, 0)
-        let back = CATransform3DMakeTranslation(0, size.height / 2, 0)
-        let t = CATransform3DConcat(CATransform3DConcat(CATransform3DConcat(toMiddle, m), p), back)
+        // (turned about the spine first, then seen from over the page's middle: PassportLeaves.eye)
+        let toMiddle = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
+        let back = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
+        let t = CATransform3DConcat(CATransform3DConcat(CATransform3DConcat(m, toMiddle), p), back)
         return ProjectionTransform(t)
+    }
+}
+
+/// A LEAF'S FACE OR ITS BACK, whichever the eye sees at the angle it is drawn at (animatable: one frame, as a real face
+/// goes from view)
+struct Faces: ViewModifier, Animatable {
+    var angle: Double
+    let w: CGFloat
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+    func body(content: Content) -> some View {
+        let front = angle < PassportLeaves.backFrom(w)
+        ZStack {
+            content.opacity(front ? 1 : 0)
+            LeafBack().opacity(front ? 0 : 1)
+        }
+        .transaction { $0.animation = nil }
+    }
+}
+
+/// A LEAF'S BACK, as the eye sees a leaf standing at the spine: the page's paper, its edges a hairline
+struct LeafBack: View {
+    var body: some View {
+        Rectangle().fill(Color.white.opacity(0.6))
+            .overlay { Rectangle().strokeBorder(Palette.ink.opacity(0.18), lineWidth: 0.75) }
     }
 }
 
