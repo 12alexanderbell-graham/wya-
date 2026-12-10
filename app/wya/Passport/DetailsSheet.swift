@@ -149,6 +149,10 @@ struct DetailsSheet: View {
     @State private var scrolled = false
     /// the gaps between rows (content coordinates) a list may end in (0.7)
     @State private var cuts: [CGFloat] = []
+    /// the rows' spans (rows inside rows merged), for the soft edge at the foot (EdgeRows.foot)
+    @State private var spans: [EdgeRows.Span] = []
+    /// the foot's soft edge: 16 pt, or the gap it ends in when that gap is narrower (EdgeRows.foot)
+    @State private var foot: CGFloat = 16
     /// A4.14 / A4.15: a lived row's identity (the stays carry none), and the rows whose space is open but whose
     /// words and circle are not in yet (`arriving`), are on their way out (`leaving`), or are drawn as plain words
     /// for the roll (`rolling`: a field cannot roll its words, so it is swapped for a Text that looks the same)
@@ -250,6 +254,9 @@ struct DetailsSheet: View {
                         }
                     }
                 }
+                // (a tap on the water between rows puts the keyboard away, 10 Dec 06:50: a month's number pad has no
+                // return key, and only a scroll closed it)
+                .background(Color.clear.contentShape(Rectangle()).onTapGesture { if typing != nil { typing = nil } })
                 // (a pull down from the list's top at full brings the water down, Water/WaterHandoff)
                 .background(WaterHandoff())
                 .background(RowsScrollProbe(box: rowsScroll).frame(width: 0, height: 0).allowsHitTesting(false))
@@ -258,7 +265,7 @@ struct DetailsSheet: View {
                 .padding(.bottom, 24)
                 .id(Self.topRow)
                 .coordinateSpace(name: EdgeRows.space)
-                .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0); settleRows() }
+                .onPreferenceChange(EdgeRows.self) { spans = EdgeRows.spans($0); cuts = EdgeRows.cuts($0, narrow: true); settleRows() }
             }
             .scrollBlur()
             .scrollIndicators(.hidden)
@@ -275,17 +282,21 @@ struct DetailsSheet: View {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: scrolled ? 20 : 0)
                     Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: foot)
                 }
+                .animation(Motion.reduce ? nil : .easeInOut(duration: 0.15), value: foot)
             }
             .scrollTargetBehavior(GapSnap(cuts: cuts))
             .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
+            .onScrollGeometryChange(for: CGFloat.self, of: { [spans] g in EdgeRows.foot(g.contentOffset.y + g.containerSize.height, spans) }) { _, v in foot = v }
             .onChange(of: scrollAsk) { _, id in
                 guard let id else { return }
                 withAnimation(Motion.quick) { proxy.scrollTo(id, anchor: .top) }
                 scrollAsk = nil
             }
             .onChange(of: typing) { _, id in
+                // (typing ended by a row taken away stays where it is: the list is being worked on)
+                if id == nil, quietBlur { quietBlur = false; return }
                 // typing takes Details to full, card or not; the field scrolls above the keyboard; keyboard down,
                 // back to 50%
                 if let id {
@@ -404,6 +415,11 @@ struct DetailsSheet: View {
     /// the rows' own scroll view, for the water under them (RowsScrollBand)
     @State private var rowsScroll = RowsScroll()
     @State private var settleJob = 0
+    /// typing ended by a row taken away, not by the person: the water stays where it is
+    @State private var quietBlur = false
+    /// a lived row's month column: 03 / 2019 (71 pt) and Moved out (80 pt) at the body size, with a little to spare,
+    /// growing with the text size
+    @ScaledMetric(relativeTo: .body) private var monthColumn: CGFloat = 88
     private var visitsBlock: some View {
         let n = 1 + (s.d.trips?.count ?? 0)
         return VStack(alignment: .leading, spacing: 0) {
@@ -550,6 +566,9 @@ struct DetailsSheet: View {
         let job = settleJob
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
             guard job == settleJob, let sv = rowsScroll.view, !sv.isTracking, !sv.isDecelerating, !sv.isDragging else { return }
+            // (never while typing, 10 Dec 07:13: the keyboard's edge is the foot then, and rows meet it as anywhere on
+            // iPhone; a new time's row rolling in moved the list back a moment after it had scrolled to the field)
+            guard typing == nil else { return }
             let inset = sv.adjustedContentInset.top
             let y = sv.contentOffset.y + inset
             guard y > 0.5 else { return }
@@ -694,7 +713,10 @@ struct DetailsSheet: View {
                 let last = i == t.count - 1
                 let gone = out || arriving.contains(k) || leaving.contains(k)
                 let plain = out || shownLived != nil || rolling.contains(k)
+                // (the months in columns of one width, 10 Dec 06:50: two columns sharing what the length left
+                // moved Now 74 pt left the moment a month was typed and the length came; the length takes the rest)
                 HStack(spacing: 12) {
+                    Group {
                     if plain {
                         monthWords(stay.from, empty: "Moved in", gone: gone)
                     } else {
@@ -702,6 +724,9 @@ struct DetailsSheet: View {
                             var x = livedTimes; guard i < x.count else { return }; x[i].from = v; setLived(x)
                         }
                     }
+                    }
+                    .frame(width: monthColumn, alignment: .leading)
+                    Group {
                     if now && last {
                         Text(gone ? Caption.blank("Now", "\u{2002}") : "Now").font(.body).foregroundStyle(Palette.ink)
                             .contentTransition(.identity)
@@ -709,13 +734,22 @@ struct DetailsSheet: View {
                     } else if plain {
                         monthWords(stay.to, empty: "Moved out", gone: gone)
                     } else {
-                        MonthField(empty: "Moved out", value: stay.to, focus: $typing, id: "out\(i)") { v in
+                        MonthField(empty: "Moved out", value: stay.to, focus: $typing, id: "out\(i)", notBefore: stay.from) { v in
                             var x = livedTimes; guard i < x.count else { return }; x[i].to = v; setLived(x)
                         }
                     }
+                    }
+                    .frame(width: monthColumn, alignment: .leading)
+                    Spacer(minLength: 0)
                     if let len = Self.length(stay.from, now && last ? nil : stay.to, toNow: now && last) {
-                        Text(gone ? Caption.blank(len, "\u{2002}") : len).font(.body).foregroundStyle(Palette.ink).fixedSize()
-                            .contentTransition(.identity)
+                        // (on one line always, 10 Dec 07:00: beside a × it broke as 3 years, over 5 months and
+                        // made its row taller than the rest; where the words do not fit, 3 yr, 5 mo)
+                        ViewThatFits(in: .horizontal) {
+                            ForEach([len, Self.shortLength(len)], id: \.self) { w in
+                                Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
+                                    .lineLimit(1).fixedSize().contentTransition(.identity)
+                            }
+                        }
                     }
                     if t.count > 1 {
                         xCircle("lived time \(i + 1)") { removeLived(i) }
@@ -973,8 +1007,12 @@ struct DetailsSheet: View {
         let k = UUID().uuidString
         livedIDs = Self.synced(livedIDs, livedTimes.count)
         arriving.insert(k); rolling.insert(k)
+        let i = livedTimes.count
         withAnimation(Motion.quick) { livedIDs.append(k); setLived(livedTimes + [StampDetails.Stay(from: "", to: "")]) }
         arrive(k)
+        // the new time's Moved in takes the typing once it has rolled in (10 Dec 07:00: the typing stayed in the row
+        // above, as if Add time had done nothing for the keys; adding a field on iPhone puts the caret in it)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if livedIDs.last == k { typing = "in\(i)" } }
     }
     private func removeLived(_ i: Int) {
         livedIDs = Self.synced(livedIDs, livedTimes.count)
@@ -1040,6 +1078,10 @@ struct DetailsSheet: View {
 
     private func removeRow(_ k: String, index: @escaping () -> Int?, drop: @escaping (Int) -> Void) {
         Feel.lift()
+        // a row taken away ends any typing (10 Dec 07:07: the field typed in went with its row, the keyboard went, and
+        // the typing was still taken to be in it; the next tap that ended typing then dropped the water to half with
+        // the rows sent to their top, seconds later and out of nowhere). Ended quietly: the water stays where it is.
+        if typing != nil { quietBlur = true; typing = nil }
         rolling.insert(k)
         s.pendingDrops[k] = { if let j = index() { drop(j) } }
         DispatchQueue.main.async {
@@ -1346,6 +1388,12 @@ struct DetailsSheet: View {
         .id(id)
     }
 
+    /// a length's short words, for a narrow row (3 yr, 5 mo)
+    static func shortLength(_ w: String) -> String {
+        w.replacingOccurrences(of: " years", with: " yr").replacingOccurrences(of: " year", with: " yr")
+            .replacingOccurrences(of: " months", with: " mo").replacingOccurrences(of: " month", with: " mo")
+            .replacingOccurrences(of: "Under a mo", with: "Under 1 mo")
+    }
     /// between two (or to now)
     static func length(_ a: String, _ b: String?, toNow: Bool) -> String? {
         func months(_ s: String) -> Int? {
@@ -1373,30 +1421,50 @@ struct DetailsSheet: View {
     }
 }
 
-/// MM / YYYY typed on the number pad; a bad month turns red (d94f3d) and only the year is kept ( or "YYYY")
+/// MM / YYYY typed on the number pad; a bad month turns red (d94f3d) and only the year is kept ("YYYY-MM" or "YYYY");
+/// a year before 1900 or past this one turns red and nothing is kept, and a month after this one is a bad month
 struct MonthField: View {
     let empty: String
     let value: String
     var focus: FocusState<String?>.Binding
     let id: String
+    /// the month this one may not be before (YYYY-MM or YYYY; a move-out is never before its move-in)
+    var notBefore: String = ""
     let set: (String) -> Void
     @State private var digits = ""
     @State private var bad = false
+    @State private var blink = false
 
     var body: some View {
+        // THE FIELD HOLDS ONLY THE DIGITS TYPED, and MM / YYYY is drawn over it: the field's own text
+        // rewritten as MM / YYYY after each key lost keys typed in between (032019 typed fast stood as 03 / 2, and
+        // quick deletes left 03 behind, read as the year 0320 and 1706 years); a field never rewritten loses none.
+        // Its own digits and caret are clear; the caret is drawn after the shown words.
         // (the empty words in the one soft ink, 50% black: the system's placeholder grey was paler than any we use)
-        TextField("", text: Binding(get: { Self.show(digits) }, set: { v in
-            let d = String(v.filter(\.isNumber).prefix(6))
-            digits = d
-            guard d.count == 6, let m = Int(d.prefix(2)) else { bad = false; if d.isEmpty { set("") }; return }
-            let y = String(d.suffix(4))
-            bad = !(1 ... 12).contains(m)
-            set(bad ? y : "\(y)-\(d.prefix(2))")
-            if bad { Feel.refuse() }
-        }), prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)))
+        let on = focus.wrappedValue == id
+        let shown = Self.show(digits)
+        TextField("", text: Binding(get: { digits }, set: { take($0) }),
+                  prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)))
         .keyboardType(.numberPad)
         .font(.body)
-        .foregroundStyle(bad ? Palette.red : Palette.ink)
+        .foregroundStyle(.clear)
+        .tint(.clear)
+        .overlay(alignment: .leading) {
+            HStack(spacing: 1) {
+                Text(shown).font(.body).foregroundStyle(bad ? Palette.red : Palette.ink)
+                    .contentTransition(.identity)
+                if on {
+                    // the caret: the black of the other fields' carets, the system's width, blinking as it does
+                    RoundedRectangle(cornerRadius: 1).fill(Palette.ink)
+                        .frame(width: 2, height: 22)
+                        .opacity(blink ? 0 : 1)
+                        .animation(Motion.reduce ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: blink)
+                        .onAppear { blink = true }
+                        .onDisappear { blink = false }
+                }
+            }
+            .allowsHitTesting(false)
+        }
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).edgeRow()
         .focused(focus, equals: id)
         .id(id)
@@ -1405,6 +1473,30 @@ struct MonthField: View {
             if p.count >= 2, p[0].count == 4 { digits = String(p[1].prefix(2)) + p[0] }
             else if p.count == 1, p[0].count == 4 { digits = "00" + p[0]; bad = true }
         }
+    }
+
+    private func take(_ v: String) {
+        let d = String(v.filter(\.isNumber).prefix(6))
+        guard d != digits else { return }
+        digits = d
+        guard d.count == 6, let m = Int(d.prefix(2)), let y = Int(d.suffix(4)) else {
+            bad = false; if d.isEmpty { set("") }; return
+        }
+        let now = Calendar.current.dateComponents([.year, .month], from: Date())
+        let thisYear = now.year ?? 2100, thisMonth = now.month ?? 12
+        if y < 1900 || y > thisYear {
+            bad = true; set("")
+        } else {
+            bad = !(1 ... 12).contains(m) || (y == thisYear && m > thisMonth)
+            let v = "\(d.suffix(4))-\(d.prefix(2))"
+            if !bad, !notBefore.isEmpty, v < (notBefore.count == 4 ? notBefore + "-01" : notBefore) {
+                // (moved out before moving in: it stood in black with no length, and was kept)
+                bad = true; set("")
+            } else {
+                set(bad ? String(d.suffix(4)) : v)
+            }
+        }
+        if bad { Feel.refuse() }
     }
     static func show(_ d: String) -> String {
         d.count <= 2 ? d : d.prefix(2) + " / " + d.dropFirst(2)
@@ -1472,18 +1564,40 @@ struct EdgeRows: PreferenceKey {
     static let space = "edgeRows"
     static var defaultValue: [CGRect] = []
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
-    /// the middle of every gap between rows (rows inside rows merge into one)
-    static func cuts(_ rects: [CGRect]) -> [CGFloat] {
+    struct Span: Equatable { var top: CGFloat; var bottom: CGFloat }
+    /// the rows top to bottom, rows inside rows merged into one
+    static func spans(_ rects: [CGRect]) -> [Span] {
         let r = rects.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
-        var spans: [(CGFloat, CGFloat)] = []
+        var out: [Span] = []
         for x in r {
-            if let last = spans.last, x.minY < last.1 - 0.5 { spans[spans.count - 1].1 = max(last.1, x.maxY) }
-            else { spans.append((x.minY, x.maxY)) }
+            if let last = out.last, x.minY < last.bottom - 0.5 { out[out.count - 1].bottom = max(last.bottom, x.maxY) }
+            else { out.append(Span(top: x.minY, bottom: x.maxY)) }
         }
+        return out
+    }
+    /// THE FOOT'S SOFT EDGE where the visible end is (10 Dec 06:47): 16 pt, centred on a gap between rows; where the
+    /// end rests in a gap narrower than that (rows that touch, as the lived rows; pills 12 pt apart) the edge is that
+    /// gap, so it fades only empty water: I still live here's black band had its lower 16 pt faded to nothing, and
+    /// touching rows now end on a clean line between them, which cuts nothing
+    static func foot(_ end: CGFloat, _ spans: [Span]) -> CGFloat {
+        guard spans.count > 1 else { return 16 }
+        for k in 1 ..< spans.count {
+            let a = spans[k - 1].bottom, b = spans[k].top
+            if b - a < 16, end >= a - 0.5, end <= b + 0.5 { return max(0, min(16, end - a)) }
+        }
+        return 16
+    }
+    /// the middle of every gap between rows (rows inside rows merge into one)
+    /// `narrow`: a list whose foot's soft edge fits a narrow gap (`foot`, Details only so far)
+    static func cuts(_ rects: [CGRect], narrow: Bool = false) -> [CGFloat] {
+        let spans = Self.spans(rects).map { ($0.top, $0.bottom) }
         var out: [CGFloat] = []
         // (a gap narrower than the 16 pt soft edge, as between two rows of pills 12 pt apart: the visible end comes at
         // the next row's top, not 2 pt into it, 10 Dec 06:38: the next pills' tops showed as a faint line at the foot)
-        for k in 1 ..< max(1, spans.count) { out.append(min((spans[k - 1].1 + spans[k].0) / 2, spans[k].0 - 8)) }
+        for k in 1 ..< max(1, spans.count) {
+            let mid = (spans[k - 1].1 + spans[k].0) / 2
+            out.append(narrow ? min(mid, spans[k].0 - 8) : mid)
+        }
         if let end = spans.last?.1 { out.append(end + 8) }
         return out
     }
@@ -1516,8 +1630,36 @@ struct RowsScrollProbe: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 var s = self?.superview
                 while let v = s, !(v is UIScrollView) { s = v.superview }
-                self?.box?.view = s as? UIScrollView
+                guard let sv = s as? UIScrollView else { return }
+                self?.box?.view = sv
+                // (a tap on the water under the rows puts the keyboard away, 10 Dec 06:55: the band hands that touch to
+                // this scroll view, below its rows, where no SwiftUI tap is; a month's number pad has no return key)
+                if !(sv.gestureRecognizers ?? []).contains(where: { $0 is EndTyping }) {
+                    let t = EndTyping(target: EndTyping.self, action: #selector(EndTyping.fire(_:)))
+                    t.cancelsTouchesInView = false
+                    sv.addGestureRecognizer(t)
+                }
             }
+        }
+    }
+    /// ends typing for a tap on the water below a scroll view's rows (never one on them: a row's own tap is its own)
+    final class EndTyping: UITapGestureRecognizer {
+        // never in the way of a row's own tap (10 Dec 07:07: on the rows' scroll view it took the tap on the words
+        // Lived here, which then did nothing): it takes only touches below the rows, and never stops another
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let sv = view as? UIScrollView, let t = touches.first {
+                let y = t.location(in: sv).y
+                if !(y > sv.bounds.maxY || y > sv.contentSize.height) { state = .failed; return }
+            }
+            super.touchesBegan(touches, with: event)
+        }
+        override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+        @objc static func fire(_ g: UITapGestureRecognizer) {
+            guard let sv = g.view as? UIScrollView else { return }
+            // (below the rows shown, in the band under them, or below the last row of a short list)
+            let y = g.location(in: sv).y
+            if y > sv.bounds.maxY || y > sv.contentSize.height { sv.window?.endEditing(true) }
         }
     }
 }
