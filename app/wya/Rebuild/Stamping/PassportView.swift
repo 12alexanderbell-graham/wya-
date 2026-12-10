@@ -192,15 +192,17 @@ struct PassportOverMap: View {
             .font(Typeface.nature(22, relativeTo: .title2))
             .foregroundStyle(Palette.ink)
             .modifier(LateWords(k: k))
-            .lineLimit(1)
-            // (a long name at the larger text sizes, 10 Dec 06:12: South Georgia & South Sandwich Islands was cut short to
-            // Islan... at the largest; it shrinks instead, at most to half, which there is about its everyday size)
-            .minimumScaleFactor(0.5)
+            // NEVER SHRUNK (text keeps one size everywhere, for consistency): a name too long for one
+            // line at the larger text sizes goes onto a second, the same size as every other name (South Georgia & South
+            // Sandwich Islands at the largest; it was once shrunk to fit, which broke that rule)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
-            .frame(height: 44)
-            .frame(maxWidth: water.layout.W - 32)
-            .fixedSize(horizontal: true, vertical: false)
-            .glassEffect(Glass.see.interactive(), in: .capsule)
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+            // one line: the 44 capsule (radius 22, round ends as Capsule draws them); two: the same ends on a taller pill
+            .glassEffect(Glass.see.interactive(), in: .rect(cornerRadius: 22, style: .circular))
             .contentTransition(.identity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
             .onTapGesture {
@@ -211,7 +213,10 @@ struct PassportOverMap: View {
             .accessibilityHint("Opens its page")
             .scaleEffect(grown(k))
             .opacity(faded(k))
-            .position(x: g.mid.x, y: emerge(g.nameY, from: g.bookRect.minY + 22, k))
+            // the name's width is the screen's less 16 a side; its foot stays where a one-line name's is, 12 over Stamp |
+            // Wishlist, so a second line grows up into the map and never onto the pair
+            .frame(width: water.layout.W - 32, height: 200, alignment: .bottom)
+            .position(x: g.mid.x, y: emerge(g.nameY, from: g.bookRect.minY + 22, k) + 22 - 100)
             .allowsHitTesting(k > 0.99)
     }
 
