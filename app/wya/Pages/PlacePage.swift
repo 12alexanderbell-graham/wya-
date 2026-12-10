@@ -90,6 +90,8 @@ final class PlacePageState {
         let code: String?
         /// what it grew from (closing goes back into it)
         let origin: CGRect
+        /// when it began to grow: its words come in only once the growing is over
+        @ObservationIgnored var grewFrom = CACurrentMediaTime()
         var facts: Facts?
         /// everything it asks for has come (or given up): the page shows only then, so nothing arrives after it and
         /// moves what is already there
@@ -140,10 +142,16 @@ final class PlacePageState {
             self.key = key; self.name = name; self.what = Self.trim(what, name, country: country); self.country = country.lowercased(); self.code = code
             self.origin = origin
         }
+        /// once its growing is over (its working out runs on the main thread; run while it grew, the growing stood still
+        /// and jumped)
+        func grown() async {
+            let left = grewFrom + 0.55 - CACurrentMediaTime()
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+        }
         func load() {
             if key.kind == .country { Task { await loadCountry(key.id.lowercased()); settled = true } }
-            else if key.kind == .town { Task { await loadTown(country, id: key.id); settled = true } }
-            else if key.kind == .region { Task { await loadRegion(country, code: code ?? ""); settled = true } }
+            else if key.kind == .town { Task { await grown(); await loadTown(country, id: key.id); settled = true } }
+            else if key.kind == .region { Task { await grown(); await loadRegion(country, code: code ?? ""); settled = true } }
             else if key.kind == .thing { loadThing() }
             else { settled = true }
         }
@@ -168,6 +176,8 @@ final class PlacePageState {
     /// a reason the page's sheet opens on, at Report a mistake (a hold menu's Report a wrong place)
     var reportAsked: String?
     var isOpen: Bool { !pages.isEmpty }
+    /// the map rested by a page standing over it whole (woken as the last page starts going)
+    @ObservationIgnored var restedMap = false
     /// where closing the last page takes you back to (a list's place: its list, the page having shrunk into the row's
     /// spot); not when something else closes the pages (another tab, the Map tab again, a search pick)
     var back: (() -> Void)?
@@ -203,9 +213,8 @@ final class PlacePageState {
         page.fromPhoto = fromPhoto
         pages.append(page)
         Feel.tap()
-        DispatchQueue.main.async {
-            withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.5, dampingFraction: 1)) { page.p = 1 }
-        }
+        // (the growing starts from the page's own view once it has been drawn at its origin: started from here, the main
+        // queue's next turn could come before SwiftUI's first drawing, and the page was drawn full at once, filmed 11 Dec)
         page.load()
     }
     /// the page on top goes back into what it grew from; the one under it is there as it was
@@ -214,6 +223,7 @@ final class PlacePageState {
         // land on the closing one and do nothing)
         guard let page = pages.last(where: { $0.p > 0.5 || $0.drag > 0 }) else { return }
         page.closing = true
+        if restedMap, !standing { restedMap = false; MapLayer.rest(false) }
         withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.42, dampingFraction: 1)) { page.p = 0; page.drag = 0 } completion: { [weak self] in
             guard let self, page.p < 0.01 else { return }
             self.pages.removeAll { $0 === page }
@@ -675,6 +685,9 @@ extension PlacePageState.OnePage {
         await withTaskGroup(of: Void.self) { g in
             for p in paths { g.addTask { _ = await Servers.data.file(p) } }
         }
+        // (the working out below runs on the main thread: begun while the page was still growing, the growing stood
+        // still and jumped to full size; the files come in while it grows)
+        await grown()
         var got: Data?
         for attempt in 0 ..< 3 {
             let answer = await Servers.data.file("country/\(cc).json")
@@ -3006,10 +3019,19 @@ extension PlacePageState {
     }
     nonisolated static func photo(_ any: Any?) -> String? {
         let all = (any as? [String]) ?? (any as? String).map { [$0] } ?? []
-        return all.first { n in
+        // (each answer kept: the page's body asked again for every card on every pass, the pattern run each time, a
+        // tenth of a second of a page's opening, 11 Dec)
+        let key = all.joined(separator: "\u{1}")
+        photoLock.lock(); let seen = photoSeen[key]; photoLock.unlock()
+        if let seen { return seen.isEmpty ? nil : seen }
+        let found = all.first { n in
             !n.lowercased().hasSuffix(".svg") && !notPhotos.contains(n) && notAPhoto.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)) == nil
         }
+        photoLock.lock(); photoSeen[key] = found ?? ""; photoLock.unlock()
+        return found
     }
+    nonisolated private static let photoLock = NSLock()
+    nonisolated(unsafe) private static var photoSeen: [String: String] = [:]
     /// files that are maps or drawings though their names say nothing of it, added as they are found (3 Dec walk:
     /// Madeira's row on Portugal's page was a printed map of the island)
     nonisolated private static let notPhotos: Set<String> = ["Madeira 71.jpg"]
@@ -3427,7 +3449,20 @@ private struct PageLayer: View {
                 // over it, never its bare ground and the turning logo in the photo's place first)
                 .opacity(page.fromPhoto != nil && !shown ? 0 : min(1, Double(p) / 0.3))
                 .allowsHitTesting(top && page.p > 0.98)
-                .onAppear { groundRGB = Self.rgb(page.country); ground = groundRGB.map(Self.color) }
+                .onAppear {
+                    groundRGB = Self.rgb(page.country); ground = groundRGB.map(Self.color)
+                    if page.p == 0, !page.closing {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.017) {
+                            guard page.p == 0, !page.closing else { return }
+                            page.grewFrom = CACurrentMediaTime()
+                            withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.5, dampingFraction: 1)) { page.p = 1 } completion: {
+                                // (the map rests under a page that covers it whole: it drew 30 times a second under it)
+                                guard page.p == 1, !page.closing, PlacePageState.shared.standing, !MapLayer.resting else { return }
+                                MapLayer.rest(true); PlacePageState.shared.restedMap = true
+                            }
+                        }
+                    }
+                }
                 .onChange(of: page.country) { _, c in groundRGB = Self.rgb(c); ground = groundRGB.map(Self.color) }
                 // white clock over a dark photo, only for the top page at full size
                 .onChange(of: top && page.p > 0.98 && shown && photoDark && photoUnderBar, initial: true) { _, w in
@@ -3673,6 +3708,11 @@ private struct PageLayer: View {
         // (the facts' photo fetched before the page shows, so it never pops in over a page already laid out)
         .task(id: page.settled) {
             guard !shown, page.settled else { return }
+            // (not while it is still growing: switched on without animation mid-growth, the growing jumped to full size
+            // in one frame, filmed 11 Dec; the spring's half second and a frame)
+            let left = page.grewFrom + 0.55 - CACurrentMediaTime()
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            guard !shown else { return }
             // (its photo already on the phone, or none: the page's words are there from its first frame and grow with
             // it, never faded in over a blank page once it has opened, 2 Dec)
             let u = page.facts?.photo.flatMap({ Self.commons($0, width: 1400) })
@@ -3758,7 +3798,11 @@ private struct PageLayer: View {
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($headerLive) { _, live, _ in live = true }
-            .onChanged { v in page.drag = max(0, v.translation.height) }
+            .onChanged { v in
+                page.drag = max(0, v.translation.height)
+                // (the map shows again round the page pulled down)
+                if PlacePageState.shared.restedMap { PlacePageState.shared.restedMap = false; MapLayer.rest(false) }
+            }
             .onEnded { v in
                 if v.translation.height > 120 || v.predictedEndTranslation.height > 260 { PlacePageState.shared.close() }
                 else { withAnimation(.spring(response: 0.42, dampingFraction: 1)) { page.drag = 0 } }
@@ -4052,9 +4096,14 @@ private struct PageLayer: View {
     /// out where others exist, so the ground is the flag's own colour)
     static func colours(_ id: String) -> [Color] { rgb(id).map(color) }
     static func rgb(_ id: String) -> [SIMD3<Double>] {
+        // (kept: the flag was drawn and read again at every page's opening)
+        if let seen = rgbSeen[id] { return seen }
         guard let ui = Flags.wideImage(id), let cg = ui.cgImage else { return [] }
-        return rgb(cg)
+        let v = rgb(cg)
+        rgbSeen[id] = v
+        return v
     }
+    @MainActor private static var rgbSeen: [String: [SIMD3<Double>]] = [:]
     nonisolated static func color(_ v: SIMD3<Double>) -> Color { Color(red: v.x, green: v.y, blue: v.z) }
     /// a colour's hue in degrees (0 red, 120 green, 240 blue)
     static func hue(_ c: SIMD3<Double>) -> Double {

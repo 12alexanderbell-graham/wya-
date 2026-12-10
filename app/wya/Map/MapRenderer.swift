@@ -2177,6 +2177,8 @@ struct MapLayer: UIViewRepresentable {
     /// THE MAP RESTS UNDER LISTS AND THE PROFILE (26 Nov): their own ground covers the whole screen, and the map went on
     /// drawing under it, 30 times a second, for nothing; it stops once the other tab is up and starts again as the Map
     /// tab comes back (its last picture is there until the next is drawn)
+    /// the map at rest now (or not there)
+    @MainActor static var resting: Bool { view?.isPaused ?? true }
     @MainActor static func rest(_ on: Bool) {
         guard let v = view, v.isPaused != on else { return }
         v.isPaused = on
