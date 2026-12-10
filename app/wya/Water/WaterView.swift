@@ -274,7 +274,7 @@ struct SheetContent: View {
                 Group {
                     // the same place in the water holds Verify (4.5) when that is what opened it
                     if VerifyState.shared.inWater { VerifySheet(water: water, map: map, form: form).transition(.identity) }
-                    else { DetailsSheet(water: water, form: form, map: map).transition(.identity) }
+                    else { DetailsSheet(water: water, map: map).transition(.identity) }
                 }
                 .opacity(room)
                 .allowsHitTesting(room > 0.99)

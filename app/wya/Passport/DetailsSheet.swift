@@ -179,7 +179,6 @@ final class DetailsState {
 /// went come and go by A4.14 / A4.15 as built: see `arrive`, `removeRow`.)
 struct DetailsSheet: View {
     let water: Water
-    let form: Water.Form
     /// the map, for the regions a town stamped from here stamps with it
     var map: MapController?
     @State private var s = DetailsState.shared
@@ -257,14 +256,9 @@ struct DetailsSheet: View {
         HStack(alignment: .center, spacing: 12) {
             // (under a card or the book, whose capsule already names the place, the row says what the
             // sheet is, so Done never stands alone at the end of an empty row)
-            let named = form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
-            let head = named ? PlacePageState.curled(s.name) : (s.wish ? "Wish details" : "Details")
             // (the words roll out as settings' do before the water is given back: with .identity they went
             // in one frame and World 9 cut in after them, film 192)
-            Text(sheetGone || s.rollingOut ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .contentTransition(.numericText(value: out ? 0 : 1))
-                .accessibilityAddTraits(.isHeader)
+            DetailsTitle(water: water, name: s.name, wish: s.wish, blank: sheetGone || s.rollingOut, out: out)
             Spacer(minLength: 0)
             Button { Feel.tap(); s.close(water: water) } label: {
                 Text(out ? Caption.blank("Done", "\u{2002}") : "Done")
@@ -283,14 +277,11 @@ struct DetailsSheet: View {
 
     var body: some View {
         let L = water.layout
-        let top = max(form.top + 20, L.headBottom + 8)
-        let bottom = kb > 0 ? L.H - kb - 8 : L.capsule.minY - 24
         // THE HEAD ROW STAYS (10 Dec 15:51): the name and Done were the list's first
         // row, so typing at full, the list scrolled to the field took Done off the top, and nothing said how to finish.
         // They stand over the rows now, as a sheet's bar does in Apple's apps: 4 over them, 44 tall, 24 to the rows (the
         // list's own 4 on its top making the 28 between rows); at rest everything stands where it stood
         let lead: CGFloat = 72
-        let room = max(60, bottom - top - lead)
         // whole rows only at rest (0.7): the visible height ends in the gap between two rows, the soft edge over that
         // gap, and a scroll stops where the bottom lands in a gap (the top passes under the water's soft edge, 4.4.2)
         let wide = water.stop == .full
@@ -300,7 +291,10 @@ struct DetailsSheet: View {
         // edge, as Apple's own half sheets show there is more; a drag up takes the water to full, where they scroll
         // (not over the keyboard, 10 Dec: the cut is measured from the list's top, and with the list scrolled to the
         // field being typed in it left up to 155 pt of empty water above the keyboard; the keyboard's edge is the foot)
-        let h = wide && kb == 0 ? EdgeRows.fit(room, cuts: cuts) : room
+        // (the rows' place is read from the water each frame by DetailsPlace, not here: made here, every frame of a
+        // rise rebuilt the whole sheet, and with the keyboard being made on the same thread the water stood still
+        // 100 ms and then jumped up to 160 pt, films 274 to 282)
+        DetailsPlace(water: water, kb: kb, lead: lead, cuts: cuts, rise: rise, band: rowsScroll, head: headRow) {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
@@ -413,24 +407,6 @@ struct DetailsSheet: View {
                 }
             }
         }
-        // at full the water meets the screen's edges, so the rows' area does too (a band or a calendar week runs
-        // edge to edge); below full it stops at the water's rounded sides
-        .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: h)
-        .position(x: L.W / 2, y: top + lead + h / 2)
-        .overlay(alignment: .topLeading) {
-            headRow
-                .padding(.horizontal, 16 + (wide ? L.sheetInset : 0))
-                .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: 44)
-                .offset(x: wide ? 0 : L.sheetInset, y: top + 4 + rise)
-        }
-        // THE WATER UNDER THE ROWS (10 Dec 06:31): at rest the rows end in a gap between two rows (whole rows only,
-        // 0.7), and with a tall block next (a visit's Why) that left 60 pt of empty water above the tabs where a drag
-        // did nothing: after Add a visit the list looked cut off and would not scroll from there. A drag that starts
-        // in that water scrolls the rows, as one on them does (at full only: below full a drag is the water's own)
-        .overlay(alignment: .topLeading) {
-            if wide, room - h > 8 {
-                RowsScrollBand(box: rowsScroll).frame(width: L.W, height: room - h).offset(y: top + h)
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -468,7 +444,7 @@ struct DetailsSheet: View {
             guard sheetGone else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { sheetGone = false; rise = water.layout.capsule.minY - 24 - max(form.top + 20, water.layout.headBottom + 8) }
+                withTransaction(t) { sheetGone = false; rise = water.layout.capsule.minY - 24 - max(water.form().top + 20, water.layout.headBottom + 8) }
                 DispatchQueue.main.async { withAnimation(Motion.quick) { rise = 0 } }
             }
         }
@@ -476,7 +452,7 @@ struct DetailsSheet: View {
         // (film 241: the words rolled out where they stood and the empty glass faded away with the water's room)
         .onChange(of: s.rollingOut) { _, v in
             guard v, StampedList.backFromDetails, water.stampedList, !Motion.reduce else { return }
-            withAnimation(.smooth(duration: 0.26)) { rise = water.layout.capsule.minY - 24 - max(form.top + 20, water.layout.headBottom + 8) }
+            withAnimation(.smooth(duration: 0.26)) { rise = water.layout.capsule.minY - 24 - max(water.form().top + 20, water.layout.headBottom + 8) }
         }
         .onChange(of: 1 + (s.d.trips?.count ?? 0), initial: true) { _, n in tripIDs = Self.synced(tripIDs, n) }
         .task(id: s.key) { await loadRegions() }
@@ -2259,6 +2235,72 @@ struct RowsScrollProbe: UIViewRepresentable {
         }
     }
 }
+/// WHERE DETAILS' ROWS AND HEAD STAND, read from the water each frame. The rows are made once by DetailsSheet and
+/// handed in whole, so a rise or a fall of the water moves and sizes them without making them again (made in
+/// DetailsSheet's body from the water's form, every frame of a rise rebuilt the whole sheet, 10 Dec)
+private struct DetailsPlace<Head: View, Rows: View>: View {
+    let water: Water
+    let kb: CGFloat
+    let lead: CGFloat
+    let cuts: [CGFloat]
+    let rise: CGFloat
+    let band: RowsScroll
+    let head: Head
+    let rows: Rows
+    init(water: Water, kb: CGFloat, lead: CGFloat, cuts: [CGFloat], rise: CGFloat, band: RowsScroll, head: Head,
+         @ViewBuilder rows: () -> Rows) {
+        self.water = water; self.kb = kb; self.lead = lead; self.cuts = cuts; self.rise = rise; self.band = band
+        self.head = head; self.rows = rows()
+    }
+    var body: some View {
+        let L = water.layout
+        let top = max(water.form().top + 20, L.headBottom + 8)
+        let bottom = kb > 0 ? L.H - kb - 8 : L.capsule.minY - 24
+        let room = max(60, bottom - top - lead)
+        let wide = water.stop == .full
+        // whole rows only at rest at full (0.7); over the keyboard its edge is the foot
+        let h = wide && kb == 0 ? EdgeRows.fit(room, cuts: cuts) : room
+        rows
+            // at full the water meets the screen's edges, so the rows' area does too (a band or a calendar week runs
+            // edge to edge); below full it stops at the water's rounded sides
+            .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: h)
+            .position(x: L.W / 2, y: top + lead + h / 2)
+            .overlay(alignment: .topLeading) {
+                head
+                    .padding(.horizontal, 16 + (wide ? L.sheetInset : 0))
+                    .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: 44)
+                    .offset(x: wide ? 0 : L.sheetInset, y: top + 4 + rise)
+            }
+            // THE WATER UNDER THE ROWS (10 Dec 06:31): at rest the rows end in a gap between two rows (whole rows only,
+            // 0.7), and with a tall block next (a visit's Why) that left 60 pt of empty water above the tabs where a drag
+            // did nothing: after Add a visit the list looked cut off and would not scroll from there. A drag that starts
+            // in that water scrolls the rows, as one on them does (at full only: below full a drag is the water's own)
+            .overlay(alignment: .topLeading) {
+                if wide, room - h > 8 {
+                    RowsScrollBand(box: band).frame(width: L.W, height: room - h).offset(y: top + h)
+                }
+            }
+    }
+}
+
+/// the sheet's name, or what it is: the place's name only when no card shows above it (at full the card has gone);
+/// read from the water each frame on its own, so the rows are not made again for it
+private struct DetailsTitle: View {
+    let water: Water
+    let name: String
+    let wish: Bool
+    let blank: Bool
+    let out: Bool
+    var body: some View {
+        let named = water.form().page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
+        let head = named ? PlacePageState.curled(name) : (wish ? "Wish details" : "Details")
+        Text(blank ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .contentTransition(.numericText(value: out ? 0 : 1))
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// empty water beside a sheet's rows: a touch there is the rows' scroll view's (its drag scrolls them, its pull down
 /// from the top brings the water down as on the rows); with no rows to scroll it is the water's as before
 struct RowsScrollBand: UIViewRepresentable {
