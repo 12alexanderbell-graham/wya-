@@ -1442,6 +1442,10 @@ struct GapSnap: ScrollTargetBehavior {
     var off = false
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         if off { return }
+        // a list at its top stays there (10 Dec 05:50): as the water rose or sank, its height changed and this rule
+        // moved a resting list to the nearest gap, so a wish's Details opened a row down with How badly under the
+        // water's edge, and the rows slid up as Details went away
+        if target.rect.minY <= 0.5 { target.rect.origin.y = 0; return }
         let H = context.containerSize.height
         let top = max(0, context.contentSize.height - H)
         let want = target.rect.minY + H - 8
