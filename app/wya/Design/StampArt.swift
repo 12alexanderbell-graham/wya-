@@ -36,7 +36,14 @@ enum StampArt {
 
     /// the stamp's picture (its own inks), or nil when the place has no art yet each stamped country's day, set with
     /// the passport's order (MarkStore.passportOrder)
-    static var days: [String: String] = [:] { didSet { if days != oldValue { cache = [:] } } }
+    static var days: [String: String] = [:] {
+        didSet {
+            // only the stamps whose day changed are drawn again (10 Dec 07:45: each write set every day anew and the whole
+            // cache went, so every stamp on the page was drawn again just after the contact, about 3 ms each)
+            guard days != oldValue else { return }
+            for k in Set(days.keys).union(oldValue.keys) where days[k] != oldValue[k] { cache[k] = nil }
+        }
+    }
 
     static func image(_ id: String) -> UIImage? {
         if let i = cache[id] { return i }

@@ -1389,7 +1389,7 @@ final class TestDriver {
                 // stamp <id>: a country stamped as a test would (undoable)
                 case "stamp": await MarkStore.shared.stamp(.country(a))
                 // slowmo N: the stamp's flight N times slower, for frame checks (slowmo 1 = real speed)
-                case "slowmo": CardState.slow = Double(a) ?? 1
+                case "slowmo": CardState.slow = Double(a) ?? 1; Passport.slow = Double(a) ?? 1
                 // unstamp <id>: a test's stamp taken off again (test residue)
                 case "unstamp": await MarkStore.shared.unstamp(.country(a))
                 case "unwish": await MarkStore.shared.unwish(.country(a))
