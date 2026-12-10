@@ -511,7 +511,9 @@ struct StampTap: ViewModifier {
     let act: (() -> Void)?
     func body(content: Content) -> some View {
         if let act {
+            // (VoiceOver's double tap is its own action: through the tap alone it was refused, activate gave false)
             content.contentShape(Rectangle()).onTapGesture(perform: act).accessibilityAddTraits(.isButton)
+                .accessibilityAction { act() }
         } else {
             content
         }

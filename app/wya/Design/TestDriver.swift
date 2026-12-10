@@ -295,7 +295,8 @@ final class TestDriver {
                         // (as VoiceOver: a view that lists its elements is read by that list alone, not its subviews)
                         var kids: [NSObject] = ((o as? UIView).map { v in v.accessibilityElements ?? v.subviews } ?? (o.accessibilityElements ?? [])).compactMap { $0 as? NSObject }
                         let n = o.accessibilityElementCount()
-                        if n > 0, n != NSNotFound { for i in 0 ..< n { if let k = o.accessibilityElement(at: i) as? NSObject { kids.append(k) } } }
+                        // (only when it gave no list: a container answers both ways, and was listed twice)
+                        if o.accessibilityElements == nil, n > 0, n != NSNotFound { for i in 0 ..< n { if let k = o.accessibilityElement(at: i) as? NSObject { kids.append(k) } } }
                         // as VoiceOver: a modal one among them and its siblings are passed over
                         let modal = kids.filter { $0.accessibilityViewIsModal }
                         if !modal.isEmpty { NSLog("wya axlist (modal: %d of %d here)", modal.count, kids.count) }

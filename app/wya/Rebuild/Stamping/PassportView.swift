@@ -108,6 +108,9 @@ struct PassportOverMap: View {
                         flightGlass(g)
                     }
                 }
+                // VoiceOver reads the passport as one thing, name to Details | Verify?: its parts were sorted in among the
+                // zoom column's buttons by where they stood (Zoom in, France stamp, Zoom out, Libya stamp, ...)
+                .accessibilityElement(children: .contain)
                 .scaleEffect(fit, anchor: UnitPoint(x: 0.5, y: columnTop / L.H))
                 // (Reduce Motion: no flight from the circle; it fades in and out where it stands)
                 .modifier(OutOfTheCircle(t: Motion.reduce ? 1 : pp.out, from: pp.home, to: g.mid, start: 44 / g.bookH))
