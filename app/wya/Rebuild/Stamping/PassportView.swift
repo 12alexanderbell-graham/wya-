@@ -66,6 +66,8 @@ struct PassportOverMap: View {
     @State private var lowerWord = "Verify?"
     /// a wish stamped with the pair out: Verify? parting from Details' glass (0 one glass in the middle, 1 apart)
     @State private var split: CGFloat = 1
+    /// a new pair each time it comes out of the page (see lowerPair)
+    @State private var drop = 0
     @State private var nameFrame: CGRect = .zero
     /// the name's glass as laid out (44 on one line, taller on two), unscaled
     @State private var nameHeight: CGFloat = 44
@@ -144,7 +146,7 @@ struct PassportOverMap: View {
             .onChange(of: [stamped, wished]) { was, now in
                 let wasOut = was[0] || was[1], isOut = now[0] || now[1]
                 // (coming out it shows this country's; going in it keeps what it showed)
-                if isOut, !wasOut { lowerBoth = stamped; lowerWord = proofWord }
+                if isOut, !wasOut { lowerBoth = stamped; lowerWord = proofWord; drop &+= 1 }
                 if isOut != wasOut {
                     withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lower = isOut && !pp.closing ? 1 : 0 }
                 }
@@ -302,6 +304,9 @@ struct PassportOverMap: View {
             }
         }
         .fixedSize()
+        // (made new each time it comes out: kept from the last country, tucked at nothing in the glass, it came out
+        // stuck at the page's edge, its two words unscaled over each other, until the stamp met the paper, film 259)
+        .id(drop)
         // (the drop read frame by frame: worked out in this body from the end value, the pair was made at its place in
         // one frame and never travelled, the glass's own blur covering it, film 184-185)
         .modifier(DropOut(k: k, x: g.mid.x, y: g.lowerY, from: g.bookRect.maxY - 22, reduce: Motion.reduce))
