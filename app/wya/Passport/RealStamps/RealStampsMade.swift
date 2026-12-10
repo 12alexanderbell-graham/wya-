@@ -529,5 +529,10 @@ extension RealStamps {
         "ly": Stamp(id: "ly", w: 440, h: 210, ink: "#5b4a8c", round: false, slots: [
             Slot(what: .date("{dd}.{MM}.{yyyy}"), x: 220, y: 126, font: .barlow, size: 44, weight: 500, anchor: .middle, tracking: 4, fill: "#5b4a8c", m: .identity, fit: 280, length: nil)
         ]),
+        // Lesotho: the entry stamp's form, the days you may stay and the date written in by the officer's pen
+        "ls": Stamp(id: "ls", w: 440, h: 330, ink: "#6f55a6", round: false, slots: [
+            Slot(what: .fixed("30"), x: 258, y: 138, font: .caveat, size: 46, weight: 600, anchor: .middle, tracking: 0, fill: "#2b3a8c", m: .identity, fit: nil, length: nil),
+            Slot(what: .date("{dd}/{MM}/{yy}"), x: 262, y: 290, font: .caveat, size: 50, weight: 600, anchor: .middle, tracking: 0, fill: "#2b3a8c", m: .identity, fit: 300, length: nil)
+        ]),
     ]
 }
