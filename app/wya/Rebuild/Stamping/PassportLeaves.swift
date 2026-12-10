@@ -80,7 +80,6 @@ struct PassportLeaves: View {
                 page(from, book: book)
                     .modifier(Sheen(angle: pp.lean))
             }
-            ghost
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         // (the last page lifting a little under a finger that wants another, and lying back down)
@@ -138,17 +137,19 @@ struct PassportLeaves: View {
                                                 removal: .scale(scale: 1.1).combined(with: .opacity)))
                 }
             }
+            ghost(on: n)
         }
         .frame(width: size.width, height: size.height)
     }
 
-    /// A WISH: the stamp itself, faint and blue, in the slot it would take
+    /// A WISH: the stamp itself, faint and blue, in the slot it would take. Drawn on its own page, so it turns with the
+    /// leaf (drawn over the leaves and hidden while one turned, it came back in one frame as the leaf landed)
     @ViewBuilder
-    private var ghost: some View {
-        if pp.ghost > 0, pp.turnTo == nil, let ui = StampArt.image(pp.id) {
-            let n = pp.book.firstIndex(of: pp.id) ?? pp.book.count
-            if n / 6 == pp.page {
-                let at = Self.placement(pp.id, slot: n % 6, size: size, image: ui.size)
+    private func ghost(on page: Int) -> some View {
+        if pp.ghost > 0, !pp.ghostID.isEmpty, let ui = StampArt.image(pp.ghostID) {
+            let n = pp.book.firstIndex(of: pp.ghostID) ?? pp.book.count
+            if n / 6 == page {
+                let at = Self.placement(pp.ghostID, slot: n % 6, size: size, image: ui.size)
                 // THE STAMP YOU WILL GET, NOT WORDS (words telling you a stamp is missing read as sad): the stamp
                 // itself in its slot, faint and in the wishlist's blue, the one this place will put here: a promise you can
                 // see. (Its outline traced along its length followed every notch, round its little circle and its plane's

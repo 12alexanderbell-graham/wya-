@@ -73,10 +73,12 @@ final class Passport {
     /// the name of the place whose stamp is in flight (the write's words, if another country is touched meanwhile)
     @ObservationIgnored private var flightName = ""
 
-    // MARK: 
+    // MARK: a wish: the stamp you will get
 
-    /// the outline of where this place's stamp would go, drawn along its own length (0 to 1)
+    /// the wished place's stamp, faint and blue, in the slot it would take (0 to 1)
     var ghost: CGFloat = 0
+    /// whose it is (kept apart from the open place, so touching the next one fades it where it is)
+    private(set) var ghostID = ""
     @ObservationIgnored private var ghostJob = 0
 
     // MARK: the order, in step with the store
@@ -205,7 +207,9 @@ final class Passport {
         finishFlight()
         early = nil
         ghostJob += 1
-        ghost = 0
+        // (the wish shown for the last place fades where it is; set to 0 at once it went in one frame)
+        let hadWish = ghost > 0
+        withAnimation(.smooth(duration: 0.2)) { ghost = 0 }
         let wasOpen = (place != nil || browsing) && !closing
         // Details or Verify up for another country: they go down as the passport moves on. A map touch can't do this
         // (the touch that puts the water down opens nothing), but search and the driver can, and left up they showed
@@ -227,7 +231,9 @@ final class Passport {
             // (looking through it, a country touched: the passport is on that country now, its buttons come out)
             browsing = false
             Feel.tick()
+            let turning = pageOf(pl.id) != page || turnTo != nil
             go(to: pageOf(pl.id))
+            showWish(after: max(turning ? Self.turnTime : 0, hadWish ? 0.22 : 0))
             return
         }
         browsing = false
@@ -307,6 +313,7 @@ final class Passport {
             withAnimation(.smooth(duration: 0.34 * Self.slow)) { self.cover = 90 } completion: { [weak self] in
                 guard let self, self.openJob == job, !self.closing else { return }
                 self.opened = true
+                if self.early == nil { self.showWish(after: 0) }
                 // (Stamp or Wishlist tapped while it was still coming out: done now it is out)
                 if let e = self.early {
                     self.early = nil
@@ -797,9 +804,8 @@ final class Passport {
 
     // MARK: the wishlist
 
-    /// WISHLIST: blue at once; , the outline of this stamp's own shape in the slot it would take,
-    /// drawn along its length, held 2.4 s (a little longer, 17 Sep), undrawn the same way. A stamped place
-    /// refuses (29 Oct: you can't wish for a place you've been).
+    /// WISHLIST: blue at once; the stamp this place will put there comes into its slot, faint and blue, and stays while
+    /// the place is open. A stamped place refuses (29 Oct: you can't wish for a place you've been).
     func wish() {
         guard place != nil, !closing else { return }
         let key = PlaceKey.country(id), name = self.name
@@ -819,6 +825,7 @@ final class Passport {
         ghostJob += 1
         let job = ghostJob
         ghost = 0
+        ghostID = id
         // its page first: the outline is drawn on the page once the leaf has landed (hidden while the leaf turned, it
         // came in already half drawn)
         let start = turning && !Motion.reduce ? Self.turnTime : 0
@@ -826,9 +833,22 @@ final class Passport {
             guard let self, self.ghostJob == job else { return }
             withAnimation(.smooth(duration: 0.5)) { self.ghost = 1 }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + start + 0.5 + 2.4) { [weak self] in
-            guard let self, self.ghostJob == job else { return }
-            withAnimation(.smooth(duration: 0.4)) { self.ghost = 0 }
+    }
+
+    /// A WISHED PLACE SHOWS WHERE ITS STAMP WILL GO for as long as it is the one open (10 Dec 12:10: it showed only for
+    /// 2.4 s after Wishlist was pressed, and a wish opened again later was an empty slot, nothing of the wish on the
+    /// page: 01-PREP's job 2, "I want to go here", is answered by where its stamp would go). Comes in once its page lies
+    /// still; goes when the wish is taken back, the place is stamped, or another place is touched.
+    private func showWish(after d: Double) {
+        guard place != nil, !id.isEmpty else { return }
+        let key = PlaceKey.country(id)
+        guard MarkStore.shared.state(key).wished, !shownStamped(id) else { return }
+        ghostJob += 1
+        let job = ghostJob, sid = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0 : d)) { [weak self] in
+            guard let self, self.ghostJob == job, !self.closing, self.id == sid else { return }
+            self.ghostID = sid
+            withAnimation(.smooth(duration: 0.5)) { self.ghost = 1 }
         }
     }
     /// counts refusals (the Wishlist button shakes once for each)
