@@ -569,8 +569,9 @@ struct DetailsSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     xCircle("visit \(i + 1)") { removeTrip(k) }
-                        .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
-                        .padding(.trailing, -8)
+                        .scaleEffect(gone ? 0.001 : 1)
+                        // (no -8 here: the circle already stands on the rows' edge in its 44, and with it the visit's ×
+                        // stood 8 pt past every capsule and plus, film 218)
                 }
                 .frame(minHeight: 44).edgeRow()
             }
@@ -998,7 +999,7 @@ struct DetailsSheet: View {
                     }
                     if t.count > 1 {
                         xCircle("lived time \(i + 1)") { removeLived(i) }
-                            .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
+                            .scaleEffect(gone ? 0.001 : 1)
                             // the first row's × comes and goes with the second row: about its own centre, never a fade
                             .transition(.identity)
                     }
@@ -1265,7 +1266,9 @@ struct DetailsSheet: View {
                     Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
                         .contentTransition(rollT(gone))
                     xCircle(p.n) { if let j = placeIDs.firstIndex(of: k) { removePlace(j) } }
-                    .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
+                    // (grows about its own centre with the words' roll, and shrinks into it as they roll out, A4.14;
+                    // it stood whole two frames before the words began, film 222)
+                    .scaleEffect(gone ? 0.001 : 1)
                 }
                 .frame(minHeight: 52).edgeRow()
             }
@@ -1316,14 +1319,19 @@ struct DetailsSheet: View {
         Feel.tap()
         let id = UUID().uuidString
         placeIDs = Self.synced(placeIDs, s.d.places?.count ?? 0)
-        arriving.insert(id)
         let went = StampDetails.Went(n: String(placeName.trimmingCharacters(in: .whitespaces).prefix(60)), k: k)
-        withAnimation(Motion.quick) {
-            placeIDs.append(id); s.d.places = (s.d.places ?? []) + [went]
-            placeName = ""
-            kind = nil
+        // ONE AFTER THE OTHER (A4.14): the kinds shut up under the field and Add goes, then the new row's space opens
+        // over the field and its words roll in. All at once, the field slid down over the kinds still standing where
+        // they were, Add stood on the new row's ×, and the row's words came whole in one frame (film 221)
+        arriving.insert(id); rolling.insert(id)
+        withAnimation(Motion.quick) { placeName = ""; kind = nil }
+        // (kept with the drops Details runs as it closes: closed inside the wait, the place is still written)
+        s.pendingDrops[id] = { placeIDs.append(id); s.d.places = (s.d.places ?? []) + [went] }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            guard let put = s.pendingDrops.removeValue(forKey: id) else { return }
+            withAnimation(Motion.quick) { put() }
+            arrive(id)
         }
-        arrive(id)
         if k == "city", let c = s.key, c.kind == .country { stampTown(went.n, cc: c.id) }
     }
     /// A TOWN WRITTEN INTO A COUNTRY'S PLACES is a town you went to: stamped too, with its regions (as the town's own
