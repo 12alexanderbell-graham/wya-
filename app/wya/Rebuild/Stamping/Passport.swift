@@ -656,7 +656,9 @@ final class Passport {
         // (Reduce Motion: no flight; the stamp is on its page at once, felt and written)
         if Motion.reduce { travel = 1; height = 0; contact(key, name: name, place: i); return }
         let slow = Self.slow
-        DispatchQueue.main.asyncAfter(deadline: .now() + (turning ? 0.2 : 0)) { [weak self] in
+        // (two frames at least: the flying stamp is put on screen at its start first, then sent; started on the next
+        // turn of the run loop it could be drawn first already at its end and never fly, 10 Dec film 124)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (turning ? 0.2 : 0.034)) { [weak self] in
             guard let self, self.flying == id, self.landing else { return }
             withAnimation(.smooth(duration: 0.30 * slow)) { self.travel = 1 } completion: { [weak self] in
                 guard let self, self.flying == id, self.landing else { return }
@@ -740,7 +742,8 @@ final class Passport {
             return
         }
         let slow = Self.slow
-        DispatchQueue.main.async { [weak self] in
+        // (two frames: the stamp is put on screen on its slot first, as the way in starts at the button, film 124)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.034) { [weak self] in
             guard let self, self.flying == id, !self.landing else { return }
             withAnimation(.easeOut(duration: 0.12 * slow)) { self.height = 1 } completion: { [weak self] in
                 guard let self, self.flying == id, !self.landing else { return }

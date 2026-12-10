@@ -1378,6 +1378,11 @@ final class TestDriver {
                 case "pinslook": MapSettingsStore.shared.change { $0.pinsMap = a }
                 // pageturn 45: the passport's leaf held at that angle (> 0 forward, < 0 the previous page coming back)
                 case "pageturn": Passport.shared.turn = CGFloat(abs(Double(a) ?? 0) / 90)
+                // pp stamp | wish: the open passport's Stamp (Stamped: lift) or Wishlist pressed, the calls its buttons make
+                // (for a test phone the simulator panel cannot tap)
+                case "pp":
+                    let pp = Passport.shared
+                    if a == "stamp" { if pp.shownStamped(pp.id) { pp.lift() } else { pp.stamp() } } else if a == "wish" { pp.wish() }
                 case "book":
                     // book off: put away if out (a reset's step)
                     if a == "off" { BookState.shared.close(); break }
