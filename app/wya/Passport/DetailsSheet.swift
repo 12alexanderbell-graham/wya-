@@ -11,7 +11,7 @@ final class DetailsState {
     @ObservationIgnored var limits: [WritableKeyPath<StampDetails, String?>: Int] = [:]
     private(set) var key: PlaceKey?
     private(set) var name = ""
-    var d = StampDetails()
+    var d = StampDetails() { didSet { if Self.picked(d) != Self.picked(oldValue) { showDay() } } }
     var times = 1
     var lived = false
     /// a wished place's Details (4.4.5) instead of a stamped one's
@@ -23,6 +23,24 @@ final class DetailsState {
     @ObservationIgnored private(set) var opening = false
 
     var isOpen: Bool { key != nil }
+
+    /// A DAY PICKED IS SEEN ON ITS STAMP (10 Dec 06:16: 3 Dec picked for Turkey, the water back at half, and the stamp
+    /// above still said 10.12.26 until Details closed): each change to the days picked asks the store which day the
+    /// stamp would take with them (the same rule as the written one), and the open passport inks it now; nothing is
+    /// written until Details closes, as ever
+    private static func picked(_ d: StampDetails) -> [String?] { [d.visitFrom] + (d.trips ?? []).map(\.from) }
+    @ObservationIgnored private var dayAsk = 0
+    private func showDay() {
+        guard let key, !wish, key.kind == .country else { return }
+        let dd = d
+        dayAsk &+= 1
+        let ask = dayAsk
+        Task {
+            let day = await MarkStore.shared.passportDay(key, details: dd)
+            guard ask == dayAsk, self.key == key, let day else { return }
+            Passport.shared.showDay(key.id, day)
+        }
+    }
     /// closing back to the Stamped list (A4.21 reversed): the sheet's words roll out for 0.26 s before it closes
     private(set) var rollingOut = false
 
@@ -101,7 +119,11 @@ final class DetailsState {
         self.key = nil
         start = nil
         water.closeDetails(rolled: rolled)
-        if changed { Task { await MarkStore.shared.setDetails(key, name: n, details: dd, times: t, lived: l) } }
+        dayAsk &+= 1
+        // (the day shown is let go once the write has landed: let go before, the stamp went back to its old day and
+        // then forward again)
+        if changed { Task { await MarkStore.shared.setDetails(key, name: n, details: dd, times: t, lived: l); Passport.shared.endShownDays() } }
+        else { Passport.shared.endShownDays() }
     }
 }
 

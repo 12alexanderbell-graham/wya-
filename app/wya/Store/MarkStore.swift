@@ -192,6 +192,12 @@ final class MarkStore {
         guard let d = try? await store.detailsOf(key, account: acc) else { return nil }
         return (StampDetails(json: d.details), d.times, d.lived)
     }
+    /// the day a stamped country's stamp would take with these details (TravelStore.passportDay)
+    func passportDay(_ key: PlaceKey, details: StampDetails) async -> String? {
+        guard let store else { return nil }
+        let acc = account
+        return (try? await store.passportDay(key, account: acc, details: details.json)) ?? nil
+    }
     func setDetails(_ key: PlaceKey, name: String, details: StampDetails, times: Int, lived: Bool) async {
         guard let store else { return }
         let acc = account

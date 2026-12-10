@@ -85,9 +85,26 @@ final class Passport {
         }
         Task { await reread() }
     }
+    /// the days shown from an open Details, not yet written (DetailsState.showDay)
+    @ObservationIgnored private var shownDays: [String: String] = [:]
+    func showDay(_ id: String, _ day: String) {
+        guard read, order.contains(id) else { return }
+        shownDays[id] = day
+        guard StampArt.days[id] != day else { return }
+        StampArt.days[id] = day
+        withAnimation(Motion.reduce ? nil : .easeInOut(duration: 0.4)) { inked[id, default: 0] &+= 1 }
+    }
+    /// Details closed: the store's days again (the same ones, once its write has landed; nothing written, the old ones)
+    func endShownDays() {
+        guard !shownDays.isEmpty else { return }
+        shownDays = [:]
+        Task { await reread() }
+    }
     private func reread() async {
         let before = StampArt.days
         let now = await MarkStore.shared.passportOrder()
+        // (a day shown from an open Details stays shown over the store's until Details closes)
+        for (k, v) in shownDays { StampArt.days[k] = v }
         // a stamp whose day changed (a visit's day picked in Details, 10 Dec 05:58: Turkey's stamp kept the day it was
         // stamped until the page was drawn again) is inked again with its new day, the old fading as the new comes
         let redated = order.filter { before[$0] != nil && StampArt.days[$0] != nil && before[$0] != StampArt.days[$0] }

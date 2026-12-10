@@ -279,19 +279,30 @@ actor TravelStore {
     func passportDays(account: String) throws -> [String: String] {
         let rs = try modelContext.fetch(FetchDescriptor<StampRecord>(predicate: #Predicate { $0.account == account && $0.stamped }))
         let vs = try modelContext.fetch(FetchDescriptor<VisitRecord>(predicate: #Predicate { $0.account == account }))
-        // (a day needs its month at least: a year alone is no stamp's date)
-        func dated(_ s: String?) -> String? { s.flatMap { $0.count >= 7 ? $0 : nil } }
         var latest: [String: String] = [:]
-        for v in vs { if let a = dated(v.arrived), a > (latest[v.key] ?? "") { latest[v.key] = a } }
-        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
+        for v in vs { if let a = Self.dated(v.arrived), a > (latest[v.key] ?? "") { latest[v.key] = a } }
         var out: [String: String] = [:]
         for r in rs where r.key.hasPrefix("c:") {
-            let d = StampDetails(json: r.details)
-            let picked = ([d.visitFrom] + (d.trips ?? []).map { $0.from }).compactMap(dated).sorted()
-            // (the later of the dated visits and the days picked in Details: either can be the latest trip)
-            out[String(r.key.dropFirst(2))] = dated(r.when) ?? [latest[r.key], picked.last].compactMap { $0 }.max() ?? f.string(from: r.at)
+            out[String(r.key.dropFirst(2))] = Self.stampDay(r, latestVisit: latest[r.key], details: r.details)
         }
         return out
+    }
+    /// one stamped country's day as passportDays gives it, with `details` in place of its stored ones: the day its
+    /// stamp takes from the days being picked in an open Details, before they are written
+    func passportDay(_ key: PlaceKey, account: String, details: Data?) throws -> String? {
+        guard key.kind == .country, let r = try record(account, key), r.stamped else { return nil }
+        let k = key.description
+        let vs = try modelContext.fetch(FetchDescriptor<VisitRecord>(predicate: #Predicate { $0.account == account && $0.key == k }))
+        return Self.stampDay(r, latestVisit: vs.compactMap { Self.dated($0.arrived) }.max(), details: details)
+    }
+    /// (a day needs its month at least: a year alone is no stamp's date)
+    private static func dated(_ s: String?) -> String? { s.flatMap { $0.count >= 7 ? $0 : nil } }
+    private static func stampDay(_ r: StampRecord, latestVisit: String?, details: Data?) -> String {
+        let d = StampDetails(json: details)
+        let picked = ([d.visitFrom] + (d.trips ?? []).map { $0.from }).compactMap(dated).sorted()
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
+        // (the later of the dated visits and the days picked in Details: either can be the latest trip)
+        return dated(r.when) ?? [latestVisit, picked.last].compactMap { $0 }.max() ?? f.string(from: r.at)
     }
 
     /// When each mark was made (for the Streak: weeks with an act).
