@@ -146,7 +146,7 @@ struct PassportLeaves: View {
     /// leaf (drawn over the leaves and hidden while one turned, it came back in one frame as the leaf landed)
     @ViewBuilder
     private func ghost(on page: Int) -> some View {
-        if pp.ghost > 0, !pp.ghostID.isEmpty, let ui = StampArt.image(pp.ghostID) {
+        if pp.ghost > 0, !pp.ghostID.isEmpty, let ui = StampArt.image(pp.ghostID, dated: false) {
             let n = pp.book.firstIndex(of: pp.ghostID) ?? pp.book.count
             if n / 6 == page {
                 let at = Self.placement(pp.ghostID, slot: n % 6, size: size, image: ui.size)
@@ -154,6 +154,7 @@ struct PassportLeaves: View {
                 // itself in its slot, faint and in the wishlist's blue, the one this place will put here: a promise you can
                 // see. (Its outline traced along its length followed every notch, round its little circle and its plane's
                 // box, a scribble over it, 10 Dec 09:00; its own lines already draw its shape)
+                // Without its date: the day is the one you will stamp it, so a day printed here was one never had there
                 Image(uiImage: ui)
                     .renderingMode(.template)
                     .resizable()

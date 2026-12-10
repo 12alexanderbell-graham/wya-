@@ -45,8 +45,11 @@ enum StampArt {
         }
     }
 
-    static func image(_ id: String) -> UIImage? {
-        if let i = cache[id] { return i }
+    /// (dated false: the stamp without its date, for a wish's faint stamp in the slot it will take: the day is the one
+    /// you will stamp it, not known yet, and a date there read as a visit that never happened, critic 10 Dec 13:23)
+    static func image(_ id: String, dated: Bool = true) -> UIImage? {
+        let key = dated ? id : id + "#undated"
+        if let i = cache[key] { return i }
         guard !withdrawn.contains(id), let p = packs.first(where: { $0.index[id] != nil }), let e = p.index[id], e.count >= 2 else {
             // A PLACE WITHOUT ITS OWN STAMP YET: a plain black circle, no text, until its real stamp is made from
             // images of its real one; every place gets its own. A drawn stand-in stamp is never shown
@@ -56,12 +59,12 @@ enum StampArt {
         guard s + e[1] <= p.data.count, let art = UIImage(data: p.data.subdata(in: s ..< s + e[1]), scale: 3) else { return nil }
         // ITS WORDS SET OVER ITS ART (the old app's RealStampView): the pack holds the art alone; each stamp's words,
         // your date in its own form among them, are set here for its day
-        let worded = RealStamps.stamp(id).map { withWords(art, $0, day: days[id].flatMap(RealStamps.Day.init(iso:)) ?? today) } ?? art
+        let worded = RealStamps.stamp(id).map { withWords(art, $0, day: days[id].flatMap(RealStamps.Day.init(iso:)) ?? today, dated: dated) } ?? art
         var ui = inked ? Self.inked(worded, seed: id) : worded
         #if DEBUG
         if marked { ui = Self.withMark(ui) }
         #endif
-        cache[id] = ui
+        cache[key] = ui
         return ui
     }
 
@@ -152,7 +155,7 @@ enum StampArt {
     }
 
     /// the art with the stamp's words drawn on it, at the art's own size
-    private static func withWords(_ art: UIImage, _ st: RealStamps.Stamp, day: RealStamps.Day) -> UIImage {
+    private static func withWords(_ art: UIImage, _ st: RealStamps.Stamp, day: RealStamps.Day, dated: Bool = true) -> UIImage {
         let size = art.size
         let k = size.width / st.w
         let f = UIGraphicsImageRendererFormat(); f.scale = 3
@@ -161,6 +164,7 @@ enum StampArt {
             let ctx = r.cgContext
             ctx.scaleBy(x: k, y: k)
             for slot in st.slots {
+                if !dated, case .date = slot.what { continue }
                 let words = RealStamps.words(slot, day)
                 guard !words.isEmpty else { continue }
                 let font = uiFont(slot.font, slot.size, slot.weight)
