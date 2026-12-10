@@ -599,19 +599,29 @@ struct DetailsSheet: View {
                 let w = v.isEmpty ? (stamped ?? "Pick the days") : v
                 // (10 Dec: the date on a clear glass capsule, as Apple's own date button, in the column of the
                 // steppers' capsules; Add in grey at the far edge read as a placeholder, not a thing to press)
-                HStack(spacing: 8) {
-                    Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body)
-                        .foregroundStyle(calOpen == i && !gone ? Palette.white : Palette.ink)
-                        .contentTransition(rollT(gone))
-                    if let n = VisitCalendar.days(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)]), !gone {
-                        Text(n).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                // THE DAYS COUNTED IN THE SAME LINE, one text: as a text of its own beside the date it came in one
+                // frame on the second day's tap, and in grey on the open black it was never seen at all (the pill
+                // stood wider than its words, film 225). A day picked rolls the date and the count, the capsule
+                // following their width (they changed whole in one frame)
+                let n = VisitCalendar.days(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)])
+                let ink = calOpen == i && !gone ? Palette.white : Palette.ink
+                Text({ () -> AttributedString in
+                    var a = AttributedString(gone ? Caption.blank(w, "\u{2002}") : w)
+                    a.font = .body; a.foregroundColor = ink
+                    if let n, !gone {
+                        var b = AttributedString("  " + n)
+                        b.font = .subheadline; b.foregroundColor = ink.opacity(0.6)
+                        a += b
                     }
-                }
+                    return a
+                }())
+                .contentTransition(rolling.isEmpty ? .numericText() : rollT(gone))
                 .lineLimit(2)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 36)
                 .glassEffect(gone || calOpen == i ? .identity : Glass.see, in: .capsule)
                 .background { Capsule().fill(Palette.ink).opacity(calOpen == i && !gone ? 1 : 0) }
+                .animation(Motion.quick, value: w + (n ?? ""))
                 // (the black in one frame, words and all: it faded over the calendar's 0.26 s, the date white on clear
                 // glass for two frames and grey on grey after, film 213)
                 .transaction(value: calOpen) { $0.animation = nil }
