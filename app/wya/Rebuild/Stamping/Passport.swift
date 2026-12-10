@@ -1,0 +1,701 @@
+import SwiftUI
+
+/// YOUR PASSPORT (rebuild, page 1: REBUILD/04-STAMPING-DESIGN.md). One object: it comes out of the tools circle, where
+/// it is kept, when you touch a country, opens on the page where that country's stamp is (or will go), and stays open
+/// while you touch the next country, and the next: the pages turn to each one. Stamping, lifting a stamp, the
+/// wishlist's "stamp goes here", the pages turning: all of it lives here, the view only draws it.
+@MainActor
+@Observable
+final class Passport {
+    static let shared = Passport()
+
+    // MARK: what it is open on
+
+    /// the country it is open on (the map's index), nil when it is put away
+    private(set) var place: Int?
+    /// that country's code, as the store files it, and its name as the map spells it
+    private(set) var id = ""
+    private(set) var name = ""
+    /// the stamped countries, oldest first: the passport's pages. Kept in memory and in step with every change, so
+    /// opening never waits on the store (the old card waited ~0.5 s before anything moved)
+    private(set) var order: [String] = []
+
+    // MARK: the flight out of the tools circle and back (one progress drives the arc, the size and the cover)
+
+    /// 0 inside the tools circle, 1 open in its place
+    var out: CGFloat = 0
+    /// the cover: 0 shut over the page, 90 edge-on at the spine (it swings once the flight is past 55%)
+    var cover: Double = 0
+    /// on the screen: from the frame it starts out until it is back in the circle
+    private(set) var shown = false
+    private(set) var closing = false
+    var isOpen: Bool { (place != nil || browsing) && !closing }
+    /// where it flies from and back to: the tools circle's centre (set from the layout when it opens)
+    private(set) var home: CGPoint = .zero
+
+    // MARK: pages
+
+    /// the page showing (0 is page 1)
+    private(set) var page = 0
+    /// a page turn in progress: the page it goes to and how far the leaf has turned (0 flat, 1 edge-on at the spine)
+    var turnTo: Int?
+    var turn: CGFloat = 0
+    /// a turn the passport makes by itself (to a touched country's page, to a stamp's): when it began. Its leaf is drawn
+    /// from the time since then (PassportLeaves' timeline), never from an animation that must wait for the leaf to be
+    /// drawn first: every way of waiting raced SwiftUI's drawing and lost one turn in some (10 Dec 00:43, 01:08, 01:19)
+    private(set) var turnBegan: Date?
+    static let turnTime = 0.42
+    /// how far the self-made turn is at `now`: a critically damped spring's way, settled at turnTime (Apple's smooth)
+    func turnAt(_ now: Date) -> CGFloat? {
+        guard let b = turnBegan else { return nil }
+        let t = max(0, now.timeIntervalSince(b)), w = 2 * Double.pi / Self.turnTime
+        return CGFloat(min(1, 1 - (1 + w * t) * exp(-w * t)))
+    }
+
+    // MARK: a stamp on its way
+
+    /// the stamp moving between the Stamp button and its slot (nil when none is)
+    private(set) var flying: String?
+    /// 0 at the button's centre, 1 over its slot
+    var travel: CGFloat = 0
+    /// how high it is over the paper: 1 held up (its shadow wide), 0 on the paper
+    var height: CGFloat = 0
+    /// the page giving under the press: 0 at rest, 1 pressed in (0.8%)
+    var give: CGFloat = 0
+    /// the flight's direction: landing (true) or lifting off (false)
+    private(set) var landing = true
+    /// the name of the place whose stamp is in flight (the write's words, if another country is touched meanwhile)
+    @ObservationIgnored private var flightName = ""
+
+    // MARK: "stamp goes here"
+
+    /// the outline of where this place's stamp would go, drawn along its own length (0 to 1)
+    var ghost: CGFloat = 0
+    @ObservationIgnored private var ghostJob = 0
+
+    // MARK: the order, in step with the store
+
+    @ObservationIgnored private var listening: UUID?
+    /// read once, then kept by every change (a stamp, an unstamp, an undo, an import)
+    func prepare() {
+        guard listening == nil else { return }
+        listening = MarkStore.shared.listen { [weak self] change in
+            guard let self, change.changed.keys.contains(where: { $0.kind == .country }) else { return }
+            Task { await self.reread() }
+        }
+        Task { await reread() }
+    }
+    private func reread() async {
+        let now = await MarkStore.shared.passportOrder()
+        // (a stamp landing or lifting keeps its own order until it is done: the slot it is going to stays its slot)
+        guard flying == nil else { pendingOrder = now; return }
+        let first = !read
+        read = true
+        setOrder(now)
+        // (touched before the first read finished: the pages turn to where its stamp really is; only then, never
+        // after a lift, whose next free slot can be a page on)
+        if first, place != nil, shown, !closing, turnTo == nil, pageOf(id) != page { go(to: pageOf(id)) }
+    }
+    /// THE ORDER CHANGES. A stamp that comes with another one's write (a territory stamps its country with it: Mount
+    /// Athos brings Greece, filmed 10 Dec 00:10, where Greece's stamp was just there) is pressed onto its page a beat
+    /// after the one you stamped, and goes with it the same way when that one is lifted: nothing appears or leaves
+    /// without being stamped or lifted.
+    private func setOrder(_ now: [String]) {
+        guard now != order else { return }
+        let came = now.filter { !order.contains($0) && (!landed.contains($0) || held.contains($0)) }
+        let went = order.filter { !now.contains($0) && $0 != flying }
+        guard shown, !closing, !(came.isEmpty && went.isEmpty), !Motion.reduce else {
+            order = now; settleHeld(now); return
+        }
+        let beat = 0.14 * Self.slow
+        withAnimation(.smooth(duration: 0.3 * Self.slow).delay(beat)) { order = now; settleHeld(now) }
+        if !came.isEmpty || !went.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + beat) { Feel.tap() }
+        }
+    }
+    @ObservationIgnored private var pendingOrder: [String]?
+    @ObservationIgnored private var read = false
+
+    /// stamps on the paper whose write is still on its way (a few frames): drawn where they landed meanwhile
+    private(set) var landed: [String] = []
+    /// THE BOOK AS IT LOOKS: the store's order and the stamps just landed after it
+    var book: [String] {
+        var b = order
+        for x in landed + reserved where !b.contains(x) { b.append(x) }
+        return b
+    }
+    /// the places one stamp's write will add, in the store's order (the same moment, so by key: Greece before Mount
+    /// Athos), kept from the tap so the flight goes to the slot its stamp will keep (it jumped a slot, 10 Dec 00:10)
+    @ObservationIgnored private var reserved: [String] = []
+    /// in the book but not yet on the paper: a stamp coming with another one's write, pressed on when the write is made
+    private(set) var held: Set<String> = []
+    /// a held stamp is let onto the paper once the order has it; a lifted one is let go once the order has lost it
+    private func settleHeld(_ now: [String]) {
+        held = held.filter { !now.contains($0) && (landed.contains($0) || reserved.contains($0) || order.contains($0)) }
+    }
+    /// THE PLACES THIS STAMP WRITES: itself, and its country when it is a territory and the country isn't stamped yet
+    /// (MarkStore.stamp's own rule, the setting's default "stamp the country too")
+    private func group(_ id: String) -> [String] {
+        var g = [id]
+        if MapSettingsStore.shared.value.territories != "separate", let c = Territories.sovereign[id.lowercased()],
+           c != id.lowercased(), !MarkStore.shared.state(.country(c)).stamped, !order.contains(c) {
+            g.append(c)
+        }
+        return g.sorted()
+    }
+    /// the page this country's stamp is on, or the page of the next free slot when it isn't stamped
+    func pageOf(_ id: String) -> Int { (book.firstIndex(of: id) ?? book.count) / 6 }
+    /// the slot (0...5 on its page) of this country's stamp, or the next free one
+    func slotOf(_ id: String) -> Int { (book.firstIndex(of: id) ?? book.count) % 6 }
+    var pages: Int { max(1, book.count / 6 + 1) }
+    /// this country shows as stamped: in the store, landed, or on its way down (the button is lime from the tap)
+    func shownStamped(_ id: String) -> Bool {
+        if flying == id { return landing }
+        return landed.contains(id) || MarkStore.shared.state(.country(id)).stamped
+    }
+
+    // MARK: touching countries
+
+    @ObservationIgnored private weak var map: MapController?
+    @ObservationIgnored private weak var water: Water?
+
+    /// A COUNTRY TOUCHED on the map. Put away: it comes out of the tools circle on this country's page. Open on another
+    /// country: the pages turn to this one, nothing closes (Apple Maps swaps its card in place, seen 9 Dec 23:53).
+    /// Open on this country: it goes back into the circle.
+    func touch(_ i: Int, map: MapController, water: Water) {
+        guard let w = map.world, i < w.places.count else { return }
+        self.map = map
+        self.water = water
+        prepare()
+        let pl = w.places[i]
+        if place == i, !closing { close(); return }
+        // a stamp still on its way finishes now, its write made: never lost to the next touch
+        finishFlight()
+        early = nil
+        ghostJob += 1
+        ghost = 0
+        let wasOpen = (place != nil || browsing) && !closing
+        // Details or Verify up for another country: they go down as the passport moves on. A map touch can't do this
+        // (the touch that puts the water down opens nothing), but search and the driver can, and left up they showed
+        // Spain's details under a passport on Japan (filmed 10 Dec 01:55)
+        if let key = DetailsState.shared.key, key.id != pl.id { DetailsState.shared.close(water: water) }
+        if let key = VerifyState.shared.key, key.id != pl.id { VerifyState.shared.close(water: water) }
+        place = i
+        id = pl.id
+        name = pl.n
+        map.kept = i
+        if wasOpen {
+            // (looking through it, a country touched: the passport is on that country now, its buttons come out)
+            browsing = false
+            Feel.tick()
+            go(to: pageOf(pl.id))
+            return
+        }
+        browsing = false
+        comeOut(page: pageOf(pl.id), from: CGPoint(x: water.layout.rightX, y: water.layout.headY))
+    }
+
+    /// OUT OF THE TOOLS CIRCLE (it is not stored in the country): shut, cover up, on one arc, opening
+    /// on this page
+    private func comeOut(page p: Int, from: CGPoint) {
+        // still on its way home (a country touched just after the sea): it turns round where it is. Put back in the
+        // circle, it jumped there in one frame and set off again (150 points in 16 ms, filmed 10 Dec 01:27)
+        let turnRound = closing && shown
+        closing = false
+        home = from
+        // the water above its rest (50%, full): it goes down to 25% as the passport comes out, the way Apple Maps' sheet
+        // gives way to a place's card; left up, the passport came out under it and was hidden (filmed 10 Dec 01:27)
+        if let water, water.stop == .half || water.stop == .full, !water.settings { water.go(.quarter) }
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) {
+            page = p
+            turnTo = nil; turn = 0; turnBegan = nil
+            if !turnRound { out = 0; cover = 0 }
+            shown = true
+        }
+        Feel.tap()
+        let job = openJob &+ 1
+        openJob = job
+        // REDUCE MOTION: no flight and no swing; open where it stands, faded in
+        if Motion.reduce {
+            withTransaction(t) { cover = 90 }
+            opened = true
+        } else {
+            opened = false
+        }
+        // the flight starts once the book is drawn in the circle: from its own appearing (PassportView's onAppear).
+        // Started on the next runloop, a touch from the map got there first some of the time, and the book was drawn
+        // already in the middle with no flight at all (filmed 10 Dec 00:06 and again 01:45, the turns' race). Turning
+        // round it is drawn already: it goes now.
+        if turnRound { flyOut(job) } else {
+            pendingFlight = job
+            // (if its appearing were ever missed, a tenth of a second is long past a drawn frame)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.appeared() }
+        }
+    }
+
+    /// THE BOOK IS DRAWN (PassportView's content appeared): its flight out begins
+    @ObservationIgnored private var pendingFlight: Int?
+    func appeared() {
+        guard let job = pendingFlight else { return }
+        pendingFlight = nil
+        guard openJob == job, !closing else { return }
+        flyOut(job)
+    }
+
+    private func flyOut(_ job: Int) {
+        if Motion.reduce {
+            withAnimation(Motion.tight) { out = 1 }
+            return
+        }
+        withAnimation(.smooth(duration: 0.46 * Self.slow)) { out = 1 }
+        // the cover swings open about the spine once the flight is past half (0.55 of 0.46 s); when it is open, the
+        // name and the buttons come out of the page's glass
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * Self.slow) { [weak self] in
+            guard let self, self.openJob == job, !self.closing else { return }
+            withAnimation(.smooth(duration: 0.34 * Self.slow)) { self.cover = 90 } completion: { [weak self] in
+                guard let self, self.openJob == job, !self.closing else { return }
+                self.opened = true
+                // (Stamp or Wishlist tapped while it was still coming out: done now it is out)
+                if let e = self.early {
+                    self.early = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18 * Self.slow) { [weak self] in
+                        guard let self, self.openJob == job, !self.closing else { return }
+                        switch e {
+                        case .stamp: if !self.shownStamped(self.id) { self.stamp() }
+                        case .wish: self.wish()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // MARK: looking through it
+
+    /// open with no country: from the tools' "Your passport", a list's or a page's "Show in passport", Siri. The book
+    /// alone; a stamp's tap shows its place, its hold Apple's menu; a country touched makes it that country's passport
+    private(set) var browsing = false
+    /// when it last went away (the touch that put it away opens nothing under it: one press, one job)
+    @ObservationIgnored private(set) var closedAt: CFTimeInterval = 0
+    /// the page it was left on when looked through, kept on this phone (the old book's)
+    private static let keptPage = "passportPage"
+
+    /// the map and the water it opens over (kept from launch, so the tools and Siri can open it before any touch)
+    func attach(map: MapController, water: Water) {
+        self.map = map
+        self.water = water
+        prepare()
+    }
+
+    /// YOUR PASSPORT, LOOKED THROUGH: out of the passport tool when the tools are out (out of the circle otherwise),
+    /// on the page you left it on, or on `showing`'s stamp's page. Open already: turned to that stamp's page.
+    func open(showing sid: String? = nil) {
+        guard let water else { return }
+        prepare()
+        let target = sid.map { pageOf($0) }
+        if shown, !closing {
+            if let target { go(to: target) }
+            return
+        }
+        finishFlight()
+        early = nil
+        ghostJob += 1
+        ghost = 0
+        place = nil
+        id = ""
+        name = ""
+        browsing = true
+        map?.kept = nil
+        let kept = UserDefaults.standard.integer(forKey: Self.keptPage)
+        comeOut(page: max(0, min(target ?? kept, pages - 1)), from: toolPoint(water))
+    }
+    func toggle() { shown && !closing ? close() : open() }
+    /// where the passport tool is: in the head's row when the tools are out (the old book's), the circle otherwise
+    private func toolPoint(_ water: Water) -> CGPoint {
+        let L = water.layout
+        if water.head?.toolsOpen == true {
+            let spacing = (L.rightX - L.W / 2) / 4
+            return CGPoint(x: L.rightX - 3 * spacing, y: L.headY)
+        }
+        return CGPoint(x: L.rightX, y: L.headY)
+    }
+
+    // MARK: a stamp on the page (the old book's, kept: 17 Sep, 4.3.3)
+
+    /// a place's name as the map spells it
+    func placeName(_ sid: String) -> String {
+        let n = map?.world?.places.first { $0.id == sid }?.n ?? PlacePageState.countryName(sid)
+        return n.isEmpty ? sid.uppercased() : n
+    }
+
+    /// A STAMP TAPPED: the passport goes back into its place, then the map shows the stamp's place (Antarctica: its map)
+    func showOnMap(_ sid: String) {
+        guard let map, let water, let i = map.world?.places.firstIndex(where: { $0.id == sid }) else { Feel.refuse(); return }
+        Feel.tap()
+        close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            if sid == "aq" { map.show(continent: "Antarctica") } else { map.show(place: i, sheetTop: water.layout.top(.quarter)) }
+        }
+    }
+
+    /// A STAMP HELD: Apple's menu, its place's name over Open its page · Details · Verify · Unstamp (red). Details and
+    /// Verify rise in the water once the passport is back in its place; its page grows out of the stamp, the passport
+    /// open under it
+    func menu(for sid: String) -> [StampMenuItem] {
+        let key = PlaceKey.country(sid)
+        let place = map?.world?.places.firstIndex { $0.id == sid }
+        let name = placeName(sid)
+        return [
+            StampMenuItem(title: "Open its page") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    let mid = CGPoint(x: (self?.map?.view.width ?? 0) / 2, y: (self?.map?.view.height ?? 0) / 2)
+                    PlacePageState.shared.open(key, name: name, country: sid,
+                                               from: PassportPage.frames[sid] ?? CGRect(x: mid.x - 22, y: mid.y - 22, width: 44, height: 44))
+                }
+            },
+            StampMenuItem(title: "Details") { [weak self] in
+                guard let self, let water = self.water else { return }
+                self.close()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { DetailsState.shared.open(key, name: name, water: water) }
+            },
+            StampMenuItem(title: "Verify") { [weak self] in
+                guard let self, let water = self.water, let place else { return }
+                self.close()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { VerifyState.shared.open(key, name: name, place: place, water: water) }
+            },
+            StampMenuItem(title: "Unstamp", destructive: true) {
+                Feel.lift()
+                Task { await MarkStore.shared.unstamp(key, name: name) }
+            },
+        ]
+    }
+
+    enum Early { case stamp, wish }
+    /// a button tapped while it was still coming out of the page
+    @ObservationIgnored var early: Early?
+    /// the cover is open and the controls may come out of the page
+    private(set) var opened = false
+    @ObservationIgnored private var openJob = 0
+
+    /// BACK INTO THE TOOLS CIRCLE: the cover shuts, then the passport flies home on the arc it came out on.
+    /// `instant`: gone this frame (a tab change moves nothing)
+    func close(instant: Bool = false) {
+        guard place != nil || browsing, !closing else { return }
+        closedAt = CACurrentMediaTime()
+        if browsing { UserDefaults.standard.set(turnTo ?? page, forKey: Self.keptPage) }
+        // back into the passport tool when the tools are out, the circle when they are not (they may have opened or
+        // closed while it was out)
+        if let water { home = toolPoint(water) }
+        finishFlight()
+        ghostJob += 1
+        openJob &+= 1
+        map?.kept = nil
+        if instant {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { reset() }
+            return
+        }
+        closing = true
+        opened = false
+        let job = openJob
+        // (Reduce Motion: faded out where it stands, its cover left open)
+        if Motion.reduce {
+            withAnimation(Motion.tight) { out = 0; ghost = 0 } completion: { [weak self] in
+                guard let self, self.openJob == job else { return }
+                self.reset()
+            }
+            return
+        }
+        withAnimation(.smooth(duration: 0.24)) { cover = 0; ghost = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0 : 0.12)) { [weak self] in
+            guard let self, self.openJob == job else { return }
+            withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.38)) { self.out = 0 } completion: { [weak self] in
+                guard let self, self.openJob == job else { return }
+                self.reset()
+            }
+        }
+    }
+    private func reset() {
+        place = nil; closing = false; shown = false; landed = []; opened = false; reserved = []; held = []; early = nil
+        browsing = false
+        out = 0; cover = 0; ghost = 0; turnTo = nil; turn = 0; turnBegan = nil; lean = 0; dragTo = nil; dragging = false
+        flying = nil; travel = 0; height = 0; give = 0
+    }
+
+    // MARK: turning pages
+
+    /// turn to a page: one leaf turn however far it is (the leaves between ride with it as one)
+    func go(to p: Int) {
+        let to = max(0, min(p, pages - 1))
+        // a turn already going: it lands where it was going first, then this one starts from there
+        var tr = Transaction(); tr.disablesAnimations = true
+        if let t = turnTo { withTransaction(tr) { page = t; turnTo = nil; turn = 0; turnBegan = nil } }
+        guard to != page else { return }
+        // (Reduce Motion: no leaf turning; the page is there)
+        if Motion.reduce { page = to; return }
+        let began = Date()
+        withTransaction(tr) { turnTo = to; turn = 0; turnBegan = began }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnTime) { [weak self] in
+            guard let self, self.turnBegan == began else { return }
+            withTransaction(tr) { self.page = to; self.turnTo = nil; self.turn = 0; self.turnBegan = nil }
+        }
+    }
+
+    // MARK: browsing by hand (04-STAMPING-DESIGN §3.8)
+
+    /// where the drag on the page goes: the next or the earlier page, this page (the last: it only leans, rubber),
+    /// the cover (-1, back from page 1: 5 Sep), or nowhere (a drag that went up or down first is the map's way)
+    @ObservationIgnored private var dragTo: Int?
+    @ObservationIgnored private var dragging = false
+    @ObservationIgnored private var dragNone = false
+    /// the page leaning up off the book under the finger where there is no page past it (degrees; never dead)
+    var lean: Double = 0
+    private var canBrowse: Bool { (place != nil || browsing) && !closing && opened && flying == nil }
+    /// a leaf goes all the way over in the page's width under the finger
+    private static func reach(_ w: CGFloat) -> CGFloat { w }
+    /// how far over the leaf is for how far the finger has gone (0...1 of the width): its free edge stays under the
+    /// finger (forward the edge is at cos of the angle, back it comes down at sin of it)
+    private static func follow(_ x: CGFloat, back: Bool) -> CGFloat {
+        let u = Double(Flow.clamp01(x))
+        return CGFloat((back ? asin(u) : acos(1 - u)) / (.pi / 2))
+    }
+
+    /// the finger on the page: the leaf turns about the spine exactly as far as the finger has gone
+    func browse(_ d: CGSize, width w: CGFloat) {
+        guard canBrowse else { return }
+        if !dragging {
+            dragging = true
+            dragTo = nil
+            dragNone = false
+            // a turn still going lands where it was going: the finger takes the page from there
+            if let t = turnTo {
+                var tr = Transaction(); tr.disablesAnimations = true
+                withTransaction(tr) { page = t; turnTo = nil; turn = 0; turnBegan = nil }
+            }
+        }
+        if dragTo == nil, !dragNone, abs(d.width) > 2 || abs(d.height) > 2 {
+            if abs(d.height) > abs(d.width) { dragNone = true; return }
+            if d.width < 0 { dragTo = page < pages - 1 ? page + 1 : page } else { dragTo = page > 0 ? page - 1 : -1 }
+        }
+        guard let to = dragTo, !Motion.reduce else { return }
+        let back = to < page
+        let k = Flow.clamp01((back ? d.width : -d.width) / Self.reach(w))
+        var tr = Transaction(); tr.disablesAnimations = true
+        withTransaction(tr) {
+            // (to 22 degrees at most, harder the further: at 14 it read as the page number sliding, 10 Dec 00:38)
+            if to == page { lean = Double(Flow.rubber(k * 90, 22)) }
+            else if to == -1 { cover = 90 * Double(1 - k) }
+            else { turnTo = to; turn = Self.follow(k, back: back) }
+        }
+    }
+
+    /// the finger off: past half (where it was going, a flick included) it turns over and lands, felt; short of it, the
+    /// leaf lies back down where it was. The spring takes the finger's speed, so it never stops and starts again.
+    func browseEnd(_ d: CGSize, predicted: CGSize, velocity: CGSize, width w: CGFloat) {
+        guard dragging else { return }
+        dragging = false
+        guard let to = dragTo else { return }
+        dragTo = nil
+        let back = to < page
+        let reach = Self.reach(w)
+        let k = Flow.clamp01((back ? d.width : -d.width) / reach)
+        let going = (back ? predicted.width : -predicted.width) / reach
+        let speed = (back ? velocity.width : -velocity.width) / reach
+        let over = going > 0.5 && canBrowse
+        if Motion.reduce {
+            if over { if to == -1 { close() } else if to != page { page = to; Feel.tick() } }
+            return
+        }
+        if to == page {
+            // (no page past the last: felt as a notch, the old book's)
+            if k > 0.05 { Feel.notch() }
+            withAnimation(.spring(duration: 0.4, bounce: 0.2)) { lean = 0 }
+            return
+        }
+        if to == -1 {
+            if over { close() } else { withAnimation(.smooth(duration: 0.3)) { cover = 90 } }
+            return
+        }
+        guard canBrowse else {
+            var tr = Transaction(); tr.disablesAnimations = true
+            withTransaction(tr) { turnTo = nil; turn = 0 }
+            return
+        }
+        let target: CGFloat = over ? 1 : 0
+        // (the spring's start speed is measured against what is left to go)
+        let left = target - Self.follow(k, back: back)
+        let v = abs(left) > 0.01 ? Double(speed / left) : 0
+        withAnimation(.interpolatingSpring(duration: 0.34, bounce: 0, initialVelocity: max(-12, min(12, v)))) { turn = target } completion: { [weak self] in
+            guard let self, self.turnTo == to, !self.dragging else { return }
+            var tr = Transaction(); tr.disablesAnimations = true
+            withTransaction(tr) {
+                if over { self.page = to }
+                self.turnTo = nil; self.turn = 0
+            }
+            if over { Feel.tick() }
+        }
+    }
+
+    // MARK: the stamp
+
+    /// STAMP: the button goes lime at once (its own state); the stamp leaves the button, rises on an arc to above its
+    /// slot, and presses. On the frame it meets the paper: the heavy haptic, the write (so the map fills and the count
+    /// rolls on contact, not on the tap) and the page giving under it.
+    func stamp() {
+        guard let i = place, !closing, flying == nil else { Feel.refuse(); return }
+        let key = PlaceKey.country(id), name = self.name, id = self.id
+        flightName = name
+        let g = group(id)
+        reserved = g
+        // its page: turned to first if the pages were elsewhere, and the stamp waits for the leaf to be mostly over (it
+        // pressed by the spine while the leaf was still over that slot and was cut by it for three frames, 10 Dec 00:47)
+        let turning = pageOf(id) != page || turnTo != nil
+        if turning { go(to: pageOf(id)) }
+        landing = true
+        flying = id
+        travel = 0
+        height = 1
+        // (Reduce Motion: no flight; the stamp is on its page at once, felt and written)
+        if Motion.reduce { travel = 1; height = 0; contact(key, name: name, place: i); return }
+        let slow = Self.slow
+        DispatchQueue.main.asyncAfter(deadline: .now() + (turning ? 0.2 : 0)) { [weak self] in
+            guard let self, self.flying == id, self.landing else { return }
+            withAnimation(.smooth(duration: 0.30 * slow)) { self.travel = 1 } completion: { [weak self] in
+                guard let self, self.flying == id, self.landing else { return }
+                // the press: accelerating into the paper (it is pushed down, it meets the page at its fastest)
+                withAnimation(.easeIn(duration: 0.09 * slow)) { self.height = 0 } completion: { [weak self] in
+                    guard let self, self.flying == id, self.landing else { return }
+                    self.contact(key, name: name, place: i)
+                }
+            }
+        }
+    }
+    private func contact(_ key: PlaceKey, name: String, place i: Int) {
+        Feel.stamp()
+        // on the paper now: drawn in its slot by the page, no longer by the flight (and its country, if it brings one,
+        // kept its slot, held off the paper until the write is made and it is pressed on)
+        let g = reserved.isEmpty ? [key.id] : reserved
+        reserved = []
+        for x in g where !landed.contains(x) { landed.append(x) }
+        held.formUnion(g.filter { $0 != key.id })
+        flying = nil
+        // (wished a moment ago: its "stamp goes here" outline was still on the slot and stayed round the ink for up to
+        // 2.9 s; the ink takes its place on the frame it meets the paper)
+        if ghost > 0 {
+            ghostJob += 1
+            withAnimation(.smooth(duration: 0.12)) { ghost = 0 }
+        }
+        // the page gives under the press and comes back
+        withAnimation(.smooth(duration: 0.07)) { give = 1 } completion: { [weak self] in
+            withAnimation(.smooth(duration: 0.22)) { self?.give = 0 }
+        }
+        let id = key.id
+        Task {
+            await MarkStore.shared.stamp(key, name: name)
+            let now = await MarkStore.shared.passportOrder()
+            setOrder(now)
+            landed.removeAll { g.contains($0) }
+            // (a write refused: nothing held stays held)
+            held.subtract(g)
+            _ = id
+        }
+    }
+
+    /// STAMPED tapped: the same act backwards. The stamp leaves the paper (the light haptic and the write on that frame:
+    /// the map empties as it lifts), rises, and flies back into the button, smaller as it goes in.
+    func lift() {
+        guard place != nil, !closing, flying == nil else { Feel.refuse(); return }
+        let key = PlaceKey.country(id), name = self.name, id = self.id
+        guard book.contains(id) else { return }
+        if pageOf(id) != page || turnTo != nil { go(to: pageOf(id)) }
+        landing = false
+        flying = id
+        travel = 1
+        height = 0
+        Feel.lift()
+        Task { await MarkStore.shared.unstamp(key, name: name) }
+        // (Reduce Motion: off the page at once, no flight back into the button)
+        if Motion.reduce {
+            if order.contains(id) { held.insert(id) }
+            flying = nil; travel = 0; height = 1
+            if let o = pendingOrder { pendingOrder = nil; setOrder(o) }
+            return
+        }
+        let slow = Self.slow
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.flying == id, !self.landing else { return }
+            withAnimation(.easeOut(duration: 0.12 * slow)) { self.height = 1 } completion: { [weak self] in
+                guard let self, self.flying == id, !self.landing else { return }
+                withAnimation(.smooth(duration: 0.28 * slow)) { self.travel = 0 } completion: { [weak self] in
+                    guard let self, self.flying == id else { return }
+                    // (back in the button, it stays off the paper until the order has lost it: it showed in its slot
+                    // again for 0.2 s before going, filmed 10 Dec 00:14)
+                    if self.order.contains(id) { self.held.insert(id) }
+                    self.flying = nil
+                    if let o = self.pendingOrder { self.pendingOrder = nil; self.setOrder(o) }
+                    else { Task { await self.reread() } }
+                }
+            }
+        }
+    }
+
+    /// a stamp still moving when something else wants the passport: it is where it was going now, its write made
+    private func finishFlight() {
+        guard let f = flying else { return }
+        var t = Transaction(); t.disablesAnimations = true
+        if landing {
+            // (the contact it was on its way to, made now: felt, written, drawn in its slot)
+            withTransaction(t) { travel = 1; height = 0 }
+            contact(.country(f), name: flightName, place: place ?? 0)
+            return
+        } else {
+            withTransaction(t) { travel = 0; height = 1 }
+            if order.contains(f) { held.insert(f) }
+            flying = nil
+            if let o = pendingOrder { pendingOrder = nil; setOrder(o) }
+            return
+        }
+    }
+
+    // MARK: the wishlist
+
+    /// WISHLIST: blue at once; "stamp goes here", the outline of this stamp's own shape in the slot it would take,
+    /// drawn along its length, held 2.4 s (a little longer, 17 Sep), undrawn the same way. A stamped place
+    /// refuses (29 Oct: you can't wish for a place you've been).
+    func wish() {
+        guard place != nil, !closing else { return }
+        let key = PlaceKey.country(id), name = self.name
+        let s = MarkStore.shared.state(key)
+        if shownStamped(id) { Feel.refuse(); refused &+= 1; return }
+        if s.wished {
+            Feel.lift()
+            ghostJob += 1
+            withAnimation(.smooth(duration: 0.3)) { ghost = 0 }
+            Task { await MarkStore.shared.unwish(key, name: name) }
+            return
+        }
+        Feel.tap()
+        Task { await MarkStore.shared.wish(key, name: name) }
+        let turning = pageOf(id) != page || turnTo != nil
+        if turning { go(to: pageOf(id)) }
+        ghostJob += 1
+        let job = ghostJob
+        ghost = 0
+        // its page first: the outline is drawn on the page once the leaf has landed (hidden while the leaf turned, it
+        // came in already half drawn)
+        let start = turning && !Motion.reduce ? Self.turnTime : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + start) { [weak self] in
+            guard let self, self.ghostJob == job else { return }
+            withAnimation(.smooth(duration: 0.5)) { self.ghost = 1 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + start + 0.5 + 2.4) { [weak self] in
+            guard let self, self.ghostJob == job else { return }
+            withAnimation(.smooth(duration: 0.4)) { self.ghost = 0 }
+        }
+    }
+    /// counts refusals (the Wishlist button shakes once for each)
+    private(set) var refused = 0
+
+    /// the simulator's slow motion for frame checks (1 = real speed)
+    static var slow: Double = 1
+}

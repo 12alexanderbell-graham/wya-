@@ -247,8 +247,6 @@ struct StampCard: View {
                 .fixedSize()
                 PassportPage(id: id, order: card.order, hidden: card.flying ? id : nil,
                              size: CGSize(width: g.bookW, height: g.bookH))
-                    // (the passport book landed on it: the page under its glass is not drawn, so no stamp shows through)
-                    .opacity(BookState.shared.shown && BookState.shared.p > 0.95 ? 0 : 1)
                     .scaleEffect(fit, anchor: .top)
                 HStack(spacing: 12) {
                     detailsButton(state, key: key, name: w.places[i].n, w: half, words: r < 0.4)

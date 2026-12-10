@@ -614,7 +614,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 if names.isHidden { names.isHidden = false }
                 // (the names go out of focus with the map they name: they recede as the lens pulls in behind a card or
                 // the passport, and come back as it lets go; sharp over a soft map they crowded the card, 25 Nov)
-                let away: Float = CardState.shared.shown || RegionCardState.shared.shown || BookState.shared.shown ? 1 : 0
+                let away: Float = CardState.shared.shown || RegionCardState.shared.shown ? 1 : 0
                 if away != namesTo { namesFrom = namesAway(now); namesTo = away; namesAt = now }
                 let n = namesAway(now)
                 if abs(n - namesTo) > 0.001 { controller.needsFrame = true }
@@ -825,7 +825,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         }
         // DEPTH OF FOCUS: what is in front (a card, the region card, the passport) decides; the map draws as always into
         // a texture of its own and is laid over the screen through the lens
-        let lensWant: Float = !Self.lensOff && (CardState.shared.shown || RegionCardState.shared.shown || BookState.shared.shown || controller.lensAsked) ? 1 : 0
+        let lensWant: Float = !Self.lensOff && (CardState.shared.shown || RegionCardState.shared.shown || controller.lensAsked) ? 1 : 0
         if lensWant != lensTo { lensFrom = lensNow(now); lensTo = lensWant; lensAt = now }
         let lens = lensNow(now)
         if abs(lens - lensTo) > 0.001 { controller.needsFrame = true }

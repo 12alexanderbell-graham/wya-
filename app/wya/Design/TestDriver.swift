@@ -1151,8 +1151,9 @@ final class TestDriver {
                     }
                     else if a == "acts" {
                         let f = PlacePageState.shared.facts
+                        let acts: [String] = (f?.activities.prefix(8) ?? []).map { (x) -> String in x.name + " [" + String(x.line.prefix(28)) + "]" }
                         NSLog("wya page acts %@ (%d): %@", PlacePageState.shared.top?.name ?? "?", f?.activities.count ?? -1,
-                              (f?.activities.prefix(8).map { $0.name + " [" + String($0.line.prefix(28)) + "]" } ?? []).joined(separator: " | "))
+                              acts.joined(separator: " | "))
                         NSLog("wya page highlights %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.highlights.prefix(8).map(\.name) ?? []).joined(separator: " | "))
                         NSLog("wya page lines %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.activities.prefix(6).map(\.line) ?? []).joined(separator: " || "))
                         NSLog("wya page cities %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.cities.prefix(12).map { $0.name + " (" + $0.line + ")" } ?? []).joined(separator: " | "))
@@ -1365,7 +1366,7 @@ final class TestDriver {
                 // pinslook apple-satellite: Pins' map look, as its settings row sets it (not one of the shared rows)
                 case "pinslook": MapSettingsStore.shared.change { $0.pinsMap = a }
                 // pageturn 45: the passport's leaf held at that angle (> 0 forward, < 0 the previous page coming back)
-                case "pageturn": BookState.shared.turn = Double(a) ?? 0
+                case "pageturn": Passport.shared.turn = CGFloat(abs(Double(a) ?? 0) / 90)
                 case "book":
                     // book off: put away if out (a reset's step)
                     if a == "off" { BookState.shared.close(); break }

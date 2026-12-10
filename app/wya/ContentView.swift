@@ -129,10 +129,12 @@ struct ContentView: View {
                 StampCard(map: map, water: water)
                     // (its words up to the size its 44 pt buttons still hold on one line)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // YOUR PASSPORT (rebuild page 1, Rebuild/Stamping): the stamping card's replacement
+                PassportOverMap(map: map, water: water)
+                    // (the stamps read at launch, not on the first touch: it opened on page 1 for a page-2 country, 10 Dec)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 // the region card (6.7): over the map, standing on the 25% water
                 RegionCard(map: map, water: water)
-                // the passport book from the plus's passport tool (Part 4.3)
-                PassportBook(water: water, map: map)
 
                 // a place's page (Part 16): over the map, under the water (closed to its tab capsule while the page is up:
                 // the capsule stays at the bottom as on every pushed page in iOS, 16.3) and under the head (A16.1)
@@ -177,8 +179,8 @@ struct ContentView: View {
                             if case .success(let urls) = r { UploadState.shared.beginFile(urls, water: water, map: map) }
                         }
                         // (and while a badge's moment is up: its glass never lies over the head's circles)
-                        .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.current != nil ? -(water.layout.headBottom + 24) : 0)
-                        .animation(Motion.chrome, value: BadgeMoment.shared.current != nil)
+                        .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil ? -(water.layout.headBottom + 24) : 0)
+                        .animation(Motion.chrome, value: BadgeMoment.shared.showing != nil)
                 }
                 if side.on { SidewaysMarks(map: map, L: water.layout) }
                 // a badge earned: its moment over everything
@@ -300,6 +302,9 @@ struct ContentView: View {
         .onAppear {
             water.head = head
             head.water = water
+            // (the passport knows its map and water from launch: the tools and Siri open it before any country is touched;
+            // its own view is empty while it is put away, so its onAppear never ran, 10 Dec)
+            Passport.shared.attach(map: map, water: water)
             AIContext.map = map
             AIContext.head = head
             RegionsMenuModel.shared.onPick = { r in openRegion(r.place) }
@@ -321,7 +326,7 @@ struct ContentView: View {
                 // search open: the touch closes it only (a drag still pans), keeping the typed text 10 s (1.10)
                 if head.searching { head.closeSearchFromMap(); map.touchClosedAt = CACurrentMediaTime(); return }
                 // anything this touch closes: that press opens no hold menu
-                if head.settingsOpen || BookState.shared.isOpen || DetailsState.shared.isOpen || VerifyState.shared.isOpen
+                if head.settingsOpen || DetailsState.shared.isOpen || VerifyState.shared.isOpen
                     || CardState.shared.isOpen || RegionCardState.shared.isOpen || (water.upload && [.choosing, .words].contains(UploadState.shared.phase)) {
                     map.touchClosedAt = CACurrentMediaTime()
                 }
@@ -333,8 +338,8 @@ struct ContentView: View {
                     if ph == .choosing || ph == .words { UploadState.shared.close() }
                     return
                 }
-                // the passport book goes back into its tool (and that touch does nothing else)
-                if BookState.shared.isOpen { BookState.shared.close(); return }
+                // (the passport, looked through, stays out: a country touched makes it that country's, the sea puts it
+                // away, as when it is a country's; the old book went at any touch of the map, 10 Dec)
                 if DetailsState.shared.isOpen { DetailsState.shared.close(water: water) }
                 else if VerifyState.shared.isOpen { VerifyState.shared.close(water: water) }
                 else { CardState.shared.close(map: map); RegionCardState.shared.close(map: map) }
@@ -344,7 +349,6 @@ struct ContentView: View {
             map.namePageAllowed = { [head, water, map] in
                 (!water.upload || UploadState.shared.closing) && !Sideways.shared.on && !map.locked
                     && CACurrentMediaTime() - head.mapClosedSearchAt > 0.6
-                    && !BookState.shared.isOpen && CACurrentMediaTime() - BookState.shared.closedAt > 0.4
             }
             // a tap on the sea at the review leaves it, the finds waiting (9.5)
             RegionCardState.shared.water = water
@@ -364,6 +368,11 @@ struct ContentView: View {
             }
             map.onSeaTap = { [water, map] in
                 if water.upload { UploadState.shared.leaveReview(); return }
+                // the sea touched: the passport goes back into the tools circle (Details up: Details goes first)
+                if Passport.shared.isOpen {
+                    if DetailsState.shared.isOpen || VerifyState.shared.isOpen { return }
+                    Passport.shared.close(); return
+                }
                 // (an area set's place, a sea, a range, is no country's: its tap comes here)
                 if map.placesMode, !map.locked, map.thingPressed != nil, map.markCollection != nil { thingTapped() }
             }
@@ -376,7 +385,7 @@ struct ContentView: View {
                 WhatsHere.shared.close()
                 head.putAwayAI()
                 BookState.shared.close()
-                if !DetailsState.shared.isOpen && !VerifyState.shared.isOpen { CardState.shared.close(map: map); RegionCardState.shared.close(map: map) }
+                if !DetailsState.shared.isOpen && !VerifyState.shared.isOpen { CardState.shared.close(map: map); RegionCardState.shared.close(map: map); Passport.shared.close() }
             }
             // a confirmed tap on a place opens its stamping card (Part 4.2.1)
             map.onPlaceTap = { [head, map, water] i, p in
@@ -420,11 +429,10 @@ struct ContentView: View {
                 // QUICK STAMPING (Part 4.7): the tap toggles the stamp at once, no card
                 // (a waiting find is kept with its found trips, 9.6)
                 if head.quickStamp { if !UploadState.shared.stampWaiting(i) { Self.quickStamp(i, map: map) }; return }
-                // the tap that put the book away opens no card (one press, one job)
-                guard !BookState.shared.isOpen, CACurrentMediaTime() - BookState.shared.closedAt > 0.4 else { return }
                 // history on: a tap on a country opens nothing
                 if head.history { return }
-                CardState.shared.open(i, at: p, map: map, water: water)
+                // YOUR PASSPORT: out of the tools circle, or (open) turned to this country's page
+                Passport.shared.touch(i, map: map, water: water)
             }
             // APPLE'S HOLD MENU ON A COUNTRY (Part 11.5)
             map.menuFor = { [map, water, head] i, p in Self.countryMenu(i, at: p, map: map, water: water, head: head) }
@@ -466,6 +474,7 @@ struct ContentView: View {
                 VerifyState.shared.close(water: water)
                 CardState.shared.close(map: map)
                 RegionCardState.shared.close(map: map)
+                Passport.shared.close(instant: true)
                 PlacePageState.shared.closeAll()
                 water.closeList(back: false, instant: true)
                 PinRoutes.shared.close()
@@ -691,6 +700,9 @@ struct ContentView: View {
             // squeezed into what is left of the map
             if CardState.shared.isOpen, s == .half || s == .full, !DetailsState.shared.isOpen, !VerifyState.shared.isOpen {
                 CardState.shared.close(map: map)
+            }
+            if Passport.shared.isOpen, s == .half || s == .full, !DetailsState.shared.isOpen, !VerifyState.shared.isOpen {
+                Passport.shared.close()
             }
             // (a region's card the same: it stood on the 25% water and was left under the risen water, seen through it)
             if RegionCardState.shared.isOpen, s == .half || s == .full, !DetailsState.shared.isOpen, !VerifyState.shared.isOpen {
@@ -1119,7 +1131,7 @@ struct ContentView: View {
     private var columnOff: Bool {
         // (and while searching: the results' panel reached the column, its minus and reset left half under the panel
         // and nothing for the column to do until a place is picked)
-        CardState.shared.shown || RegionCardState.shared.shown || BookState.shared.shown || head.searching
+        CardState.shared.shown || RegionCardState.shared.shown || head.searching
     }
 
     private func closeCard(instant: Bool = false) {
@@ -1128,6 +1140,7 @@ struct ContentView: View {
         VerifyState.shared.close(water: water)
         CardState.shared.close(map: map, instant: instant)
         RegionCardState.shared.close(map: map, instant: instant)
+        Passport.shared.close(instant: instant)
     }
 
     /// A COUNTRY'S HOLD MENU (11.5): Stamp or Unstamp, Wish or Unwish, Lived here | Details, Verify | Open its page,
@@ -1195,7 +1208,7 @@ struct ContentView: View {
             return regionMenu(u, in: sc, at: p, map: map, water: water, head: head)
         }
         // still up (the press's touch may not have reached the map yet): this press only closes it
-        if CardState.shared.isOpen || BookState.shared.isOpen || DetailsState.shared.isOpen || VerifyState.shared.isOpen
+        if CardState.shared.isOpen || DetailsState.shared.isOpen || VerifyState.shared.isOpen
             || head.settingsOpen { return nil }
         // THE REVIEW (9.5): a found country's menu is Keep or Drop · Its dates · Show in the list; other places none
         if water.upload, !fromSearch {
@@ -1232,9 +1245,8 @@ struct ContentView: View {
             Task {
                 if !st.stamped { Feel.stamp(); await MarkStore.shared.stamp(key, name: pl.n) }
                 after {
-                    CardState.shared.open(i, at: p, map: map, water: water)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        CardState.shared.heldTop = water.form().top
+                    Passport.shared.touch(i, map: map, water: water)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                         DetailsState.shared.open(key, name: pl.n, water: water, lived: true)
                     }
                 }
@@ -1242,18 +1254,16 @@ struct ContentView: View {
         }
         let details = UIAction(title: "Details", attributes: st.stamped || st.wished ? [] : .disabled) { _ in
             after {
-                CardState.shared.open(i, at: p, map: map, water: water)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    CardState.shared.heldTop = water.form().top
+                Passport.shared.touch(i, map: map, water: water)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     DetailsState.shared.open(key, name: pl.n, water: water)
                 }
             }
         }
         let verify = UIAction(title: "Verify", attributes: st.stamped ? [] : .disabled) { _ in
             after {
-                CardState.shared.open(i, at: p, map: map, water: water)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    CardState.shared.heldTop = water.form().top
+                Passport.shared.touch(i, map: map, water: water)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     VerifyState.shared.open(key, name: pl.n, place: i, water: water)
                 }
             }
@@ -1723,7 +1733,7 @@ struct AppleLens: ViewModifier {
     let searching: Bool
     func body(content: Content) -> some View {
         // (never behind a badge just earned, nor behind search; taken out 25 Nov)
-        let on = !MapRenderer.lensOff && (CardState.shared.shown || BookState.shared.shown)
+        let on = !MapRenderer.lensOff && CardState.shared.shown
         content
             .blur(radius: on ? 7 : 0, opaque: true)
             .animation(.smooth(duration: 0.45), value: on)

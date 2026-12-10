@@ -78,13 +78,16 @@ struct TutorialBox: View {
     @State private var tutorial = Tutorial.shared
     @State private var card = CardState.shared
     @State private var region = RegionCardState.shared
+    @State private var passport = Passport.shared
 
     var body: some View {
         let L = layout
         let w = L.W - 2 * L.side
         // (a card up: the box steps back under the head, its card's title and buttons are where it stood, and its next
         // line comes once the card has gone)
-        let shown = on && !card.isOpen && !region.isOpen && (tutorial.step != .card || tapOpens)
+        // (the passport is a country's card now: out, the box steps back as for a card; left up, "Tap a country to open
+        // it" stood over the open passport's name and never went, as only the old card counted as opened, 10 Dec)
+        let shown = on && !card.isOpen && !region.isOpen && !passport.shown && (tutorial.step != .card || tapOpens)
         ZStack(alignment: .top) {
             if shown, let s = tutorial.step {
                 Button {
@@ -124,6 +127,7 @@ struct TutorialBox: View {
         // a card opened: its line is done
         .onChange(of: card.isOpen) { _, open in if open { tutorial.did(.card) } }
         .onChange(of: region.isOpen) { _, open in if open { tutorial.did(.card) } }
+        .onChange(of: passport.isOpen) { _, open in if open, !passport.browsing { tutorial.did(.card) } }
         // the gesture's own wordless hint plays under its words, once they are on screen
         .onChange(of: shown ? tutorial.step : nil) { _, s in
             if s == .turn { Hints.shared.show(turn: true) }

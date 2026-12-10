@@ -65,15 +65,16 @@ struct UndoDrop: View {
         // with a stamping card up the drop waits and rises as the card closes (4.2.3:), so it never sits on the
         // card's Details | Verify? (a region's, town's or thing's card the same: its Details | Verify? row is where
         // the drop rises)
-        .onChange(of: marks.changes) { _, _ in if card.isOpen || regionCard.isOpen { pending = true } else { rise() } }
+        .onChange(of: marks.changes) { _, _ in if card.isOpen || regionCard.isOpen || passport.shown { pending = true } else { rise() } }
         .onChange(of: marks.notKept) { _, _ in rise(notice: "Not kept") }
-        .onChange(of: card.isOpen || regionCard.isOpen) { _, open in if !open, pending { pending = false; rise() } }
+        .onChange(of: card.isOpen || regionCard.isOpen || passport.shown) { _, open in if !open, pending { pending = false; rise() } }
         // a change of map or tab sinks it; the step stays, for a shake
         .onChange(of: water.head?.mode) { _, _ in pending = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }
     @State private var card = CardState.shared
     @State private var regionCard = RegionCardState.shared
+    @State private var passport = Passport.shared
     private static let icon = "undo-stroke"
     private static let hasIcon = IC5.all[icon] != nil || IC5.drawn[icon] != nil
     @State private var pending = false

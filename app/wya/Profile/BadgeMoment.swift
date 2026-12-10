@@ -11,6 +11,9 @@ final class BadgeMoment {
     /// the badges earned and not yet shown, the highest level first
     private(set) var queue: [Badge] = []
     var current: Badge? { queue.first }
+    /// the badge showing now: none while your passport is out (a badge never comes over the stamping; it waits until
+    /// the passport is back in its circle, REBUILD/03 walk fault 15)
+    var showing: Badge? { Passport.shared.shown ? nil : queue.first }
     private static let key = "wya.badges.seen"
     private static let whenKey = "wya.badges.when"
     /// the home base the last count measured from, and the badges measured from it
@@ -114,7 +117,7 @@ struct BadgeMomentView: View {
 
     var body: some View {
         ZStack {
-            if let b = moment.current {
+            if let b = moment.showing {
                 // a sheet of clear Liquid Glass over everything, rising as a sheet does and going down when the last
                 // one is sent away
                 // (no sheet behind it now: its glass bent and smeared the whole screen, 9 Dec: the background need not
@@ -124,7 +127,7 @@ struct BadgeMomentView: View {
                     .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .identity))
             }
         }
-        .animation(Motion.chrome, value: moment.current?.id)
+        .animation(Motion.chrome, value: moment.showing?.id)
     }
 
     /// PR05: the badge big in the middle, turning in once, its name and level under it, on the frost; a tap anywhere

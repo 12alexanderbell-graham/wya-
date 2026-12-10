@@ -555,7 +555,7 @@ struct HeadView: View {
         // in Pins the first tool is the quick route (2 Oct): one stroke of the finger, kept as a line as it lifts
         let pins = head.mode == .pins
         let names = [pins ? "Quick route" : "Quick stamping", "Your passport", "Your history", "Upload"]
-        let on = (i == 0 && !pins && head.quickStamp) || (i == 0 && pins && DrawTool.shared.on) || (i == 1 && BookState.shared.isOpen) || (i == 2 && head.history)
+        let on = (i == 0 && !pins && head.quickStamp) || (i == 0 && pins && DrawTool.shared.on) || (i == 1 && Passport.shared.isOpen) || (i == 2 && head.history)
         let act = {
             switch i {
             // with no country (Regions' menu) quick stamping is shown in place but refuses (6.3)
@@ -570,7 +570,7 @@ struct HeadView: View {
                 else { Feel.refuse() }
             case 0: if head.filtersMenu { Feel.refuse() } else { head.quickStamp.toggle() }
             // the passport tool: the book out of it and back into it (4.3); the tool shows filled while it is out
-            case 1: BookState.shared.toggle()
+            case 1: Passport.shared.toggle()
             // (a map-wide view: an open card goes first; with Russia's card up the journey turned the card, its
             // buttons and the whole map lime, 18 Nov)
             case 2:
@@ -589,7 +589,7 @@ struct HeadView: View {
         }
         // the one row of its hold menu (11.4: the tool's name over a row that does what a tap does, named by it)
         let row = [pins ? "Quick route" : head.quickStamp ? "Quick stamping off" : "Quick stamping on",
-                   BookState.shared.isOpen ? "Put the passport away" : "Passport",
+                   Passport.shared.isOpen ? "Put the passport away" : "Passport",
                    head.history ? "History off" : "History on", "Upload"][i]
         // the icons: quick stamping a stamp, the passport a book, history the two ends joined, upload an arrow up out
         // of a line; on, a filled circle behind it and the icon in the other colour, there at once

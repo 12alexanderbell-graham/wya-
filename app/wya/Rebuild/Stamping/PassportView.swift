@@ -1,0 +1,437 @@
+import SwiftUI
+
+/// WHERE EVERYTHING SITS (04-STAMPING-DESIGN §2). Every number from a reason:
+/// - the book is a real passport, ISO 7810 ID-3, 88 x 125 mm (w / h = 0.704)
+/// - no wider than the screen less 144: the zoom column (44 at 16 from the right) keeps 12 clear, the left mirrors it
+/// - its centre the screen's centre (26 Sep, 2 Oct), as tall as that leaves between the head and the water
+/// - above it: the name (44) and Stamp | Wishlist (44), 12 apart; below it: Details | Verify? (44), 12 apart
+struct PassportGeometry {
+    let bookW: CGFloat
+    let bookH: CGFloat
+    /// the book's centre on the screen
+    let mid: CGPoint
+    static let aspect: CGFloat = 88.0 / 125.0
+    static let above: CGFloat = 44 + 12 + 44 + 12
+    static let below: CGFloat = 12 + 44
+
+    init(L: Layout, sheetTop: CGFloat) {
+        let top = L.headBottom + 12, bottom = sheetTop - 12
+        let wide = (L.W - 144) / Self.aspect
+        let cy = L.H / 2
+        var h = min(wide, 2 * (cy - Self.above - top), 2 * (bottom - Self.below - cy))
+        var y = cy
+        // (on a short screen the centre gives way before the book gets small: it sits in the middle of the room)
+        if h < 300 {
+            h = min(wide, bottom - top - Self.above - Self.below)
+            y = top + Self.above + h / 2 + max(0, (bottom - top - Self.above - Self.below - h) / 2)
+        }
+        bookH = max(200, h.rounded(.down))
+        bookW = (bookH * Self.aspect).rounded(.down)
+        mid = CGPoint(x: L.W / 2, y: y)
+    }
+    var bookRect: CGRect { CGRect(x: mid.x - bookW / 2, y: mid.y - bookH / 2, width: bookW, height: bookH) }
+    /// the button pairs: each half the book less the gap, never under 104 (Stamped / Wishlist whole at 17 pt)
+    var half: CGFloat { max((bookW - 12) / 2, 104) }
+    /// ISO 7810's corner, 3.18 of 88 mm
+    var corner: CGFloat { bookW * 0.036 }
+    var nameY: CGFloat { bookRect.minY - 12 - 44 - 12 - 22 }
+    var pairY: CGFloat { bookRect.minY - 12 - 22 }
+    var lowerY: CGFloat { bookRect.maxY + 12 + 22 }
+    var stampButton: CGPoint { CGPoint(x: mid.x - (half + 12) / 2, y: pairY) }
+}
+
+/// YOUR PASSPORT OVER THE MAP: drawn from Passport's state, over the map, under the water and the head
+struct PassportOverMap: View {
+    let map: MapController
+    let water: Water
+    @State private var pp = Passport.shared
+    @State private var marks = MarkStore.shared
+    @State private var details = DetailsState.shared
+    @State private var verify = VerifyState.shared
+    /// the controls out of the page's glass (0 in it, 1 in their places)
+    @State private var controls: CGFloat = 0
+    /// Details | Verify? out from under the book (0 in it, 1 out)
+    @State private var lower: CGFloat = 0
+    @State private var proofWord = "Verify?"
+    @State private var nameFrame: CGRect = .zero
+    @State private var shake: CGFloat = 0
+    /// a country's controls out (1), or none (0: looked through from the tools, the book alone)
+    @State private var country: CGFloat = 1
+
+    var body: some View {
+        if pp.shown, pp.browsing || (pp.place.map { i in map.world.map { i < $0.places.count } ?? false } ?? false) {
+            let L = water.layout
+            let waterTop = water.form().top
+            let g = PassportGeometry(L: L, sheetTop: water.y(.quarter))
+            let id = pp.id
+            let key = PlaceKey.country(id)
+            let state = marks.state(key)
+            let stamped = pp.shownStamped(id)
+            let wished = state.wished && !stamped
+            let up = details.isOpen || verify.isOpen
+            // THE PASSPORT STEPS BACK FOR DETAILS (smaller, the way Apple does it): the column shrinks
+            // toward its top so its foot stays 12 over the risen water, never cut by it
+            let columnTop = g.nameY - 22
+            let foot = g.bookRect.maxY
+            // (read from where the water's edge is in this frame, whatever raised it: keyed to Details being open it began
+            // a few frames after the water, which sliced the passport's foot and its Details | Verify? for 0.1 s, 10 Dec 01:53)
+            let fit: CGFloat = max(0.3, min(1, (waterTop - 12 - columnTop) / (foot - columnTop)))
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                GlassEffectContainer(spacing: 18) {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        if !pp.browsing || country > 0 {
+                            catcher(g)
+                            nameCapsule(g, key: key, id: id)
+                            pair(g, stamped: stamped, wished: wished)
+                            lowerPair(g, key: key, stamped: stamped, wished: wished)
+                        }
+                        book(g)
+                    }
+                }
+                .scaleEffect(fit, anchor: UnitPoint(x: 0.5, y: columnTop / L.H))
+                // (Reduce Motion: no flight from the circle; it fades in and out where it stands)
+                .modifier(OutOfTheCircle(t: Motion.reduce ? 1 : pp.out, from: pp.home, to: g.mid, start: 44 / g.bookH))
+                .opacity(Motion.reduce ? Double(pp.out) : 1)
+                // with Details up, a touch on the passport puts Details away (and does nothing else)
+                .overlay {
+                    if up {
+                        Color.clear.contentShape(Rectangle())
+                            .onTapGesture { details.close(water: water); verify.close(water: water) }
+                    }
+                }
+                flyingStamp(g)
+            }
+            .frame(width: L.W, height: L.H)
+            .ignoresSafeArea()
+            // drawn in the circle: now it flies (Passport.appeared)
+            .onAppear { pp.appeared() }
+            // (nothing of it shows under the water: drawn only above the water's edge, as every map card)
+            .mask(alignment: .top) { Rectangle().frame(height: max(0, waterTop)).ignoresSafeArea() }
+            // (initial: with Reduce Motion the cover is open on the frame the passport appears, and the change was never
+            // seen: no name, no buttons, filmed 10 Dec 00:27)
+            .onChange(of: pp.opened, initial: true) { _, open in
+                withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36 * Passport.slow)) { controls = open ? 1 : 0 }
+            }
+            .onChange(of: pp.closing) { _, c in
+                if c { withAnimation(.smooth(duration: 0.18)) { controls = 0; lower = 0 } }
+            }
+            .onAppear { controls = pp.opened ? 1 : 0; lower = stamped || wished ? 1 : 0; country = pp.browsing ? 0 : 1 }
+            // (looking through it, a country touched: its name and buttons come out of the page, as when it opened)
+            .onChange(of: pp.browsing) { _, b in
+                withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { country = b ? 0 : 1 }
+            }
+            .onChange(of: stamped || wished) { _, v in
+                withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lower = v && !pp.closing ? 1 : 0 }
+            }
+            .onChange(of: up) { _, v in
+                withAnimation(Motion.chrome) { lower = v ? 0 : (stamped || wished ? 1 : 0) }
+            }
+            .task(id: "\(id)|\(marks.changes)|\(state.stamped)") {
+                proofWord = state.stamped ? (await MarkStore.shared.verification(key))?.word ?? "Verify?" : "Verify?"
+            }
+        }
+    }
+
+    /// how far the controls are out of the page: their own animation, and never further than the cover is open (a
+    /// cover pulled shut by the finger takes them back into the page with it, filmed 10 Dec 00:38)
+    private var out: CGFloat { min(controls, country, CGFloat(max(0, min(1, pp.cover / 90)))) }
+
+    /// THE PASSPORT IS ONE THING UNDER THE FINGER: a tap anywhere on its column (the page, the gaps, where the controls
+    /// are coming out) is its own, never the map's under it. (A tap on Stamp while it was still coming out of the page
+    /// went through to the map and opened Morocco instead, filmed 10 Dec 00:16.)
+    private func catcher(_ g: PassportGeometry) -> some View {
+        let w = max(g.bookW, 2 * g.half + 12)
+        // (from the Stamp | Wishlist row down: beside the name the map is the map's, and a tap on Spain there went
+        // nowhere, filmed 10 Dec 00:50)
+        let top = g.pairY - 22
+        let bottom = lower > 0 ? g.lowerY + 22 : g.bookRect.maxY
+        return Color.clear
+            .contentShape(Rectangle())
+            .frame(width: w, height: bottom - top)
+            .position(x: g.mid.x, y: (top + bottom) / 2)
+            // a tap where Stamp or Wishlist is coming out is that button's, done the moment it is out (never lost)
+            .onTapGesture(coordinateSpace: .global) { p in
+                guard !pp.opened, abs(p.y - g.pairY) <= 28 else { return }
+                pp.early = p.x < g.mid.x ? .stamp : .wish
+            }
+            // (from the first frame of the flight: a tap made as it left the circle went nowhere, 10 Dec 00:32)
+            .allowsHitTesting(pp.shown && !pp.closing)
+    }
+
+    // MARK: the controls (each 44 high, clear glass; they come out of the page's glass and go back into it)
+
+    /// where a control is: from inside the book's top band (0) to its own place (1)
+    /// (Reduce Motion: a control is in its place from the start and only fades, nothing moves)
+    private func emerge(_ y: CGFloat, from edge: CGFloat, _ k: CGFloat) -> CGFloat { Motion.reduce ? y : edge + (y - edge) * k }
+    private func grown(_ k: CGFloat) -> CGFloat { Motion.reduce ? 1 : 0.5 + 0.5 * k }
+    private func faded(_ k: CGFloat) -> Double { Motion.reduce ? Double(k) : 1 }
+
+    private func nameCapsule(_ g: PassportGeometry, key: PlaceKey, id: String) -> some View {
+        let k = out
+        return Text(pp.name)
+            .font(Typeface.nature(22, relativeTo: .title2))
+            .foregroundStyle(Palette.ink)
+            .modifier(LateWords(k: k))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .frame(maxWidth: water.layout.W - 32)
+            .fixedSize(horizontal: true, vertical: false)
+            .glassEffect(Glass.see.interactive(), in: .capsule)
+            .contentTransition(.identity)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
+            .onTapGesture {
+                Feel.tap()
+                PlacePageState.shared.open(key, name: pp.name, country: id, from: nameFrame)
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens its page")
+            .scaleEffect(grown(k))
+            .opacity(faded(k))
+            .position(x: g.mid.x, y: emerge(g.nameY, from: g.bookRect.minY + 22, k))
+            .allowsHitTesting(k > 0.99)
+    }
+
+    private func pair(_ g: PassportGeometry, stamped: Bool, wished: Bool) -> some View {
+        let k = out
+        return HStack(spacing: 12) {
+            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: stamped ? Palette.lime : nil, ink: Palette.ink, out: k) {
+                if stamped { pp.lift() } else { pp.stamp() }
+            }
+            .accessibilityAddTraits(stamped ? .isSelected : [])
+            capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : Palette.ink, out: k) {
+                pp.wish()
+            }
+            .modifier(Shake(amount: shake))
+            .onChange(of: pp.refused) { _, _ in
+                shake = 0
+                withAnimation(.linear(duration: 0.3)) { shake = 1 }
+            }
+            .accessibilityAddTraits(wished ? .isSelected : [])
+        }
+        .fixedSize()
+        .scaleEffect(grown(k))
+        .opacity(faded(k))
+        .position(x: g.mid.x, y: emerge(g.pairY, from: g.bookRect.minY + 22, k))
+        .allowsHitTesting(k > 0.99)
+    }
+
+    /// Details | Verify? once stamped; Details alone, in the middle, while wished (its wish details); out from under
+    /// the book's bottom edge, back under it when neither
+    @ViewBuilder
+    private func lowerPair(_ g: PassportGeometry, key: PlaceKey, stamped: Bool, wished: Bool) -> some View {
+        let k = min(out, lower)
+        let both = stamped
+        // (tucked in it is not drawn at all: glass takes no opacity, and an empty capsule stood under the book with
+        // Reduce Motion, where nothing tucks it into the page; 10 Dec 00:29)
+        if k > 0.01 {
+        HStack(spacing: 12) {
+            capsule("Details", w: g.half, tint: nil, ink: Palette.ink, out: k) {
+                guard !pp.closing else { return }
+                details.open(key, name: pp.name, water: water)
+            }
+            if both {
+                capsule(proofWord, w: g.half, tint: nil, ink: Palette.ink, out: k) {
+                    guard let i = pp.place else { return }
+                    verify.open(key, name: pp.name, place: i, water: water)
+                }
+            }
+        }
+        .fixedSize()
+        .scaleEffect(grown(k))
+        .opacity(faded(k))
+        .position(x: g.mid.x, y: emerge(g.lowerY, from: g.bookRect.maxY - 22, k))
+        .allowsHitTesting(k > 0.99)
+        }
+    }
+
+    private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(word)
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(ink)
+                // (the word comes with the drop once it is clear of the page, not through the page's glass)
+                .modifier(LateWords(k: out))
+                // (words change at once, the app's rule: no roll, no fade)
+                .contentTransition(.identity)
+                .frame(width: w, height: 44)
+                .glassEffect((tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: the book
+
+    private func book(_ g: PassportGeometry) -> some View {
+        let r = g.bookRect
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                           bottomTrailingRadius: g.corner, topTrailingRadius: g.corner, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            PassportLeaves(size: r.size, corner: g.corner)
+            // the leaves turned so far, a line along the spine that thickens page by page (never gone into nothing)
+            if pp.cover > 1 {
+                Rectangle().fill(Palette.ink.opacity(0.25))
+                    .frame(width: min(3, 0.5 * CGFloat((pp.turnTo ?? pp.page) + 1)), height: r.height)
+                    .allowsHitTesting(false)
+            }
+            // the cover, shut over the page until it swings about the spine
+            OwnCover(size: r.size, corner: g.corner)
+                .modifier(CoverSwing2(angle: pp.cover))
+        }
+        .frame(width: r.width, height: r.height)
+        .glassEffect(Glass.see, in: shape)
+        // BROWSING: the page under the finger (sideways turns leaves; up or down is nobody's)
+        .contentShape(shape)
+        // VoiceOver's two-finger scrub puts it away
+        .accessibilityAction(.escape) { pp.close() }
+        .gesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { v in pp.browse(v.translation, width: r.width) }
+                .onEnded { v in pp.browseEnd(v.translation, predicted: v.predictedEndTranslation, velocity: v.velocity, width: r.width) }
+        )
+        .scaleEffect(1 - 0.008 * pp.give)
+        .position(x: r.midX, y: r.midY)
+    }
+
+    // MARK: the stamp in flight
+
+    @ViewBuilder
+    private func flyingStamp(_ g: PassportGeometry) -> some View {
+        if let f = pp.flying, let ui = StampArt.image(f) {
+            let n = pp.book.firstIndex(of: f) ?? pp.book.count
+            let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
+            let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
+            let from = g.stampButton
+            // (every frame on its arc: worked out from the animated travel and height inside the flight, never in
+            // body, where SwiftUI gave the end values at once and the stamp slid straight, already turned, 10 Dec 01:12)
+            Image(uiImage: ui)
+                .resizable()
+                .frame(width: at.size.width, height: at.size.height)
+                .modifier(StampFlight(travel: pp.travel, height: pp.height, from: from, to: to, turn: at.turn))
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// OUT OF THE TOOLS CIRCLE: the whole passport on one arc from the circle's centre to its place, from the circle's
+/// height to its own. The arc bows outward to the right, away from the head's dot (it never crosses it).
+struct OutOfTheCircle: GeometryEffect {
+    var t: CGFloat
+    let from: CGPoint
+    let to: CGPoint
+    let start: CGFloat
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let k = max(0, min(1, t))
+        let c = CGPoint(x: from.x, y: (from.y + to.y) / 2)
+        let u = 1 - k
+        let p = CGPoint(x: u * u * from.x + 2 * u * k * c.x + k * k * to.x, y: u * u * from.y + 2 * u * k * c.y + k * k * to.y)
+        let s = max(0.001, start + (1 - start) * k)
+        let a = CGAffineTransform(translationX: p.x, y: p.y).scaledBy(x: s, y: s).translatedBy(x: -to.x, y: -to.y)
+        return ProjectionTransform(a)
+    }
+}
+
+/// the cover turning about the spine, solid all the way; at 90 degrees a 1.5 pt band of it stays at the spine
+struct CoverSwing2: ViewModifier, Animatable {
+    var angle: Double
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+    func body(content: Content) -> some View {
+        ZStack(alignment: .leading) {
+            if angle < 89.5 {
+                content.rotation3DEffect(.degrees(-angle), axis: (0, 1, 0), anchor: .leading, perspective: 0.3)
+            }
+            if angle > 0.5 { Rectangle().fill(OwnCover.colour).frame(width: 1.5) }
+        }
+    }
+}
+
+/// a refused press: two small shakes (6 pt) in 0.3 s
+struct Shake: GeometryEffect {
+    var amount: CGFloat
+    var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let x = amount > 0 && amount < 1 ? 6 * sin(amount * .pi * 4) * (1 - amount) : 0
+        return ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
+    }
+}
+
+/// THE COVER: a dark blue passport (dark blue: our blue, half and half with black), its words and chip in gold
+/// (the one gold everywhere: our yellow and our brown, half and half), the spine side square
+struct OwnCover: View {
+    let size: CGSize
+    let corner: CGFloat
+    static let colour = Color(hex: 0x3c577c)
+    static let gold = Color(hex: 0xd4ac4c)
+    var body: some View {
+        ZStack {
+            Self.colour
+            VStack(spacing: 0) {
+                Spacer()
+                Text("Passport")
+                    .font(.subheadline.weight(.semibold))
+                    .tracking(15 * 0.14)
+                    .textCase(.uppercase)
+                PassportChipShape().stroke(Self.gold, lineWidth: 1.3)
+                    .frame(width: size.width * 0.2, height: size.width * 0.13)
+                    .padding(.top, 16)
+            }
+            .foregroundStyle(Self.gold)
+            .padding(.bottom, size.height * 0.1)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                          bottomTrailingRadius: corner, topTrailingRadius: corner, style: .continuous))
+    }
+}
+
+/// THE STAMP IN FLIGHT, frame by frame: from the Stamp button's centre (8% of its size) up over a bow and down onto its
+/// slot, turning to its slot's angle as it goes; held up (18% larger, its shadow wide and soft) until it is pressed
+struct StampFlight: ViewModifier, Animatable {
+    var travel: CGFloat
+    var height: CGFloat
+    let from: CGPoint
+    let to: CGPoint
+    let turn: Double
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(travel, height) }
+        set { travel = newValue.first; height = newValue.second }
+    }
+    func body(content: Content) -> some View {
+        let t = travel
+        let c = CGPoint(x: (from.x + to.x) / 2, y: min(from.y, to.y) - 40)
+        let u = 1 - t
+        let p = CGPoint(x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y)
+        let small: CGFloat = 0.08
+        let s = (small + (1 - small) * t) * (1 + 0.18 * height)
+        content
+            .rotationEffect(.degrees(turn * Double(t)))
+            .shadow(color: .black.opacity(0.22 * height), radius: 10 * height, y: 8 * height)
+            .scaleEffect(s)
+            .position(p)
+    }
+}
+
+/// A CONTROL'S WORDS come once it is past 55% of its way out of the page, read every frame. Worked out in the body from
+/// the controls' animated state they took the end's value, faded in from the first frame, and "France" and "Stamped
+/// Wishlist" stood inside the page's top before their glass had left it (critic, 10 Dec 01:23; filmed 01:47)
+struct LateWords: ViewModifier, Animatable {
+    var k: CGFloat
+    var animatableData: CGFloat { get { k } set { k = newValue } }
+    func body(content: Content) -> some View {
+        content.opacity(Double(max(0, min(1, (k - 0.55) / 0.45))))
+    }
+}

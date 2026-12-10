@@ -1,0 +1,335 @@
+import SwiftUI
+import UIKit
+
+/// THE PAGES (04-STAMPING-DESIGN §2, §3.2, §3.5). Six stamps a page, in the passport's order (oldest first), each in its
+/// slot, scattered and turned by its place's hash (a hand stamped it). The page number at the top outer corner, where
+/// real passports print it. A turn is one leaf turning about the spine; the page under it shows where the leaf has
+/// lifted off it. The page's glass is the book's; the leaves are the ink on it.
+struct PassportLeaves: View {
+    let size: CGSize
+    let corner: CGFloat
+    @State private var pp = Passport.shared
+
+    /// the order the six slots fill in: across and down in a zig-zag, so a page part-full still looks stamped by hand,
+    /// not filled like a table
+    static let fill: [(col: Int, row: Int)] = [(0, 0), (1, 1), (0, 2), (1, 0), (0, 1), (1, 2)]
+
+    /// the page's margin, a real visa page's printed margin (6% of its width)
+    static func inset(_ size: CGSize) -> CGFloat { (size.width * 0.06).rounded() }
+    /// the band the page number takes at the top
+    static let numberBand: CGFloat = 22
+
+    /// WHERE A STAMP SITS on its page (in the page's points): its centre, its size and its turn
+    static func placement(_ id: String, slot n: Int, size: CGSize, image: CGSize) -> (center: CGPoint, size: CGSize, turn: Double) {
+        let m = inset(size)
+        let grid = CGRect(x: m, y: m + numberBand, width: size.width - 2 * m, height: size.height - 2 * m - numberBand)
+        let slot = CGSize(width: grid.width / 2, height: grid.height / 3)
+        let f = fill[max(0, min(5, n))]
+        let h = hash(id)
+        let turn = (Double((h >> 16) & 0xff) / 255 - 0.5) * 18
+        // its size: 80% of the slot, and turned it still keeps 5% clear of the slot's edges (never over its neighbours)
+        let a = abs(turn) * .pi / 180
+        let iw = max(1, image.width), ih = max(1, image.height)
+        let flat = min(slot.width * 0.8 / iw, slot.height * 0.8 / ih)
+        let turned = min(slot.width * 0.9 / (iw * cos(a) + ih * sin(a)), slot.height * 0.9 / (iw * sin(a) + ih * cos(a)))
+        let k = min(flat, turned)
+        let sw = iw * k, sh = ih * k
+        let bw = sw * cos(a) + sh * sin(a), bh = sw * sin(a) + sh * cos(a)
+        let room = CGSize(width: max(0, (slot.width * 0.95 - bw) / 2), height: max(0, (slot.height * 0.95 - bh) / 2))
+        let dx = (CGFloat(h & 0xff) / 255 - 0.5) * 2 * room.width * 0.6
+        let dy = (CGFloat((h >> 8) & 0xff) / 255 - 0.5) * 2 * room.height * 0.6
+        let c = CGPoint(x: grid.minX + slot.width * (CGFloat(f.col) + 0.5) + dx,
+                        y: grid.minY + slot.height * (CGFloat(f.row) + 0.5) + dy)
+        return (c, CGSize(width: sw, height: sh), turn)
+    }
+
+    /// FNV-1a over the code: the same place always lands the same way
+    static func hash(_ s: String) -> UInt32 {
+        var h: UInt32 = 2_166_136_261
+        for b in s.lowercased().utf8 { h = (h ^ UInt32(b)) &* 16_777_619 }
+        return h
+    }
+
+    var body: some View {
+        // (a turn the passport makes by itself is drawn from its clock, every frame while it lasts; a finger's turn and
+        // its release from the turn the finger left)
+        TimelineView(.animation(paused: pp.turnBegan == nil)) { ctx in
+            leaves(turn: pp.turnAt(ctx.date) ?? pp.turn)
+        }
+    }
+
+    private func leaves(turn: CGFloat) -> some View {
+        let book = pp.book
+        let from = pp.page
+        let turning = pp.turnTo
+        let d = size.width * 2.5
+        return ZStack(alignment: .topLeading) {
+            if let to = turning {
+                let forward = to > from
+                // forward: the page showing turns away and the next lies under it; back: the earlier one comes over
+                let under = forward ? to : from
+                let leaf = forward ? from : to
+                let angle = forward ? 90 * Double(turn) : 90 * Double(1 - turn)
+                // only where the leaf has lifted off it (the leaf's free edge, in perspective)
+                page(under, book: book)
+                    .modifier(Uncovered(angle: angle, d: d))
+                page(leaf, book: book)
+                    .modifier(Sheen(angle: angle))
+                    .modifier(LeafTurn(angle: angle, d: d))
+            } else {
+                page(from, book: book)
+                    .modifier(Sheen(angle: pp.lean))
+            }
+            ghost
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        // (the last page lifting a little under a finger that wants another, and lying back down)
+        .modifier(LeafTurn(angle: pp.lean, d: d))
+    }
+
+    /// one page: its number and its stamps (the one in flight drawn by the flight, not here)
+    private func page(_ n: Int, book: [String]) -> some View {
+        let m = Self.inset(size)
+        let ids = Array(book.dropFirst(n * 6).prefix(6))
+        return ZStack(alignment: .topLeading) {
+            Color.clear
+            Text("\(n + 1)")
+                // VoiceOver: the page is a thing you swipe up or down on to turn
+                .accessibilityLabel("Your passport, page \(n + 1) of \(pp.pages)")
+                .accessibilityAdjustableAction { d in
+                    switch d {
+                    case .increment: pp.go(to: n + 1)
+                    case .decrement: pp.go(to: n - 1)
+                    @unknown default: break
+                    }
+                }
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Palette.ink.opacity(0.5))
+                .frame(height: Self.numberBand)
+                .position(x: size.width - m - 6, y: m + Self.numberBand / 2 - 4)
+            ForEach(Array(ids.enumerated()), id: \.element) { k, id in
+                if id != pp.flying, !pp.held.contains(id), let ui = StampArt.image(id) {
+                    let at = Self.placement(id, slot: k, size: size, image: ui.size)
+                    let still = pp.turnTo == nil && pp.flying == nil
+                    Image(uiImage: ui)
+                        .resizable()
+                        .frame(width: at.size.width, height: at.size.height)
+                        .rotationEffect(.degrees(at.turn))
+                        // (named for VoiceOver: a stamp was read as "image", 9 Dec)
+                        .accessibilityLabel(pp.placeName(id) + " stamp")
+                        // its hold, Apple's menu; its tap, its place on the map (the old book's, kept)
+                        .modifier(StampHold(items: still ? pp.menu(for: id) : nil, title: pp.placeName(id)))
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PassportPage.frames[id] = $0 }
+                        .modifier(StampTap(act: still ? { pp.showOnMap(id) } : nil))
+                        .position(at.center)
+                        // (a stamp that comes with another's write is pressed on from above, the flight's own 1.18;
+                        // one that goes with a lifted stamp rises off the same way)
+                        .transition(.asymmetric(insertion: .scale(scale: 1.18).combined(with: .opacity),
+                                                removal: .scale(scale: 1.1).combined(with: .opacity)))
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// "STAMP GOES HERE": the stamp's own outline in the slot it would take, drawn along its length, its words inside
+    @ViewBuilder
+    private var ghost: some View {
+        if pp.ghost > 0, pp.turnTo == nil, let ui = StampArt.image(pp.id) {
+            let n = pp.book.firstIndex(of: pp.id) ?? pp.book.count
+            if n / 6 == pp.page {
+                let at = Self.placement(pp.id, slot: n % 6, size: size, image: ui.size)
+                ZStack {
+                    StampOutline.shape(pp.id, image: ui)
+                        .trim(from: 0, to: pp.ghost)
+                        .stroke(Palette.ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    Text("Stamp goes here")
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Palette.ink)
+                        .frame(width: at.size.width * 0.8)
+                        .minimumScaleFactor(0.8)
+                        .opacity(Double(max(0, min(1, (pp.ghost - 0.5) * 2))))
+                }
+                .frame(width: at.size.width, height: at.size.height)
+                .rotationEffect(.degrees(at.turn))
+                .position(at.center)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// the leaf itself, a sheet of glass catching the light as it stands up (none at rest); its free edge lit
+    static func sheen(_ angle: Double) -> some View {
+        let s = sin(angle * .pi / 180)
+        // (lit at least a little from the first degree: a leaf just lifting was invisible, 10 Dec 00:38)
+        let edge = angle > 0.5 ? max(0.35, 0.7 * s) : 0
+        return Rectangle().fill(Color.white.opacity(0.16 * s))
+            .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(edge)).frame(width: 1) }
+    }
+
+    /// where the leaf's free edge is on the screen at `angle` (0 flat, 90 edge-on), seen in perspective from `d`
+    static func edgeX(width w: CGFloat, angle: Double, d: CGFloat) -> CGFloat {
+        let a = angle * .pi / 180
+        let z = w * CGFloat(sin(a))
+        return max(0, min(w, w * CGFloat(cos(a)) / max(0.2, 1 - z / d)))
+    }
+}
+
+/// THE PAGE UNDER A TURNING LEAF, shown only where the leaf has lifted off it. Animatable, so the edge moves with the
+/// leaf frame by frame (worked out in the view's body it took the turn's end at once: the page under showed through the
+/// clear leaf from the first frame, page 2's number over page 1's stamps, filmed 10 Dec 00:45)
+struct Uncovered: ViewModifier, Animatable {
+    var angle: Double
+    let d: CGFloat
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.mask(alignment: .topLeading) {
+            GeometryReader { g in
+                let x = PassportLeaves.edgeX(width: g.size.width, angle: angle, d: d)
+                Rectangle().frame(width: max(0, g.size.width - x)).offset(x: x)
+            }
+        }
+    }
+}
+
+/// the leaf's glass catching the light as it stands up, frame by frame with it
+struct Sheen: ViewModifier, Animatable {
+    var angle: Double
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.background { PassportLeaves.sheen(angle) }
+    }
+}
+
+/// A LEAF TURNING about the spine (the page's left edge), its free edge coming toward you as it stands up, in real
+/// perspective from `d` away: the same projection edgeX uses, so the page under shows exactly where the leaf has left
+struct LeafTurn: GeometryEffect {
+    var angle: Double
+    let d: CGFloat
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let a = CGFloat(angle * .pi / 180)
+        // (x, y) -> rotated about the spine (x = 0): x' = x cos a, z' = x sin a (toward you), then seen from d:
+        // the point's distance from the page's middle row scales by d / (d - z')
+        var m = CATransform3DIdentity
+        m.m11 = cos(a)
+        m.m13 = sin(a)
+        m.m31 = -sin(a)
+        m.m33 = cos(a)
+        m.m34 = 0
+        var p = CATransform3DIdentity
+        p.m34 = -1 / d
+        let toMiddle = CATransform3DMakeTranslation(0, -size.height / 2, 0)
+        let back = CATransform3DMakeTranslation(0, size.height / 2, 0)
+        let t = CATransform3DConcat(CATransform3DConcat(CATransform3DConcat(toMiddle, m), p), back)
+        return ProjectionTransform(t)
+    }
+}
+
+/// THE OUTLINE OF A STAMP'S OWN SHAPE (only the outline: the circle or triangle or square
+/// whatever the stamp would be): traced once from its art's ink, the outside edge only, as one closed line
+enum StampOutline {
+    @MainActor private static var cache: [String: Path] = [:]
+
+    /// the outline in a 1 x 1 box (the art's own proportions are the frame's), scaled to the frame it is drawn in
+    @MainActor static func shape(_ id: String, image: UIImage) -> some Shape {
+        if cache[id] == nil { cache[id] = trace(image) ?? Path(ellipseIn: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+        return UnitPath(path: cache[id]!)
+    }
+
+    struct UnitPath: Shape {
+        let path: Path
+        func path(in r: CGRect) -> Path {
+            path.applying(CGAffineTransform(translationX: r.minX, y: r.minY).scaledBy(x: r.width, y: r.height))
+        }
+    }
+
+    /// the art's alpha at up to 128 px, ink above 10%; the outside flooded in from the border so holes inside the
+    /// stamp count as the stamp; the boundary walked once round (Moore neighbour tracing), then thinned to every
+    /// second point and smoothed by midpoints
+    static func trace(_ ui: UIImage) -> Path? {
+        guard let cg = ui.cgImage else { return nil }
+        let k = min(1, 128 / CGFloat(max(cg.width, cg.height)))
+        let w = max(8, Int(CGFloat(cg.width) * k)), h = max(8, Int(CGFloat(cg.height) * k))
+        // one pixel of clear round the edge so the walk can go round anything touching the border
+        let W = w + 2, H = h + 2
+        var rgba = [UInt8](repeating: 0, count: W * H * 4)
+        let drawn: Bool = rgba.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 1, y: 1, width: w, height: h))
+            return true
+        }
+        guard drawn else { return nil }
+        // (the bitmap's first row is the picture's top)
+        var ink = [Bool](repeating: false, count: W * H)
+        for i in 0 ..< W * H { ink[i] = rgba[i * 4 + 3] > 25 }
+        // close small gaps in the ink (a dotted or broken border) by one pixel each way
+        var grown = ink
+        for y in 1 ..< H - 1 { for x in 1 ..< W - 1 where !ink[y * W + x] {
+            if ink[y * W + x - 1] || ink[y * W + x + 1] || ink[(y - 1) * W + x] || ink[(y + 1) * W + x] { grown[y * W + x] = true }
+        } }
+        // the outside: flooded from the corner
+        var outside = [Bool](repeating: false, count: W * H)
+        var stack = [0]
+        outside[0] = true
+        while let i = stack.popLast() {
+            let x = i % W, y = i / W
+            for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && ny >= 0 && nx < W && ny < H {
+                let j = ny * W + nx
+                if !outside[j] && !grown[j] { outside[j] = true; stack.append(j) }
+            }
+        }
+        func solid(_ x: Int, _ y: Int) -> Bool { x >= 0 && y >= 0 && x < W && y < H && !outside[y * W + x] }
+        // the first solid pixel, scanning rows
+        var start: (Int, Int)?
+        outer: for y in 0 ..< H { for x in 0 ..< W where solid(x, y) { start = (x, y); break outer } }
+        guard let s = start else { return nil }
+        // Moore tracing, clockwise
+        let dirs = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+        var pts: [(Int, Int)] = [s]
+        var cur = s
+        var back = 4 // came from the left
+        var guardN = 0
+        repeat {
+            var found = false
+            for k in 1 ... 8 {
+                let di = (back + k) % 8
+                let n = (cur.0 + dirs[di].0, cur.1 + dirs[di].1)
+                if solid(n.0, n.1) {
+                    cur = n
+                    back = (di + 4) % 8
+                    pts.append(n)
+                    found = true
+                    break
+                }
+            }
+            guardN += 1
+            if !found || guardN > 20000 { break }
+        } while !(cur.0 == s.0 && cur.1 == s.1) || pts.count < 3
+        guard pts.count > 8 else { return nil }
+        let thin = stride(from: 0, to: pts.count, by: 2).map { pts[$0] }
+        func unit(_ p: (Int, Int)) -> CGPoint {
+            CGPoint(x: (CGFloat(p.0) - 1 + 0.5) / CGFloat(w), y: (CGFloat(p.1) - 1 + 0.5) / CGFloat(h))
+        }
+        let u = thin.map(unit)
+        var path = Path()
+        let n = u.count
+        func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+        path.move(to: mid(u[n - 1], u[0]))
+        for i in 0 ..< n { path.addQuadCurve(to: mid(u[i], u[(i + 1) % n]), control: u[i]) }
+        path.closeSubpath()
+        return path
+    }
+}
