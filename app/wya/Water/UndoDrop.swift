@@ -88,6 +88,10 @@ struct UndoDrop: View {
     private func rise(notice say: String? = nil) {
         notice = say != nil
         words = say ?? marks.lastWords ?? ""
+        // (the water takes touches only inside its outline, and the drop stands 30 pt above it: every tap on it went
+        // nowhere, filmed 10 Dec 02:31; the water's touch shape now holds the pill too, while it is up)
+        UndoDropSpot.shared.width = 15 + 8 + min(Self.width(words), water.layout.capsule.width - 28 - 23) + 28
+        UndoDropSpot.shared.up = true
         if !up {
             Feel.pour()
             withAnimation(Motion.chrome) { up = true }
@@ -100,6 +104,32 @@ struct UndoDrop: View {
 
     private func sink() {
         hide?.cancel()
+        UndoDropSpot.shared.up = false
         withAnimation(Motion.chrome) { up = false }
+    }
+}
+
+/// WHERE THE DROP IS, for the water's touch shape: up, and how wide its pill is
+@Observable final class UndoDropSpot {
+    static let shared = UndoDropSpot()
+    var up = false
+    var width: CGFloat = 0
+    /// the pill's touch area (44 high, as wide as it is drawn) over the water's edge, or nothing while it is in
+    @MainActor func rect(_ water: Water, _ f: Water.Form) -> CGRect? {
+        guard up, f.page <= 0.5, !water.pageUp else { return nil }
+        let L = water.layout
+        let edge = water.stop == .closed && !water.held ? L.capsule.minY : f.top
+        return CGRect(x: L.W / 2 - width / 2, y: edge - 30 - 22, width: width, height: 44)
+    }
+}
+
+/// the water's outline and, while the undo drop is up, its pill: the one shape the water takes touches in
+nonisolated struct WaterTouchShape: Shape {
+    var form: Water.Form
+    var drop: CGRect?
+    func path(in rect: CGRect) -> Path {
+        var p = WaterShape(form: form).path(in: rect)
+        if let d = drop { p.addRoundedRect(in: d, cornerSize: CGSize(width: 22, height: 22)) }
+        return p
     }
 }

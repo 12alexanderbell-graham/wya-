@@ -90,7 +90,7 @@ struct WaterView: View {
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // the lists in the water hand a pull down from their top to the water (Water/WaterHandoff)
         .environment(\.handoffWater, water)
-        .contentShape(shape)
+        .contentShape(WaterTouchShape(form: f, drop: dropSpot.rect(water, f)))
         // at Regions' menu stop a drag scrolls the list and never moves the water (6.3): the water's own drag is off
         // there, the list's scroll and the tabs keep theirs
         .gesture(
@@ -113,6 +113,7 @@ struct WaterView: View {
     }
 
     @State private var dragging = false
+    @State private var dropSpot = UndoDropSpot.shared
     @GestureState private var dragLive = false
 
     /// the Map tab tapped again (the tab and the test driver run this one function)
