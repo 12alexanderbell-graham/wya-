@@ -209,6 +209,9 @@ struct DetailsSheet: View {
     @State private var arriving: Set<String> = []
     @State private var leaving: Set<String> = []
     @State private var rolling: Set<String> = []
+    /// A VISIT, TIME OR PLACE ADDED OR TAKEN AWAY ROLLS ITS WORDS, as the sheet's own open and close do (its words came
+    /// whole in one frame after its space had opened, and went in one, film 217); otherwise words change at once
+    private func rollT(_ blank: Bool) -> ContentTransition { rolling.isEmpty ? .identity : .numericText(value: blank ? 0 : 1) }
 
     static let modes = ["visit", "airport", "through", "other"]
     static let purposes = ["holiday", "work", "family", "study", "other"]
@@ -562,7 +565,7 @@ struct DetailsSheet: View {
                 HStack(spacing: 12) {
                     Text(gone ? Caption.blank("Visit \(i + 1)", "\u{2002}") : "Visit \(i + 1)")
                         .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .contentTransition(.identity)
+                        .contentTransition(rollT(gone))
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     xCircle("visit \(i + 1)") { removeTrip(k) }
@@ -573,7 +576,7 @@ struct DetailsSheet: View {
             }
             HStack(spacing: 12) {
                 Text(gone ? Caption.blank("When", "\u{2002}") : "When").font(.body).foregroundStyle(Palette.ink)
-                    .contentTransition(.identity)
+                    .contentTransition(rollT(gone))
                     .frame(minHeight: 44).contentShape(Rectangle())
                     // A VISIT HELD by its first word (11.5; never over its text field, whose own hold moves the
                     // cursor): Duplicate (a new visit with its how, why and time in words) · Delete (only with more
@@ -598,7 +601,7 @@ struct DetailsSheet: View {
                 HStack(spacing: 8) {
                     Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body)
                         .foregroundStyle(calOpen == i && !gone ? Palette.white : Palette.ink)
-                        .contentTransition(.identity)
+                        .contentTransition(rollT(gone))
                     if let n = VisitCalendar.days(s.d[keyPath: tk(i, \.from)], s.d[keyPath: tk(i, \.to)]), !gone {
                         Text(n).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     }
@@ -813,7 +816,7 @@ struct DetailsSheet: View {
         let t = (v ?? "").isEmpty ? empty : v!
         return Text(gone ? Caption.blank(t, "\u{2002}") : t).font(.body)
             .foregroundStyle((v ?? "").isEmpty ? Palette.ink.opacity(0.5) : Palette.ink)
-            .contentTransition(.identity)
+            .contentTransition(rollT(gone))
             .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
             .boxed(!trailing, gone: out)
             .frame(maxWidth: .infinity, minHeight: trailing ? 44 : nil, alignment: trailing ? .trailing : .leading).edgeRow()
@@ -969,7 +972,7 @@ struct DetailsSheet: View {
                     Group {
                     if now && last {
                         Text(gone ? Caption.blank("Now", "\u{2002}") : "Now").font(.body).foregroundStyle(Palette.ink)
-                            .contentTransition(.identity)
+                            .contentTransition(rollT(gone))
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).edgeRow()
                     } else if plain {
                         monthWords(stay.to, empty: "Moved out", gone: gone)
@@ -989,7 +992,7 @@ struct DetailsSheet: View {
                         ViewThatFits(in: .horizontal) {
                             ForEach([len, Self.shortLength(len)], id: \.self) { w in
                                 Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
-                                    .lineLimit(1).fixedSize().contentTransition(.identity)
+                                    .lineLimit(1).fixedSize().contentTransition(rollT(gone))
                             }
                         }
                     }
@@ -1256,11 +1259,11 @@ struct DetailsSheet: View {
                 let gone = out || arriving.contains(k) || leaving.contains(k)
                 HStack(spacing: 12) {
                     Text(gone ? Caption.blank(p.n, "\u{2002}") : p.n).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
-                        .contentTransition(.identity)
+                        .contentTransition(rollT(gone))
                     Spacer(minLength: 8)
                     let w = Self.word(p.k)
                     Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
-                        .contentTransition(.identity)
+                        .contentTransition(rollT(gone))
                     xCircle(p.n) { if let j = placeIDs.firstIndex(of: k) { removePlace(j) } }
                     .opacity(gone ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
                 }
@@ -1454,7 +1457,7 @@ struct DetailsSheet: View {
         let w = shown ?? empty
         return Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body)
             .foregroundStyle(shown == nil ? Palette.ink.opacity(0.5) : Palette.ink)
-            .contentTransition(.identity)
+            .contentTransition(rollT(gone))
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).edgeRow()
     }
 
@@ -1467,7 +1470,7 @@ struct DetailsSheet: View {
     private func section<C: View>(_ name: String, blank: Bool = false, box: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                .contentTransition(.identity)
+                .contentTransition(rollT(blank))
                 .frame(minHeight: 32, alignment: .bottom).edgeRow()
                 .accessibilityAddTraits(.isHeader)
             c()
@@ -1481,7 +1484,7 @@ struct DetailsSheet: View {
     /// (10 Dec: two parts in plain weight between three in semibold read as rows that had lost their section)
     private func row<V: View>(_ name: String, blank: Bool = false, part: Bool = false, @ViewBuilder _ value: () -> V) -> some View {
         let label = Text(blank ? Caption.blank(name, "\u{2002}") : name).font(part ? .body.weight(.semibold) : .body).foregroundStyle(Palette.ink)
-            .contentTransition(.identity)
+            .contentTransition(rollT(blank))
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1515,7 +1518,7 @@ struct DetailsSheet: View {
             // what it does, under it (the old app said what Lived here does)
             if let sub {
                 Text(blank ? Caption.blank(sub, "\u{2002}") : sub).font(.subheadline)
-                    .contentTransition(.identity)
+                    .contentTransition(rollT(blank))
                     .opacity(0.5)
             }
         }
@@ -1548,7 +1551,7 @@ struct DetailsSheet: View {
                              set: @escaping (String?) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(blank ? Caption.blank(name, "\u{2002}") : name).font(.body).foregroundStyle(Palette.ink)
-                .contentTransition(.identity)
+                .contentTransition(rollT(blank))
                 .frame(minHeight: 44, alignment: .leading)
             // (animated: a choice that opens or shuts its field moves the rows under it, 21 Nov;
             // before, they jumped a row in one frame)
@@ -1587,7 +1590,7 @@ struct DetailsSheet: View {
     }
     private func chip(_ id: String, _ word: String, picked: Bool, blank: Bool, fill: Bool, tap: @escaping (String) -> Void) -> some View {
         Text(blank ? Caption.blank(word, "\u{2002}") : word)
-            .contentTransition(.identity)
+            .contentTransition(rollT(blank))
             .font(.body)
             .lineLimit(fill ? 1 : nil)
             // (across: one line each, or the row is not taken; wrapping: a long name wraps inside its capsule, never
@@ -1940,7 +1943,9 @@ struct Shutter: ViewModifier, Animatable {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 }
             // (shut at 2% from shut, not at 0: the spring's last 1% of a 600 pt block left a 6 pt sliver of the black
             // Exact capsule under the band for four frames, film 161 frames 231 to 234)
-            .frame(height: max(0, h * (open - 0.02) / 0.98), alignment: .top)
+            // (open, the rows' own height, animated with them: the measured height took a visit's 400 pt at once, so
+            // Regions and all under it jumped out of sight in one frame and back in one as it went, film 217)
+            .frame(height: open >= 0.999 ? nil : max(0, h * (open - 0.02) / 0.98), alignment: .top)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .clipShape(SideOpenRect())
             // (a shut block's rows are not rows: they still told EdgeRows where they lay, 600 pt of lived rows under
