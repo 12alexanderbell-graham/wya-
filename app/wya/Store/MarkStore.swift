@@ -272,7 +272,12 @@ final class MarkStore {
         guard let store else { return [] }
         let acc = account
         // (each stamp's day with it: the words set on its stamp, Design/StampArt.swift)
-        if let d = try? await store.passportDays(account: acc) { StampArt.days = d }
+        if var d = try? await store.passportDays(account: acc) {
+            // (a stamp lifting off its page keeps its day while it goes: unstamped as it left, it was drawn again with
+            // no day, so today's, and 09.12.26 turned to 10.12.26 on its way into the button, film 245)
+            if let f = Passport.shared.flying, d[f] == nil, let old = StampArt.days[f] { d[f] = old }
+            StampArt.days = d
+        }
         return (try? await store.passportOrder(account: acc)) ?? []
     }
 
