@@ -49,11 +49,11 @@ struct UndoDrop: View {
                     // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
                     .truncationMode(.middle)
                     .contentTransition(.identity)
-                    .frame(width: min(Self.width(words), L.capsule.width - 28 - 23))
+                    .frame(width: min(Self.width(words), Self.most(L) - 28 - 23))
             }
             .padding(.horizontal, 14)
             .frame(height: 36)
-            // as wide as its words + 28 pt (the icon's 23 pt too, once it is drawn), never wider than the tab capsule
+            // as wide as its words + 28 pt (the icon's 23 pt too), up to the screen less 24 pt a side
             .fixedSize()
             // its words at the standard sizes only: the pill is 36 pt high
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -98,6 +98,9 @@ struct UndoDrop: View {
     @State private var pending = false
     @State private var pendingNotice = false
     private func riseNotKept() { rise(notice: marks.canTryAgain ? "Not kept, try again" : "Not kept") }
+    /// the widest the pill may be: the screen less 24 pt a side (it was the tab capsule's ~275 pt, and a territory's
+    /// words, two names and the verb, were cut in the middle)
+    private static func most(_ L: Layout) -> CGFloat { L.W - 48 }
     /// the words' own width at the drop's text style (the pill is as wide as its words, up to the capsule)
     private static func width(_ s: String) -> CGFloat {
         let base = UIFont.preferredFont(forTextStyle: .subheadline)
@@ -110,7 +113,7 @@ struct UndoDrop: View {
         words = say ?? marks.lastWords ?? ""
         // (the water takes touches only inside its outline, and the drop stands 30 pt above it: every tap on it went
         // nowhere, filmed 10 Dec 02:31; the water's touch shape now holds the pill too, while it is up)
-        UndoDropSpot.shared.width = (notice ? 0 : 15 + 8) + min(Self.width(words), water.layout.capsule.width - 28 - 23) + 28
+        UndoDropSpot.shared.width = (notice ? 0 : 15 + 8) + min(Self.width(words), Self.most(water.layout) - 28 - 23) + 28
         UndoDropSpot.shared.up = true
         if !up {
             Feel.pour()

@@ -446,8 +446,10 @@ final class MarkStore {
 
     private func label(_ key: PlaceKey, _ name: String) -> String { name.isEmpty ? key.id.uppercased() : name }
     /// a place and the country that came or went with it, both in the undo drop's words:
+    /// the words name every country the write changed: a town's or thing's country, and a territory's (the Isle of Man
+    /// stamps the United Kingdom with it: the words named only the first, and an undo took back both)
     private func both(_ r: TravelStore.Result, _ key: PlaceKey, _ name: String) -> String {
-        guard key.kind != .country, let c = r.changed.keys.first(where: { $0.kind == .country && $0 != key }) else { return label(key, name) }
+        guard let c = r.changed.keys.first(where: { $0.kind == .country && $0 != key }) else { return label(key, name) }
         let country = Locale.current.localizedString(forRegionCode: c.id.uppercased()) ?? c.id.uppercased()
         return "\(label(key, name)) and \(country)"
     }
