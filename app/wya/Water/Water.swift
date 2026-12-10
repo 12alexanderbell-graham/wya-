@@ -205,7 +205,7 @@ final class Water {
         // Details' words rolling in, as a way down waits for them (`go`); World 9 was Details and Done in one frame
         // before the water moved, film 193
         let low = stop == .closed || stop == .quarter
-        let rolls = low && !VerifyState.shared.inWater
+        let rolls = low
         if rolls { DetailsState.shared.rollWords(out: true, still: true) }
         details = true
         detailsJob += 1
@@ -242,7 +242,7 @@ final class Water {
         // (both were swapped in one frame, Details and Done for World 9, film 191)
         let done = { [weak self] in
             guard let self, me == self.detailsJob else { return }
-            if rolled || VerifyState.shared.inWater { gone(); return }
+            if rolled { gone(); return }
             DetailsState.shared.rollWords(out: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                 guard me == self.detailsJob else { return }

@@ -100,6 +100,12 @@ struct VerifySheet: View {
     /// the rows shown: all six work (10 Dec; Camera, Ticket and Review were greyed before)
     static var ways: [(id: String, name: String)] { allWays }
 
+    /// THE WORDS ROLLING OUT AS THE WATER LANDS, BEFORE IT IS GIVEN BACK, and in as it rises from the caption, as
+    /// Details' and Map settings' (the same flag: one sheet in the water at a time). World 9 was the six capsules in one
+    /// frame and back, film 210
+    private var out: Bool { DetailsState.shared.rollingOut }
+    private func said(_ w: String) -> String { out ? Caption.blank(w, "\u{2002}") : w }
+
     var body: some View {
         let L = water.layout
         let top = max(form.top + 20, L.headBottom + 8)
@@ -116,21 +122,24 @@ struct VerifySheet: View {
                 // (no name while the passport's name capsule stands over it, as under the old card; nor while a town's
                 // or region's card stands over it, its name 12 pt above: Lyon twice, 10 Dec)
                 if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen) {
-                    Text(PlacePageState.curled(s.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                    Text(said(PlacePageState.curled(s.name))).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .contentTransition(.numericText(value: out ? 0 : 1))
                         .padding(.bottom, 12)
                         .accessibilityAddTraits(.isHeader)
                 }
                 if let p = s.proof, p.state != "notAccepted" {
                     // the stamp's state as the sheet's top line (4.5.4)
-                    Text(p.state == "verified" ? "Verified · \(Self.wayName(p.how))" : "Waiting to send · \(Self.wayName(p.how))")
+                    Text(said(p.state == "verified" ? "Verified · \(Self.wayName(p.how))" : "Waiting to send · \(Self.wayName(p.how))"))
                         .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .contentTransition(.numericText(value: out ? 0 : 1))
                         .frame(minHeight: 52, alignment: .leading)
                         .whole(cut)
                     // TAKE IT BACK (10 Dec: once sent, the ways were gone for good, a wrong proof could never be undone
                     // or another way tried): the proof taken back, the six ways again
                     if p.state != "verified" {
-                        Text("Take it back")
+                        Text(said("Take it back"))
                             .font(.body).foregroundStyle(Palette.ink)
+                            .contentTransition(.numericText(value: out ? 0 : 1))
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .contentShape(Rectangle())
                             .onTapGesture { takeBack() }
@@ -226,14 +235,14 @@ struct VerifySheet: View {
             // 6 pt gap, the pair centred (4.5's table: Part 12's small size, 20 pt); it comes and goes with the words
             HStack(spacing: 6) {
                 if Self.waiting.contains(word) { WorkingMark(size: 20) }
-                Text(word)
+                Text(said(word))
                 .font(.body)
                 .multilineTextAlignment(.center)
                 // (one line always, 10 Dec: two lines made one tile taller than its neighbour; the fixed words are
                 // short enough, a long place name after Taken in shrinks a little)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Palette.white : Palette.ink)
-                .contentTransition(.identity)
+                .contentTransition(.numericText(value: out ? 0 : 1))
                 // a new word swaps in place: when it changes with the consent line (Reading the photo to Photo as the
                 // line opens), the line's animation carried the text's width and the word slid 8 pt to centre (10 Dec film)
                 .transaction(value: s.hereWord) { $0.animation = nil }
@@ -246,7 +255,7 @@ struct VerifySheet: View {
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
-                .glassEffect(on ? .identity : Glass.see, in: .capsule)
+                .glassEffect(on || out ? .identity : Glass.see, in: .capsule)
                 .contentShape(Capsule())
                 .onTapGesture { tapWay(id) }
                 .accessibilityAddTraits(.isButton)
@@ -315,9 +324,10 @@ struct VerifySheet: View {
     /// Remove the stamp (red d94f3d, last): the water goes back first, then the stamp lifts (A4.18 as far as built:
     /// the card's own lift when this card made it, else the stamp just goes); the undo drop brings it back
     private var removeRow: some View {
-        Text("Remove the stamp")
+        Text(said("Remove the stamp"))
             .font(.body)
             .foregroundStyle(Palette.red)
+            .contentTransition(.numericText(value: out ? 0 : 1))
             // touched on its words (52 pt high, 12 pt past their end), not across the sheet: a tap in the empty space
             // right of them, 32 pt under Review, took the stamp away (10 Dec 10:04)
             .padding(.trailing, 12)
