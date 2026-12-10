@@ -51,6 +51,7 @@ final class DetailsState {
             } else { Feel.refuse(); return }
             self.name = name
             self.key = key
+            VerifyState.shared.leaveWater()
             Feel.tap()
             water.openDetails()
         }

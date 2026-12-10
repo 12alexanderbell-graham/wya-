@@ -266,7 +266,7 @@ struct SheetContent: View {
             // (its contents are there in one frame once the water has risen; no fade, no words rolling yet)
             if water.details && water.detailsWords {
                 // the same place in the water holds Verify (4.5) when that is what opened it
-                if VerifyState.shared.isOpen { VerifySheet(water: water, map: map, form: form).transition(.identity) }
+                if VerifyState.shared.inWater { VerifySheet(water: water, map: map, form: form).transition(.identity) }
                 else { DetailsSheet(water: water, form: form, map: map).transition(.identity) }
             }
             // THE STAMPED LIST (Part 4.6) under the caption, which stays; hidden while Details from a row is up

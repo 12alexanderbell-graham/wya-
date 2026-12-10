@@ -20,6 +20,11 @@ final class VerifyState {
     var consent: String?
 
     var isOpen: Bool { key != nil }
+    /// VERIFY IS WHAT THE WATER HOLDS: kept through a close, so its own rows go down with the water; the water stays in
+    /// its Details place until it lands, and with only `isOpen` to go by, that place drew Details' rows (Times, When,
+    /// How long) for those frames (filmed 10 Dec 05:33). Details opening takes it back.
+    private(set) var inWater = false
+    func leaveWater() { inWater = false }
     /// reading the place's proof (Details is refused meanwhile, as Verify is while Details reads)
     @ObservationIgnored private(set) var opening = false
 
@@ -34,6 +39,7 @@ final class VerifyState {
             self.name = name
             self.place = place
             self.key = key
+            inWater = true
             Feel.tap()
             water.openDetails()
         }
@@ -185,6 +191,18 @@ struct VerifySheet: View {
                 guard let key = s.key else { return }
                 Feel.tap()
                 let n = s.name, pl = s.place
+                // UNDER THE PASSPORT OPEN ON THIS COUNTRY: the same act as its Stamped pill, once the water is back
+                // down: the stamp lifts off its page into the button, the map emptying on that frame (it vanished from
+                // the page and the stamps after it slid over its slot, filmed 10 Dec 05:33)
+                let pp = Passport.shared
+                if key.kind == .country, pp.isOpen, pp.id == key.id {
+                    s.close(water: water)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        if pp.isOpen, pp.id == key.id { pp.lift() }
+                        else { Task { await MarkStore.shared.unstamp(key, name: n); Feel.lift() } }
+                    }
+                    return
+                }
                 s.close(water: water)
                 Task {
                     // after the water is back down (nothing moves into the card while it changes)
