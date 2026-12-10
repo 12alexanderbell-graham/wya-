@@ -53,6 +53,11 @@ struct PassportOverMap: View {
     /// Details | Verify? out from under the book (0 in it, 1 out)
     @State private var lower: CGFloat = 0
     @State private var proofWord = "Verify?"
+    /// what Details | Verify? shows, held while it goes back into the page: read from the country shown now, the pair
+    /// became Details alone, in the middle, on the frame its way in began, and Verify? was gone in that frame (the next
+    /// country touched with a stamped one open, filmed 10 Dec 08:28)
+    @State private var lowerBoth = false
+    @State private var lowerWord = "Verify?"
     @State private var nameFrame: CGRect = .zero
     @State private var shake: CGFloat = 0
     /// a country's controls out (1), or none (0: looked through from the tools, the book alone)
@@ -117,14 +122,26 @@ struct PassportOverMap: View {
             .onChange(of: pp.closing) { _, c in
                 if c { withAnimation(.smooth(duration: 0.18)) { controls = 0; lower = 0 } }
             }
-            .onAppear { controls = pp.opened ? 1 : 0; lower = stamped || wished ? 1 : 0; country = pp.browsing ? 0 : 1 }
+            .onAppear {
+                controls = pp.opened ? 1 : 0; lower = stamped || wished ? 1 : 0; country = pp.browsing ? 0 : 1
+                lowerBoth = stamped; lowerWord = proofWord
+            }
             // (looking through it, a country touched: its name and buttons come out of the page, as when it opened)
             .onChange(of: pp.browsing) { _, b in
                 withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { country = b ? 0 : 1 }
             }
             .onChange(of: stamped || wished) { _, v in
+                // (coming out it shows this country's; going in it keeps what it showed)
+                if v { lowerBoth = stamped; lowerWord = proofWord }
                 withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lower = v && !pp.closing ? 1 : 0 }
             }
+            // (out, it follows the country: a wish stamped turns Details into Details | Verify?, Details moving over and
+            // Verify? coming out of its glass; at once, Details leapt from the middle to the left on the contact frame and
+            // Verify? was simply there, filmed 10 Dec 08:33)
+            .onChange(of: stamped) { _, v in
+                if v || wished { withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lowerBoth = v } }
+            }
+            .onChange(of: proofWord) { _, w in if stamped { lowerWord = w } }
             .onChange(of: up) { _, v in
                 withAnimation(Motion.chrome) { lower = v ? 0 : (stamped || wished ? 1 : 0) }
             }
@@ -226,7 +243,7 @@ struct PassportOverMap: View {
     @ViewBuilder
     private func lowerPair(_ g: PassportGeometry, key: PlaceKey, stamped: Bool, wished: Bool) -> some View {
         let k = min(out, lower)
-        let both = stamped
+        let both = lowerBoth
         // (tucked in it is not drawn at all: glass takes no opacity, and an empty capsule stood under the book with
         // Reduce Motion, where nothing tucks it into the page; 10 Dec 00:29)
         if k > 0.01 {
@@ -236,7 +253,7 @@ struct PassportOverMap: View {
                 details.open(key, name: pp.name, water: water)
             }
             if both {
-                capsule(proofWord, w: g.half, tint: nil, ink: Palette.ink, out: k) {
+                capsule(lowerWord, w: g.half, tint: nil, ink: Palette.ink, out: k) {
                     guard let i = pp.place else { return }
                     verify.open(key, name: pp.name, place: i, water: water)
                 }
