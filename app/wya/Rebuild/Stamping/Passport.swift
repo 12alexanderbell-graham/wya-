@@ -837,7 +837,7 @@ final class Passport {
 
     /// A WISHED PLACE SHOWS WHERE ITS STAMP WILL GO for as long as it is the one open (10 Dec 12:10: it showed only for
     /// 2.4 s after Wishlist was pressed, and a wish opened again later was an empty slot, nothing of the wish on the
-    /// page: 01-PREP's job 2, "I want to go here", is answered by where its stamp would go). Comes in once its page lies
+    /// page: 01-PREP's job 2, wanting to go there, is answered by where its stamp would go). Comes in once its page lies
     /// still; goes when the wish is taken back, the place is stamped, or another place is touched.
     private func showWish(after d: Double) {
         guard place != nil, !id.isEmpty else { return }
