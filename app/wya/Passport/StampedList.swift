@@ -490,6 +490,9 @@ struct StampedList: View {
             return
         }
         Self.backFromDetails = true
+        // its Provinces read now, as the passport's card reads them: read only as Details opened, they came 0.6 s
+        // after its rows, in one frame, over the Places heading (film 241)
+        DetailsRegions.prefetch(r.placeID.lowercased())
         withAnimation(Motion.quick) { listDrop = listHeight + 8 }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.each) {
             DetailsState.shared.open(.country(r.placeID), name: r.name, water: water)

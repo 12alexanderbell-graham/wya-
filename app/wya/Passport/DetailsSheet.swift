@@ -303,7 +303,9 @@ struct DetailsSheet: View {
                             shutter(!blockClosed && !livedShown) { visitsBlock }
                             if !aThing { shutter(!blockClosed && livedShown) { livedBlock } }
                         }
-                        if !aThing, !regionUnits.isEmpty { regionsBlock }
+                        // (a drawer: read late, the Provinces open down from the rows above, the rows under them
+                        // moving with its edge; they stood whole in one frame over Places, film 241)
+                        drawer(!aThing && !regionUnits.isEmpty) { regionsBlock }
                         if !aThing { placesBlock }
                         // ONE NOTES FIELD (10 Dec): what you did, anything else and links are all notes; the three already
                         // written were joined into this one as Details opened
@@ -444,6 +446,12 @@ struct DetailsSheet: View {
                 withTransaction(t) { sheetGone = false; rise = water.layout.capsule.minY - 24 - max(form.top + 20, water.layout.headBottom + 8) }
                 DispatchQueue.main.async { withAnimation(Motion.quick) { rise = 0 } }
             }
+        }
+        // BACK TO THE LIST, the way they came: the rows go down through the bottom edge as their words roll out
+        // (film 241: the words rolled out where they stood and the empty glass faded away with the water's room)
+        .onChange(of: s.rollingOut) { _, v in
+            guard v, StampedList.backFromDetails, water.stampedList, !Motion.reduce else { return }
+            withAnimation(.smooth(duration: 0.26)) { rise = water.layout.capsule.minY - 24 - max(form.top + 20, water.layout.headBottom + 8) }
         }
         .onChange(of: 1 + (s.d.trips?.count ?? 0), initial: true) { _, n in tripIDs = Self.synced(tripIDs, n) }
         .task(id: s.key) { await loadRegions() }
@@ -1115,7 +1123,7 @@ struct DetailsSheet: View {
         let e = await DetailsRegions.read(cc)
         // (another place opened while this one was read: its own read decides)
         guard !Task.isCancelled, s.key == k, let e else { return }
-        applyRegions(e, cc)
+        withAnimation(Motion.reduce ? nil : Motion.quick) { applyRegions(e, cc) }
     }
     /// what was read, kept read (one region is the country itself: nothing to choose)
     private func applyRegions(_ e: DetailsRegions.Entry, _ cc: String) {
