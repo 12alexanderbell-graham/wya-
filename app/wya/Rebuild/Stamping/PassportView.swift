@@ -162,8 +162,12 @@ struct PassportOverMap: View {
                     if now[0], !Motion.reduce {
                         withTransaction(Transaction(animation: nil)) { split = 0; lowerBoth = true }
                         withAnimation(.smooth(duration: 0.36)) { split = 1 }
+                    } else if Motion.reduce {
+                        // (Reduce Motion: the one goes and the two come, each fading with its glass; laid out again,
+                        // Details slid from the middle to the left, film 263)
+                        withAnimation(Motion.tight) { lowerBoth = now[0]; drop &+= 1 }
                     } else {
-                        withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lowerBoth = now[0] }
+                        withAnimation(.smooth(duration: 0.36)) { lowerBoth = now[0] }
                     }
                 }
             }
@@ -288,6 +292,9 @@ struct PassportOverMap: View {
         let k = min(out, lower)
         let both = lowerBoth
         let apart = (1 - split) * (g.half + 12) / 2
+        // (REDUCE MOTION: made and taken away, its glass materialising as the system's own; faded in place, the glass
+        // stood there whole in one frame and its words faded in after it, glass in a group taking no fade, film 262)
+        if !Motion.reduce || k > 0.01 {
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
             capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved) {
@@ -311,6 +318,7 @@ struct PassportOverMap: View {
         // one frame and never travelled, the glass's own blur covering it, film 184-185)
         .modifier(DropOut(k: k, x: g.mid.x, y: g.lowerY, from: g.bookRect.maxY - 22, reduce: Motion.reduce))
         .allowsHitTesting(k > 0.99)
+        }
     }
 
     private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
@@ -331,7 +339,7 @@ struct PassportOverMap: View {
                 .glassEffect(filled ? .identity : (tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
                 // (no glass appearing effect of its own: Details | Verify? are made as they drop out of the book, and
                 // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
-                .glassEffectTransition(.identity)
+                .glassEffectTransition(Motion.reduce ? .materialize : .identity)
         }
         .buttonStyle(.plain)
     }
