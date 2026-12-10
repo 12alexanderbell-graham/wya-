@@ -589,9 +589,14 @@ final class Passport {
         withAnimation(.smooth(duration: 0.07)) { give = 1 } completion: { [weak self] in
             withAnimation(.smooth(duration: 0.22)) { self?.give = 0 }
         }
+        // THE MAP FILLS ON THIS FRAME (the page and the map are one act, 01-STAMPING-PREP idea 2): it waited for the
+        // store's write and filled 0.3 s after the stamp met the paper (filmed 10 Dec 02:20). The write confirms it;
+        // refused, the map is put back as the store has it
+        showOnMap(g, stamped: true)
         let id = key.id
         Task {
             await MarkStore.shared.stamp(key, name: name)
+            if !MarkStore.shared.state(key).stamped { putMapBack(g) }
             let now = await MarkStore.shared.passportOrder()
             setOrder(now)
             landed.removeAll { g.contains($0) }
@@ -613,7 +618,12 @@ final class Passport {
         travel = 1
         height = 0
         Feel.lift()
-        Task { await MarkStore.shared.unstamp(key, name: name) }
+        // (the map empties on the frame it leaves the paper, not when the write is back; refused, it is put back)
+        showOnMap([id], stamped: false)
+        Task {
+            await MarkStore.shared.unstamp(key, name: name)
+            if MarkStore.shared.state(key).stamped { putMapBack([id]) }
+        }
         // (Reduce Motion: off the page at once, no flight back into the button)
         if Motion.reduce {
             if order.contains(id) { held.insert(id) }
@@ -637,6 +647,31 @@ final class Passport {
                 }
             }
         }
+    }
+
+    /// the map's colour for these countries now, ahead of the store's write (which then finds them already so)
+    private func showOnMap(_ ids: [String], stamped on: Bool) {
+        guard let map, let w = map.world else { return }
+        var s = map.stamped, wi = map.wished
+        for x in ids {
+            guard let i = w.placeIndex[x] else { continue }
+            if on { s.insert(i); wi.remove(i) } else { s.remove(i) }
+        }
+        if s != map.stamped { map.stamped = s }
+        if wi != map.wished { map.wished = wi }
+    }
+    /// a write refused: the map shows what the store holds for them
+    private func putMapBack(_ ids: [String]) {
+        guard let map, let w = map.world else { return }
+        var s = map.stamped, wi = map.wished
+        for x in ids {
+            guard let i = w.placeIndex[x] else { continue }
+            let st = MarkStore.shared.state(.country(x))
+            if st.stamped { s.insert(i) } else { s.remove(i) }
+            if st.wished && !st.stamped { wi.insert(i) } else { wi.remove(i) }
+        }
+        if s != map.stamped { map.stamped = s }
+        if wi != map.wished { map.wished = wi }
     }
 
     /// a stamp still moving when something else wants the passport: it is where it was going now, its write made
