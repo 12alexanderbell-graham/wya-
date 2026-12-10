@@ -132,9 +132,25 @@ struct VerifySheet: View {
                 } else {
                     // (10 Dec: six bare words read as a label list, not six things to press; now clear glass capsules,
                     // two by two, as Details' choices: the chosen one black. Its consent line over them, whole width)
-                    if let c = s.consent, let w = Self.ways.first(where: { $0.id == c }) { wayRow(w.id, w.name).padding(.bottom, 4) }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(Self.ways, id: \.id) { w in wayRow(w.id, w.name, tile: true) }
+                    // (10 Dec 09:38, filmed: the line was drawn over Location for a frame, then the lazy grid jumped
+                    // 20 pt in one; now its room opens from the top as a drawer and a plain grid slides with it)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let c = s.consent, let w = Self.ways.first(where: { $0.id == c }) {
+                            wayRow(w.id, w.name).padding(.bottom, 4)
+                                .transition(.asymmetric(insertion: .identity,
+                                                        removal: .modifier(active: DrawerSlide(y: -16), identity: DrawerSlide(y: 0))))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .clipShape(SideOpenRect())
+                    Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                        ForEach(0 ..< (Self.ways.count + 1) / 2, id: \.self) { r in
+                            GridRow {
+                                ForEach(Self.ways[(r * 2) ..< min(r * 2 + 2, Self.ways.count)], id: \.id) { w in
+                                    wayRow(w.id, w.name, tile: true)
+                                }
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 }
@@ -412,10 +428,23 @@ struct VerifySheet: View {
             await sayHistory("Not in your history")
         }
     }
+    /// this place among the visits your uploaded history made (kept ones and finds still waiting for their review)
+    private func uploadedHistory() -> Bool {
+        guard let key = s.key else { return false }
+        return MarkStore.shared.calendar.spans.contains { $0.key == key && $0.source == MarkSource.history.rawValue }
+    }
     private func tapWay(_ id: String) {
                     s.consent = nil
                     if id == "here" { here() } else if id == "library" { Feel.tap(); photoItem = nil; photoPicking = true }
-                    else if id == "history" { Feel.tap(); historyPicking = true }
+                    else if id == "history" {
+                        // (10 Dec, the spec: a history already uploaded is searched at once; a place your Upload
+                        // already found in your history is in it; the file is asked for only when it is not)
+                        if uploadedHistory() {
+                            s.consent = "history"
+                            Feel.land(speed: 0)
+                            Task { await sayHistory("In your history") }
+                        } else { Feel.tap(); historyPicking = true }
+                    }
                     else if id == "camera" {
                         if CameraPicker.available { Feel.tap(); cameraOpen = true }
                         else { Feel.refuse(); Task { await sayCamera("No camera on this device") } }
