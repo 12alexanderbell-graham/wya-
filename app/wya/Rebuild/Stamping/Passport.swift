@@ -86,7 +86,14 @@ final class Passport {
         Task { await reread() }
     }
     private func reread() async {
+        let before = StampArt.days
         let now = await MarkStore.shared.passportOrder()
+        // a stamp whose day changed (a visit's day picked in Details, 10 Dec 05:58: Turkey's stamp kept the day it was
+        // stamped until the page was drawn again) is inked again with its new day, the old fading as the new comes
+        let redated = order.filter { before[$0] != nil && StampArt.days[$0] != nil && before[$0] != StampArt.days[$0] }
+        if read, !redated.isEmpty {
+            withAnimation(Motion.reduce ? nil : .easeInOut(duration: 0.4)) { for id in redated { inked[id, default: 0] &+= 1 } }
+        }
         // (a stamp landing or lifting keeps its own order until it is done: the slot it is going to stays its slot)
         guard flying == nil else { pendingOrder = now; return }
         let first = !read
@@ -113,6 +120,8 @@ final class Passport {
             DispatchQueue.main.asyncAfter(deadline: .now() + beat) { Feel.tap() }
         }
     }
+    /// how many times each stamp has been inked again with a new day (its picture is drawn anew each time)
+    private(set) var inked: [String: Int] = [:]
     @ObservationIgnored private var pendingOrder: [String]?
     @ObservationIgnored private var read = false
 

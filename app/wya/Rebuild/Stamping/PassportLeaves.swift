@@ -111,8 +111,18 @@ struct PassportLeaves: View {
                 if id != pp.flying, !pp.held.contains(id), let ui = StampArt.image(id) {
                     let at = Self.placement(id, slot: k, size: size, image: ui.size)
                     let still = pp.turnTo == nil && pp.flying == nil
-                    Image(uiImage: ui)
-                        .resizable()
+                    // (inked again with a new day: the picture alone dissolves into the new one, its hold and tap stay.
+                    // The two are added in one layer, old x (1 - t) + new x t, so the lines both share keep their ink
+                    // all the way: a plain cross-fade thinned them 10% halfway, the new over the old darkened them
+                    // 11% and showed both days printed over each other, 10 Dec 06:05)
+                    ZStack {
+                        Image(uiImage: ui)
+                            .resizable()
+                            .blendMode(.plusLighter)
+                            .id(pp.inked[id] ?? 0)
+                            .transition(.opacity)
+                    }
+                    .compositingGroup()
                         .frame(width: at.size.width, height: at.size.height)
                         .rotationEffect(.degrees(at.turn))
                         // (named for VoiceOver: a stamp was read as "image", 9 Dec)
