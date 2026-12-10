@@ -64,6 +64,8 @@ struct PassportOverMap: View {
     /// country touched with a stamped one open, filmed 10 Dec 08:28)
     @State private var lowerBoth = false
     @State private var lowerWord = "Verify?"
+    /// a wish stamped with the pair out: Verify? parting from Details' glass (0 one glass in the middle, 1 apart)
+    @State private var split: CGFloat = 1
     @State private var nameFrame: CGRect = .zero
     /// the name's glass as laid out (44 on one line, taller on two), unscaled
     @State private var nameHeight: CGFloat = 44
@@ -139,16 +141,29 @@ struct PassportOverMap: View {
             .onChange(of: pp.browsing) { _, b in
                 withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { country = b ? 0 : 1 }
             }
-            .onChange(of: stamped || wished) { _, v in
+            .onChange(of: [stamped, wished]) { was, now in
+                let wasOut = was[0] || was[1], isOut = now[0] || now[1]
                 // (coming out it shows this country's; going in it keeps what it showed)
-                if v { lowerBoth = stamped; lowerWord = proofWord }
-                withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lower = v && !pp.closing ? 1 : 0 }
-            }
-            // (out, it follows the country: a wish stamped turns Details into Details | Verify?, Details moving over and
-            // Verify? coming out of its glass; at once, Details leapt from the middle to the left on the contact frame and
-            // Verify? was simply there, filmed 10 Dec 08:33)
-            .onChange(of: stamped) { _, v in
-                if v || wished { withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lowerBoth = v } }
+                if isOut, !wasOut { lowerBoth = stamped; lowerWord = proofWord }
+                if isOut != wasOut {
+                    withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lower = isOut && !pp.closing ? 1 : 0 }
+                }
+                // (out, it follows the country: a wish stamped turns Details into Details | Verify?, Details moving over
+                // and Verify? coming out of its glass; at once, Details leapt from the middle to the left on the contact
+                // frame and Verify? was simply there, filmed 10 Dec 08:33. Only when the pair was already out: coming
+                // out of the page after a stamp, Verify? was put in beside a Details still sliding from the middle, the
+                // two words over each other on the page's edge before any glass, film 247)
+                // (Verify? is made inside Details' glass, the two one glass in the middle, and they part: put in on its own
+                // it stood there whole in one frame and only then slid, film 248; the glass's own appearing effect, which
+                // grew it out of Details, is off for the pair since 851b2ed)
+                else if isOut, lowerBoth != now[0] {
+                    if now[0], !Motion.reduce {
+                        withTransaction(Transaction(animation: nil)) { split = 0; lowerBoth = true }
+                        withAnimation(.smooth(duration: 0.36)) { split = 1 }
+                    } else {
+                        withAnimation(Motion.reduce ? Motion.tight : .smooth(duration: 0.36)) { lowerBoth = now[0] }
+                    }
+                }
             }
             .onChange(of: proofWord) { _, w in if stamped { lowerWord = w } }
             .onChange(of: up) { _, v in
@@ -270,17 +285,20 @@ struct PassportOverMap: View {
     private func lowerPair(_ g: PassportGeometry, key: PlaceKey, stamped: Bool, wished: Bool) -> some View {
         let k = min(out, lower)
         let both = lowerBoth
+        let apart = (1 - split) * (g.half + 12) / 2
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
             capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved) {
                 guard !pp.closing else { return }
                 details.open(key, name: pp.name, water: water)
             }
+            .offset(x: both ? apart : 0)
             if both {
-                capsule(lowerWord, w: g.half, tint: nil, ink: Palette.ink, out: k) {
+                capsule(lowerWord, w: g.half, tint: nil, ink: Palette.ink, out: min(k, split)) {
                     guard let i = pp.place else { return }
                     verify.open(key, name: pp.name, place: i, water: water)
                 }
+                .offset(x: -apart)
             }
         }
         .fixedSize()
