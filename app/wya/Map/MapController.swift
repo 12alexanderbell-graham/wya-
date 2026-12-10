@@ -308,7 +308,8 @@ final class MapController {
     /// or lime field; past `closeIn` Apple's map takes over, ours coming back below `closeOut`. Decided only when the
     /// camera rests, ours or Apple's, so a pinch never changes map under the fingers
     private(set) var closeUp = false
-    static let closeIn: Double = 7, closeOut: Double = 5
+    // Apple's map comes only deep in, about 14 times the world view, and goes again below 7
+    static let closeIn: Double = 9, closeOut: Double = 7
     /// RELIEF STAYS CLOSE UP: the country under the middle of the screen, found as the camera rests from `fineFrom` in,
     /// so its finer relief (ReliefDetail, eight times the world picture) is on the phone before the zoom gets close
     @ObservationIgnored private(set) var underCentre: Int?
@@ -329,7 +330,7 @@ final class MapController {
         finePending = false
         if changed, flight == nil, !touching { checkCloseUp() }
     }
-    static let fineMax: Double = 2.5
+    static let fineMax: Double = 3.2
     /// the countries that fill most of the screen as the camera rests (their pieces' boxes over the view, biggest
     /// first, at most `fineSlots`): the renderer lays in their finer relief too, so the land round the middle country is
     /// never flat beside it
@@ -376,7 +377,9 @@ final class MapController {
         guard afterFlight == nil, !CardState.shared.shown, !finePending else { return }
         // (the Countries map only: Places close up keeps Apple's map from the usual zoom, its city names under the
         // famous cities' marks; ours there named none of them between 7 and its own towns at 17.6)
-        let f = placesMode ? 1 : min(max(fineHere, 1), Self.fineMax)
+        // (never before 2.5: where a country's finer relief isn't in yet, Apple's came up at 5 times the world view over
+        // Ukraine, 10 Dec; ours without it is softer there but whole, its borders and your colours sharp)
+        let f = placesMode ? 1 : min(max(fineHere, 2.5), Self.fineMax)
         let want = closeUp ? k > Self.closeOut * f : k >= Self.closeIn * f
         #if DEBUG
         NSLog("wya closeup k %.1f -> %d", k, want ? 1 : 0)
@@ -1571,7 +1574,8 @@ final class MapController {
         if placesMode { needsFrame = true }
         guard continentFrame != nil, let was = followMid, flight == nil else { return }
         let r = layout.room(sheetTop: max(top, layout.top(.half)))
-        let mid = (Double(r.lowerBound) + 14 + Double(r.upperBound) - 2) / 2
+        // (the room's own middle, as the continent is framed in it: 16 in from the head and from the water alike)
+        let mid = (Double(r.lowerBound) + Double(r.upperBound)) / 2
         guard abs(mid - was) > 0.01 else { return }
         followMid = mid
         let y = c.y - (mid - was) / k
@@ -1749,10 +1753,11 @@ final class MapController {
         }
         let W = Double(view.width)
         // the room at 50%, with the continent's own margins inside it
-        let room = layout.room(sheetTop: layout.top(.half))
-        let top = Double(room.lowerBound) + 14, bottom = Double(room.upperBound) - 2
+        // the continent fits whole in the room the water leaves now: 20 pt in from each side, 16 under the head, 16 over the water
+        let room = layout.room(sheetTop: max(sheetTop > 0 ? sheetTop : layout.top(.quarter), layout.top(.half)))
+        let top = Double(room.lowerBound) + 16, bottom = Double(room.upperBound) - 16
         let roomH = max(80, bottom - top)
-        let s = max(W / (f.z - f.x), roomH / (f.w - f.y))
+        let s = min((W - 40) / (f.z - f.x), roomH / (f.w - f.y))
         var mid = SIMD2((f.x + f.z) / 2, (f.y + f.w) / 2)
         // Oceania's frame runs east over the Pacific's islands, so its middle sat east of Australia and half of
         // Australia went off the left edge: across, its middle is its biggest land's, Australia's
@@ -1767,10 +1772,10 @@ final class MapController {
         }
         // in the middle of the room, always: zoomed in as far as it takes for the continent's middle to sit in the
         // room's middle with the screen still inside the world, so nothing past the world's edge is ever shown
-        let H = Double(view.height), roomMid = (top + bottom) / 2
-        let kTop = roomMid / max(1, mid.y - Self.north)
-        let kBottom = (H - roomMid) / max(1, self.bottom - mid.y)
-        let nk = min(kMax, max(worldKMin, W / min(W / s, 1000), kTop, kBottom))
+        // (no longer zoomed in until the screen stays inside the world: past its edge the sea goes on, flat, and the
+        // continent is what is framed)
+        let roomMid = (top + bottom) / 2
+        let nk = min(kMax, max(W / min(W / s, 1000), s))
         let centre = mid + SIMD2(0, (Double(view.height) / 2 - (top + bottom) / 2) / nk)
         #if DEBUG
         NSLog("wya continent %@ frame %.1f %.1f %.1f %.1f k %.3f -> %.3f view %.0fx%.0f room %.0f-%.0f", k, f.x, f.y, f.z, f.w, self.k, nk, view.width, view.height, top, bottom)
@@ -1781,13 +1786,10 @@ final class MapController {
             // framed for the room at 50%: from here the camera follows the room's middle as the sheet moves (A1.16)
             // (the flight goes straight to where the sheet stands now: flown to the 50% framing with the water at 25%,
             // the continent landed high and then jumped down into the room's middle once the flight was over)
-            let now = self.layout.room(sheetTop: max(self.sheetTop > 0 ? self.sheetTop : self.layout.top(.half), self.layout.top(.half)))
-            let midNow = (Double(now.lowerBound) + 14 + Double(now.upperBound) - 2) / 2
-            // (as the sheet's own move does it: from the 50% framing held to the world, then down by the room's
-            // difference, which may take the view past the world's edge into the flat blue)
+            // (framed for the room as it is now: the landing is the centre itself, past the world's edge if need be)
             self.continentY = nil
-            let landing = SIMD2(centre.x, self.clamped(centre, nk).y - (midNow - roomMid) / nk)
-            self.followMid = midNow
+            let landing = centre
+            self.followMid = roomMid
             self.continentY = landing.y
             self.updateHome()
             self.fly(to: self.clamped(landing, nk), k: nk, dur: Self.flight) { [weak self] in

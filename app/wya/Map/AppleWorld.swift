@@ -179,6 +179,8 @@ struct AppleWorldView: UIViewRepresentable {
         v.layoutMargins = margins
         let start = Self.rect(from: map, margins: margins)
         v.setVisibleMapRect(start, animated: false)
+        // (its night look set before its first picture: changed after, it drew again from blank grey)
+        Self.night(v)
         // (again once it has its size: set while it had none, Apple kept the spans and fitted them to the screen it
         // got, a step further out)
         if map.ready {
@@ -243,7 +245,28 @@ struct AppleWorldView: UIViewRepresentable {
         return v
     }
 
+    /// NIGHT ON APPLE'S MAP TOO (10 Dec): ours darkens where the sun is down, so Apple's, taking over close up, is its
+    /// own dark look where the middle of the screen is past dusk (the sun 4° under the horizon), never a daylit map
+    /// over a night one
+    static func night(_ v: MKMapView) {
+        var dark = false
+        if UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true {
+            let s = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
+            let r = Double.pi / 180, c = v.centerCoordinate
+            // (the sun's point comes in radians)
+            let h = sin(c.latitude * r) * sin(s.lat) + cos(c.latitude * r) * cos(s.lat) * cos(c.longitude * r - s.lon)
+            dark = h < sin(-4 * r)
+        }
+        let style: UIUserInterfaceStyle = dark ? .dark : .light
+        if v.overrideUserInterfaceStyle != style { v.overrideUserInterfaceStyle = style }
+        // (Apple's night is navy; ours goes to grey, toward black: its colour mostly taken out, under your own fills)
+        let on = v.overlays.contains { $0 === PinsDeepen.night }
+        if dark, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
+        if !dark, on { v.removeOverlay(PinsDeepen.night) }
+    }
+
     func updateUIView(_ v: MKMapView, context: Context) {
+        Self.night(v)
         let c = context.coordinator
         // (made before our map's camera was there, at a launch: it takes our map's view once it is)
         if !c.placed, map.ready {
@@ -312,6 +335,7 @@ struct AppleWorldView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ v: MKMapView, coordinator: Coordinator) {
+        coordinator.leave(v)
         // (only this view's own: a view taken down after its replacement was made leaves the new one's alone)
         if coordinator.map.appleOwner == ObjectIdentifier(coordinator) {
             coordinator.map.onFrame = nil
@@ -388,6 +412,67 @@ struct AppleWorldView: UIViewRepresentable {
             if let i { PinsMapState.shared.show(place: i, world: map.world) }
         }
         /// our camera kept where Apple's is
+        /// APPLE'S MAP ARRIVES IN OUR SHAPES (10 Dec): ours is Equal Earth, Apple's Mercator, so at Paris its land stood
+        /// a quarter taller than ours the frame it came, a jump. It comes warped to our shapes (the two projections'
+        /// slopes at the middle of the screen, matched), fades in over ours, then eases into its own
+        private var arriving = false
+        func arrive(_ v: MKMapView) {
+            arriving = true
+            v.transform = warp(v)
+            UIView.animateKeyframes(withDuration: 0.6, delay: 0, options: [.calculationModeCubic, .allowUserInteraction]) {
+                UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.35) { v.alpha = 1 }
+                UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.8) { v.transform = .identity }
+            } completion: { _ in v.transform = .identity }
+        }
+        /// AND LEAVES INTO THEM: its last picture is kept over ours, eased into our shapes and faded away
+        func leave(_ v: MKMapView) {
+            guard v.alpha > 0.99, v.bounds.width > 0, let w = v.window,
+                  let ours = Self.find(MapMTKView.self, in: w), let shot = v.snapshotView(afterScreenUpdates: false) else { return }
+            let t = warp(v)
+            shot.frame = v.convert(v.bounds, to: ours)
+            shot.isUserInteractionEnabled = false
+            ours.addSubview(shot)
+            UIView.animateKeyframes(withDuration: 0.55, delay: 0, options: [.calculationModeCubic]) {
+                UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.8) { shot.transform = t }
+                UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) { shot.alpha = 0 }
+            } completion: { _ in shot.removeFromSuperview() }
+        }
+        static func find<T: UIView>(_ type: T.Type, in v: UIView) -> T? {
+            if let t = v as? T { return t }
+            for s in v.subviews { if let t = find(type, in: s) { return t } }
+            return nil
+        }
+        /// Apple's screen to ours about the middle of the screen: [ours east, ours north] · [Apple's east, Apple's north]⁻¹
+        func warp(_ v: MKMapView) -> CGAffineTransform {
+            let mid = CGPoint(x: v.bounds.midX, y: v.bounds.midY)
+            let g0 = v.convert(mid, toCoordinateFrom: v)
+            let d = max(1e-4, v.region.span.latitudeDelta * 0.05)
+            let o0 = EqualEarth.project(lon: g0.longitude, lat: g0.latitude)
+            let k = map.k
+            func ours(_ lon: Double, _ lat: Double) -> SIMD2<Double> {
+                let q = EqualEarth.project(lon: lon, lat: lat)
+                return SIMD2(Double(q.x - o0.x), Double(q.y - o0.y)) * k
+            }
+            func theirs(_ lon: Double, _ lat: Double) -> SIMD2<Double> {
+                let p = v.convert(CLLocationCoordinate2D(latitude: lat, longitude: lon), toPointTo: v)
+                return SIMD2(Double(p.x - mid.x), Double(p.y - mid.y))
+            }
+            let oE = ours(g0.longitude + d, g0.latitude), oN = ours(g0.longitude, g0.latitude + d)
+            let aE = theirs(g0.longitude + d, g0.latitude), aN = theirs(g0.longitude, g0.latitude + d)
+            // M takes Apple's screen to ours: [oE oN] · [aE aN]⁻¹
+            let det = aE.x * aN.y - aN.x * aE.y
+            var t = CGAffineTransform.identity
+            if abs(det) > 1e-9 {
+                let i11 = aN.y / det, i12 = -aN.x / det, i21 = -aE.y / det, i22 = aE.x / det
+                let m11 = oE.x * i11 + oN.x * i21, m12 = oE.x * i12 + oN.x * i22
+                let m21 = oE.y * i11 + oN.y * i21, m22 = oE.y * i12 + oN.y * i22
+                // (only a believable warp: a far one, at a pole or past the date line, just fades)
+                if [m11, m12, m21, m22].allSatisfy({ $0.isFinite }), abs(m11 - 1) < 0.6, abs(m22 - 1) < 0.6, abs(m12) < 0.6, abs(m21) < 0.6 {
+                    t = CGAffineTransform(a: m11, b: m21, c: m12, d: m22, tx: 0, ty: 0)
+                }
+            }
+            return t
+        }
         func follow(_ v: MKMapView) {
             guard v.bounds.width > 0 else { return }
             let mid = CGPoint(x: v.bounds.midX, y: v.bounds.midY)
@@ -647,14 +732,20 @@ struct AppleWorldView: UIViewRepresentable {
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
         func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v) }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
-            if fullyRendered, v.alpha < 1 { v.alpha = 1 }
+            if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
             if fullyRendered { map.appleDrawn = true }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
+            if o === PinsDeepen.night {
+                let r = MKPolygonRenderer(polygon: PinsDeepen.night)
+                r.fillColor = UIColor(white: 0.5, alpha: 0.7)
+                r.blendMode = .saturation
+                return r
+            }
             if o === PinsDeepen.world {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.world)
                 r.fillColor = UIColor(white: PinsDeepen.white, alpha: 1)

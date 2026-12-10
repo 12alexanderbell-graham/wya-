@@ -566,6 +566,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     /// come up towards Tasmania. Each ring is laid out as one y per slice of the map's width (plus how much of the slice
     /// it covers, so it ends softly at the world's edge).
     static let auroraBins = 200
+    static let lightsOn = false
     private lazy var auroraTable: [SIMD2<Float>] = Self.oval(poleLat: 80.7, poleLon: -72.7) + Self.oval(poleLat: -80.7, poleLon: 107.3)
     private static func oval(poleLat: Double, poleLon: Double, radius: Double = 23) -> [SIMD2<Float>] {
         let n = auroraBins
@@ -930,9 +931,13 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         let t = min(max((zin - 1.4) / 1.0, 0), 1), fade = t * t * (3 - 2 * t)
         var au = AuroraU(yNorth: worldNorth + (pinNorth - worldNorth) * flat, ySouth: worldSouth + (pinSouth - worldSouth) * flat,
                          bottom: Float(controller.bottom), strength: 1 - flat * fade, pin: flat, away: menu)
-        enc.setRenderPipelineState(auroraPipe)
-        enc.setFragmentBytes(&au, length: MemoryLayout<AuroraU>.stride, index: 2)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // THE LIGHTS ARE OFF (10 Dec): drawn in the stamp's lime and the wish's blue they read as smears of your own colours
+        // over the sea, and on a continent as a glitch at the screen's edges; one colour, one meaning
+        if Self.lightsOn {
+            enc.setRenderPipelineState(auroraPipe)
+            enc.setFragmentBytes(&au, length: MemoryLayout<AuroraU>.stride, index: 2)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
         func tileFans(_ t: DetailTile, start: Int, count: Int) {
             guard count > 0 else { return }
             enc.setRenderPipelineState(fanPipe)

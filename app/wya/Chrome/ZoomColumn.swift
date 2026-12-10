@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// THE ZOOM COLUMN: plus, minus, reset, lock, full screen; five black glyphs with no glass, 16 from the edge on the
+/// THE ZOOM COLUMN: plus, minus, reset, lock, full screen; five black glyphs on one glass capsule, 16 from the edge on the
 /// plus's own line. It stays centred in the open map between the head and the water, and rides the water's own spring
 /// as the sheet moves.
 struct ZoomColumn: View {
@@ -32,6 +32,19 @@ struct ZoomColumn: View {
             let y = top + 22 + 44 * CGFloat(i)
             return 60 * (1 - Flow.clamp01((f.top - y - 10) / 50))
         }
+        // ON GLASS (10 Dec): each mark on the head's own glass circle, the five in one container so at rest they run
+        // together into one capsule, the way the search and the menu sit on glass; a mark the sheet takes slides off as
+        // its own drop. Black on bare map went under on the night and on Apple's dark map
+        // (one capsule behind the marks still in place, its bottom rising as the sheet takes them: circles alone ran
+        // together as beads with waists between them)
+        let still = (0 ..< 5).reduce(CGFloat(0)) { $0 + 1 - Flow.clamp01(slide($1) / 44) }
+        GlassEffectContainer(spacing: 10) {
+        ZStack(alignment: .top) {
+        Color.clear
+            .frame(width: 44, height: max(0, 44 * still))
+            .glassEffect(PageGlass.head, in: .capsule)
+            .opacity(still > 0.05 ? 1 : 0)
+            .allowsHitTesting(false)
         VStack(spacing: 0) {
             // at a limit a button dims to the one low-opacity black (50%) and can't be pressed
             // (gone for VoiceOver once off the edge: past the card it still read the five buttons, 9 Dec. On the cell
@@ -89,7 +102,9 @@ struct ZoomColumn: View {
                 .offset(x: slide(4))
                 .allowsHitTesting(slide(4) < 30)
         }
-        .frame(width: 44)
+        }
+        }
+        .frame(width: 44, height: 220, alignment: .top)
         .position(x: W - L.side - 22, y: top + 110)
     }
 
@@ -136,6 +151,7 @@ struct ZoomColumn: View {
                    }) {
             LimitIcon(key: key, ink: ink, dim: dim)
                 .frame(width: 44, height: 44)
+                .glassEffect(PageGlass.head, in: .circle)
                 .contentShape(Rectangle())
         }
         .accessibilityElement()
@@ -155,6 +171,7 @@ struct ZoomColumn: View {
         } label: {
             LimitIcon(key: key, on: on, ink: ink, dim: dim)
                 .frame(width: 44, height: 44)
+                .glassEffect(PageGlass.head, in: .circle)
                 .contentShape(Rectangle())
         }
         .buttonStyle(BareButton())

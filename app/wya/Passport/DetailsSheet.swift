@@ -324,7 +324,7 @@ struct DetailsSheet: View {
                         // written were joined into this one as Details opened
                         section("Notes", blank: out, box: true) {
                             if out { fieldWords("Anything to remember", s.d.note, gone: out) }
-                            else { field("Anything to remember", id: "note", max: 2000, lines: true, \.note) }
+                            else { field("Anything to remember", name: "Notes", id: "note", max: 2000, lines: true, \.note) }
                         }
                         // THE STARS ACROSS THE WHOLE ROW, large, with no label (10 Dec: they were small and hard to see)
                         stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
@@ -333,7 +333,7 @@ struct DetailsSheet: View {
                         // at the far right)
                         section("With", blank: out, box: true) {
                             if out { fieldWords("Who was there with you", s.d.with, gone: out) }
-                            else { field("Who was there with you", id: "with", max: 120, \.with) }
+                            else { field("Who was there with you", name: "With", id: "with", max: 120, \.with) }
                         }
                     }
                 }
@@ -574,6 +574,9 @@ struct DetailsSheet: View {
             }
                 .contentShape(Rectangle())
                 .onTapGesture { addTrip() }
+                // (one button: its plus was read as a second, unnamed one)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Add a visit")
                 .accessibilityAddTraits(.isButton)
         }
     }
@@ -610,6 +613,8 @@ struct DetailsSheet: View {
             HStack(spacing: 12) {
                 Text(gone ? Caption.blank("When", "\u{2002}") : "When").font(.body).foregroundStyle(Palette.ink)
                     .contentTransition(rollT(gone))
+                    // (VoiceOver: the date button is named When; the word was read once more before it)
+                    .accessibilityHidden(true)
                     .frame(minHeight: 44).contentShape(Rectangle())
                     // A VISIT HELD by its first word (11.5; never over its text field, whose own hold moves the
                     // cursor): Duplicate (a new visit with its how, why and time in words) · Delete (only with more
@@ -702,6 +707,8 @@ struct DetailsSheet: View {
                                     row("Clear the days", blank: false) { EmptyView() }
                                         .contentShape(Rectangle())
                                         .onTapGesture { Feel.tap(); s.d[keyPath: from] = nil; s.d[keyPath: to] = nil }
+                                        .accessibilityElement(children: .ignore)
+                                        .accessibilityLabel("Clear the days")
                                         .accessibilityAddTraits(.isButton)
                                 }
                             }
@@ -739,7 +746,7 @@ struct DetailsSheet: View {
             choice("How", Self.modes, chosen: s.d[keyPath: mode], blank: gone) { s.d[keyPath: mode] = $0 }
             drawer(s.d[keyPath: mode] == "other") {
                 if plain { fieldWords("How", s.d[keyPath: tk(i, \.modeOther)], gone: gone) }
-                else { field("How", id: "modeOther\(i)", max: 60, tk(i, \.modeOther)) }
+                else { field("How", name: "Other way", id: "modeOther\(i)", max: 60, tk(i, \.modeOther)) }
             }
             // (Why, not the old field's name Trip: the row asks why you went, after When and How)
             choice("Why", Self.purposes, chosen: s.d[keyPath: purpose], blank: gone) { s.d[keyPath: purpose] = $0 }
@@ -747,7 +754,7 @@ struct DetailsSheet: View {
             if !aThing {
             drawer(s.d[keyPath: purpose] == "other") {
                 if plain { fieldWords("Why", s.d[keyPath: tk(i, \.purposeOther)], gone: gone) }
-                else { field("Why", id: "purposeOther\(i)", max: 60, tk(i, \.purposeOther)) }
+                else { field("Why", name: "Other reason", id: "purposeOther\(i)", max: 60, tk(i, \.purposeOther)) }
             }
             }
         }
@@ -1065,6 +1072,8 @@ struct DetailsSheet: View {
                 }
                     .contentShape(Rectangle())
                     .onTapGesture { addLived() }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Add time")
                     .accessibilityAddTraits(.isButton)
             }
             }
@@ -1076,7 +1085,7 @@ struct DetailsSheet: View {
             }
             drawer(s.d.livedWhy == "other") {
                 if blockOut || shownLived != nil { fieldWords("Why", s.d.livedWhyOther, gone: blockOut) }
-                else { field("Why", id: "whyOther", max: 60, \.livedWhyOther) }
+                else { field("Why", name: "Other reason", id: "whyOther", max: 60, \.livedWhyOther) }
             }
         }
     }
@@ -1330,6 +1339,7 @@ struct DetailsSheet: View {
                         withAnimation(Motion.quick) { placeName = v }
                     } else { placeName = v }
                 }), prompt: Text("Add a place").foregroundStyle(Palette.ink.opacity(0.5)))
+                .accessibilityLabel("Add a place")
                 .font(.body).foregroundStyle(Palette.ink)
                 .boxed(true, gone: false) { typing = "place" }
                 .focused($typing, equals: "place").id("place")
@@ -1575,6 +1585,9 @@ struct DetailsSheet: View {
     private func row<V: View>(_ name: String, blank: Bool = false, part: Bool = false, @ViewBuilder _ value: () -> V) -> some View {
         let label = Text(blank ? Caption.blank(name, "\u{2002}") : name).font(part ? .body.weight(.semibold) : .body).foregroundStyle(Palette.ink)
             .contentTransition(rollT(blank))
+            // (VoiceOver: the value carries the name, Times and How long, or the row is one button of that name; read
+            // as a word of its own as well, each was said twice)
+            .accessibilityHidden(true)
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1839,7 +1852,7 @@ struct DetailsSheet: View {
     /// a field: its empty word in black 50% (the system's own placeholder) inside a clear glass box (TextBox), or at a
     /// row's end on its capsule (capsuleField);
     /// past the limit the words go on, the count under them in red; what fits is kept when Details closes
-    private func field(_ empty: String, id: String, max: Int, lines: Bool = false, trailing: Bool = false,
+    private func field(_ empty: String, name: String? = nil, id: String, max: Int, lines: Bool = false, trailing: Bool = false,
                        web: Bool = false, scrollID: Bool = true, _ k: WritableKeyPath<StampDetails, String?>) -> some View {
         s.limits[k] = max
         let n = (s.d[keyPath: k] ?? "").count
@@ -1849,6 +1862,8 @@ struct DetailsSheet: View {
                 if v.count > max, (s.d[keyPath: k] ?? "").count <= max { Feel.refuse() }
                 s.d[keyPath: k] = v.isEmpty ? nil : v
             }), prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)), axis: lines ? .vertical : .horizontal)
+            // (VoiceOver: a field with no name was read only by its grey words; named, its words follow as the hint)
+            .accessibilityLabel(name ?? empty)
             .font(.body)
             .foregroundStyle(Palette.ink)
             .multilineTextAlignment(trailing ? .trailing : .leading)

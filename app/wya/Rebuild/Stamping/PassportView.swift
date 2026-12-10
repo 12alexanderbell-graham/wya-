@@ -321,6 +321,8 @@ struct PassportOverMap: View {
         // one frame and never travelled, the glass's own blur covering it, film 184-185)
         .modifier(DropOut(k: k, x: g.mid.x, y: g.lowerY, from: g.bookRect.maxY - 22, reduce: Motion.reduce))
         .allowsHitTesting(k > 0.99)
+        // (VoiceOver: tucked into the book while Details or Verify is up, the pair stood at no size and was still read)
+        .accessibilityHidden(k < 0.99)
         }
     }
 

@@ -2753,6 +2753,13 @@ struct PinMapPicture: View {
 enum PinsDeepen {
     /// how much of each colour is kept (1 is Apple's own)
     static let white: CGFloat = 0.84
+    /// the night's: the same square, drawn to take most of Apple's dark colour out (AppleWorldView.night)
+    static let night: MKPolygon = {
+        let r = MKMapRect.world
+        var pts = [MKMapPoint(x: r.minX, y: r.minY), MKMapPoint(x: r.maxX, y: r.minY),
+                   MKMapPoint(x: r.maxX, y: r.maxY), MKMapPoint(x: r.minX, y: r.maxY)]
+        return MKPolygon(points: &pts, count: pts.count)
+    }()
     static let world: MKPolygon = {
         let r = MKMapRect.world
         var pts = [MKMapPoint(x: r.minX, y: r.minY), MKMapPoint(x: r.maxX, y: r.minY),

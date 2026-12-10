@@ -84,11 +84,12 @@ inline float4 sunLight(float2 uv, float4 sun) {
     float warm = day * (1.0 - smoothstep(0.02, 0.32, up));
     return float4(L * (1.0 + warm), day);
 }
-// the night side: the same land and sea, a little dimmer and cooler, never dark; near sunrise and sunset the day side
-// warms a little, as low light does
-inline float3 nightSide(float3 c, float4 sunL, float depth) {
+// the night side: real night, darker toward black and not bluer: the colour drained by half toward its own grey, then
+// taken down to about 58%, neutral; near sunrise and sunset the day side warms a little, as low light does
+inline float3 nightSide(float3 c, float4 sunL, float depth, float level = 0.58) {
     float warm = length(sunL.xyz) - 1.0;
-    float3 night = c * float3(0.86, 0.89, 0.96);
+    float g = dot(c, float3(0.2126, 0.7152, 0.0722));
+    float3 night = mix(c, float3(g), 0.45) * level;
     float3 lit = c * mix(float3(1.0), float3(1.035, 1.0, 0.94), warm);
     return mix(mix(c, night, depth), lit, sunL.w);
 }
@@ -112,14 +113,16 @@ static float3 pattern(float3 c, float kind, float2 px, float ppp) {
 
 constant float3 WHITE = float3(1.0);
 constant float3 BLUE = float3(0.4706, 0.6824, 0.9725);       // 78AEF8
+// the sea's own paler blue, so the strong blue means one thing on the map: a wish
+constant float3 SEA = float3(0.6510, 0.8039, 0.9490);         // A6CDF2
 constant float3 BEIGE_DARK = float3(0.7373, 0.7216, 0.7137); // BCB8B6
 constant float3 CREAM = float3(0.9843, 0.9647, 0.9490);      // FBF6F2
 
 inline float3 seaColour(float d) {
     // our blue down to near-white in the shallows, never washed out
-    float3 shallow = mix(WHITE, BLUE, 0.20);
+    float3 shallow = mix(WHITE, SEA, 0.30);
     float t = pow(clamp(d / 0.78, 0.0, 1.0), 0.85);
-    return mix(shallow, BLUE, t);
+    return mix(shallow, SEA, t);
 }
 
 
@@ -239,11 +242,11 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     // MAP SETTINGS' STYLE SIMPLE (Part 1.4): no relief; the sea blue 25% on cream, unmarked land cream, your colours
     // on white as on Detailed (so lime and blue read the same in both styles)
     if (look.clip2.y > 0.5) {
-        if (kind == 0) return float4(mix(mix(CREAM, BLUE, 0.25), look.tint.rgb, look.tint.a), 1.0);
+        if (kind == 0) return float4(mix(mix(CREAM, SEA, 0.25), look.tint.rgb, look.tint.a), 1.0);
         if (kind == 3) return float4(look.tint.rgb, 1.0);
         float3 flat = kind == 2 ? pattern(WHITE * look.tint.rgb, look.clip2.z, in.position.xy, look.clip2.x) : CREAM;
-        if (kind == 5) flat = mix(CREAM * look.tint.rgb, mix(CREAM, BLUE, 0.5), look.tint.a);
-        if (kind == 6) flat = mix(CREAM * look.tint.rgb, CREAM * mix(WHITE, BLUE, 0.20), look.tint.a);
+        if (kind == 5) flat = mix(CREAM * look.tint.rgb, mix(CREAM, SEA, 0.5), look.tint.a);
+        if (kind == 6) flat = mix(CREAM * look.tint.rgb, CREAM * mix(WHITE, SEA, 0.30), look.tint.a);
         if (look.pad > 0.0 || look.clip.w > 0.5) {
             float a = (look.pad > 0.0 ? look.pad : 1.0) * front;
             return float4(flat * a, a);
@@ -265,7 +268,8 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
             float cz = sin(lat) * sin(look.sun.x) + cos(lat) * cos(look.sun.x) * cos(lon - look.sun.y);
             sea = mix(sea, WHITE, 0.32 * pow(max(cz, 0.0), 28.0));
         }
-        if (look.sun.z > 0.5) sea = nightSide(sea, sunL, look.sun.w);
+        // (the sea goes a step deeper than the land, so the coasts still hold at night)
+        if (look.sun.z > 0.5) sea = nightSide(sea, sunL, look.sun.w, 0.44);
         return float4(sea, 1.0);
     }
     if (kind == 3) return float4(look.tint.rgb, 1.0);
@@ -332,11 +336,13 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     }
     // THE LAND ROUND A CONTINENT (the old fadedLand, Slice 127l): away from the continent you're on the land stays
     // land, its own relief, mixed halfway toward our blue, and the colours on it go (tint.a: how far it has gone)
-    if (kind == 5) land = mix(land * look.tint.rgb, mix(land, BLUE, 0.5), look.tint.a);
+    if (kind == 5) land = mix(land * look.tint.rgb, mix(land, SEA, 0.5), look.tint.a);
     // THE WORLD ROUND A COUNTRY'S OWN MAP: its own relief kept, multiplied by the sea's lightest blue (the shallows'
     // colour), its colours going (tint.a: how far it has gone)
-    if (kind == 6) land = mix(land * look.tint.rgb, land * mix(WHITE, BLUE, 0.20), look.tint.a);
-    if (look.sun.z > 0.5) land = nightSide(land, sunL, look.sun.w);
+    if (kind == 6) land = mix(land * look.tint.rgb, land * mix(WHITE, SEA, 0.30), look.tint.a);
+    // your own colours, stamped and wished, keep most of their light at night
+    float own = kind == 2 ? smoothstep(0.08, 0.25, max(max(look.tint.r, look.tint.g), look.tint.b) - min(min(look.tint.r, look.tint.g), look.tint.b)) : 0.0;
+    if (look.sun.z > 0.5) land = nightSide(land, sunL, look.sun.w * (1.0 - 0.7 * own));
     // pad > 0: laid over what is there at that strength (premultiplied), so the borders under it go with it
     if (look.pad > 0.0 || look.clip.w > 0.5) {
         float a = (look.pad > 0.0 ? look.pad : 1.0) * front;
