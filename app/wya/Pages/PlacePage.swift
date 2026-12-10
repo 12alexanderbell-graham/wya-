@@ -176,6 +176,8 @@ final class PlacePageState {
     /// a reason the page's sheet opens on, at Report a mistake (a hold menu's Report a wrong place)
     var reportAsked: String?
     var isOpen: Bool { !pages.isEmpty }
+    /// countries' pages worked out this launch, with the passports they were worked out for
+    static var kept: [String: (String, Facts)] = [:]
     /// the map rested by a page standing over it whole (woken as the last page starts going)
     @ObservationIgnored var restedMap = false
     /// where closing the last page takes you back to (a list's place: its list, the page having shrunk into the row's
@@ -688,6 +690,10 @@ extension PlacePageState.OnePage {
         // (the working out below runs on the main thread: begun while the page was still growing, the growing stood
         // still and jumped to full size; the files come in while it grows)
         await grown()
+        // (a country opened before, with the same passports: its page as it was, at once; working it out again took
+        // over half a second every time)
+        let natsKey = nats0.joined(separator: ",")
+        if let k = PlacePageState.kept[cc], k.0 == natsKey { facts = k.1; settled = true; return }
         var got: Data?
         for attempt in 0 ..< 3 {
             let answer = await Servers.data.file("country/\(cc).json")
@@ -1121,6 +1127,7 @@ extension PlacePageState.OnePage {
         settled = true
         // (the cities far down the page: their photos looked for once it is shown)
         await lookCityPhotos(cc, ask: cityAsk)
+        if key.id.lowercased() == cc, let facts { PlacePageState.kept[cc] = (natsKey, facts) }
     }
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
