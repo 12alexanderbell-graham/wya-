@@ -154,6 +154,8 @@ struct DetailsSheet: View {
     /// for the roll (`rolling`: a field cannot roll its words, so it is swapped for a Text that looks the same)
     @State private var livedIDs: [String] = []
     @State private var tripIDs: [String] = []
+    /// the visits whose adding raised Times, and from what to what
+    @State private var raisedTimes: [String: (from: Int, to: Int)] = [:]
     /// the block on screen while a Lived swap runs (nil: the one Lived says); `blockGone`: its words blank, its shapes 0
     @State private var shownLived: Bool?
     @State private var blockGone = false
@@ -250,12 +252,13 @@ struct DetailsSheet: View {
                 }
                 // (a pull down from the list's top at full brings the water down, Water/WaterHandoff)
                 .background(WaterHandoff())
+                .background(RowsScrollProbe(box: rowsScroll).frame(width: 0, height: 0).allowsHitTesting(false))
                 .padding(.horizontal, 16 + (wide ? L.sheetInset : 0))
                 .padding(.top, 4)
                 .padding(.bottom, 24)
                 .id(Self.topRow)
                 .coordinateSpace(name: EdgeRows.space)
-                .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0) }
+                .onPreferenceChange(EdgeRows.self) { cuts = EdgeRows.cuts($0); settleRows() }
             }
             .scrollBlur()
             .scrollIndicators(.hidden)
@@ -302,6 +305,15 @@ struct DetailsSheet: View {
         // edge to edge); below full it stops at the water's rounded sides
         .frame(width: wide ? L.W : L.W - 2 * L.sheetInset, height: h)
         .position(x: L.W / 2, y: top + h / 2)
+        // THE WATER UNDER THE ROWS (10 Dec 06:31): at rest the rows end in a gap between two rows (whole rows only,
+        // 0.7), and with a tall block next (a visit's Why) that left 60 pt of empty water above the tabs where a drag
+        // did nothing: after Add a visit the list looked cut off and would not scroll from there. A drag that starts
+        // in that water scrolls the rows, as one on them does (at full only: below full a drag is the water's own)
+        .overlay(alignment: .topLeading) {
+            if wide, room - h > 8 {
+                RowsScrollBand(box: rowsScroll).frame(width: L.W, height: room - h).offset(y: top + h)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             kb = f.minY >= L.H - 1 ? 0 : L.H - f.minY
@@ -389,6 +401,9 @@ struct DetailsSheet: View {
 
     /// the visit whose calendar is open under its When row
     @State private var calOpen: Int?
+    /// the rows' own scroll view, for the water under them (RowsScrollBand)
+    @State private var rowsScroll = RowsScroll()
+    @State private var settleJob = 0
     private var visitsBlock: some View {
         let n = 1 + (s.d.trips?.count ?? 0)
         return VStack(alignment: .leading, spacing: 0) {
@@ -526,6 +541,25 @@ struct DetailsSheet: View {
     }
     /// visit i's calendar opened or closed; opening it below full takes the water to full, as typing does (below
     /// full the rows don't scroll, and a month is taller than the room there)
+    /// ROWS THAT CHANGED UNDER A SCROLLED LIST (10 Dec 06:35): a scroll ends with the visible end in a gap between rows
+    /// (GapSnap), but a calendar opening or a day picked moves the rows without a scroll, and the foot then cut a row
+    /// in half under its soft edge (How long's buttons, flat-topped). Once the rows are still, the list eases to the
+    /// nearest gap, as a scroll would have landed; at its top, or under a finger, it is left alone
+    private func settleRows() {
+        settleJob &+= 1
+        let job = settleJob
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+            guard job == settleJob, let sv = rowsScroll.view, !sv.isTracking, !sv.isDecelerating, !sv.isDragging else { return }
+            let inset = sv.adjustedContentInset.top
+            let y = sv.contentOffset.y + inset
+            guard y > 0.5 else { return }
+            let to = GapSnap.rest(y, H: sv.bounds.height - inset - sv.adjustedContentInset.bottom, content: sv.contentSize.height, cuts: cuts)
+            guard abs(to - y) > 0.5 else { return }
+            UIView.animate(withDuration: Motion.reduce ? 0 : 0.28, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+                sv.contentOffset.y = to - inset
+            }
+        }
+    }
     private func toggleCal(_ i: Int) {
         let opening = calOpen != i
         withAnimation(Motion.quick) { calOpen = opening ? i : nil }
@@ -573,7 +607,7 @@ struct DetailsSheet: View {
             tripIDs.append(k)
             s.d.trips = (s.d.trips ?? []) + [copy.map { var t = s.d[trip: $0]; t.from = nil; t.to = nil; return t } ?? StampDetails.Trip()]
         }
-        if s.times < n + 1 { s.times = n + 1 }
+        if s.times < n + 1 { raisedTimes[k] = (s.times, n + 1); s.times = n + 1 }
         arrive(k)
     }
     /// A4.15: its words roll out and its × shrinks, then the rows below move up; the first visit going takes the
@@ -592,6 +626,10 @@ struct DetailsSheet: View {
             let rest = Array(all.dropFirst())
             s.d.trips = rest.isEmpty ? nil : rest
             tripIDs.remove(at: j)
+            // (Times shown is the larger of what was typed and the visits there are, BUILD-BOOK 4.4: a visit that
+            // raised it gives the raise back as it goes, unless Times was changed since; 10 Dec 06:25, Add a visit
+            // then its ×, and Times stayed at 2)
+            if let r = raisedTimes.removeValue(forKey: k), s.times == r.to { s.times = max(r.from, timesFloor) }
         }
     }
 
@@ -1443,7 +1481,9 @@ struct EdgeRows: PreferenceKey {
             else { spans.append((x.minY, x.maxY)) }
         }
         var out: [CGFloat] = []
-        for k in 1 ..< max(1, spans.count) { out.append((spans[k - 1].1 + spans[k].0) / 2) }
+        // (a gap narrower than the 16 pt soft edge, as between two rows of pills 12 pt apart: the visible end comes at
+        // the next row's top, not 2 pt into it, 10 Dec 06:38: the next pills' tops showed as a faint line at the foot)
+        for k in 1 ..< max(1, spans.count) { out.append(min((spans[k - 1].1 + spans[k].0) / 2, spans[k].0 - 8)) }
         if let end = spans.last?.1 { out.append(end + 8) }
         return out
     }
@@ -1461,6 +1501,41 @@ extension View {
         background(GeometryReader { g in Color.clear.preference(key: EdgeRows.self, value: [g.frame(in: .named(EdgeRows.space))]) })
     }
 }
+/// the scroll view of a sheet's rows, found from inside them (RowsScrollProbe) for the water under them
+@MainActor final class RowsScroll { weak var view: UIScrollView? }
+/// put inside the rows: finds the scroll view they are in
+struct RowsScrollProbe: UIViewRepresentable {
+    let box: RowsScroll
+    func makeUIView(context: Context) -> UIView { let v = Probe(); v.box = box; return v }
+    func updateUIView(_ u: UIView, context: Context) { (u as? Probe)?.box = box }
+    final class Probe: UIView {
+        var box: RowsScroll?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                var s = self?.superview
+                while let v = s, !(v is UIScrollView) { s = v.superview }
+                self?.box?.view = s as? UIScrollView
+            }
+        }
+    }
+}
+/// empty water beside a sheet's rows: a touch there is the rows' scroll view's (its drag scrolls them, its pull down
+/// from the top brings the water down as on the rows); with no rows to scroll it is the water's as before
+struct RowsScrollBand: UIViewRepresentable {
+    let box: RowsScroll
+    func makeUIView(context: Context) -> UIView { let v = Band(); v.box = box; v.backgroundColor = .clear; return v }
+    func updateUIView(_ u: UIView, context: Context) { (u as? Band)?.box = box }
+    final class Band: UIView {
+        var box: RowsScroll?
+        override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? {
+            guard bounds.contains(p), let sv = box?.view, sv.window != nil, sv.isScrollEnabled else { return nil }
+            return sv
+        }
+    }
+}
+
 /// a scroll stops where the visible height's end lands in a gap between rows
 struct GapSnap: ScrollTargetBehavior {
     var cuts: [CGFloat]
@@ -1472,10 +1547,13 @@ struct GapSnap: ScrollTargetBehavior {
         // a list at its top stays there (10 Dec 05:50): as the water rose or sank, its height changed and this rule
         // moved a resting list to the nearest gap, so a wish's Details opened a row down with How badly under the
         // water's edge, and the rows slid up as Details went away
-        if target.rect.minY <= 0.5 { target.rect.origin.y = 0; return }
-        let H = context.containerSize.height
-        let top = max(0, context.contentSize.height - H)
-        let want = target.rect.minY + H - 8
+        target.rect.origin.y = Self.rest(target.rect.minY, H: context.containerSize.height, content: context.contentSize.height, cuts: cuts)
+    }
+    /// where a list scrolled to y comes to rest: its visible end in the nearest gap between rows (at its top, it stays)
+    static func rest(_ y: CGFloat, H: CGFloat, content: CGFloat, cuts: [CGFloat]) -> CGFloat {
+        if y <= 0.5 { return 0 }
+        let top = max(0, content - H)
+        let want = y + H - 8
         // (and past the drawn rows, the gaps go on at the drawn rows' own pitch, 3 Dec: Italy's 62 World Heritage sites
         // drew six rows, the sixth's end was taken for the list's, and every scroll fell back to it with empty water
         // below; the 56 others could never be reached)
@@ -1483,15 +1561,15 @@ struct GapSnap: ScrollTargetBehavior {
         // (only where a whole row more is missing: a list's own foot under its last row keeps that row's end, 3 Dec)
         if ends.count >= 3, let last = ends.last {
             let pitch = ends[ends.count - 2] - ends[ends.count - 3]
-            if pitch > 20, context.contentSize.height > last + pitch {
+            if pitch > 20, content > last + pitch {
                 ends.removeLast()
                 var c = ends[ends.count - 1] + pitch
-                while c < context.contentSize.height - pitch / 2 { ends.append(c); c += pitch }
+                while c < content - pitch / 2 { ends.append(c); c += pitch }
             }
         }
-        ends.append(context.contentSize.height + 8)
-        guard let c = ends.min(by: { abs($0 - want) < abs($1 - want) }) else { return }
-        target.rect.origin.y = min(max(0, c - H + 8), top)
+        ends.append(content + 8)
+        guard let c = ends.min(by: { abs($0 - want) < abs($1 - want) }) else { return y }
+        return min(max(0, c - H + 8), top)
     }
 }
 
