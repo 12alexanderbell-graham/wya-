@@ -404,8 +404,11 @@ struct DetailsSheet: View {
                 row("How badly") { wishStars }
                 choiceWords("When", [("someday", "Someday"), ("soon", "Sometime soon"), ("next", "Next trip")],
                             chosen: s.wd.prio) { s.wd.prio = $0 }
-                wishField("When", id: "wishWhen", max: 40, \.when)
+                // the time in your words (40), empty In words as a visit's Rough line (10 Dec: it said When again
+                // under When's choices, the row's name twice); a box at the part's end gives 4 back, as section(box:)
+                wishField("In words", id: "wishWhen", max: 40, \.when)
             }
+            .padding(.bottom, -4)
             section("Notes") {
                 wishField("What you’d do there", id: "why", max: 600, lines: true, \.why)
                 wishField("Anything else", id: "wishNote", max: 600, lines: true, \.note)
