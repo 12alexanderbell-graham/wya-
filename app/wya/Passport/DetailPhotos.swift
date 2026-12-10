@@ -60,21 +60,43 @@ struct PostageEdge: Shape {
     }
 }
 
-/// one photo as a 72 pt postage stamp: the white perforated paper, the picture 6 pt inside it
+/// ONE PHOTO AS A POSTAGE STAMP IN ITS OWN SHAPE (10 Dec: square tiles did not look like photos): the white perforated paper, the picture 6 pt inside it at the photo's own proportions (a landscape one
+/// wide, a portrait one narrow; past 1.6 : 1 either way it is cropped to that), all one height
 struct PhotoStampTile: View {
     let file: String
+    static let height: CGFloat = 104
+    static let paper: CGFloat = 6
+    /// the tile's width for its photo's proportions
+    static func width(_ file: String) -> CGFloat {
+        let inner = height - 2 * paper
+        guard let i = DetailPhotos.image(file), i.size.height > 0 else { return inner * 0.75 + 2 * paper }
+        return (inner * min(1.6, max(1 / 1.6, i.size.width / i.size.height))).rounded() + 2 * paper
+    }
     var body: some View {
+        let w = Self.width(file), inner = Self.height - 2 * Self.paper
         ZStack {
             PostageEdge().fill(Palette.white)
             if let i = DetailPhotos.image(file) {
                 Image(uiImage: i).resizable().scaledToFill()
-                    .frame(width: 60, height: 60).clipped()
+                    .frame(width: w - 2 * Self.paper, height: inner).clipped()
             } else {
-                Palette.ink.opacity(0.08).frame(width: 60, height: 60)
+                Palette.ink.opacity(0.08).frame(width: w - 2 * Self.paper, height: inner)
             }
         }
-        .frame(width: 72, height: 72)
+        .frame(width: w, height: Self.height)
         .compositingGroup()
         .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+    }
+}
+
+/// THE PLACE FOR THE NEXT PHOTO, A STAMP NOT A CIRCLE (10 Dec: a round button beside stamps made no sense): an empty perforated stamp of clear glass, the photos' height, a plus in its middle
+struct AddPhotoStamp: View {
+    var gone = false
+    var body: some View {
+        Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
+            .opacity(gone ? 0 : 1)
+            .frame(width: (PhotoStampTile.height * 0.75).rounded(), height: PhotoStampTile.height)
+            .glassEffect(gone ? .identity : Glass.see, in: PostageEdge(bite: 3))
+            .contentShape(Rectangle())
     }
 }

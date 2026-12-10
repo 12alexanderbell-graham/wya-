@@ -1086,18 +1086,20 @@ struct DetailsSheet: View {
     @State private var photoPicking = false
     @State private var picked: [PhotosPickerItem] = []
     /// (10 Dec: the camera, BUILD-BOOK 4.4.3 ; held, the plus offers it)
+    /// photos sliding back under the add stamp before they are taken out
+    @State private var photosLeaving: Set<String> = []
+    /// photos just added, still under the add stamp
+    @State private var photosArriving: Set<String> = []
     @State private var cameraOpen = false
     private var photosBlock: some View {
         section("Photos", blank: out) {
-            FlowLayout(spacing: 8) {
+            // ONE STRIP, SIDEWAYS (10 Dec: adding photos made a mess, 72 pt squares wrapped
+            // into uneven rows round a circle): the add stamp first, the photos after it newest first, one height, a
+            // drag sideways for more, running to the sheet's edges rather than cut at the rows'
+            ScrollView(.horizontal) {
+            HStack(alignment: .center, spacing: 10) {
                 Button { Feel.tap(); typing = nil; photoPicking = true } label: {
-                    Icon5Still(key: "plus", progress: 0, ink: Palette.ink, size: 17)
-                        .frame(width: 44, height: 44).glassEffect(out ? .identity : Glass.see, in: .circle)
-                        .opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
-                        // its left edge under the group's name, its middle on the tiles' middle; with no tiles its own
-                        // height (10 Dec: 72 left 14 pt of water under it, the gap to With 18 pt taller than the others)
-                        .frame(width: 44, height: (s.d.photos ?? []).isEmpty ? 44 : 72)
-                        .contentShape(Rectangle())
+                    AddPhotoStamp(gone: out).transaction { $0.disablesAnimations = true; $0.animation = nil }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add photos")
@@ -1108,21 +1110,43 @@ struct DetailsSheet: View {
                 }
                 // (over the photos, which slide out from under it)
                 .zIndex(1)
-                ForEach(Array((s.d.photos ?? []).enumerated()), id: \.element.file) { i, ph in
+                HStack(alignment: .center, spacing: 10) {
+                ForEach(photoRow, id: \.ph.file) { i, ph, x in
                     PhotoStampTile(file: ph.file)
+                        // (coming and going: slid out from and back under the add stamp as plain changes of state, cut
+                        // at its edge, and inside the held menu, which draws the photo in a layer of its own: put
+                        // outside it, the cut was ignored and the photo slid over the add stamp, films 174-179)
+                        .modifier(FromUnderPlus(t: photosLeaving.contains(ph.file) || photosArriving.contains(ph.file) ? 1 : 0,
+                                                x: x, w: PhotoStampTile.width(ph.file)))
                         .opacity(out ? 0 : 1)
+                        // (lifted as the stamp it is, perforations and all, not a rounded box)
+                        .contentShape(.contextMenuPreview, PostageEdge())
                         .contextMenu {
                             // (10 Dec: BUILD-BOOK 4.4.3's Use to verify, never built: a photo taken there proves it)
                             if let la = ph.lat, let lo = ph.lon, !s.wish { Button("Use to verify") { useToVerify(la, lo) } }
-                            Button("Remove", role: .destructive) { removePhoto(ph.file) }
+                            // (after the menu has put the photo back: taken out at once, the menu's lifted copy flew
+                            // back over the add stamp, sat on it half a second and vanished in one frame, film 174)
+                            Button("Remove", role: .destructive) {
+                                let f = ph.file
+                                Task { try? await Task.sleep(for: .milliseconds(450)); removePhoto(f) }
+                            }
                         }
                         .accessibilityLabel("Photo \(i + 1)")
                         // (a photo added slides out from under the plus, never from a point, never faded, 26 Nov)
-                        .transition(detailsPhotoIn)
+                        .transition(.identity)
                 }
+                }
+                // (each photo is cut at the add stamp's right edge as it comes and goes, FromUnderPlus: the stamp is
+                // clear glass, and sliding under it they showed through it stacked, film 170 frames 1163-1168)
             }
-            .coordinateSpace(.named("detailsPhotos"))
             .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            // (held at its left end when it gets shorter: a photo taken out slid the whole strip, the add stamp too,
+            // one stamp to the left and back in one frame, film 176)
+            .defaultScrollAnchor(.leading)
+            .defaultScrollAnchor(.leading, for: .sizeChanges)
             .edgeRow()
         }
         .id("photos")
@@ -1180,15 +1204,38 @@ struct DetailsSheet: View {
             VerifyState.shared.open(key, name: n, place: i, water: water)
         }
     }
+    /// the photos newest first, each with its number and its left edge in the strip (after the add stamp and the
+    /// photos before it), worked out rather than measured: a photo being taken out is no longer in the strip to measure
+    private var photoRow: [(i: Int, ph: StampDetails.Photo, x: CGFloat)] {
+        var x = FromUnderPlus.cut + 4
+        return Array((s.d.photos ?? []).enumerated()).reversed().map { i, ph in
+            defer { x += PhotoStampTile.width(ph.file) + 10 }
+            return (i, ph, x)
+        }
+    }
+    /// photos added come in under the add stamp, then slide out of it while the ones there move along
     private func addPhotos(_ add: [StampDetails.Photo]) {
         Feel.tap()
-        withAnimation(Motion.quick) { s.d.photos = (s.d.photos ?? []) + add }
+        let files = Set(add.map(\.file))
+        withAnimation(Motion.quick) {
+            photosArriving.formUnion(files)
+            s.d.photos = (s.d.photos ?? []) + add
+        }
+        DispatchQueue.main.async { withAnimation(Motion.quick) { photosArriving.subtract(files) } }
     }
+    /// a photo taken out goes back under the add stamp, then the ones after it close up
     private func removePhoto(_ file: String) {
         Feel.lift()
-        withAnimation(Motion.quick) {
-            let rest = (s.d.photos ?? []).filter { $0.file != file }
-            s.d.photos = rest.isEmpty ? nil : rest
+        withAnimation(Motion.quick) { _ = photosLeaving.insert(file) }
+        Task {
+            // (the rest start closing up as its last sliver goes in: at 280 ms the gap stood empty a sixth of a
+            // second, film 180)
+            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(Motion.quick) {
+                let rest = (s.d.photos ?? []).filter { $0.file != file }
+                s.d.photos = rest.isEmpty ? nil : rest
+            }
+            photosLeaving.remove(file)
         }
     }
 
@@ -2182,19 +2229,34 @@ struct DrawerSlide: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: y) }
 }
 
-/// a photo added in Details slides out from under the plus to its place, whole (never from a point, never blurred in,
-/// 26 Nov); taken out, it slides back under the plus
-@MainActor let detailsPhotoIn: AnyTransition = .modifier(active: FromUnderPlus(t: 1), identity: FromUnderPlus(t: 0))
+/// a photo added in Details slides out from under the add stamp to its place, whole (never from a point, never
+/// blurred in, 26 Nov); taken out, it slides back under it (FromUnderPlus, given its place in the strip)
 
-/// how far a photo tile is still from its place, as a part of the way from the plus's left edge (its row's start)
+/// how far a photo stamp still is from its place, as a part of the way from wholly under the add stamp (its right edge
+/// at the add stamp's) to its place; whatever of it is left of the add stamp's right edge is cut off, so it comes out
+/// from that edge and goes back in at it. The cut is the stamp's own, not the strip's (10 Dec, films 174-175: a strip
+/// mask cut photos coming in but not one going out, which slid over the clear add stamp, sat on it and vanished in one
+/// frame); and the slide is the stamp's whole width, not its distance from the row's start (wide photos ended it
+/// still half out beside the add stamp and then vanished)
 struct FromUnderPlus: ViewModifier, Animatable {
     var t: CGFloat
+    /// its left edge in the strip and its width
+    var x: CGFloat
+    var w: CGFloat
     var animatableData: CGFloat {
         get { t }
         set { t = newValue }
     }
+    /// the add stamp's right edge in the strip, 4 pt short of the first photo so a photo at rest keeps its shadow
+    static var cut: CGFloat { (PhotoStampTile.height * 0.75).rounded() + 6 }
     func body(content: Content) -> some View {
-        let k = t
-        content.visualEffect { c, g in c.offset(x: -k * max(0, g.frame(in: .named("detailsPhotos")).minX)) }
+        let travel = max(0, x + w - Self.cut)
+        // (the cut in the stamp's own coordinates, before the slide moves it)
+        let inset = Self.cut - x + t * travel
+        content
+            .mask(alignment: .leading) {
+                Rectangle().padding(.vertical, -12).padding(.trailing, -12).padding(.leading, max(-12, min(inset, w + 12)))
+            }
+            .offset(x: -t * travel)
     }
 }
