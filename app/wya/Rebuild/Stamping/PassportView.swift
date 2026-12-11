@@ -351,7 +351,7 @@ struct PassportOverMap: View {
                 .frame(width: w, height: 44)
                 // (filled: the app's black for what is done, in one frame and out in one, never a fade)
                 .animation(nil) { $0.background { Capsule().fill(filled ? Palette.ink : .clear) } }
-                .glassEffect(filled ? .identity : (tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
+                .modifier(LateTint(k: out, tint: tint, filled: filled))
                 .greysMap(on: !filled)
                 // (no glass appearing effect of its own: Details | Verify? are made as they drop out of the book, and
                 // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
@@ -693,6 +693,22 @@ struct DropOut: ViewModifier, Animatable {
             .scaleEffect(k <= 0.01 ? 0.001 : (reduce ? 1 : 0.5 + 0.5 * k))
             .opacity(reduce ? Double(k) : 1)
             .position(x: x, y: reduce ? y : from + (y - from) * k)
+    }
+}
+
+/// A TINTED CAPSULE'S COLOUR GOES WITH IT INTO THE PAGE (11 Dec): Stamped's lime, sinking back into the book as
+/// Verify opened, melted into the page's glass with it (one glass group) and stood on the page as a lime blob for
+/// 0.4 s. Its colour now leaves as it sinks, gone by the time it meets the page, and comes back as it drops out of
+/// it. At rest (k 1) the glass is exactly as it was
+struct LateTint: ViewModifier, Animatable {
+    var k: CGFloat
+    let tint: Color?
+    let filled: Bool
+    var animatableData: CGFloat { get { k } set { k = newValue } }
+    func body(content: Content) -> some View {
+        let a = Double(max(0, min(1, (k - 0.5) / 0.5)))
+        let glass = tint.map { a > 0.999 ? Glass.see.tint($0) : Glass.see.tint($0.opacity(a)) } ?? Glass.see
+        content.glassEffect(filled ? .identity : glass.interactive(), in: .capsule)
     }
 }
 
