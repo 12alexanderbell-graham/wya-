@@ -928,7 +928,7 @@ final class MapController {
         if focusPlace != nil {
             focusPlace = nil
             // the camera is free of the country again (it stays where it is)
-            continentFrame = nil; continentK = nil; continentY = nil
+            continentFrame = nil; continentK = nil
             // (a country wider than the screen was seen from further out than the world allows: flown back in to the
             // world's least zoom, not jumped there in one frame)
             if k < worldKMin && !instant { fly(to: clamped(c, worldKMin), k: worldKMin, dur: 0.45) }
@@ -1081,21 +1081,30 @@ final class MapController {
         // centred, never shifted for the zoom column and never under it: the same room kept clear on both sides (the
         // column's 44 pt and its 16 pt margin, and 4 pt more)
         let side: CGFloat = 16 + 44 + 4
-        let fit = max(i != nil ? worldKMin * 0.4 : worldKMin, min((W - 2 * Double(side)) / fw, max(80, bottom - top) / fh))
+        // (a country wider than the screen at the world's least zoom, Russia or Canada, runs past the sides as the world
+        // does, never out past the world's top and bottom: his 11 Dec, the land past the north edge showed over Russia,
+        // Greenland, Canada and Norway)
+        let fit = max(worldKMin, min((W - 2 * Double(side)) / fw, max(80, bottom - top) / fh))
         focusPlace = i
         // a country smaller than the closest zoom shows: the zoom goes as far as its frame while the camera is on it
         closeK = i != nil && fit > baseKMax ? min(fit * 2, baseKMax * 5) : nil
-        let nk = min(fit, i != nil ? baseKMax * 2.5 : baseKMax)
+        let nk0 = min(fit, i != nil ? baseKMax * 2.5 : baseKMax)
         #if DEBUG
-        NSLog("wya framearea %@ fit %.0f nk %.0f room %.0f-%.0f", String(describing: f), fit, nk, top, bottom)
+        NSLog("wya framearea %@ fit %.2f nk %.2f room %.0f-%.0f", String(describing: f), fit, nk0, top, bottom)
         #endif
         let mid = SIMD2((f.x + f.z) / 2, (f.y + f.w) / 2)
-        let centre = mid + SIMD2(0, (H / 2 - (top + bottom) / 2) / nk)
+        // as a continent is: zoomed in towards its middle sitting in the room's middle with the screen inside the world,
+        // never past half as close again; the camera held inside the world for the rest (Greenland sits high)
+        let roomMid = (top + bottom) / 2
+        var nk = nk0
+        if mid.y - Self.north > 1 { nk = max(nk, roomMid / (mid.y - Self.north)) }
+        if self.bottom - mid.y > 1 { nk = max(nk, (H - roomMid) / (self.bottom - mid.y)) }
+        nk = min(kMax, nk0 * 1.5, max(nk0, nk))
+        let centre = mid + SIMD2(0, (H / 2 - roomMid) / nk)
         // the pan's limits: the country's box plus half a screen each way (6.5)
         let hw = W / 2 / nk, hh = H / 2 / nk
         continentFrame = SIMD4(f.x - hw, f.y - hh, f.z + hw, f.w + hh)
         continentK = nk
-        continentY = centre.y
         followMid = nil
         updateHome()
         needsFrame = true
@@ -1384,8 +1393,6 @@ final class MapController {
     @ObservationIgnored private(set) var continentK: Double?
     /// on a continent: its frame, the view held inside it
     @ObservationIgnored private(set) var continentFrame: SIMD4<Double>?
-    /// on a continent: the camera height that puts it in the middle of the room above the 50% sheet
-    @ObservationIgnored private(set) var continentY: Double?
     /// the continent the map draws (the rest of the world in the flat blue): it changes at the turn of a flight from
     /// one continent to another, at the world between them (the old renderer.setContinent)
     @ObservationIgnored private(set) var drawnContinent: String?
@@ -1412,7 +1419,7 @@ final class MapController {
         if y0 > y1 { y0 = (Self.north + bottom) / 2; y1 = y0 }
         // on a continent's map the view is held to the continent, not the world (the old cbox): it may sit past the
         // world's edge, where everything is the same flat blue, so the continent is in the middle of the room
-        if let cy = continentY { y0 = min(y0, cy); y1 = max(y1, cy) }
+        // (never past the world's top or bottom, on a continent's map or a country's: his 11 Dec)
         return SIMD2(x, min(max(p.y, y0), y1))
     }
 
@@ -1611,7 +1618,6 @@ final class MapController {
         guard abs(mid - was) > 0.01 else { return }
         followMid = mid
         let y = c.y - (mid - was) / k
-        continentY = y
         c = clamped(SIMD2(c.x, y), k)
         needsFrame = true
     }
@@ -1645,7 +1651,7 @@ final class MapController {
         if c.x < b.x || c.x > b.z || c.y < b.y || c.y > b.w { continent = nil }
     }
     private func offContinent() {
-        drawnContinent = nil; continentFrame = nil; continentK = nil; continentY = nil; followMid = nil; focusPlace = nil
+        drawnContinent = nil; continentFrame = nil; continentK = nil; followMid = nil; focusPlace = nil
         updateHome()
         needsFrame = true
     }
@@ -1789,8 +1795,15 @@ final class MapController {
         let room = layout.room(sheetTop: max(sheetTop > 0 ? sheetTop : layout.top(.quarter), layout.top(.half)))
         let top = Double(room.lowerBound) + 16, bottom = Double(room.upperBound) - 16
         let roomH = max(80, bottom - top)
-        let s = min((W - 40) / (f.z - f.x), roomH / (f.w - f.y))
-        var mid = SIMD2((f.x + f.z) / 2, (f.y + f.w) / 2)
+        // its own land (inside its view's frame, whose margins were made for panning): framed by that, not the frame
+        var b = SIMD4<Double>(.greatestFiniteMagnitude, .greatestFiniteMagnitude, -.greatestFiniteMagnitude, -.greatestFiniteMagnitude)
+        for r in w.rings where r.unit >= 0 && r.unit < w.unitConts.count && w.unitConts[r.unit].contains(k) {
+            b = SIMD4(min(b.x, Double(r.box.x)), min(b.y, Double(r.box.y)), max(b.z, Double(r.box.z)), max(b.w, Double(r.box.w)))
+        }
+        b = SIMD4(max(b.x, f.x), max(b.y, f.y), min(b.z, f.z), min(b.w, f.w))
+        if b.x >= b.z || b.y >= b.w { b = f }
+        let s = min((W - 40) / (b.z - b.x), roomH / (b.w - b.y))
+        var mid = SIMD2((b.x + b.z) / 2, (b.y + b.w) / 2)
         // Oceania's frame runs east over the Pacific's islands, so its middle sat east of Australia and half of
         // Australia went off the left edge: across, its middle is its biggest land's, Australia's
         if k == "Oceania" {
@@ -1807,9 +1820,22 @@ final class MapController {
         // (no longer zoomed in until the screen stays inside the world: past its edge the sea goes on, flat, and the
         // continent is what is framed)
         let roomMid = (top + bottom) / 2
-        let nk = min(kMax, max(W / min(W / s, 1000), s))
-        let centre = mid + SIMD2(0, (Double(view.height) / 2 - (top + bottom) / 2) / nk)
+        // THE WORLD'S EDGE IS NEVER ON SCREEN (his 11 Dec: "area underneath antartica or north of what is the top of the
+        // map usually should not be visible (it is visible in the continent maps)"; his 4 Sep: "The end of Antarctica is
+        // the end of the map"): never further out than the world itself; zoomed in towards the land's middle sitting in
+        // the room's middle with the whole screen inside the world, but never past half as close again (Europe's land
+        // begins at the world's top: centred, it took 6.9 times the world's zoom and lost Iberia and Russia), and the
+        // camera held inside the world, so a northern one sits high as it does on the world (a wide one runs past the
+        // sides, as the world does)
+        let H = Double(view.height)
+        let least = max(worldKMin, s)
+        var nk = least
+        if mid.y - Self.north > 1 { nk = max(nk, roomMid / (mid.y - Self.north)) }
+        if self.bottom - mid.y > 1 { nk = max(nk, (H - roomMid) / (self.bottom - mid.y)) }
+        nk = min(kMax, least * 1.5, nk)
+        let centre = mid + SIMD2(0, (H / 2 - roomMid) / nk)
         #if DEBUG
+        NSLog("wya continent %@ land %.1f %.1f %.1f %.1f fit %.3f world %.3f", k, b.x, b.y, b.z, b.w, s, worldKMin)
         NSLog("wya continent %@ frame %.1f %.1f %.1f %.1f k %.3f -> %.3f view %.0fx%.0f room %.0f-%.0f", k, f.x, f.y, f.z, f.w, self.k, nk, view.width, view.height, top, bottom)
         #endif
         let go = { [weak self] in
@@ -1819,10 +1845,8 @@ final class MapController {
             // (the flight goes straight to where the sheet stands now: flown to the 50% framing with the water at 25%,
             // the continent landed high and then jumped down into the room's middle once the flight was over)
             // (framed for the room as it is now: the landing is the centre itself, past the world's edge if need be)
-            self.continentY = nil
             let landing = centre
             self.followMid = roomMid
-            self.continentY = landing.y
             self.updateHome()
             self.fly(to: self.clamped(landing, nk), k: nk, dur: Self.flight) { [weak self] in
                 guard let self else { return }
@@ -1849,7 +1873,7 @@ final class MapController {
             let nk = min(kMax, max(worldKMin, min((W - 32) / max(0.05, f.z - f.x), (H - 32) / max(0.05, f.w - f.y))))
             let mid = SIMD2((f.x + f.z) / 2, (f.y + f.w) / 2)
             let hw = W / 2 / nk, hh = H / 2 / nk
-            continentFrame = SIMD4(f.x - hw, f.y - hh, f.z + hw, f.w + hh); continentK = nk; continentY = mid.y
+            continentFrame = SIMD4(f.x - hw, f.y - hh, f.z + hw, f.w + hh); continentK = nk
             followMid = nil
             updateHome()
             fly(to: clamped(mid, nk), k: nk, dur: Self.flight, then: then)
@@ -1876,8 +1900,6 @@ final class MapController {
             NSLog("wya sideways %@ land %.1f %.1f %.1f %.1f k %.3f", k, b.x, b.y, b.z, b.w, nk)
             #endif
             continentFrame = f; continentK = nk; followMid = nil
-            continentY = nil
-            continentY = clamped(mid, nk).y
             updateHome()
             fly(to: clamped(mid, nk), k: nk, dur: Self.flight, then: then)
         } else {
