@@ -3767,7 +3767,10 @@ private struct PageLayer: View {
             ZStack {
                 Palette.white
                 // (only the page on top moves: those under it are still, never running unseen)
-                LivingField(custom: groundFour, paused: !top, saturation: 1.16, power: 2.0).opacity(0.7)
+                // (washed as the app's quiet grounds, most of the way to cream: Switzerland's stood in loud salmon cut by
+                // a white streak, the ground louder than the words on it and its two pills two whites, critic 11 Dec;
+                // the flag's colour stays as a hint that breathes)
+                LivingField(custom: groundFour, paused: !top, saturation: 1.16, power: 2.0, wash: LivingField.quiet().wash).opacity(0.7)
             }
             .ignoresSafeArea()
         }
