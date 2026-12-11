@@ -38,7 +38,9 @@ struct PlacesSheet: View {
         // (the menu's rows under; a set's kinds under its caption's count)
         let from = picked ? captionY + 62 : lineTop + 20
         let to = L.capsule.minY - 12
-        let rows = PlacesRows.rows(map: map, water: water)
+        // (with the caption as the menu, the old menu's rows never show: for the moment before the first set was picked
+        // they stood as a cloud of words over the caption's count, then slid away, filmed 11 Dec)
+        let rows = !picked && Self.swipeCaption ? [] : PlacesRows.rows(map: map, water: water)
         ZStack(alignment: .topLeading) {
             // (the rows are there once the sets have been read, and only with room for one whole row at least; the
             // rest scroll, going out softly at the foot)

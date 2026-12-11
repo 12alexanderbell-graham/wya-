@@ -432,6 +432,15 @@ struct AppleWorldView: UIViewRepresentable {
             shot.frame = v.convert(v.bounds, to: ours)
             shot.isUserInteractionEnabled = false
             ours.addSubview(shot)
+            // (ours already somewhere else, its camera flown off at a mode's change, or no believable warp: Apple's last
+            // picture only goes, quickly; eased for half a second it stood as Paris over Africa, filmed 11 Dec)
+            let mid = v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY), toCoordinateFrom: v)
+            let o = EqualEarth.project(lon: mid.longitude, lat: mid.latitude)
+            let off = hypot(Double(o.x) - map.c.x, Double(o.y) - map.c.y) * map.k
+            if t.isIdentity || off > 40 {
+                UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) { shot.alpha = 0 } completion: { _ in shot.removeFromSuperview() }
+                return
+            }
             UIView.animateKeyframes(withDuration: 0.55, delay: 0, options: [.calculationModeCubic]) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.8) { shot.transform = t }
                 UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) { shot.alpha = 0 }
