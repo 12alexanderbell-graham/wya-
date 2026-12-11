@@ -297,9 +297,13 @@ struct Faces: ViewModifier, Animatable {
 
 /// A LEAF'S BACK, as the eye sees a leaf standing at the spine: the page's paper, its edges a hairline
 struct LeafBack: View {
+    // THE SAME PAPER AS THE PAGE, in its shade: standing at the spine it is turned from the light, a touch darker
+    // toward the fold (60% white over the night ocean, the open cover stood as a bluish-grey bar beside a neutral
+    // page, critic 11 Dec)
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.6))
-            .overlay { Rectangle().strokeBorder(Palette.ink.opacity(0.18), lineWidth: 0.75) }
+        Rectangle().fill(LinearGradient(colors: [Color(white: 0.80), Color(white: 0.88)], startPoint: .leading, endPoint: .trailing))
+            .opacity(0.94)
+            .overlay { Rectangle().strokeBorder(Palette.ink.opacity(0.14), lineWidth: 0.75) }
     }
 }
 
