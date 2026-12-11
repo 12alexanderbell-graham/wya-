@@ -12,8 +12,18 @@ final class BadgeMoment {
     private(set) var queue: [Badge] = []
     var current: Badge? { queue.first }
     /// the badge showing now: none while your passport is out (a badge never comes over the stamping; it waits until
-    /// the passport is back in its circle, REBUILD/03 walk fault 15)
-    var showing: Badge? { Passport.shared.shown ? nil : queue.first }
+    /// the passport is back in its circle, REBUILD/03 walk fault 15), nor while search is open (a pin dropped from a
+    /// search brought one up over the results, whose list, taken up with the head, hung half over it, 11 Dec)
+    var showing: Badge? {
+        guard !Passport.shared.shown, !searchOpen, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
+        return b
+    }
+    /// the badges whose picture is drawn: a moment rises only with its picture (its name stood alone for a second
+    /// where the picture would be, then dropped 190 pt as the picture came in one frame, filmed 11 Dec)
+    var drawn: Set<String> = []
+    static func key(_ b: Badge) -> String { "\(b.id)|\(b.level)" }
+    /// search is open (set by the screen, which holds the head's state)
+    var searchOpen = false
     private static let key = "wya.badges.seen"
     private static let whenKey = "wya.badges.when"
     /// the home base the last count measured from, and the badges measured from it
@@ -114,6 +124,7 @@ struct BadgeMomentView: View {
     @Environment(\.dynamicTypeSize) private var type
     /// a tap sends it away into the Profile tab's triangle
     @State private var leaving = false
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         ZStack {
@@ -128,6 +139,21 @@ struct BadgeMomentView: View {
             }
         }
         .animation(Motion.chrome, value: moment.showing?.id)
+        // the next one's picture drawn first, at the size its moment shows it (while search is open or the passport
+        // out too, so it is ready when they close)
+        .task(id: moment.queue.first.map(BadgeMoment.key)) {
+            guard let b = moment.queue.first else { return }
+            if !Self.whole(b) {
+                let px = Int((Self.size(L, type) * scale).rounded())
+                _ = await BadgeArt.shared.image(BadgeArt.shared.form(b), BadgeLevel.of(b), px: px, scale: scale)
+            }
+            moment.drawn.insert(BadgeMoment.key(b))
+        }
+    }
+
+    /// the badge's size in its moment: as wide as the page lets it be, in its own shape
+    static func size(_ L: Layout, _ type: DynamicTypeSize) -> CGFloat {
+        min(type.isAccessibilitySize ? 200 : 320, L.W - 2 * L.side)
     }
 
     /// PR05: the badge big in the middle, turning in once, its name and level under it, on the frost; a tap anywhere
@@ -135,7 +161,7 @@ struct BadgeMomentView: View {
     private func page(_ b: Badge) -> some View {
         let w = L.W - 2 * L.side
         // (as wide as the page lets it be, in its own shape: a range's tile was a small strip in a square of nothing)
-        let size = min(type.isAccessibilitySize ? 200 : 320, w)
+        let size = Self.size(L, type)
         // the triangle's middle in the tab capsule (the third of three across it)
         let tri = CGPoint(x: L.capsule.minX + 4 + (L.capsule.width - 8) / 3 * 2.5, y: L.capsule.midY)
         let mid = CGPoint(x: L.W / 2, y: L.H * 0.46)

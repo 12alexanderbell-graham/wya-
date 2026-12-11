@@ -2366,6 +2366,11 @@ struct SearchResults: View {
         // (a town named as its country says what it is, as the country's row says Territory)
         if note == nil, let h, !country.isEmpty, country.allSatisfy({ $0.townFolded == h.name.townFolded }) {
             country = [h.people >= 100_000 ? "City" : "Town"]
+        } else if note == nil, let h, !country.isEmpty {
+            // (its kind and where, as a region's row: Paris the city read City · France, Paris in Tennessee only where it
+            // is, four shapes in one list, critic 11 Dec; where alone when the line has no room)
+            let kind = h.people >= 100_000 ? "City" : "Town"
+            country = country.map { "\(kind) · \($0)" } + country
         }
         return Button { townAct(h) } label: {
             HStack(spacing: 12) {

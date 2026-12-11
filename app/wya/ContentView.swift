@@ -181,6 +181,7 @@ struct ContentView: View {
                         // (and while a badge's moment is up: its glass never lies over the head's circles)
                         .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil ? -(water.layout.headBottom + 24) : 0)
                         .animation(Motion.chrome, value: BadgeMoment.shared.showing != nil)
+                        .onChange(of: head.searching, initial: true) { _, s in BadgeMoment.shared.searchOpen = s }
                 }
                 if side.on { SidewaysMarks(map: map, L: water.layout) }
                 // a badge earned: its moment over everything
