@@ -143,16 +143,15 @@ struct RegionCard: View {
                     // takes more lines at the one size, and a name past a hundred letters its short form, its page
                     // saying it whole)
                     Text(PlacePageState.curled(card.name.count > 100 ? CollectionStore.Item.short(card.name) : card.name))
-                        .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .font(.title2.weight(.semibold)).foregroundStyle(map.wordsInk)
                         .lineLimit(5)
                     if !card.parents.isEmpty {
                         // (over Apple's map the 50% ink solid, not see-through: its street names showed through the
                         // letters, "STREATHAM" inside Big Ben's line, 25 Nov; the same grey to the eye)
                         Text(PlacePageState.curled(card.parents)).font(.subheadline)
-                            .foregroundStyle(map.onApple ? Color(white: 0.5) : Palette.ink.opacity(0.5)).lineLimit(2)
+                            .foregroundStyle(map.onApple ? (map.appleDark ? Color(white: 0.75) : Color(white: 0.5)) : Palette.ink.opacity(0.5)).lineLimit(2)
                     }
                 }
-                .mapHalo(map.onApple)
                 .multilineTextAlignment(.center)
                 // (its tap is the words' own box, never the card's whole width: the map beside a short name opened the
                 // page when the tap should close the card, 2 Dec)

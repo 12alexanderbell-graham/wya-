@@ -56,16 +56,9 @@ enum Typeface {
     }
 }
 
-/// A NAME OVER APPLE'S MAP: the map's cream halo round the letters (as the towns' names have), so a card's name reads
-/// over Apple's own labels; over our own calm map, nothing
-struct MapHalo: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View {
-        content
-            .shadow(color: on ? Palette.cream : .clear, radius: 2.5)
-            .shadow(color: on ? Palette.cream : .clear, radius: 1.2)
-    }
-}
-extension View {
-    func mapHalo(_ on: Bool) -> some View { modifier(MapHalo(on: on)) }
+/// A NAME OVER THE MAP IS PLAIN WORDS (a rule: never a white shading behind text to make it read; black
+/// or white). The cream halo a card's name had over Apple's map is gone: its words are black, and white over Apple's
+/// map at night (`MapController.appleDark`), where black would not read
+extension MapController {
+    var wordsInk: Color { onApple && appleDark ? Palette.white : Palette.ink }
 }

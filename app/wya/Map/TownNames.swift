@@ -23,18 +23,18 @@ final class TownNamesView: UIView {
     /// the things' names up now, by thing id (a tap on one opens its page)
     private(set) var thingNameFrames: [String: CGRect] = [:]
     private static let font = UIFont.systemFont(ofSize: 13, weight: .medium)
-    /// the soft glow behind a name (a shadow with no offset, cached as a picture: the name never changes)
+    /// A NAME IS PLAIN WORDS (a rule: never a white shading behind text to make it read; it is black or
+    /// white, and white where black would not read). The soft cream glow round the letters is gone; a name is black,
+    /// and white on Apple's map at night (its view dark, Map/AppleWorld.swift), where black would not read
     static func glow(_ l: UILabel) {
-        l.layer.shadowColor = UIColor(red: 0xfb / 255, green: 0xf6 / 255, blue: 0xf2 / 255, alpha: 1).cgColor
-        l.layer.shadowOpacity = 1
-        l.layer.shadowRadius = 2.5
-        l.layer.shadowOffset = .zero
-        l.layer.shouldRasterize = true
-        l.layer.rasterizationScale = Screen.scale
+        l.layer.shadowOpacity = 0
+        l.layer.shouldRasterize = false
     }
+    /// black, white on a dark map
+    static let ink = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
     /// what a name is drawn in
     static func words(_ name: String, _ font: UIFont) -> NSAttributedString {
-        NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: UIColor.black])
+        NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: ink])
     }
     /// THE MAP'S ONE MARK in a view: the diamond the map draws for a set's places and the small countries
     /// (MapShaders' diamondFragment): its colour inside, a rim of 50% black, `across` tip to tip, centred on `q`

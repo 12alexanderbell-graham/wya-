@@ -979,7 +979,6 @@ struct BookWordsBox: View {
             .font(onPhoto ? .title3.weight(.semibold) : .title2.weight(.semibold))
             .foregroundStyle(onPhoto ? Palette.white : Palette.ink)
             .multilineTextAlignment(.center)
-            .shadow(color: .black.opacity(onPhoto ? 0.45 : 0), radius: 6, y: 1)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: width)

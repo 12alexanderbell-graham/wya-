@@ -89,20 +89,15 @@ struct PinMarker: View {
     }
 }
 
-/// map words: 12 pt semibold ink with a 2 pt cream halo (the halo only for words on the map, 7.4, 8.3)
+/// map words: 12 pt semibold, plain (a rule: never a white shading behind text; the cream halo is gone):
+/// black, white on a dark map
 struct HaloText: View {
     let s: String
+    @Environment(\.colorScheme) private var scheme
     init(_ s: String) { self.s = s }
     var body: some View {
-        ZStack {
-            ForEach(0 ..< 8, id: \.self) { i in
-                let a = Double(i) * .pi / 4
-                Text(s).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.cream)
-                    .offset(x: 2 * cos(a), y: 2 * sin(a))
-            }
-            Text(s).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
-        }
-        .fixedSize()
+        Text(s).font(.system(size: 12, weight: .semibold)).foregroundStyle(scheme == .dark ? Palette.white : Palette.ink)
+            .fixedSize()
     }
 }
 

@@ -271,6 +271,7 @@ struct AppleWorldView: UIViewRepresentable {
         let style: UIUserInterfaceStyle = dark ? .dark : .light
         let changed = v.overrideUserInterfaceStyle != style
         if changed { v.overrideUserInterfaceStyle = style }
+        if let m = PinsMapState.shared.map, m.appleDark != dark { m.appleDark = dark }
         // (Apple's night is navy; ours goes to grey, toward black: its colour mostly taken out, under your own fills)
         let on = v.overlays.contains { $0 === PinsDeepen.night }
         if dark, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }

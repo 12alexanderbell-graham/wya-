@@ -341,12 +341,11 @@ struct StampCard: View {
         // (set as type: Côte d’Ivoire, the stored name unchanged)
         Text(PlacePageState.curled(name))
             .font(.title2.weight(.semibold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(map.wordsInk)
             .multilineTextAlignment(.center)
             // one line: the card's rows are laid out for a 44 pt name, and a second line put the stamp's slot and its
             // landing 12 pt off
             .lineLimit(1)
-            .mapHalo(map.onApple)
             // just the name: no glass box round it
             .frame(minHeight: 44)
             // (its tap is the name's own box, 44 pt tall, never the card's whole width: the map beside a short name

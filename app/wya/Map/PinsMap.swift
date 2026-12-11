@@ -1795,7 +1795,7 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         let l = UILabel()
         // (the map's own names' type: 12 pt medium, as a thing's name on our map)
         l.font = .systemFont(ofSize: 12, weight: .medium)
-        l.textColor = UIColor(Palette.ink)
+        l.textColor = TownNamesView.ink
         l.isHidden = true
         TownNamesView.glow(l)
         addSubview(l)
