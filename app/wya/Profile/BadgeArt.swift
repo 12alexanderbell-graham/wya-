@@ -31,6 +31,10 @@ enum BadgeForm: Hashable {
     case places([String], in: String? = nil)
     case swirl
     case medal
+    /// A COUNT BADGE'S OWN FACE (11 Dec: every count badge was the same globe turned to the Americas, ten alike on the
+    /// page and one picture cached for all): the earth turned to the badge's own side of the world, and where the
+    /// badge is about a line of the earth (the equator, the tropics, the four hemispheres) that line drawn on it
+    case face(String)
     /// A MEDAL STRUCK WITH ITS NUMBER (20 Nov: half the badges were blank discs that said nothing): the step its level
     /// stands for ("20" for Languages at gold, the first step for one not yet earned) raised on its face, as a real
     /// medal is struck with what it was won for
@@ -71,12 +75,12 @@ enum BadgeForm: Hashable {
             // (a set too spread to read as one shape draws nothing, and was a bare disc: On the equator's 13 countries
             // round the whole world, 21 Nov; it takes its number, as the count badges do)
             if BadgeRings.placesBoxed(BadgeArt.shared.world, Set(m), in: cont).rings.isEmpty, !b.steps.isEmpty {
-                return .medal
+                return .face(b.id)
             }
             return .places(m.sorted(), in: cont)
         }
         // (no number on a badge, 9 Dec: a count badge is a plain face, its name says what it is)
-        return .medal
+        return .face(b.id)
     }
 
     /// the places a badge is about, where it is about a set of them on the map
@@ -104,6 +108,7 @@ enum BadgeForm: Hashable {
         case .places(let ids, let c): "p:" + (c.map { $0 + ":" } ?? "") + ids.joined(separator: ",")
         case .swirl: "swirl"
         case .medal: "medal"
+        case .face(let id): "face:" + id
         case .struck(let t): "struck:" + t
         case .natural(_, let k, _): "n:" + k
         case .arctic: "arctic"
@@ -205,7 +210,7 @@ enum BadgeSolid {
         case .continent(let n): p = BadgeOutline.continent(world, n)
         case .places(let ids, let c): p = BadgeOutline.traced(BadgeRings.places(world, Set(ids), in: c))
         case .swirl: p = BadgeOutline.swirl
-        case .medal, .struck, .natural, .arctic: p = BadgeOutline.disc(0.5)
+        case .medal, .face, .struck, .natural, .arctic: p = BadgeOutline.disc(0.5)
         }
         // (none is kept too, once the world is here: a set too spread is not traced again)
         if p != nil || world != nil { outlines[form.key] = .some(p) }
@@ -233,7 +238,7 @@ enum BadgeSolid {
                 // the metals' middle: a disc standing proud of the rays
                 body.addChild(core)
             }
-        case .medal, .struck, .natural, .arctic:
+        case .medal, .face, .struck, .natural, .arctic:
             // a disc, and a rim standing proud of it on both faces
             guard let face = solid(BadgeOutline.disc(0.43), depth: 0.07, chamfer: 0.015, mat: mat, smooth: true),
                   let rim = solid(BadgeOutline.ring(outer: 0.5, inner: 0.41), depth: 0.13, chamfer: 0.025, mat: mat, smooth: true)
@@ -381,7 +386,7 @@ final class BadgeArt {
     /// THE FLAT PICTURE (relief map, flat): a region's relief cut to its shape, a number on a flat
     /// disc, drawn off the main thread (BadgeFlat); the 3D solid below is no longer drawn
     private func render(_ form: BadgeForm, _ level: BadgeLevel, px: Int, scale: CGFloat) async -> UIImage? {
-        var plan: BadgeFlat.Plan?, number: String?, swirl = false
+        var plan: BadgeFlat.Plan?, number: String?, face: String?, swirl = false
         func boxed(_ r: (rings: [[CGPoint]], aspect: CGFloat, box: SIMD4<Float>)) -> BadgeFlat.Plan? {
             r.rings.isEmpty ? nil : BadgeFlat.Plan(plane: .equalEarth(box: SIMD4<Double>(r.box)), rings: r.rings, aspect: r.aspect)
         }
@@ -392,14 +397,15 @@ final class BadgeArt {
         case .arctic: plan = BadgeFlat.Plan(plane: .pole(edge: 62), sea: true)
         case .swirl: swirl = true
         case .medal: break
+        case .face(let id): face = id
         case .struck(let t): number = t
         }
         #if DEBUG
         let t0 = CACurrentMediaTime()
         defer { NSLog("wya badgeflat %@ %d px %.0f ms", form.key, px, (CACurrentMediaTime() - t0) * 1000) }
         #endif
-        let p = plan, n = number, sw = swirl
-        return await Task.detached(priority: .userInitiated) { BadgeFlat.render(p, number: n, swirl: sw, level: level, px: px, scale: scale) }.value
+        let p = plan, n = number, fc = face, sw = swirl
+        return await Task.detached(priority: .userInitiated) { BadgeFlat.render(p, number: n, face: fc, swirl: sw, level: level, px: px, scale: scale) }.value
     }
 
     private func render3D(_ form: BadgeForm, _ level: BadgeLevel, px: Int, scale: CGFloat) async -> UIImage? {

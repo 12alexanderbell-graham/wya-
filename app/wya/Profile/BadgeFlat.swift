@@ -76,7 +76,16 @@ nonisolated enum BadgeFlat {
     // MARK: the picture
 
     /// the badge drawn at `px` square (its content within the middle, a little room round it)
-    static func render(_ plan: Plan?, number: String?, swirl: Bool, level: BadgeLevel, px: Int, scale: CGFloat) -> UIImage? {
+    /// the lines of the earth a count badge is about: a parallel (lat) or a meridian (lon)
+    static func lines(_ id: String) -> [(lat: Double?, lon: Double?)] {
+        switch id {
+        case "equator": [(0, nil)]
+        case "the-tropics": [(23.44, nil), (-23.44, nil)]
+        case "four-hemispheres": [(0, nil), (nil, 0)]
+        default: []
+        }
+    }
+    static func render(_ plan: Plan?, number: String?, face: String? = nil, swirl: Bool, level: BadgeLevel, px: Int, scale: CGFloat) -> UIImage? {
         guard px > 8, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -127,11 +136,37 @@ nonisolated enum BadgeFlat {
                 // THE EARTH STRUCK ON IT (2 Dec: the count badges were plain discs beside the regions' relief, two
                 // families on one page): the whole globe's relief in the level's colours, each badge turned to its own
                 // side of the world
-                let turn = [-100.0, -60, 15, 40, 80, 115, 140][abs((number ?? "").unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % 7]
+                let lines = face.map(Self.lines) ?? []
+                // (the four hemispheres: turned so the first meridian and the equator cross on its face)
+                let turn = face == "four-hemispheres" ? 20 : [-100.0, -60, 15, 40, 80, 115, 140][abs((number ?? face ?? "").unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % 7]
                 if let globe = shaded(Plan(plane: .globe(lat: 18, lon: turn), aspect: 1, sea: true, coin: true), inks: inks, px: px) {
                     ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
                     ctx.translateBy(x: 0, y: disc.maxY + disc.minY); ctx.scaleBy(x: 1, y: -1)
                     ctx.draw(globe, in: disc)
+                    ctx.restoreGState()
+                }
+                // ITS LINES OF THE EARTH, in the app's ink, on the globe's near side only
+                if !lines.isEmpty {
+                    let p0 = 18.0 * .pi / 180, l0 = turn * .pi / 180, r = disc.width / 2
+                    func at(_ lat: Double, _ lon: Double) -> CGPoint? {
+                        let la = lat * .pi / 180, lo = lon * .pi / 180 - l0
+                        guard sin(p0) * sin(la) + cos(p0) * cos(la) * cos(lo) >= 0 else { return nil }
+                        let x = cos(la) * sin(lo), y = cos(p0) * sin(la) - sin(p0) * cos(la) * cos(lo)
+                        return CGPoint(x: disc.midX + x * r, y: disc.midY - y * r)
+                    }
+                    let path = CGMutablePath()
+                    for l in lines {
+                        var down = false
+                        for k in 0 ... 360 {
+                            let t = Double(k)
+                            let pt = l.lat != nil ? at(l.lat!, t - 180) : at(t / 2 - 90, l.lon ?? 0)
+                            guard let pt else { down = false; continue }
+                            if down { path.addLine(to: pt) } else { path.move(to: pt); down = true }
+                        }
+                    }
+                    ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
+                    ctx.addPath(path); ctx.setStrokeColor(UIColor.black.cgColor)
+                    ctx.setLineWidth(max(1, disc.width * 0.018)); ctx.setLineCap(.round); ctx.strokePath()
                     ctx.restoreGState()
                 }
             }
