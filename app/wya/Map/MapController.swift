@@ -1094,12 +1094,14 @@ final class MapController {
         #endif
         let mid = SIMD2((f.x + f.z) / 2, (f.y + f.w) / 2)
         // as a continent is: zoomed in towards its middle sitting in the room's middle with the screen inside the world,
-        // never past half as close again; the camera held inside the world for the rest (Greenland sits high)
+        // never past half as close again, nor past its width filling the screen (Russia zoomed in lost its west and
+        // east and still sat at the top, the screen India's); the camera held inside the world for the rest (Greenland,
+        // Russia, Canada sit high, as on the world)
         let roomMid = (top + bottom) / 2
         var nk = nk0
         if mid.y - Self.north > 1 { nk = max(nk, roomMid / (mid.y - Self.north)) }
         if self.bottom - mid.y > 1 { nk = max(nk, (H - roomMid) / (self.bottom - mid.y)) }
-        nk = min(kMax, nk0 * 1.5, max(nk0, nk))
+        nk = min(kMax, nk0 * 1.5, max(nk0, W / fw), max(nk0, nk))
         let centre = mid + SIMD2(0, (H / 2 - roomMid) / nk)
         // the pan's limits: the country's box plus half a screen each way (6.5)
         let hw = W / 2 / nk, hh = H / 2 / nk
