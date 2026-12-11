@@ -81,7 +81,7 @@ nonisolated enum BadgeFlat {
         switch id {
         case "equator": [(0, nil)]
         case "the-tropics": [(23.44, nil), (-23.44, nil)]
-        case "four-hemispheres": [(0, nil), (nil, 0)]
+        case "four-hemispheres": [(0, nil), (nil, 0), (nil, 180)]
         default: []
         }
     }
@@ -148,25 +148,30 @@ nonisolated enum BadgeFlat {
                 // ITS LINES OF THE EARTH, in the app's ink, on the globe's near side only
                 if !lines.isEmpty {
                     let p0 = 18.0 * .pi / 180, l0 = turn * .pi / 180, r = disc.width / 2
-                    func at(_ lat: Double, _ lon: Double) -> CGPoint? {
+                    // (a point and how squarely it faces us: a line painted on the ball thins as it turns away, so it
+                    // meets the rim as a hair, not a hook of full width)
+                    func at(_ lat: Double, _ lon: Double) -> (CGPoint, Double)? {
                         let la = lat * .pi / 180, lo = lon * .pi / 180 - l0
-                        guard sin(p0) * sin(la) + cos(p0) * cos(la) * cos(lo) >= 0 else { return nil }
+                        let facing = sin(p0) * sin(la) + cos(p0) * cos(la) * cos(lo)
+                        guard facing >= 0 else { return nil }
                         let x = cos(la) * sin(lo), y = cos(p0) * sin(la) - sin(p0) * cos(la) * cos(lo)
-                        return CGPoint(x: disc.midX + x * r, y: disc.midY - y * r)
+                        return (CGPoint(x: disc.midX + x * r, y: disc.midY - y * r), facing)
                     }
-                    let path = CGMutablePath()
+                    let width = max(1, disc.width * 0.018)
+                    ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
+                    ctx.setStrokeColor(UIColor.black.cgColor); ctx.setLineCap(.round)
                     for l in lines {
-                        var down = false
-                        for k in 0 ... 360 {
-                            let t = Double(k)
-                            let pt = l.lat != nil ? at(l.lat!, t - 180) : at(t / 2 - 90, l.lon ?? 0)
-                            guard let pt else { down = false; continue }
-                            if down { path.addLine(to: pt) } else { path.move(to: pt); down = true }
+                        var last: (CGPoint, Double)?
+                        for k in 0 ... 720 {
+                            let t = Double(k) / 2
+                            let now = l.lat != nil ? at(l.lat!, t - 180) : at(t / 2 - 90, l.lon ?? 0)
+                            if let a = last, let b = now {
+                                ctx.setLineWidth(width * min(1, ((a.1 + b.1) / 2).squareRoot() * 1.15))
+                                ctx.move(to: a.0); ctx.addLine(to: b.0); ctx.strokePath()
+                            }
+                            last = now
                         }
                     }
-                    ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
-                    ctx.addPath(path); ctx.setStrokeColor(UIColor.black.cgColor)
-                    ctx.setLineWidth(max(1, disc.width * 0.018)); ctx.setLineCap(.round); ctx.strokePath()
                     ctx.restoreGState()
                 }
             }
