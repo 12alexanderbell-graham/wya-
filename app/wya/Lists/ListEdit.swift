@@ -78,6 +78,9 @@ struct ListAddRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture { add(f) }
                 .accessibilityAddTraits(.isButton)
+                // (gone at once when one is picked, the page then moving on its own: they faded where they stood and
+                // Add went down through their words, even at 0.08 s, 11 Dec)
+                .transition(.identity)
             }
         }
         .onAppear { TownIndex.shared.load(); RegionIndex.shared.load(); ThingIndex.shared.load(); CollectionStore.shared.load() }
@@ -175,6 +178,10 @@ struct ListAddRow: View {
             let cc = r.place.lowercased()
             out.append(Found(name: r.name, cc: cc, line: "Region of " + PlacePageState.countryName(cc)))
         }
+        // A PLACE NAMED EXACTLY AS TYPED before the rest, after your lists, in the order found (11 Dec: Palm Beach
+        // typed whole stood under Palmachim beach, a sight whose name only starts the same)
+        let exact = { (f: Found) in f.ref == nil && f.set == nil && f.name.townFolded == fs }
+        out = out.filter { $0.ref != nil } + out.filter(exact) + out.filter { $0.ref == nil && !exact($0) }
         var seen = Set<String>()
         return Array(out.filter { seen.insert($0.name.lowercased() + "|" + $0.cc + "|" + $0.line).inserted }.prefix(5))
     }
@@ -237,8 +244,10 @@ struct ListAddRow: View {
             ListsStore.shared.change { b in
                 if let i = b.lists.firstIndex(where: { $0.id == listID }) { b.lists[i].items.append(item) }
             }
+            // (what it found goes with the same move: cleared outside it, the rows under Add went in one frame and the
+            // page, lifted over the keys for them, dropped 60 pt at once, 11 Dec)
+            text = ""
         }
-        text = ""
         typing = true
     }
 }

@@ -341,7 +341,7 @@ struct ListsWater: View {
     }
 
     /// a row's picture, in the style above: a list inside its cover, a place its photo (a country its best known
-    /// sight's), else its flag; a thing with no place its first letter on clear glass
+    /// sight's), else its flag (a country or one of our towns); a thing with no place its first letter on clear glass
     @ViewBuilder private func rowPicture(_ t: ListsThing, been: Bool) -> some View {
         let side: CGFloat = Self.picStyle == 2 ? 56 : 44
         let corner: CGFloat = Self.picStyle == 2 ? 0 : 10
@@ -360,7 +360,9 @@ struct ListsWater: View {
             SetPlaceThumb(own: own, thing: wd ?? "", cc: cc, side: side, corner: corner)
         } else {
             Group {
-                if isCountry, let f = Flags.square(cc) {
+                // (a town of ours with no photo, Coogee, Palm Beach: its country's flag, as it showed when it was picked;
+                // it stood as its first letter, like a dish, 11 Dec)
+                if isCountry || ListTicks.town(t.name, cc) != nil, let f = Flags.square(cc) {
                     f.resizable().interpolation(.high).scaledToFill()
                 } else {
                     // (a link: its site's first letter, never the "h" of https)
@@ -990,8 +992,8 @@ struct ListsWater: View {
         }
     }
 
-    /// A LIST (LS03): its cover at the top, wide, square corners, the list's name large on it at the bottom left (a
-    /// list of no countries yet: the name alone, no cover); then its things, each its square flag at 44, its name.
+    /// A LIST (LS03): its cover at the top, wide, rounded, the list's name under it (a list of no places yet: the
+    /// world around you, as its tile); then its things, each its square flag at 44, its name.
     /// A note shows when its row is tapped. Taking a thing out is in the row's hold menu, never a button on every row.
     private var shownPull: CGFloat {
         #if DEBUG
@@ -1002,7 +1004,10 @@ struct ListsWater: View {
     private func page(title: String, editable: Bool, things: [ListsThing], note: String, w: CGFloat, list: MyList? = nil) -> some View {
         let (ccs, spots) = Self.pageCover(title: title, things: things, naming: s.naming)
         let own = list.flatMap { listOwnCover($0) }
-        let hasCover = own != nil || !ccs.isEmpty
+        // (one of yours always has its cover, as its tile on the shelf: with no places yet, the world around you; the
+        // page had none, and its first place brought the cover in and pushed everything down, the new row coming in
+        // through Add as it went, 11 Dec)
+        let hasCover = own != nil || !ccs.isEmpty || list != nil
         // (its towns are counted and turned green from the towns' index: read here, the page is drawn again once it has
         // loaded; opened right after launch, "3 of 5 been" was missing and Seattle's row stayed plain)
         let _ = TownIndex.shared.ready
@@ -1153,16 +1158,15 @@ struct ListsWater: View {
                                 .frame(maxHeight: .infinity)
                         }
                     }
-                    .simultaneousGesture(editable || !t.note.isEmpty ? DragGesture(minimumDistance: 18)
-                        .onChanged { g in
-                            guard abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
-                            swiping = (t.id, g.translation.width)
-                        }
-                        .onEnded { g in
-                            if editable, g.translation.width < -110 { removeThing(t.id) }
-                            if g.translation.width > 80 { Feel.tap(); withAnimation(Motion.quick) { s.noted = s.noted == t.id ? nil : t.id } }
-                            withAnimation(Motion.quick) { swiping = nil }
-                        } : nil)
+                    // (sideways only, never the page's scroll: as a drag on the row, a finger on the rows moved the page
+                    // neither up nor down, 11 Dec; Design/SidewaysPan)
+                    .gesture(SidewaysPan(on: editable || !t.note.isEmpty, changed: { x in
+                        swiping = (t.id, x)
+                    }, ended: { x in
+                        if editable, x < -110 { removeThing(t.id) }
+                        if x > 80 { Feel.tap(); withAnimation(Motion.quick) { s.noted = s.noted == t.id ? nil : t.id } }
+                        withAnimation(Motion.quick) { swiping = nil }
+                    }))
                     // HELD, it lifts and moves: dropped on another row, it goes in that row's place
                     .draggable(t.id) {
                         Text(t.name).font(.body).foregroundStyle(Palette.ink)
@@ -1177,6 +1181,10 @@ struct ListsWater: View {
                     // (no hold menu: holding lifts the row to move it; taking out is the swipe, with Undo)
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Take out") { if editable { removeThing(t.id) } }
+                    // (a new one shows once Add has gone down out of its place: it came in at once where Add still
+                    // stood, the two names over each other as Add went down through it, 11 Dec)
+                    .transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
+                                            removal: .opacity))
                 }
                 // adding, in the list (ListEdit)
                 if editable, let id = s.open { ListAddRow(listID: id) }
@@ -2240,7 +2248,7 @@ struct ListCover: View {
             .clipped()
             // (made again once the towns' and sights' indexes have come: their dots move to their own places)
             .task(id: ccs.joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(g.size.width))x\(Int(g.size.height))"
-                  + (TownIndex.shared.ready && ThingIndex.shared.ready ? "|r" : "")) {
+                  + ListMapCovers.readyMark) {
                 var next = ListMapCovers.cached(ccs, spots: spots, size: g.size)
                 if next == nil { next = await ListMapCovers.image(ccs, spots: spots, world: world, size: g.size, scale: scale) }
                 guard let next, next !== img else { return }
@@ -2411,8 +2419,12 @@ enum ListMapCovers {
     private static var cache: [String: UIImage] = [:]
     private static func key(_ ccs: [String], _ spots: [String], _ size: CGSize) -> String {
         ccs.sorted().joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(size.width))x\(Int(size.height))"
-            + (TownIndex.shared.ready && ThingIndex.shared.ready ? "|r" : "")
+            + readyMark
     }
+    /// which of the indexes a place's dot is found in had come when a cover was drawn: each on its own (11 Dec: as one
+    /// mark for both, the towns' alone coming changed the dots but not the cover's name, and a tile drawn at launch kept
+    /// every place at its country's middle while the list's own page had them on the coast)
+    static var readyMark: String { (TownIndex.shared.ready ? "|t" : "") + (ThingIndex.shared.ready ? "|s" : "") }
     static func cached(_ ccs: [String], spots: [String] = [], size: CGSize) -> UIImage? { cache[key(ccs, spots, size)] }
     /// the same cover already drawn at another size of the same shape, to show at once while this size is drawn (11 Dec:
     /// a new list's own page showed a blank square beside its name for seconds, its shelf tile's world already drawn)

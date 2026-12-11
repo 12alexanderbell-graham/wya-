@@ -172,12 +172,19 @@ struct ListSuggestions: View {
     /// a name that is one of the Places sets' places in that country: its set and record
     @MainActor static func setPlace(_ name: String, _ cc: String) -> CollectionStore.Found? {
         guard CollectionStore.shared.ready, !cc.isEmpty else { return nil }
+        // (each answer kept, as the sights': every row asked through every set's places on each drawing of the page, and
+        // a place added held the screen still for a fifth of a second before anything moved, 11 Dec)
+        let k = name + "|" + cc.lowercased()
+        if let m = setKept[k] { return m }
         let n = name.townFolded, c = cc.lowercased()
+        var r: CollectionStore.Found?
         for col in CollectionStore.shared.all {
-            if let it = col.items.first(where: { ($0.cc == c || $0.ccs.contains(c)) && $0.name.townFolded == n }) { return .init(list: col.id, item: it) }
+            if let it = col.items.first(where: { ($0.cc == c || $0.ccs.contains(c)) && $0.name.townFolded == n }) { r = .init(list: col.id, item: it); break }
         }
-        return nil
+        setKept[k] = .some(r)
+        return r
     }
+    @MainActor private static var setKept: [String: CollectionStore.Found?] = [:]
     let listID: String
     let name: String
     let things: [ListsThing]
