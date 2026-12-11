@@ -16,11 +16,14 @@ import SwiftUI
         var hidesMarks = false
         /// already where it stands when it comes (the page, its book landed): no wait, only the fade
         var now = false
+        /// how much of it, set by the control as it changes shape (the tab capsule opening into a sheet: its grey
+        /// goes with the water's own growth, never a capsule of grey left inside the sheet for the 0.2 s fade, 11 Dec)
+        var strength: Float = 1
     }
     /// how far a mark at p (points) is under a page that hides marks, 0 to 1
     func hidden(_ p: CGPoint, now: CFTimeInterval) -> Float {
         var h: Float = 0
-        for (id, s) in spots where s.hidesMarks && s.rect.insetBy(dx: -6, dy: -6).contains(p) { h = max(h, amount(id, now: now)) }
+        for (id, s) in spots where s.hidesMarks && placed(id, s).rect.insetBy(dx: -6, dy: -6).contains(p) { h = max(h, amount(id, now: now)) }
         return h
     }
     private(set) var spots: [String: Spot] = [:]
@@ -31,11 +34,49 @@ import SwiftUI
     /// how much of spot id's grey is there now
     func amount(_ id: String, now: CFTimeInterval) -> Float {
         let come = min(1, max(0, (now - (moved[id] ?? 0) - (spots[id]?.now == true ? 0 : Self.wait)) / Self.fade))
-        guard let l = leaving[id] else { return Float(come) }
+        let k = (spots[id]?.strength ?? 1) * group(id)
+        guard let l = leaving[id] else { return Float(come) * k }
         // (going: it fades out over the same 0.2 s, never the map's colour back in one frame under a page still there)
         let go = 1 - (now - l) / Self.fade
         if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; return 0 }
-        return Float(min(come, go))
+        return Float(min(come, go)) * k
+    }
+    /// A GROUP CARRIED (the country card on its arc): SwiftUI gives a view's frame where its animation ends, so the
+    /// card's grey kept its place while the card flew off and stood there as grey pills, 11 Dec. What carries the
+    /// group sets, frame by frame, where its centre stood (`from`), where it is (`at`), its scale and how much grey;
+    /// a spot named card.page is in the group card and is drawn moved and scaled with it
+    struct Carry: Equatable { var k: Float = 1; var from: CGPoint = .zero; var at: CGPoint = .zero; var scale: CGFloat = 1 }
+    private var groups: [String: Carry] = [:]
+    /// as the carrier set them (groups holds them a frame on)
+    private var raw: [String: Carry] = [:]
+    func setGroup(_ g: String, _ c: Carry) {
+        guard raw[g] != c else { return }
+        // (the map draws before the card's frame lands, one frame behind it: it is drawn where the card will be,
+        // one more step on the way it is going)
+        var n = c
+        if let o = raw[g], o.k > 0 || c.k > 0 {
+            n.at = CGPoint(x: 2 * c.at.x - o.at.x, y: 2 * c.at.y - o.at.y)
+            n.scale = max(0.001, 2 * c.scale - o.scale)
+            n.k = max(0, min(1, 2 * c.k - o.k))
+        }
+        groups[g] = n
+        raw[g] = c
+        map?.needsFrame = true
+    }
+    private func carry(_ id: String) -> Carry? {
+        guard let dot = id.firstIndex(of: ".") else { return nil }
+        return groups[String(id[..<dot])]
+    }
+    private func group(_ id: String) -> Float { carry(id)?.k ?? 1 }
+    /// where spot id is drawn now (its group's carry applied)
+    func placed(_ id: String, _ s: Spot) -> Spot {
+        guard let c = carry(id), c.scale != 1 || c.from != c.at else { return s }
+        var o = s
+        o.rect = CGRect(x: c.at.x + (s.rect.minX - c.from.x) * c.scale, y: c.at.y + (s.rect.minY - c.from.y) * c.scale,
+                        width: s.rect.width * c.scale, height: s.rect.height * c.scale)
+        o.radius *= c.scale
+        o.left = s.left.map { $0 * c.scale }
+        return o
     }
     /// when each going spot began to go
     private(set) var leaving: [String: CFTimeInterval] = [:]
@@ -59,8 +100,8 @@ import SwiftUI
 
 extension View {
     /// the map under this control is drawn without its colours (see GreyUnder); `radius` nil: a capsule
-    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, left: CGFloat? = nil, hidesMarks: Bool = false, now: Bool = false, on: Bool = true) -> some View {
-        modifier(GreysMap(given: id, radius: radius, left: left, hidesMarks: hidesMarks, now: now, on: on))
+    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, left: CGFloat? = nil, hidesMarks: Bool = false, now: Bool = false, on: Bool = true, strength: CGFloat = 1) -> some View {
+        modifier(GreysMap(given: id, radius: radius, left: left, hidesMarks: hidesMarks, now: now, on: on, strength: strength))
     }
 }
 
@@ -71,12 +112,13 @@ private struct GreysMap: ViewModifier {
     var hidesMarks = false
     var now = false
     let on: Bool
+    var strength: CGFloat = 1
     /// (a control drawn by a shared helper, several at once, has an id of its own)
     @State private var own = UUID().uuidString
     /// where it stands (kept for when it is turned on standing still)
     @State private var at: CGRect = .zero
     private func spot(_ r: CGRect, _ o: Bool) -> GreyUnder.Spot? {
-        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now) : nil
+        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength)) : nil
     }
     func body(content: Content) -> some View {
         let id = given ?? own
@@ -86,6 +128,7 @@ private struct GreysMap: ViewModifier {
                 GreyUnder.shared.set(id, spot(r, on))
             }
             .onChange(of: on) { _, o in GreyUnder.shared.set(id, spot(at, o)) }
+            .onChange(of: strength) { _, _ in GreyUnder.shared.set(id, spot(at, on)) }
             .onDisappear { GreyUnder.shared.set(id, nil) }
     }
 }

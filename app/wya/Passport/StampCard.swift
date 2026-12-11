@@ -85,6 +85,9 @@ final class CardState {
     /// folded away
     private(set) var shown = false
     @ObservationIgnored private var closing = false
+    /// open and still (not growing, folding or playing its hint): where its controls stand is where they are, so the
+    /// map's grey under them goes off the moment it starts to fold, where they were (GreyUnder)
+    var settled: Bool { p > 0.999 && !closing }
 
     func open(_ i: Int, at point: CGPoint, map: MapController, water: Water? = nil) {
         // one press, one job: the touch that closed a card never opens another (Appendix A.4)
@@ -202,6 +205,8 @@ struct StampCard: View {
     @State private var nameFrame: CGRect = .zero
     /// what the Verify? button reads for this card's place (Verify? / In process / Verified)
     @State private var proofWord = "Verify?"
+    /// the card's centre on the screen less its centre in its own space (ArcPlace's grey)
+    @State private var greyShift: CGSize = .zero
 
     var body: some View {
         if let i = card.place, let w = map.world {
@@ -247,6 +252,10 @@ struct StampCard: View {
                 .fixedSize()
                 PassportPage(id: id, order: card.order, hidden: card.flying ? id : nil,
                              size: CGSize(width: g.bookW, height: g.bookH))
+                    // (the map grey under the page, and no diamond on its stamps: on France's card Spain's lime and
+                    // Algeria's ran through the lower half of the page and under the stamps, 11 Dec; the passport's
+                    // own page has had this since the morning, the card's page was missed)
+                    .greysMap("card.page", radius: g.bookW * 0.036 * fit, left: 0, hidesMarks: true, now: true, on: card.settled)
                     .scaleEffect(fit, anchor: .top)
                 HStack(spacing: 12) {
                     detailsButton(state, key: key, name: w.places[i].n, w: half, words: r < 0.4)
@@ -311,7 +320,12 @@ struct StampCard: View {
             }
             // (the card stays where it is at its own size, never shrinking: the rising water goes over it, its top,
             // the name and Stamped | Wishlist, still showing above the water at 50%; F50, F60)
-            .modifier(ArcPlace(t: p, from: card.at, ctrl: ctrl, to: c))
+            // (where its centre stands on the screen: the arc's points are in the card's own space, the map's grey in
+            // the screen's; the difference carries the grey with the card exactly)
+            .onGeometryChange(for: CGPoint.self) { CGPoint(x: $0.frame(in: .global).midX, y: $0.frame(in: .global).midY) } action: {
+                greyShift = CGSize(width: $0.x - c.x, height: $0.y - c.y)
+            }
+            .modifier(ArcPlace(t: p, from: card.at, ctrl: ctrl, to: c, grey: "card", greyShift: greyShift))
             .animation(Motion.quick, value: map.onApple)
             // (in the screen's own space, after the card is placed: its wide button pairs never cut, and its fold away
             // under a rising water cut too)
@@ -356,6 +370,8 @@ struct StampCard: View {
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
                 .glassEffect((s.stamped ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
+                // (off, the map's lime under it never makes it look stamped)
+                .greysMap("card.stamp", now: true, on: !s.stamped && card.settled)
         }
         .buttonStyle(.plain)
         #if DEBUG
@@ -418,6 +434,8 @@ struct StampCard: View {
                 .foregroundStyle(s.wished ? Color.white : blocked ? Palette.ink.opacity(0.5) : Palette.ink)
                 .frame(width: w, height: 44)
                 .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
+                // (France's Wishlist bent Spain's lime into itself, 11 Dec)
+                .greysMap("card.wish", now: true, on: !s.wished && card.settled)
         }
         .buttonStyle(.plain)
         // (on the wishlist it says so, as its blue does)
@@ -440,6 +458,7 @@ struct StampCard: View {
                 .animation(Motion.quick, value: proofWord)
                 .frame(width: w, height: 44)
                 .glassEffect(Glass.see.interactive(), in: .capsule)
+                .greysMap("card.verify", now: true, on: card.settled)
         }
         .buttonStyle(.plain)
         .task(id: "\(key)-\(marks.changes)-\(s.stamped)") {
@@ -464,6 +483,8 @@ struct StampCard: View {
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect(Glass.see.interactive(), in: .capsule)
+                // (Details stood half lime over Spain on France's card, 11 Dec)
+                .greysMap("card.details", now: true, on: card.settled)
         }
         .buttonStyle(.plain)
     }
@@ -570,13 +591,27 @@ struct ArcPlace: ViewModifier, Animatable {
     let to: CGPoint
     var scaleFrom: CGFloat = 0
     var scaleTo: CGFloat = 1
+    /// the map's grey under the controls it carries goes with it (GreyUnder's groups): all there only in the last
+    /// quarter of the way, so it is never left standing where the card was
+    var grey: String? = nil
+    var greyShift: CGSize = .zero
     var animatableData: CGFloat {
         get { t }
         set { t = newValue }
     }
     func body(content: Content) -> some View {
         let k = max(0, min(1, t))
-        content
+        if let grey {
+            // (the grey goes with the card, moved and scaled as it is, and only in the last tenth of the way, where it
+            // hardly moves: the map is drawn a frame or two before the card's frame lands, and on the fold, 50 pt a
+            // frame, grey left any longer stood as pills a step behind the buttons)
+            let e = max(0, min(1, (k - 0.9) / 0.1))
+            let q = StampCard.quad(from, ctrl, to, k), d = greyShift
+            GreyUnder.shared.setGroup(grey, .init(k: Float(e * e * (3 - 2 * e)), from: CGPoint(x: to.x + d.width, y: to.y + d.height),
+                                                  at: CGPoint(x: q.x + d.width, y: q.y + d.height),
+                                                  scale: max(0.001, scaleFrom + (scaleTo - scaleFrom) * t)))
+        }
+        return content
             .scaleEffect(max(0.001, scaleFrom + (scaleTo - scaleFrom) * t))
             .position(StampCard.quad(from, ctrl, to, k))
     }

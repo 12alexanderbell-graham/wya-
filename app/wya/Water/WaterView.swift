@@ -94,6 +94,19 @@ struct WaterView: View {
             // the tabs sit on the water itself, one glass with the sheet, on every tab and at every height: never a
             // capsule of glass of their own laid over the water (that was glass on glass)
             if !Perf.shared.off.contains("tabs") { tabs(L) }
+            // THE CAPSULE'S GREY (GreyUnder): drawn in to the tabs, the water is a glass control over the map; over
+            // Algeria it bent the lime of a stamped place into itself, a capsule that looked on (11 Dec). Only at the
+            // capsule (and the circle it draws in to): a sheet holds the map's meaning and never gets a grey patch of
+            // its own, so the grey goes as the water's top rises out of the capsule, gone 12 pt up (a fade on a clock
+            // left a capsule of grey inside the growing sheet)
+            let cap = L.capsule(mini: water.mini)
+            let rise = cap.minY - f.top
+            Color.clear
+                .frame(width: cap.width, height: cap.height)
+                .greysMap("water.capsule", on: rise < 12 && !water.lists && !water.profile,
+                          strength: 1 - min(1, max(0, rise) / 12))
+                .offset(x: cap.minX, y: cap.minY)
+                .allowsHitTesting(false)
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         // the lists in the water hand a pull down from their top to the water (Water/WaterHandoff)

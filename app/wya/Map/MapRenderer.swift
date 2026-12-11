@@ -842,7 +842,9 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         // (only those on the screen, the highest first: Details' rows laid out below the screen filled the 24 places
         // in no order, and the passport's page and the head's circles over the map went without their grey, 11 Dec)
         let screen = CGRect(origin: .zero, size: view.bounds.size).insetBy(dx: -4, dy: -4)
-        for (id, sp) in GreyUnder.shared.spots.filter({ $0.value.rect.intersects(screen) }).sorted(by: { $0.value.rect.minY < $1.value.rect.minY }) {
+        // (a carried group's spots where its carrier has them now: GreyUnder.placed)
+        let placedSpots = GreyUnder.shared.spots.map { ($0.key, GreyUnder.shared.placed($0.key, $0.value)) }
+        for (id, sp) in placedSpots.filter({ $0.1.rect.intersects(screen) }).sorted(by: { $0.1.rect.minY < $1.1.rect.minY }) {
             let a = GreyUnder.shared.amount(id, now: now)
             if a < 1 { controller.needsFrame = true }
             guard a > 0.001, greys.count < 2 * 32 else { continue }
