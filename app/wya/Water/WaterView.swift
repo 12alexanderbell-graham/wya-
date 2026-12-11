@@ -13,7 +13,9 @@ struct WaterView: View {
     /// (11 Dec: no longer a trial. Frost only where text needs it: a list of rows over the map, Settings' values over the
     /// Congo's lime and relief, could not be read on clear glass. The count and the passport keep the clear water)
     static func frostTrial(_ w: Water) -> Bool {
-        w.settings || w.details || w.stampedList || w.regions || w.upload
+        // (Regions' list keeps it while its rows leave: taken away at the pick, the whole screen's frost went in one
+        // frame while the list still stood over the map, filmed 11 Dec)
+        w.settings || w.details || w.stampedList || w.regions || w.menuLeaving || w.upload
     }
 
     var body: some View {
