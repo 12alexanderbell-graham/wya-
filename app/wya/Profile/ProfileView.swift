@@ -132,7 +132,12 @@ struct ProfileView: View {
                     .transition(.move(edge: .trailing))
             }
         }
-        .onChange(of: edit.field) { _, f in typing = f }
+        .onChange(of: edit.field) { _, f in
+            typing = f
+            // (a line typed with a sheet up: the sheet goes, as opening a sheet ends typing; the passports' list stood
+            // behind the keyboard with its own field while the home town was typed)
+            if f != nil, let s = edit.sheet, !s.page { edit.close(water: water) }
+        }
         // (the keyboard put away: that line is kept; a tap from one line to another keeps typing)
         .onChange(of: typing) { was, t in if t == nil, let w = was, w == edit.field { edit.field = nil } }
         // (leaving the tab: typing kept, a sheet put away)
