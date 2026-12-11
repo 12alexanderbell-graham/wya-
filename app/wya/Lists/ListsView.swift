@@ -124,6 +124,11 @@ struct ListsWater: View {
     @State private var importingICS = false
     /// the thing whose sheet is up (PlanItemSheet)
     @State private var editingItem: PlanItemRef?
+    /// where the open plan was scrolled to (its content's y), so coming back from one of its things it is where it was
+    @State private var planY: CGFloat = 0
+    @State private var planPos = ScrollPosition(edge: .top)
+    /// the plan's page is coming back from one of its things (kept where it was), not opened anew (at its top)
+    @State private var planBack = false
     /// the days open hour by hour
     @State private var hourDays: Set<String> = []
     /// what the last calendar file did
@@ -153,6 +158,9 @@ struct ListsWater: View {
         let top = L.safeTop
         // the next trip's line, under the square on the shelves (NextTripLine)
         let trip = s.open == nil && !s.searching ? NextTripLine.current() : nil
+        // (the shelf's own: kept while a list is opened, so the shelf goes out left as it stood, its line with it; the
+        // tiles jumped up 18 pt as the line went in one frame and only then went, 11 Dec)
+        let shelfTrip = !s.searching ? NextTripLine.current() : nil
         // (24 pt under the row of circles, as a place page's words start 24 under the head; it was 8, the shelf's tiles
         // and a list's map pressed up against the circles, 25 Nov)
         let gap: CGFloat = 24
@@ -177,7 +185,7 @@ struct ListsWater: View {
                             .frame(width: w)
                             .transition(fromRight)
                     } else if let id = infoFor {
-                        ListInfoSheet(id: id, close: { withAnimation(Motion.quick) { infoFor = nil } }, rowW: w)
+                        ListInfoSheet(id: id, close: { ListsPush.back { infoFor = nil } }, rowW: w)
                             .frame(width: w)
                             .transition(fromRight)
                     } else if archiveOpen {
@@ -186,13 +194,17 @@ struct ListsWater: View {
                             .transition(fromRight)
                     } else if let id = s.open {
                         listPage(id, w: w)
-                            .transition(fromRight)
+                            // (from the right off the shelf, back out to the right; to the left under a thing's page or
+                            // the list's own page pushed over it, and back in from the left: it came in from the right
+                            // and crossed over the thing's page going out the same way)
+                            .transition(.modifier(active: ListsPush.Shift(on: true, W: L.W), identity: ListsPush.Shift(on: false, W: L.W)))
                     } else {
                         rows(w)
+                            // (with a trip the shelf starts under its line, and scrolls up under it: the line floats)
+                            .contentMargins(.top, shelfTrip == nil ? 0 : 48, for: .scrollContent)
                             .transition(fromLeft)
                     }
                 }
-                .contentMargins(.top, trip == nil ? 0 : 48, for: .scrollContent)
                 // EVERY PAGE SCROLLS UP UNDER THE HEAD TO THE TOP OF THE SCREEN (26 Nov: cut off at a line under the
                 // circles, with no blur; floating buttons, words scrolling away under them with the soft edge): the room above where it starts is the scroll's own top edge, so it rests
                 // where it did and Apple's soft edge shows over the status bar and the circles once scrolled
@@ -229,10 +241,14 @@ struct ListsWater: View {
                 .frame(width: w)
                 .offset(x: L.sheetInset + 16, y: top)
             // THE NEXT TRIP'S LINE, OVER THE PAGE, out of the square (NextTripLine)
-            if let (t, p) = trip {
+            // (kept while a list is open, off the left edge with the shelf: taken away, its glass went in one frame
+            // while the shelf was still there, 11 Dec; gone at once for search, as before)
+            if let (t, p) = shelfTrip {
                 NextTripLine(trip: t, plan: p)
                     .frame(width: w, height: 40)
-                    .offset(x: L.sheetInset + 16, y: top + 44 + gap)
+                    .offset(x: L.sheetInset + 16 - (s.open == nil ? 0 : L.W), y: top + 44 + gap)
+                    .allowsHitTesting(trip != nil)
+                    .accessibilityHidden(trip == nil)
             }
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
@@ -363,7 +379,9 @@ struct ListsWater: View {
     /// a plan's thing put away: back to the plan, and a thing left with no words taken out
     private func closeItem() {
         guard let r = editingItem else { return }
-        withAnimation(Motion.quick) { editingItem = nil }
+        // (the plan comes back where it was scrolled to, not at its top)
+        planPos = ScrollPosition(y: planY); planBack = true
+        ListsPush.back { editingItem = nil }
         changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll { $0.what.trimmingCharacters(in: .whitespaces).isEmpty } } }
     }
 
@@ -417,7 +435,7 @@ struct ListsWater: View {
                         Button {
                             Feel.tap()
                             if editingItem != nil { closeItem() }
-                            else if infoFor != nil { withAnimation(Motion.quick) { infoFor = nil } }
+                            else if infoFor != nil { ListsPush.back { infoFor = nil } }
                             else if archiveOpen { withAnimation(Motion.quick) { archiveOpen = false } }
                             else if open != nil { withAnimation(Motion.quick) { s.close() } }
                             else if !s.searching { s.searching = true }
@@ -445,7 +463,7 @@ struct ListsWater: View {
                         withAnimation(Motion.quick) { [s.newList, s.newPlan, s.newTier, s.newBook][min(s.kind, 3)]() }
                         // A NEW LIST STARTS ON ITS OWN PAGE OF INFORMATION (you can always just continue): its sheet,
                         // name first, over the empty list
-                        if s.kind == 0, let id = s.open { s.naming = false; withAnimation(Motion.quick) { infoFor = id } }
+                        if s.kind == 0, let id = s.open { s.naming = false; withAnimation(Motion.quick) { ListsPush.shared.sub = true; infoFor = id } }
                     }
                     .accessibilityLabel(s.searching ? "Close search" : ["New list", "New plan", "New tier list", "New book"][s.kind])
                     // (a list opened: the plus goes off its own side of the screen whole, glass and all, and comes back in
@@ -886,7 +904,7 @@ struct ListsWater: View {
         // hide and delete straight from the shelf (delete asks first; never the wishlist or the passport)
         .contextMenu {
             if store.book.lists.contains(where: { $0.id == id }) {
-                Button("Edit") { withAnimation(Motion.quick) { infoFor = id } }
+                Button("Edit") { withAnimation(Motion.quick) { ListsPush.shared.sub = true; infoFor = id } }
             }
             // (never the wishlist: it is the map's own)
             if id != "wish", !(store.book.lists.first(where: { $0.id == id })?.wish ?? false), let a = store.book.awayState(id) {
@@ -996,7 +1014,7 @@ struct ListsWater: View {
                             .foregroundStyle(Palette.ink.opacity(title.isEmpty ? 0.5 : 1))
                             .lineLimit(2)
                             // (its name tapped: the list's own sheet, everything that makes it yours, 25 Nov)
-                            .onTapGesture { if let list { Feel.tap(); withAnimation(Motion.quick) { infoFor = list.id } } }
+                            .onTapGesture { if let list { Feel.tap(); withAnimation(Motion.quick) { ListsPush.shared.sub = true; infoFor = list.id } } }
                             .accessibilityHint(list == nil ? "" : "Name, cover, archive")
                             // (the page's title is its heading for VoiceOver, and a button where a tap opens its sheet)
                             .accessibilityAddTraits(list == nil ? .isHeader : [.isHeader, .isButton])
@@ -1046,7 +1064,7 @@ struct ListsWater: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 16)
                     .contentShape(Rectangle())
-                    .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { infoFor = list.id } }
+                    .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { ListsPush.shared.sub = true; infoFor = list.id } }
                 }
                 ForEach(things) { t in
                     let been = t.ref == nil && ListTicks.been(name: t.name, cc: t.cc) == true
@@ -1455,16 +1473,16 @@ struct ListsWater: View {
                             }
                             .padding(.bottom, 6)
                             .contentShape(Rectangle())
-                            .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
+                            .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { ListsPush.shared.sub = true; editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(.isButton)
                         }
                         PlanDayHours(items: d.items, ai: p.ai,
-                                     open: { it in withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } },
+                                     open: { it in withAnimation(Motion.quick) { ListsPush.shared.sub = true; editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } },
                                      add: { m in
                                          let item = PlanItem(at: String(format: "%02d:%02d", m / 60, m % 60), what: "", place: "")
                                          changePlan(p.id) { $0.days[i].items.append(item); $0.sortDay(i) }
-                                         withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: item.id) }
+                                         withAnimation(Motion.quick) { ListsPush.shared.sub = true; editingItem = PlanItemRef(plan: p.id, day: i, item: item.id) }
                                      })
                     }
                     ForEach(hourly ? [] : d.items) { it in
@@ -1505,10 +1523,10 @@ struct ListsWater: View {
                         .frame(minHeight: 44)
                         // a tap on the thing opens its page (all day or a time, where, link, note, colour, Take out)
                         .contentShape(Rectangle())
-                        .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
+                        .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { ListsPush.shared.sub = true; editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
                         // (a button for VoiceOver as for a finger: it read the thing as words it could not open)
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { withAnimation(Motion.quick) { editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
+                        .accessibilityAction { withAnimation(Motion.quick) { ListsPush.shared.sub = true; editingItem = PlanItemRef(plan: p.id, day: i, item: it.id) } }
                         // TAKING IT OUT IS IN ITS HOLD MENU (and its page), never a black cross on every row (25 Nov; as a
                         // list's rows)
                         .contextMenu {
@@ -1563,6 +1581,14 @@ struct ListsWater: View {
         .scrollIndicators(.hidden)
         .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
             if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
+        }
+        .onScrollGeometryChange(for: CGFloat.self, of: { max(0, $0.contentOffset.y + $0.contentInsets.top) }) { _, y in
+            if editingItem == nil { planY = y }
+        }
+        .scrollPosition($planPos)
+        // (another plan opened starts at its top)
+        .onChange(of: p.id, initial: true) { _, _ in
+            if planBack { planBack = false } else { planY = 0; planPos = ScrollPosition(edge: .top) }
         }
         // a day's Add typed in: brought up over the keys (Design/KeysLift)
         .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { id in reader.scrollTo(id, anchor: .bottom) }
@@ -2590,3 +2616,28 @@ struct ShelfSlide: ViewModifier {
         content.offset(x: on ? (leaving ? (fwd ? -w : w) : (fwd ? w : -w)) : 0)
     }
 }
+
+/// WHICH WAY A LIST'S PAGE IS PUSHED: right, as it goes back to the shelf or comes off it; left, as a page over it (one
+/// of a plan's things, the list's own page) comes in from the right, and back in from the left as that page goes
+@MainActor @Observable final class ListsPush {
+    static let shared = ListsPush()
+    /// a page over the list is coming or going
+    var sub = false
+    /// the list's page moved by the screen's width, the way `sub` says, when `on`
+    struct Shift: ViewModifier {
+        let on: Bool
+        let W: CGFloat
+        func body(content: Content) -> some View {
+            content.offset(x: on ? (ListsPush.shared.sub ? -W : W) : 0)
+        }
+    }
+    /// a page over the list taken away: the keys go down with it (they stood over the list for two thirds of a
+    /// second after the page had gone, then went in one frame, 11 Dec), the list comes back in from the left, and
+    /// once it has, the next push off the shelf is to the right again
+    static func back(_ change: @escaping () -> Void) {
+        shared.sub = true
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(Motion.quick, completionCriteria: .removed) { change() } completion: { shared.sub = false }
+    }
+}
+
