@@ -270,7 +270,28 @@ struct BookCover: View {
                     .allowsHitTesting(false)
             }
             .clipped()
-        } else { Color.clear }
+        } else {
+            // NO PAGES YET: an empty page of six, its photos' places faint, as a plan with nothing in it is its weeks
+            // faint (11 Dec: the tile was bare glass, the empty glass tile read as broken on the critic's walk of 25 Nov)
+            GeometryReader { g in
+                let gap: CGFloat = 4
+                let ph = g.size.height - 64, pw = ph * 0.75
+                let cw = (pw - gap) / 2, ch = (ph - gap * 2) / 3
+                VStack(spacing: gap) {
+                    ForEach(0 ..< 3, id: \.self) { _ in
+                        HStack(spacing: gap) {
+                            ForEach(0 ..< 2, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: min(cw, ch) * 0.22, style: .continuous)
+                                    .fill(Palette.ink.opacity(0.12))
+                                    .frame(width: cw, height: ch)
+                            }
+                        }
+                    }
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            }
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -743,7 +764,6 @@ struct BookOpenView: View {
                 at = (book?.pages.count ?? 1) - 1
                 withAnimation(Motion.quick) { sketching = pg.id }
             }
-            Spacer(minLength: 0)
         }
         .frame(minHeight: 52)
     }
@@ -755,10 +775,14 @@ struct BookOpenView: View {
         }
         .buttonStyle(.plain)
     }
+    // THE ROW'S WIDTH IN EQUAL THIRDS (11 Dec: three capsules as wide as their words stood at the left with the
+    // right third of the row empty, where every other pair on a page, a plan's dates and its calendar, Exact and
+    // Rough, shares its row in equal halves)
     private func pill(_ t: String, _ act: @escaping () -> Void) -> some View {
         Button { Feel.tap(); act() } label: {
             Text(t).font(.body).foregroundStyle(Palette.ink)
-                .padding(.horizontal, 16).frame(height: 44)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity).frame(height: 44)
                 .glassEffect(PageGlass.control.interactive(), in: .capsule)
         }
         .buttonStyle(.press)
