@@ -134,6 +134,12 @@ struct ProfileGroundSheet: View {
     /// the words at the sliders' ends: one width, grown with the text size (a fixed 50 pt broke "Strong" into "Stron / g" at the largest sizes, 3 Dec)
     @ScaledMetric(relativeTo: .subheadline) private var endW: CGFloat = 50
     let width: CGFloat
+    /// the height it has, from its top to 12 pt over the tab buttons
+    var room: CGFloat = .infinity
+    /// its height with the wheel at full size (measured); what of it the room cannot hold is taken off the wheel, so the
+    /// last slider ends 12 pt over the tab buttons (at 50% its knob stood 4 pt from them, 11 Dec)
+    @State private var natural: CGFloat = 0
+    private var over: CGFloat { max(0, (natural - room).rounded(.up)) }
     @State private var store = ProfileStore.shared
     @State private var at = 0
     @State private var pick = (ProfileStore.shared.me.ground ?? ColourPick.field)[0]
@@ -191,7 +197,7 @@ struct ProfileGroundSheet: View {
             ColourPicker(colour: Binding(get: { pick }, set: { c in
                 pick = c
                 set(c, keep: false)
-            }), suggested: store.me.picture == nil ? store.me.colour : nil, width: width) { c in set(c, keep: true) }
+            }), suggested: store.me.picture == nil ? store.me.colour : nil, width: width, wheel: wheel) { c in set(c, keep: true) }
             // THE STRENGTH, calm to strong; THE PACE, still to lively; THE SIZE of its colours, small to large. Each the
             // page behind following the finger, kept when it lifts; two plain words at the ends say what the drag does
             // (the three as one group, close together, so the sheet still ends above the tab buttons at 50%)
@@ -202,7 +208,14 @@ struct ProfileGroundSheet: View {
             }
         }
         .frame(width: width, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { h in
+            // (the wheel's own shrink added back: the same at every wheel size, so it settles at once)
+            let n = (h + (ColourPicker.wheelD - wheel)).rounded()
+            if n != natural { natural = n }
+        }
     }
+    /// the wheel's size: full, less what the room cannot hold, never under 112 (a sheet that small scrolls on the page)
+    private var wheel: CGFloat { max(112, ColourPicker.wheelD - over) }
     /// one of the background's sliders over the Profile's own value at k (nil reads as the middle)
     private func dial(_ k: WritableKeyPath<ProfileStore.Me, Double?>, _ name: String, _ lo: String, _ hi: String) -> some View {
         Slider(value: Binding(get: { store.me[keyPath: k] ?? 0.5 }, set: { v in store.set({ $0[keyPath: k] = v }, keep: false) }),
@@ -592,6 +605,8 @@ struct FlagCircle: View {
 struct ProfilePictureSheet: View {
     let water: Water
     let width: CGFloat
+    /// the height it has, from its top to 12 pt over the tab buttons
+    var room: CGFloat = 0
     @State private var store = ProfileStore.shared
     @State private var edit = ProfileEdit.shared
     @State private var item: PhotosPickerItem?
@@ -620,20 +635,25 @@ struct ProfilePictureSheet: View {
         // black; the wheel on the sheet's middle line with its lightness bar under it; your colours and flags spread
         // side to side; flags as flags; the letter itself can be changed)
         let mode = letter ? 2 : store.me.picture == "photo" ? 0 : 1
-        VStack(spacing: 16) {
+        // (the three parts stay at the top; the wheel and what is under it stand in the middle of the room left between
+        // them and the tab buttons: set under the parts, they left 17 pt above the wheel and 93 pt of empty glass under
+        // the colours, 11 Dec)
+        VStack(spacing: 0) {
             HStack(spacing: 8) {
                 target("Photo", on: mode == 0) { letter = false; edit.choosingPhoto = true }
                 target("Colour", on: mode == 1) { letter = false; if store.me.picture != nil { store.set { $0.picture = nil } } }
                 target("Letter", on: mode == 2) { letter = true; if store.me.picture != nil { store.set { $0.picture = nil } } }
             }
             .frame(width: width)
+            VStack(spacing: 16) {
             ColourPicker(colour: Binding(get: { letter ? letterPick : pick }, set: { c in
                 if letter { letterPick = c; store.set({ $0.letter = c }, keep: false) }
                 else { pick = c; store.set({ $0.colour = c; $0.picture = nil }, keep: false) }
             }), suggested: suggested, width: width) { c in
                 if letter { store.set { $0.letter = c } } else { store.set { $0.colour = c; $0.picture = nil } }
             }
-            .id(letter)
+            // (one picker for both, its marker going to the other's colour: rebuilt for each, the old one faded out
+            // where it was as the new one faded in 30 pt higher, two wheels and two bars for ten frames, 11 Dec)
             if letter {
                 // the letter itself: one character, typed in place; emptied, your name's first letter again
                 // (the letter shows as itself, in the picture's own font: a typed one replaces it, never a placeholder)
@@ -663,6 +683,9 @@ struct ProfilePictureSheet: View {
                 }
                 .frame(width: width, height: 44)
             }
+            }
+            .frame(width: width)
+            .frame(minHeight: max(0, room - 44), alignment: .center)
         }
         .frame(width: width)
         .animation(Motion.quick, value: letter)

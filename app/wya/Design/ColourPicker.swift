@@ -154,6 +154,8 @@ struct ColourPicker: View {
     let suggested: ColourPick?
     let width: CGFloat
     var done: (ColourPick) -> Void = { _ in }
+    /// the wheel's size here (a sheet short of room draws it smaller, so it ends above the tab buttons)
+    var wheel: CGFloat = ColourPicker.wheelD
 
     @State private var store = ColourStore.shared
     @State private var image: CGImage?
@@ -190,7 +192,7 @@ struct ColourPicker: View {
     static let barW: CGFloat = 32
 
     private var field: some View {
-        let d = Self.wheelD, r = d / 2
+        let d = wheel, r = d / 2
         // the marker: round the wheel at its hue (red at the top, going clockwise), out from the middle by its strength
         let a = colour.hue * .pi / 180
         let reach = min(colour.strength * r, r - Self.edge)
@@ -249,7 +251,7 @@ struct ColourPicker: View {
     /// the loupe rides 64 pt above the finger (A15.2)
     private func loupeAt(_ marker: CGPoint) -> CGPoint {
         guard let f = finger else { return marker }
-        let d = Self.wheelD
+        let d = wheel
         return CGPoint(x: min(d, max(0, f.x)), y: min(d, max(0, f.y)) - 64)
     }
 

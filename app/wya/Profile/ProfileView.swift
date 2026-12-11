@@ -474,6 +474,10 @@ struct ProfileWater: View {
     @State private var numbers = ProfileNumbers.shared
     @State private var edit = ProfileEdit.shared
     @State private var shown = false
+    /// the numbers are out (rolled out to the end, or never in): a sheet in their place comes only then (the picture
+    /// sheet's colours came in on the numbers' line while the numbers still rolled out there, faint figures beside
+    /// them for three frames, 11 Dec)
+    @State private var numbersGone = true
     /// how far the count up has come, 0...1 (1 once it has run)
     @State private var run: Double = ProfileWater.counted ? 1 : 0
     /// the count up has run since the app started
@@ -528,6 +532,9 @@ struct ProfileWater: View {
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         .offset(x: edit.sheet?.page == true ? -L.W + edit.pagePull : 0)
+        // (a sheet in their place: the last faint blur of their roll out goes with its coming, never under its colours)
+        .opacity(numbersGone && edit.sheet != nil && edit.sheet?.page != true ? 0 : 1)
+        .transaction(value: numbersGone) { $0.animation = nil }
         // (never drawn over the tabs)
         .softAboveTabs(L)
         .allowsHitTesting(false)
@@ -570,11 +577,11 @@ struct ProfileWater: View {
         // THE PICTURE'S AND THE NATIONALITIES' SHEETS, in the numbers' place once the water is at 50%
         .overlay(alignment: .topLeading) {
             let w = L.W - 2 * L.sheetInset - 32
-            if let s = edit.sheet, water.stop == .half || water.stop == .full, form.top <= L.top(.half) + 24 {
+            if let s = edit.sheet, numbersGone || s.page, water.stop == .half || water.stop == .full, form.top <= L.top(.half) + 24 {
                 Group {
                     switch s {
-                    case .picture: ProfilePictureSheet(water: water, width: w)
-                    case .ground: ProfileGroundSheet(width: w)
+                    case .picture: ProfilePictureSheet(water: water, width: w, room: sheetRoom(L))
+                    case .ground: ProfileGroundSheet(width: w, room: sheetRoom(L))
                     // (stats and badges are their own pages, ProfilePushedPage)
                     case .stats, .badges, .settings: EmptyView()
                     case .nationalities:
@@ -603,8 +610,17 @@ struct ProfileWater: View {
             if !f, edit.sheet?.page == true { return }
             // (the tab opening, or a page coming back: the numbers are simply there; the water pulled: they roll out and
             // in at its edge)
-            if was == f || water.tabSwitching || edit.pageMoving { withTransaction(Transaction(animation: nil)) { shown = f } }
-            else { withAnimation(f ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { shown = f } }
+            if f { numbersGone = false }
+            if was == f || water.tabSwitching || edit.pageMoving {
+                withTransaction(Transaction(animation: nil)) { shown = f }
+                if !f { numbersGone = true }
+            } else {
+                let roll = Motion.reduce ? 0.1 : 0.15
+                withAnimation(f ? Motion.quick : .smooth(duration: roll)) { shown = f }
+                // (after the roll's own length: the animation's completion came half a second late, the water standing
+                // empty before the sheet came)
+                if !f { DispatchQueue.main.asyncAfter(deadline: .now() + roll) { if !shown { numbersGone = true } } }
+            }
         }
         // (counted again when your marks change, and when the map's own count does: the Count setting, the borders)
         .task(id: numbers.asks + " \(map.shares["World"]?.have ?? -1)/\(map.shares["World"]?.total ?? -1) \(CountKind.current) "
@@ -643,5 +659,14 @@ private struct AboveWater: ViewModifier {
     let column: CGFloat
     func body(content: Content) -> some View {
         content.offset(y: min(top, (water.level - 24 - column).rounded()))
+    }
+}
+
+extension ProfileWater {
+    /// the room the picture's and the background's sheets have: from their top to 12 pt over the tab buttons, with the
+    /// water at the stop it is going to (never its moving edge: the background's wheel was sized while the water still
+    /// rose, then kept that size, 11 Dec)
+    private func sheetRoom(_ L: Layout) -> CGFloat {
+        L.capsule.minY - 12 - max(L.top(water.stop == .full ? .full : .half) + 24, L.safeTop + 8)
     }
 }
