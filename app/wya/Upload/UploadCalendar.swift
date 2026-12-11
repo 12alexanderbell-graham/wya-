@@ -163,7 +163,7 @@ struct UploadCalendar: View {
             .safeAreaBar(edge: .bottom) { addButton }
             // the app's own ground (the living field, as Lists has it), not a white sheet: a flag's white reads as part
             // of the flag, and the calendar is the app's (25 Nov)
-            .background { LivingField().ignoresSafeArea() }
+            .background { LivingField.quiet().ignoresSafeArea() }
         }
         .onPreferenceChange(CellFrames.self) { cells = $0 }
         .onChange(of: edit.filling) { _, now in if now == nil { finger = nil; drift?.cancel(); drift = nil } }

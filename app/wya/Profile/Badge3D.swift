@@ -250,7 +250,7 @@ struct Badge3DView: View {
     var body: some View {
         if Badge3D.shared.on {
             ZStack {
-                LivingField().ignoresSafeArea()
+                LivingField.quiet().ignoresSafeArea()
                 RealityView { content in
                     await build(&content)
                 }

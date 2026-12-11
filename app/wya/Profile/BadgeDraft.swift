@@ -82,7 +82,7 @@ struct BadgeDraftView: View {
             ZStack {
                 // a ground of its own (the Profile's moving field), so nothing of the page is under the drafts and the
                 // diamond's glass has something to bend
-                LivingField().ignoresSafeArea()
+                LivingField.quiet().ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
                         Text("Europe").frame(width: 150, alignment: .center)

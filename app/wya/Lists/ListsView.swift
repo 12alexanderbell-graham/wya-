@@ -162,7 +162,7 @@ struct ListsWater: View {
         let fromRight = AnyTransition.offset(x: L.W), fromLeft = AnyTransition.offset(x: -L.W)
         ZStack(alignment: .topLeading) {
             // THE GROUND: the living gradient, the app's own (never the map: the Lists tab is not the map)
-            LivingField()
+            LivingField.quiet()
                 .frame(width: L.W, height: L.H)
                 .allowsHitTesting(false)
             Group {

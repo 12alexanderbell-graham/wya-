@@ -26,6 +26,11 @@ struct LivingField: View {
     /// how large its colours' shapes are on the screen: 0 is v's own (2.4 across the short side; less is larger)
     var scale: Double = 0
 
+    /// THE QUIET GROUND (critic 11 Dec, the second worst of ten: the lime and blue swirl stood behind Lists, Plans,
+    /// Tiers and Settings, the colour louder than what is on it): the same living field, washed most of the way to
+    /// cream, so it still breathes and its colours are a hint; the loud field is for what is yours (your Profile)
+    static func quiet() -> LivingField { LivingField(wash: 0.8) }
+
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
