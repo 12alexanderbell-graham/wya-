@@ -1920,10 +1920,14 @@ struct TierPage: View {
                 KeptField(text: $adding, typing: $addTyping, prompt: "Add") {
                     let n = adding.trimmingCharacters(in: .whitespaces)
                     guard !n.isEmpty else { return }
-                    Feel.tap()
-                    withAnimation(Motion.quick) { change { $0.add([n]) }; adding = "" }
+                    // the place of exactly that name when there is one (its flag comes with it), else the words
+                    let f = tierFound.first { $0.name.caseInsensitiveCompare(n) == .orderedSame }
+                    tierAdd(f?.name ?? n, cc: f?.cc)
                 }
                     .keysLiftField("tieradd", typing: addTyping)
+                    // (what it finds comes under it: the page lifts again so they stand over the keys)
+                    .onChange(of: adding) { if addTyping { NotificationCenter.default.post(name: KeysLift.again, object: nil) } }
+                    .onAppear { TownIndex.shared.load(); RegionIndex.shared.load(); ThingIndex.shared.load(); CollectionStore.shared.load() }
                     // (a new row of things pushes Add down: brought up over the keys again once the row has its place;
                     // lifted at once it was lifted for the old page and went half under the keys, 11 Dec)
                     .onChange(of: t.pool.count) {
@@ -1931,6 +1935,15 @@ struct TierPage: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { NotificationCenter.default.post(name: KeysLift.again, object: nil) }
                     }
                     .frame(minHeight: 44)
+                // PLACES FOUND AS YOU TYPE, as under a list's Add (11 Dec: a tier list's Add took words only, no flags,
+                // though it ranks places): one tapped goes in with its flag
+                ForEach(tierFound, id: \.self) { f in
+                    ListFoundRow(f: f)
+                        .contentShape(Rectangle())
+                        .onTapGesture { tierAdd(f.name, cc: f.cc) }
+                        .accessibilityAddTraits(.isButton)
+                        .transition(.identity)
+                }
             }
             .frame(width: w, alignment: .leading)
             .padding(.bottom, 16)
@@ -2028,6 +2041,20 @@ struct TierPage: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    /// what the tier Add finds: places only (no lists, no ready-made sets), none it has already
+    private var tierFound: [ListAddRow.Found] {
+        guard addTyping else { return [] }
+        let have = t.has
+        return ListAddRow.find(adding, listID: "").filter { $0.ref == nil && $0.set == nil && !$0.cc.isEmpty && !have.contains($0.name) }
+    }
+    private func tierAdd(_ n: String, cc: String?) {
+        Feel.tap()
+        withAnimation(Motion.quick) {
+            change { $0.add([n], country: cc.map { [n: $0] } ?? [:]) }
+            adding = ""
+        }
     }
 
     private func chip(_ n: String) -> some View {

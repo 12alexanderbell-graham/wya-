@@ -47,30 +47,7 @@ struct ListAddRow: View {
             }
             .frame(minHeight: 52)
             ForEach(found, id: \.self) { f in
-                HStack(spacing: 12) {
-                    if f.set != nil {
-                        Text("\(f.count)").font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Palette.ink.opacity(0.5))
-                            .frame(width: 44, height: 44)
-                            .glassEffect(Glass.see, in: .rect(cornerRadius: 10))
-                    } else if let r = f.ref, let l = ListsStore.shared.book.lists.first(where: { $0.id == r }) {
-                        Color.clear.frame(width: 44, height: 44)
-                            .overlay { listCoverOrGlass(l) }
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    } else {
-                        // (its flag's square crop in the rows' one picture shape, 25 Nov)
-                        Group {
-                            if let fl = Flags.square(f.cc) { fl.resizable().interpolation(.high).scaledToFill() } else { Color.clear }
-                        }
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(f.name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        Text(f.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
+                ListFoundRow(f: f)
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
                 .onTapGesture { add(f) }
@@ -246,6 +223,39 @@ struct ListAddRow: View {
             text = ""
         }
         typing = true
+    }
+}
+
+/// ONE PLACE FOUND under an Add field (a list's, a tier list's): its flag, or its count for a ready-made set, or the
+/// list's own cover, beside its name and what it is
+struct ListFoundRow: View {
+    let f: ListAddRow.Found
+    var body: some View {
+        HStack(spacing: 12) {
+            if f.set != nil {
+                Text("\(f.count)").font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Palette.ink.opacity(0.5))
+                    .frame(width: 44, height: 44)
+                    .glassEffect(Glass.see, in: .rect(cornerRadius: 10))
+            } else if let r = f.ref, let l = ListsStore.shared.book.lists.first(where: { $0.id == r }) {
+                Color.clear.frame(width: 44, height: 44)
+                    .overlay { listCoverOrGlass(l) }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                // (its flag's square crop in the rows' one picture shape, 25 Nov)
+                Group {
+                    if let fl = Flags.square(f.cc) { fl.resizable().interpolation(.high).scaledToFill() } else { Color.clear }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(f.name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(f.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 52)
     }
 }
 
