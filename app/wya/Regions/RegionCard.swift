@@ -40,6 +40,9 @@ final class RegionCardState {
         // way down)
         var wait = 0.0
         if map.placesMode, let w = water, w.stop == .half || w.stop == .full { w.go(.quarter); wait = 0.3 }
+        // (never sooner than two frames: the card's view must be drawn once in the water before it rises; started on the
+        // next turn of the loop, the view came in already risen, whole in one frame, 11 Dec film)
+        wait = max(wait, 0.034)
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, self.key == key else { return }
             self.shown = true
