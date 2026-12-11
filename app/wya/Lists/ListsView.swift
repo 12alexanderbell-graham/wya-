@@ -2228,9 +2228,17 @@ struct TierBandsCover: View {
 /// filled black, the rest faint (a someday plan, one empty week)
 struct PlanCalendarCover: View {
     let plan: Plan
+    /// where its first day falls in its week (a dated plan: its days on their weekdays, the week's first day the
+    /// phone's; 11 Dec: a one-day plan on a Thursday was a black Monday and six days it did not have)
+    private var lead: Int {
+        guard !plan.start.isEmpty, let d = PlanDates.date(plan.start) else { return 0 }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        return (cal.component(.weekday, from: d) - Calendar.current.firstWeekday + 7) % 7
+    }
     var body: some View {
         let days = Array(plan.days.prefix(28))
-        let shown = max(7, days.count)
+        let lead = self.lead
+        let shown = max(7, Int(ceil(Double(lead + days.count) / 7)) * 7)
         let rows = Int(ceil(Double(shown) / 7))
         GeometryReader { g in
             let gap: CGFloat = 4
@@ -2239,9 +2247,12 @@ struct PlanCalendarCover: View {
                 ForEach(0 ..< rows, id: \.self) { r in
                     HStack(spacing: gap) {
                         ForEach(0 ..< 7, id: \.self) { c in
-                            let i = r * 7 + c
+                            // (a day of the plan: black with something planned, else faint; the week's other days
+                            // fainter still, only the calendar it sits in; a someday plan: one week of its own)
+                            let i = r * 7 + c - lead
+                            let mine = i >= 0 && i < days.count
                             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                                .fill(Palette.ink.opacity(i >= shown ? 0 : i < days.count && !days[i].items.isEmpty ? 1 : 0.12))
+                                .fill(Palette.ink.opacity(mine && !days[i].items.isEmpty ? 1 : mine || plan.start.isEmpty ? 0.12 : 0.04))
                                 .frame(width: side, height: side)
                         }
                     }
