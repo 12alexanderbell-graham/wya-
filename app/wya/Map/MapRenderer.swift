@@ -1376,6 +1376,15 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 if size < 0.01 { continue }
                 // (moved apart from a neighbour it would touch)
                 let at = spots[i] ?? SIMD2(pl.c[0], pl.c[1])
+                // NOT ON THE WATER (critic 11 Dec: one sat on the 'o' of 'of 263', one cut in half on the sheet's edge): a
+                // diamond goes as it reaches the sheet's top, gone before it would touch it; under the water it could
+                // not be tapped anyway
+                let top = controller.sheetTop
+                if top > 0 {
+                    let y = controller.screenPoint(at).y
+                    c.w *= Float(min(1, max(0, (top - 7 - y) / 6)))
+                    if c.w < 0.01 { continue }
+                }
                 ds.append(D(p: SIMD2(Float(at.x), Float(at.y)), pad: SIMD2(size, 0), colour: c))
             }
             if !ds.isEmpty {
