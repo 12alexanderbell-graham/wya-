@@ -28,6 +28,7 @@ struct PlacesSheet: View {
     /// the view, whose gaps all lie past the room, and the fit fell back to the whole room, a sliver of the next row's
     /// photo under the soft foot (Mountain peaks scrolled four rows, 3 Dec)
     @State private var restFit: CGFloat?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let L = water.layout
@@ -36,7 +37,7 @@ struct PlacesSheet: View {
         // (the name line as Pins has it: the water's top, never under the head)
         let lineTop = max(top, L.headBottom + 8)
         // (the menu's rows under; a set's kinds under its caption's count)
-        let from = picked ? captionY + 62 : lineTop + 20
+        let from = picked ? captionY + 62 + Caption.footGrowth(typeSize) : lineTop + 20
         let to = L.capsule.minY - 12
         // (with the caption as the menu, the old menu's rows never show: for the moment before the first set was picked
         // they stood as a cloud of words over the caption's count, then slid away, filmed 11 Dec)

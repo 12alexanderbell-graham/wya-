@@ -887,6 +887,21 @@ struct Caption: View {
         .accessibilityHidden(!visible || !spoken)
     }
 
+    /// how much lower the caption's foot is than at the default type size (it is set on its middle, so half of what its
+    /// three lines grew; capped at the largest standard size as the caption is): what is laid under it moves down by
+    /// this (at the largest size Places' first row stood on its count line with no gap)
+    static func footGrowth(_ type: DynamicTypeSize) -> CGFloat {
+        func height(_ t: DynamicTypeSize) -> CGFloat {
+            let tc = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(t, .xxxLarge)))
+            let name = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: tc).lineHeight
+            let size = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 64, compatibleWith: tc)
+            let number = UIFont.systemFont(ofSize: size, weight: .semibold).lineHeight
+            let tail = UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc).lineHeight
+            return name + number + tail
+        }
+        return max(0, (height(type) - height(.large)) / 2)
+    }
+
     /// a line's placeholder: one space per character (en spaces for words, figure spaces for digits)
     /// the name's own width at title2 semibold for the type size in use (the caption is as wide as its words)
     static func nameWidth(_ s: String, _ size: DynamicTypeSize) -> CGFloat {
