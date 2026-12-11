@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// DAYS THAT BELONG TOGETHER ARE ONE SHAPE (25 Nov): no lines anywhere, a run of things reads as one soft shape, its
-/// pieces meeting softly. A run's days, one rectangle per week row, are drawn blurred and cut at half their
-/// strength: rows that touch melt into one rounded form, a row's ends round off, and nothing else is drawn. Used as a
-/// mask (a flag over a trip's days) or filled (a plan's days in black).
+/// pieces meeting softly. A run's days, one rounded rectangle per week row, are joined and their inner corners
+/// closed (shape below): rows that touch melt into one rounded form, a row's ends round off, and nothing else is drawn.
+/// Used as a mask (a flag over a trip's days) or filled (a plan's days in black).
 struct DayGoo: View {
     /// the run's rectangles, one per week row, in the grid's own space
     let rects: [CGRect]
@@ -13,21 +13,24 @@ struct DayGoo: View {
     var ink: Color = .black
 
     var body: some View {
-        // (drawn past the grid by `pad` on every side, so the blur is never cut at the canvas edge)
-        let pad = soft * 4
-        Canvas { ctx, size in
-            ctx.addFilter(.alphaThreshold(min: 0.5, color: ink))
-            ctx.addFilter(.blur(radius: soft))
-            ctx.drawLayer { l in
-                for r in rects {
-                    l.fill(Path(roundedRect: r.offsetBy(dx: pad, dy: pad), cornerRadius: corner, style: .continuous),
-                           with: .color(.black))
-                }
-            }
-        }
-        .padding(-pad)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Self.shape(rects, soft: soft, corner: corner)
+            .fill(ink)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// THE MELTED SHAPE AS GEOMETRY (11 Dec: drawn as a blur cut by an alpha threshold, its edge was soft, 2.7 pt from
+    /// ground to ink, a smudge where every other edge in the app is crisp: Canvas makes a filtered layer at a lower
+    /// resolution, and a second threshold only turned the blur into steps). The rows' rounded rectangles joined, then
+    /// closed (grown by r and shrunk by r again), which rounds every inner corner where two weeks meet into a neck of
+    /// radius r and leaves the outer corners as they were: the same one form, drawn exactly at any size
+    static func shape(_ rects: [CGRect], soft: CGFloat, corner: CGFloat) -> Path {
+        var base = Path()
+        for r in rects { base = base.union(Path(roundedRect: r, cornerRadius: corner, style: .continuous)) }
+        let r = soft * 1.6
+        let ring = StrokeStyle(lineWidth: 2 * r, lineCap: .round, lineJoin: .round)
+        let grown = base.union(base.strokedPath(ring))
+        return grown.subtracting(grown.strokedPath(ring))
     }
 
     /// a run of cells in a 7-column grid (cell indices counted from the grid's first cell) as one rectangle per row

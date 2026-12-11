@@ -2297,7 +2297,10 @@ private struct DetailsPlace<Head: View, Rows: View>: View {
             // in that water scrolls the rows, as one on them does (at full only: below full a drag is the water's own)
             .overlay(alignment: .topLeading) {
                 if wide, room - h > 8 {
-                    RowsScrollBand(box: band).frame(width: L.W, height: room - h).offset(y: top + h)
+                    // (under the rows, from their foot: at top + h it lay over their last 72 pt, the lead, and took every touch
+                    // there for the scroll view; with a visit's days picked, the rows cut to whole rows and Clear the days
+                    // sat under it, dead to taps, 11 Dec)
+                    RowsScrollBand(box: band).frame(width: L.W, height: room - h).offset(y: top + lead + h)
                 }
             }
     }

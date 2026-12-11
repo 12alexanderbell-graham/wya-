@@ -135,6 +135,9 @@ struct PlanMonths: View {
         } label: {
             Text("\(number)").font(.body.monospacedDigit().weight(planned ? .semibold : .regular))
                 .foregroundStyle(inPlan ? Palette.white : Palette.ink.opacity(0.5))
+                // (white the frame the black lands under it: faded with the reach, the days stood ink on black, an
+                // empty band, for four frames, 11 Dec film)
+                .animation(nil, value: inPlan)
                 .frame(maxWidth: .infinity).frame(height: 40)
                 .contentShape(Rectangle())
         }
