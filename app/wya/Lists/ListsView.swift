@@ -196,7 +196,13 @@ struct ListsWater: View {
                 // EVERY PAGE SCROLLS UP UNDER THE HEAD TO THE TOP OF THE SCREEN (26 Nov: cut off at a line under the
                 // circles, with no blur; floating buttons, words scrolling away under them with the soft edge): the room above where it starts is the scroll's own top edge, so it rests
                 // where it did and Apple's soft edge shows over the status bar and the circles once scrolled
-                .safeAreaPadding(.top, top + 44 + gap)
+                // (a bar the head's height that is there and not seen, as on a place page: as padding the soft edge faded
+                // out over the room and was gone by the circles, so words scrolled up stood sharp under the back circle,
+                // cut by it)
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    Rectangle().fill(Palette.white.opacity(0.002)).frame(height: top + 44 + gap).frame(maxWidth: .infinity)
+                        .padding(.horizontal, -40).allowsHitTesting(false)
+                }
                 // AND DOWN UNDER THE TABS (26 Nov: the tabs are glass): it rests above the
                 // capsule as before, and scrolls on under its glass to the screen's foot
                 .safeAreaPadding(.bottom, L.H - (L.capsule.minY - 8))
