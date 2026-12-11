@@ -1350,6 +1350,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         if controller.anyDiamond, !controller.placesMode || everywhere, !controller.pinsDrained, let dp = diamondPipe {
             struct D { var p: SIMD2<Float>; var pad = SIMD2<Float>(0, 0); var colour: SIMD4<Float> }
             var ds: [D] = []
+            let spots = controller.diamondSpots()
             for i in controller.tinyPlaces where controller.showsDiamond(i) {
                 let pl = w.places[i]
                 // (plain where the map shows no stamps: Places, and the faded world round an open country, where
@@ -1373,7 +1374,9 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 // for everywhere
                 if !everywhere { size *= 1 - menu }
                 if size < 0.01 { continue }
-                ds.append(D(p: SIMD2(Float(pl.c[0]), Float(pl.c[1])), pad: SIMD2(size, 0), colour: c))
+                // (moved apart from a neighbour it would touch)
+                let at = spots[i] ?? SIMD2(pl.c[0], pl.c[1])
+                ds.append(D(p: SIMD2(Float(at.x), Float(at.y)), pad: SIMD2(size, 0), colour: c))
             }
             if !ds.isEmpty {
                 enc.setRenderPipelineState(dp)

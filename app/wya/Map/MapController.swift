@@ -1324,15 +1324,39 @@ final class MapController {
     var anyDiamond: Bool { diamondsShown || tinyPlaces.contains { showsDiamond($0) } }
     /// the diamond under a point of the screen, if they are shown
     func diamond(at s: CGPoint) -> (place: Int, d: Double)? {
-        guard let w = world else { return nil }
+        guard world != nil else { return nil }
         var best: (place: Int, d: Double)?
-        for i in tinyPlaces where showsDiamond(i) {
-            let pl = w.places[i]
-            let sx = (pl.c[0] - c.x) * k + Double(view.width) / 2, sy = (pl.c[1] - c.y) * k + Double(view.height) / 2
+        // (where each is drawn, moved apart from a neighbour)
+        for (i, m) in diamondSpots() {
+            let sx = (m.x - c.x) * k + Double(view.width) / 2, sy = (m.y - c.y) * k + Double(view.height) / 2
             let d = hypot(sx - Double(s.x), sy - Double(s.y))
             if d < 14, d < (best?.d ?? 1e9) { best = (i, d) }
         }
         return best
+    }
+
+    /// TWO DIAMONDS NEVER TOUCH (critic 11 Dec: Mauritius and Réunion, and two by Cyprus, ran together into one white
+    /// bow tie): a pair closer on screen than 15 pt, middle to middle, is moved apart along the line between them, each
+    /// half the way, so each stands whole; its tap goes with it. Where each is drawn now, in map units.
+    func diamondSpots() -> [Int: SIMD2<Double>] {
+        guard let w = world, k > 0 else { return [:] }
+        let ids = tinyPlaces.filter { showsDiamond($0) }
+        var p: [SIMD2<Double>] = ids.map { SIMD2(w.places[$0].c[0], w.places[$0].c[1]) }
+        let gap = 15 / k
+        // (three rounds: a third close by moved into one just moved apart)
+        for _ in 0 ..< 3 {
+            for a in p.indices {
+                for b in p.indices where b > a {
+                    let d = p[b] - p[a], len = (d.x * d.x + d.y * d.y).squareRoot()
+                    guard len < gap else { continue }
+                    let dir = len < 1e-9 ? SIMD2<Double>(1, 0) : d / len
+                    let push = (gap - len) / 2
+                    p[a] -= dir * push
+                    p[b] += dir * push
+                }
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: zip(ids, p))
     }
 
     // MARK: limits
