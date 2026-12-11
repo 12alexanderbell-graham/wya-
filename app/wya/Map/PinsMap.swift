@@ -1104,6 +1104,8 @@ struct PinsMapView: UIViewRepresentable {
             let on = v.overlays.contains { $0 === PinsDeepen.world }
             if look.contains("satellite") || look.contains("hybrid") { if on { v.removeOverlay(PinsDeepen.world) } }
             else if !on { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
+            // (a photo of the earth is dark: its words white, as the look changes)
+            if AppleWorldView.night(v) { Self.recolourPlain(v) }
         }
         // (the map you picked: only what it holds; All pins: every pin)
         let maps = PinMaps.shared
@@ -1553,8 +1555,14 @@ struct PinsMapView: UIViewRepresentable {
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
             if o === PinsDeepen.night {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.night)
-                r.fillColor = UIColor(white: 0.5, alpha: 0.7)
+                r.fillColor = UIColor(white: 0.5, alpha: 0.45)
                 r.blendMode = .saturation
+                return r
+            }
+            if o === PinsDeepen.nightDim {
+                let r = MKPolygonRenderer(polygon: PinsDeepen.nightDim)
+                r.fillColor = UIColor(white: 0.58, alpha: 1)
+                r.blendMode = .multiply
                 return r
             }
             if o === PinsDeepen.world {
@@ -2810,6 +2818,13 @@ enum PinsDeepen {
     static let white: CGFloat = 0.84
     /// the night's: the same square, drawn to take most of Apple's dark colour out (AppleWorldView.night)
     static let night: MKPolygon = {
+        let r = MKMapRect.world
+        var pts = [MKMapPoint(x: r.minX, y: r.minY), MKMapPoint(x: r.maxX, y: r.minY),
+                   MKMapPoint(x: r.maxX, y: r.maxY), MKMapPoint(x: r.minX, y: r.maxY)]
+        return MKPolygon(points: &pts, count: pts.count)
+    }()
+    /// the night's darkening, as ours (MapShaders nightSide: 58% of the light)
+    static let nightDim: MKPolygon = {
         let r = MKMapRect.world
         var pts = [MKMapPoint(x: r.minX, y: r.minY), MKMapPoint(x: r.maxX, y: r.minY),
                    MKMapPoint(x: r.maxX, y: r.maxY), MKMapPoint(x: r.minX, y: r.maxY)]

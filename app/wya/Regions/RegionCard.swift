@@ -146,10 +146,10 @@ struct RegionCard: View {
                         .font(.title2.weight(.semibold)).foregroundStyle(map.wordsInk)
                         .lineLimit(5)
                     if !card.parents.isEmpty {
-                        // (over Apple's map the 50% ink solid, not see-through: its street names showed through the
-                        // letters, "STREATHAM" inside Big Ben's line, 25 Nov; the same grey to the eye)
+                        // (black or white as the name is, a size smaller: a grey line stood lost on the map at night,
+                        // grey on grey, 11 Dec; words are black or white)
                         Text(PlacePageState.curled(card.parents)).font(.subheadline)
-                            .foregroundStyle(map.onApple ? (map.appleDark ? Color(white: 0.75) : Color(white: 0.5)) : Palette.ink.opacity(0.5)).lineLimit(2)
+                            .foregroundStyle(map.wordsInk).lineLimit(2)
                     }
                 }
                 .multilineTextAlignment(.center)

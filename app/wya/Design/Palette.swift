@@ -58,7 +58,7 @@ enum Typeface {
 
 /// A NAME OVER THE MAP IS PLAIN WORDS (a rule: never a white shading behind text to make it read; black
 /// or white). The cream halo a card's name had over Apple's map is gone: its words are black, and white over Apple's
-/// map at night (`MapController.appleDark`), where black would not read
+/// photo of the earth (`MapController.appleDark`), where black would not read
 extension MapController {
     var wordsInk: Color { onApple && appleDark ? Palette.white : Palette.ink }
 }

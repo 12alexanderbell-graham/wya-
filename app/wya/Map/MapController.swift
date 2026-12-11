@@ -517,7 +517,7 @@ final class MapController {
     }
     /// APPLE'S MAP HAS DRAWN (it is unseen until its first picture is whole): our names and marks stay until then, so
     /// the place a card was found for is never a bare blocky field with no name and no mark while its tiles come in
-    /// Apple's map is in its night look (Map/AppleWorld.swift night): words over it are white
+    /// Apple's map is a dark picture (a photo of the earth: satellite, hybrid): words over it are white
     var appleDark = false
     @ObservationIgnored var appleDrawn = false { didSet { if appleDrawn != oldValue { needsFrame = true } } }
     /// which Apple map view set `apple` and `onFrame`

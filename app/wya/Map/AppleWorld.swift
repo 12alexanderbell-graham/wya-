@@ -259,6 +259,28 @@ struct AppleWorldView: UIViewRepresentable {
     /// own dark look where the middle of the screen is past dusk (the sun 4° under the horizon), never a daylit map
     /// over a night one
     /// (true when the map changed between day and night)
+    /// the night's sheet over Apple's drawn map (just above it in its content view, under the pins' container); nil
+    /// where that view isn't found, then the darkening is a tiled overlay instead
+    static func nightShade(_ v: MKMapView) -> UIView? {
+        let tag = 0x6e69676874
+        for c in v.subviews {
+            if let s = c.viewWithTag(tag) { return s }
+            guard let i = c.subviews.firstIndex(where: { String(describing: type(of: $0)).hasSuffix("BasicMapView") }) else { continue }
+            let m = c.subviews[i]
+            let s = UIView()
+            s.tag = tag
+            s.backgroundColor = UIColor(white: 0, alpha: 0.42)
+            s.isUserInteractionEnabled = false
+            s.isHidden = true
+            s.translatesAutoresizingMaskIntoConstraints = false
+            c.insertSubview(s, aboveSubview: m)
+            // (held to the drawn map's edges: made before the map had a size, a frame copied then stayed empty)
+            NSLayoutConstraint.activate([s.leadingAnchor.constraint(equalTo: m.leadingAnchor), s.trailingAnchor.constraint(equalTo: m.trailingAnchor),
+                                         s.topAnchor.constraint(equalTo: m.topAnchor), s.bottomAnchor.constraint(equalTo: m.bottomAnchor)])
+            return s
+        }
+        return nil
+    }
     @discardableResult static func night(_ v: MKMapView) -> Bool {
         var dark = false
         if UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true {
@@ -268,14 +290,32 @@ struct AppleWorldView: UIViewRepresentable {
             let h = sin(c.latitude * r) * sin(s.lat) + cos(c.latitude * r) * cos(s.lat) * cos(c.longitude * r - s.lon)
             dark = h < sin(-4 * r)
         }
-        let style: UIUserInterfaceStyle = dark ? .dark : .light
-        let changed = v.overrideUserInterfaceStyle != style
-        if changed { v.overrideUserInterfaceStyle = style }
-        if let m = PinsMapState.shared.map, m.appleDark != dark { m.appleDark = dark }
-        // (Apple's night is navy; ours goes to grey, toward black: its colour mostly taken out, under your own fills)
+        // NIGHT AS OURS IS (11 Dec): its own light look taken toward grey and darkened as ours is at night (a 45% grey,
+        // 58% of the light), never Apple's navy dark look, where every black word over the map (the glass controls,
+        // a card's name) stood dark on dark; on this mid grey black reads, as on ours, with nothing behind the words.
+        // A photo of the earth (satellite, hybrid) is a dark picture: its view is dark, so the words over it are white
+        let photo = v.preferredConfiguration is MKImageryMapConfiguration || v.preferredConfiguration is MKHybridMapConfiguration
+        let style: UIUserInterfaceStyle = photo ? .dark : .light
+        let changed = v.overrideUserInterfaceStyle != style || (v.overlays.contains { $0 === PinsDeepen.night }) != dark
+        if v.overrideUserInterfaceStyle != style { v.overrideUserInterfaceStyle = style }
+        if let m = PinsMapState.shared.map, m.appleDark != photo { m.appleDark = photo }
+        // (the grey under your own colours, as ours keeps them)
         let on = v.overlays.contains { $0 === PinsDeepen.night }
         if dark, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
         if !dark, on { v.removeOverlay(PinsDeepen.night) }
+        // (the darkening over its own names too, as ours takes everything into the night: under them, their white
+        // haloes stood out bright on the grey. Not a tiled overlay: Apple draws those a few frames behind a zoom, and a
+        // zoom out showed a bright strip at the edge for a sixth of a second, 11 Dec. A plain black sheet over its
+        // drawn map, under the pins, moves with it in the same frame; black at 42% is the 58% of the light ours keeps)
+        if let shade = nightShade(v) {
+            shade.isHidden = !dark
+            if v.overlays.contains(where: { $0 === PinsDeepen.nightDim }) { v.removeOverlay(PinsDeepen.nightDim) }
+        }
+        else {
+            let on = v.overlays.contains { $0 === PinsDeepen.nightDim }
+            if dark, !on { v.insertOverlay(PinsDeepen.nightDim, at: 0, level: .aboveLabels) }
+            if !dark, on { v.removeOverlay(PinsDeepen.nightDim) }
+        }
         return changed
     }
 
@@ -315,6 +355,8 @@ struct AppleWorldView: UIViewRepresentable {
                 v.preferredConfiguration = st
             }
             c.fillsKey = ""
+            // (a photo of the earth is dark: its words white, as the look changes)
+            Self.night(v)
         }
         // APPLE'S MAP A STEP DEEPER here too, as in Pins, under our own fills and lines; a photo of the earth keeps
         // its own colours
@@ -799,8 +841,14 @@ struct AppleWorldView: UIViewRepresentable {
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
             if o === PinsDeepen.night {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.night)
-                r.fillColor = UIColor(white: 0.5, alpha: 0.7)
+                r.fillColor = UIColor(white: 0.5, alpha: 0.45)
                 r.blendMode = .saturation
+                return r
+            }
+            if o === PinsDeepen.nightDim {
+                let r = MKPolygonRenderer(polygon: PinsDeepen.nightDim)
+                r.fillColor = UIColor(white: 0.58, alpha: 1)
+                r.blendMode = .multiply
                 return r
             }
             if o === PinsDeepen.world {
