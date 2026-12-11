@@ -2499,6 +2499,11 @@ struct SearchResults: View {
             // (the town and its region; the flag says the country)
             country = [town] + [String(town.split(separator: ",").first ?? "")]
         }
+        // (a thing's note is where it is, never our own kind's word; but a thing a set lists says the set's, as the
+        // set's own row does: the Eiffel Tower read France alone among City · France and Town · Canada)
+        if let h, let kind = Self.setKind(of: h.id) {
+            country = country.isEmpty ? [kind] : country.map { "\(kind) · \($0)" } + country
+        }
         return Button { thingAct(h) } label: {
             HStack(spacing: 12) {
                 // its country's flag in the flag's place: every row's name starts on one line (a town under a country
@@ -2590,6 +2595,11 @@ struct SearchResults: View {
         // (a place that is a country of the map itself says whose it is, as its row in the set: the island Greenland's row
         // said nothing under the territory's, 3 Dec)
         if let cc, itemNotes.first == h?.item.short, let s = Territories.sovereign[cc.lowercased()] { itemNotes = countryNotes(s) }
+        // (its kind first, as a town's and a region's row: the Eiffel Tower read France alone among City · France and
+        // Town · Canada, the one row of another shape; where alone when the line has no room)
+        if let h, let kind = Self.itemKind(h) {
+            itemNotes = itemNotes.isEmpty ? [kind] : itemNotes.map { "\(kind) · \($0)" } + itemNotes
+        }
         return Button { itemAct(h) } label: {
             HStack(spacing: 12) {
                 // (on two or more countries: the first two flags halved, one flag's place, not a gap;
@@ -2607,6 +2617,41 @@ struct SearchResults: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .buttonStyle(.plain)
+    }
+
+    /// the kind of the set a thing is in, by its Wikidata id (the first set of these that lists it), or nil
+    private static var setOf: [String: String] = [:]
+    static func setKind(of id: String) -> String? {
+        let store = CollectionStore.shared
+        if setOf.isEmpty, store.ready {
+            for l in ["landmarks", "peaks", "famouslakes", "famousislands", "ranges", "seas", "parks", "world-heritage"] {
+                for it in store.collection(l)?.items ?? [] where setOf[it.id] == nil { setOf[it.id] = l }
+            }
+        }
+        guard let l = setOf[id], let it = store.collection(l)?.items.first(where: { $0.id == id }) else { return nil }
+        return itemKind(CollectionStore.Found(list: l, item: it))
+    }
+    /// what a set's place is, in one word or two, as a town says Town: its kind within the set where it has one (a sea:
+    /// Ocean, Sea, Gulf), else the set's
+    static func itemKind(_ h: CollectionStore.Found) -> String? {
+        switch h.item.type {
+        case "ocean": return "Ocean"
+        case "sea": return "Sea"
+        case "gulf": return "Gulf"
+        case "strait": return "Strait"
+        default: break
+        }
+        switch h.list {
+        case "landmarks": return "Landmark"
+        case "parks": return "National park"
+        case "world-heritage": return "World Heritage"
+        case "peaks": return "Peak"
+        case "ranges": return "Mountains"
+        case "famouslakes": return "Lake"
+        case "famousislands": return "Island"
+        case "seas": return "Sea"
+        default: return CollectionStore.shared.collection(h.list)?.event == true ? "Race" : nil
+        }
     }
 
     /// no match and no near name:, in the name's place
