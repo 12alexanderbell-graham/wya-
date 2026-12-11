@@ -18,6 +18,8 @@ final class RegionCardState {
     var stampedHere = false
     @ObservationIgnored var closedAt: CFTimeInterval = 0
     @ObservationIgnored private var closing = false
+    /// open and still: the map grey under its glass (GreyUnder) goes off the moment it starts to fold
+    var settled: Bool { p > 0.999 && !closing }
     /// the water the card stands on (set once by the screen)
     @ObservationIgnored weak var water: Water?
     var isOpen: Bool { key != nil }
@@ -112,13 +114,13 @@ struct RegionCard: View {
             let up = min(max(0, rise - 56), max(0, nameTop - L.headBottom - 12))
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
-                    button(details.isOpen ? " " : "Details", w: half, live: s.stamped || s.wished, words: a > 0.95 && r < 0.01) {
+                    button(details.isOpen ? " " : "Details", grey: "region.details", w: half, live: s.stamped || s.wished, words: a > 0.95 && r < 0.01) {
                         guard s.stamped || s.wished else { Feel.refuse(); return }
                         Feel.tap()
                         details.open(key, name: card.name, water: water)
                     }
                     // VERIFY (4.5): a region by its shape; live once it is stamped
-                    button("Verify?", w: half, live: s.stamped, words: a > 0.95 && r < 0.01) {
+                    button("Verify?", grey: "region.verify", w: half, live: s.stamped, words: a > 0.95 && r < 0.01) {
                         guard s.stamped, let place = card.place else { Feel.refuse(); return }
                         Feel.tap()
                         VerifyState.shared.open(key, name: card.name, place: place, water: water)
@@ -186,7 +188,7 @@ struct RegionCard: View {
         return max(0, min(1, (p - start) / (1 - 0.6)))
     }
 
-    private func button(_ word: String, w: CGFloat, live: Bool, words: Bool, act: @escaping () -> Void) -> some View {
+    private func button(_ word: String, grey: String, w: CGFloat, live: Bool, words: Bool, act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Text(words ? word : " ")
                 .font(.body.weight(.semibold))
@@ -196,6 +198,8 @@ struct RegionCard: View {
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect(Glass.see.interactive(), in: .capsule)
+                // (Details and Verify? bent a stamped neighbour's lime into themselves, as on the country card, 11 Dec)
+                .greysMap(grey, on: card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }
@@ -267,6 +271,7 @@ struct RegionCard: View {
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect((s.stamped ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
+                .greysMap("region.stamp", on: !s.stamped && card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }
@@ -296,6 +301,7 @@ struct RegionCard: View {
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
+                .greysMap("region.wish", on: !s.wished && card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }

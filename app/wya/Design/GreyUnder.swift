@@ -19,6 +19,9 @@ import SwiftUI
         /// how much of it, set by the control as it changes shape (the tab capsule opening into a sheet: its grey
         /// goes with the water's own growth, never a capsule of grey left inside the sheet for the 0.2 s fade, 11 Dec)
         var strength: Float = 1
+        /// gone in the frame it is turned off, no fade (the region card's buttons: they sink into the water from the
+        /// moment the card folds, and a fading grey stood as full-size capsules over them for 4 frames, 11 Dec)
+        var quick = false
     }
     /// how far a mark at p (points) is under a page that hides marks, 0 to 1
     func hidden(_ p: CGPoint, now: CFTimeInterval) -> Float {
@@ -92,6 +95,7 @@ import SwiftUI
             spots[id] = s
         } else {
             guard spots[id] != nil, leaving[id] == nil else { return }
+            if spots[id]?.quick == true { spots[id] = nil; moved[id] = nil; map?.needsFrame = true; return }
             leaving[id] = CACurrentMediaTime()
         }
         map?.needsFrame = true
@@ -100,8 +104,8 @@ import SwiftUI
 
 extension View {
     /// the map under this control is drawn without its colours (see GreyUnder); `radius` nil: a capsule
-    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, left: CGFloat? = nil, hidesMarks: Bool = false, now: Bool = false, on: Bool = true, strength: CGFloat = 1) -> some View {
-        modifier(GreysMap(given: id, radius: radius, left: left, hidesMarks: hidesMarks, now: now, on: on, strength: strength))
+    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, left: CGFloat? = nil, hidesMarks: Bool = false, now: Bool = false, on: Bool = true, strength: CGFloat = 1, quick: Bool = false) -> some View {
+        modifier(GreysMap(given: id, radius: radius, left: left, hidesMarks: hidesMarks, now: now, on: on, strength: strength, quick: quick))
     }
 }
 
@@ -113,12 +117,13 @@ private struct GreysMap: ViewModifier {
     var now = false
     let on: Bool
     var strength: CGFloat = 1
+    var quick = false
     /// (a control drawn by a shared helper, several at once, has an id of its own)
     @State private var own = UUID().uuidString
     /// where it stands (kept for when it is turned on standing still)
     @State private var at: CGRect = .zero
     private func spot(_ r: CGRect, _ o: Bool) -> GreyUnder.Spot? {
-        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength)) : nil
+        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength), quick: quick) : nil
     }
     func body(content: Content) -> some View {
         let id = given ?? own
@@ -132,3 +137,4 @@ private struct GreysMap: ViewModifier {
             .onDisappear { GreyUnder.shared.set(id, nil) }
     }
 }
+
