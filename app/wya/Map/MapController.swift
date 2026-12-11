@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import MapKit
 import simd
 
 @MainActor
@@ -1162,7 +1163,10 @@ final class MapController {
         // (Apple's map up, close in on Places: it is moved, and ours follows it, as show(place:) does; our camera flown
         // under it was taken straight back, so a town or sight picked while close up left the map where it was, 26 Nov)
         if onApple, !appleHandsBack(to: clamped(centre, nk), k: nk) { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view) }
-        else { flyFar(to: clamped(centre, nk), k: nk, dur: 0.8) }
+        else {
+            flyFar(to: clamped(centre, nk), k: nk, dur: 0.8)
+            if placesMode, nk >= Self.closeIn { Self.warmApple(centre: clamped(centre, nk), k: nk, size: view) }
+        }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(800 + 1200))
             guard let self, self.pressed == place, !self.touching else { return }
@@ -1186,6 +1190,54 @@ final class MapController {
         if onApple, !appleHandsBack(to: to, k: nk) { PinsMapState.shared.fly(centre: to, k: nk, size: view); return }
         flyFar(to: to, k: nk, dur: Self.flight)
     }
+    /// APPLE'S TILES ASKED FOR AS THE FLIGHT LEAVES (11 Dec): a sight picked from the Landmarks list lands close up,
+    /// where Apple's map takes over, but its view is only made on landing and its tiles only asked for then: Liberty
+    /// Island stood as a bare white coast with no name on it for two and a half seconds. A picture of the landing place
+    /// is taken the moment the flight starts (and thrown away), so the tiles are in when Apple's map comes
+    static func warmApple(centre: SIMD2<Double>, k: Double, size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let hw = Double(size.width) / 2 / k, hh = Double(size.height) / 2 / k
+        let a = EqualEarth.unproject(SIMD2(centre.x - hw, centre.y - hh)), b = EqualEarth.unproject(SIMD2(centre.x + hw, centre.y + hh))
+        let m = EqualEarth.unproject(centre)
+        AppleWarm.ask(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: m.lat, longitude: m.lon),
+                                         span: MKCoordinateSpan(latitudeDelta: abs(a.lat - b.lat), longitudeDelta: abs(a.lon - b.lon))), size: size, first: true)
+    }
+    /// APPLE'S TILES ASKED FOR AHEAD (11 Dec): a picture of a place is taken and thrown away, so its tiles are in when
+    /// Apple's map shows it; one at a time, a landing place first. Zoomed out of Apple's map close up, its picture shrank
+    /// to a small square in an empty grey grid for a second (New York, five taps on minus): the two zooms out round the
+    /// place are asked for as soon as it is up
+    @MainActor enum AppleWarm {
+        private static var queue: [(MKCoordinateRegion, CGSize)] = []
+        private static var busy: MKMapSnapshotter?
+        static func ask(_ r: MKCoordinateRegion, size: CGSize, first: Bool = false) {
+            guard size.width > 0, size.height > 0, r.span.latitudeDelta > 0, r.span.longitudeDelta > 0 else { return }
+            let clamped = MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: min(170, r.span.latitudeDelta), longitudeDelta: min(350, r.span.longitudeDelta)))
+            if first { queue.insert((clamped, size), at: 0) } else { queue.append((clamped, size)) }
+            // (only the newest few: a long walk about leaves no backlog of old places)
+            if queue.count > 4 { queue.removeLast(queue.count - 4) }
+            next()
+        }
+        /// the two zooms out round where Apple's map now is
+        static func around(_ r: MKCoordinateRegion, size: CGSize) {
+            for f in [3.0, 9.0] {
+                ask(MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: r.span.latitudeDelta * f, longitudeDelta: r.span.longitudeDelta * f)), size: size)
+            }
+        }
+        private static func next() {
+            guard busy == nil, !queue.isEmpty else { return }
+            let (r, size) = queue.removeFirst()
+            let o = MKMapSnapshotter.Options()
+            o.region = r
+            o.size = size
+            o.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
+            let shot = MKMapSnapshotter(options: o)
+            busy = shot
+            shot.start { _, _ in
+                Task { @MainActor in if busy === shot { busy = nil }; next() }
+            }
+        }
+    }
+
     /// a flight to somewhere more than two screens off at the zoom it is flown at goes out and in (as one continent to
     /// another does): out until both ends are on the screen, then in; one flight at the close zoom was half the world
     /// streaming past as a white blur (Lake Ladoga picked after Lake Titicaca, 2 Dec)

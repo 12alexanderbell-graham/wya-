@@ -238,9 +238,19 @@ struct AppleWorldView: UIViewRepresentable {
         PinsMapState.shared.view = v
         PinsMapState.shared.water = water
         PinsMapState.shared.map = map
-        // unseen until its first picture is whole (never empty squares while its tiles come in), three seconds at most
+        // unseen until its first picture is whole (never empty squares while its tiles come in); past three seconds a
+        // picture with tiles still missing will do, but never none: forced up at three seconds on a slow load it was a
+        // blank cream sheet with only the diamonds on it for the rest of the flight to Paris (11 Dec), where ours,
+        // still drawn under it with its names, says more
         v.alpha = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v, weak map] in v?.alpha = 1; map?.appleDrawn = true }
+        let co = context.coordinator
+        func wait(_ n: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (n == 0 ? 3 : 0.25)) { [weak v, weak map] in
+                guard let v, let map, v.alpha < 1, !co.arriving else { return }
+                if co.drewOnce { co.arrive(v); map.appleDrawn = true } else { wait(n + 1) }
+            }
+        }
+        wait(0)
         DispatchQueue.main.async { PinsMapState.shared.limits() }
         return v
     }
@@ -418,8 +428,11 @@ struct AppleWorldView: UIViewRepresentable {
         /// APPLE'S MAP ARRIVES IN OUR SHAPES (10 Dec): ours is Equal Earth, Apple's Mercator, so at Paris its land stood
         /// a quarter taller than ours the frame it came, a jump. It comes warped to our shapes (the two projections'
         /// slopes at the middle of the screen, matched), fades in over ours, then eases into its own
-        private var arriving = false
+        private(set) var arriving = false
+        /// it has finished a picture, whole or not (its arrival past three seconds waits for one)
+        var drewOnce = false
         func arrive(_ v: MKMapView) {
+            MapController.AppleWarm.around(v.region, size: v.bounds.size)
             arriving = true
             v.transform = warp(v)
             UIView.animateKeyframes(withDuration: 0.6, delay: 0, options: [.calculationModeCubic, .allowUserInteraction]) {
@@ -483,7 +496,32 @@ struct AppleWorldView: UIViewRepresentable {
                     t = CGAffineTransform(a: m11, b: m21, c: m12, d: m22, tx: 0, ty: 0)
                 }
             }
-            return t
+            // (it always covers the screen: sheared, away from the middle meridian, its edge came in across a corner and
+            // stood as a hard slanted seam over ours for half a second, New York, 11 Dec, where ours leans by a third.
+            // The warp is grown just enough to cover, never past an eighth; where more would be needed, only as much of
+            // the warp is kept as that allows, and the rest of the difference is a plain fade)
+            guard !t.isIdentity, v.bounds.width > 0, v.bounds.height > 0 else { return t }
+            let hw = v.bounds.width / 2, hh = v.bounds.height / 2
+            func part(_ f: CGFloat) -> CGAffineTransform {
+                CGAffineTransform(a: 1 + (t.a - 1) * f, b: t.b * f, c: t.c * f, d: 1 + (t.d - 1) * f, tx: 0, ty: 0)
+            }
+            func cover(_ m: CGAffineTransform) -> CGFloat {
+                let inv = m.inverted()
+                var s: CGFloat = 1
+                for c in [CGPoint(x: -hw, y: -hh), CGPoint(x: hw, y: -hh), CGPoint(x: -hw, y: hh), CGPoint(x: hw, y: hh)] {
+                    let u = c.applying(inv)
+                    s = max(s, abs(u.x) / hw, abs(u.y) / hh)
+                }
+                return s.isFinite ? s : .infinity
+            }
+            var f: CGFloat = 1
+            if cover(t) > 1.12 {
+                var lo: CGFloat = 0, hi: CGFloat = 1
+                for _ in 0 ..< 12 { let m = (lo + hi) / 2; if cover(part(m)) > 1.12 { hi = m } else { lo = m } }
+                f = lo
+            }
+            let m = part(f), s = cover(m)
+            return s.isFinite ? m.scaledBy(x: s, y: s) : .identity
         }
         func follow(_ v: MKMapView) {
             guard v.bounds.width > 0 else { return }
@@ -744,9 +782,15 @@ struct AppleWorldView: UIViewRepresentable {
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
         func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
+            moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v)
+            // (wherever it comes to rest, the zooms out round it are asked for: minus pressed there never shrinks it into
+            // an empty grid)
+            if v.alpha > 0.99 { MapController.AppleWarm.around(v.region, size: v.bounds.size) }
+        }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
+            drewOnce = true
             if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
             if fullyRendered { map.appleDrawn = true }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
