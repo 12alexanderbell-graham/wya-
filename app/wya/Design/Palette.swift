@@ -60,5 +60,15 @@ enum Typeface {
 /// or white). The cream halo a card's name had over Apple's map is gone: its words are black, and white over Apple's
 /// photo of the earth (`MapController.appleDark`), where black would not read
 extension MapController {
-    var wordsInk: Color { onApple && appleDark ? Palette.white : Palette.ink }
+    var wordsInk: Color { onPhoto ? Palette.white : Palette.ink }
+    /// Apple's photo of the earth is under the clear glass (satellite, hybrid): the words on the glass controls over
+    /// it are white too (a rule, 11 Dec: white where black would not read; black Stamp, Details
+    /// and the sheet's count went under on Agra's photo). Only the words change, never the glass
+    var onPhoto: Bool { onApple && appleDark && appleSeen }
+    /// the chrome's words (head, zoom column, tabs, the sheet's count) at this point of the move to full: white over
+    /// a photo below full, as on the old night page
+    /// (`water`: Lists' and Profile's own pages are light, whatever map lies under them)
+    func chromeNight(_ page: CGFloat, _ water: Water) -> Bool {
+        FullView.night(page) || (onPhoto && page < 0.55 && !water.lists && !water.profile)
+    }
 }

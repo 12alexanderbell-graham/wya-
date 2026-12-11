@@ -261,6 +261,13 @@ struct AppleWorldView: UIViewRepresentable {
     /// (true when the map changed between day and night)
     /// the night's sheet over Apple's drawn map (just above it in its content view, under the pins' container); nil
     /// where that view isn't found, then the darkening is a tiled overlay instead
+    /// Style's Apple look (standard, satellite, hybrid), or Places' own when its row picks one of Apple's
+    static func look(places: Bool) -> String {
+        let s = MapSettingsStore.shared.value
+        // (Places set to Native still comes here close up, where ours has nothing to show: then Apple's plain look)
+        return !places || s.placesMap == "same" ? s.style
+            : s.placesMap.hasPrefix("apple-") ? String(s.placesMap.dropFirst(6)) : "standard"
+    }
     static func nightShade(_ v: MKMapView) -> UIView? {
         let tag = 0x6e69676874
         for c in v.subviews {
@@ -331,10 +338,7 @@ struct AppleWorldView: UIViewRepresentable {
             map.apple = a
         }
         // Style's Apple looks (Standard, Satellite, Hybrid), or Places' own look when its row picks one of Apple's
-        let s = MapSettingsStore.shared.value
-        // (Places set to Native still comes here close up, where ours has nothing to show: then Apple's plain look)
-        let look = !map.placesMode || s.placesMap == "same" ? s.style
-            : s.placesMap.hasPrefix("apple-") ? String(s.placesMap.dropFirst(6)) : "standard"
+        let look = Self.look(places: map.placesMode)
         // (a Places set picked: Apple's own points of interest left out, 3 Dec: its green Yellowstone and its peaks'
         // brown marks stood under ours, each place marked twice; on the cities too, where its parks' and airports' icons
         // stood among our towns' marks)
@@ -475,8 +479,10 @@ struct AppleWorldView: UIViewRepresentable {
         /// it has finished a picture, whole or not (its arrival past three seconds waits for one)
         var drewOnce = false
         func arrive(_ v: MKMapView) {
-            MapController.AppleWarm.around(v.region, size: v.bounds.size)
+            MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size)
             arriving = true
+            // (the words over it turn with its fade, 0.2 s)
+            if !map.appleSeen { withAnimation(.easeInOut(duration: 0.21)) { map.appleSeen = true } }
             v.transform = warp(v)
             UIView.animateKeyframes(withDuration: 0.6, delay: 0, options: [.calculationModeCubic, .allowUserInteraction]) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.35) { v.alpha = 1 }
@@ -829,7 +835,7 @@ struct AppleWorldView: UIViewRepresentable {
             moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v)
             // (wherever it comes to rest, the zooms out round it are asked for: minus pressed there never shrinks it into
             // an empty grid)
-            if v.alpha > 0.99 { MapController.AppleWarm.around(v.region, size: v.bounds.size) }
+            if v.alpha > 0.99 { MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size) }
         }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {

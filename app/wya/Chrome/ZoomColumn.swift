@@ -26,7 +26,7 @@ struct ZoomColumn: View {
         let room = L.room(sheetTop: max(f.top, L.top(.half)))
         let centre = (room.lowerBound + room.upperBound) / 2
         let top = max(minTop, centre - 110)
-        let ink: Color = FullView.night(f.page) ? Palette.white : Palette.ink
+        let ink: Color = map.chromeNight(f.page, water) ? Palette.white : Palette.ink
         /// how far a button has slid right (0 at rest, 60 pt fully past the edge): straight with the edge's distance
         let slide = { (i: Int) -> CGFloat in
             let y = top + 22 + 44 * CGFloat(i)

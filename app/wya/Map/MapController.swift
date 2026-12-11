@@ -509,6 +509,7 @@ final class MapController {
             // (our own map again: its points are its own, nothing follows Apple's frames)
             if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil; backInside() }
             appleDrawn = false
+            if appleSeen { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
             if appleChosen, continent != nil || drawnContinent != nil { continent = nil; offContinent() }
@@ -519,6 +520,9 @@ final class MapController {
     /// the place a card was found for is never a bare blocky field with no name and no mark while its tiles come in
     /// Apple's map is a dark picture (a photo of the earth: satellite, hybrid): words over it are white
     var appleDark = false
+    /// Apple's map has come in over ours (its fade begun): the words over it follow it to white only then, never over
+    /// our light map still standing while its tiles come (0.3 s of white words on light grey at Agra, 11 Dec)
+    var appleSeen = false
     @ObservationIgnored var appleDrawn = false { didSet { if appleDrawn != oldValue { needsFrame = true } } }
     /// which Apple map view set `apple` and `onFrame`
     @ObservationIgnored var appleOwner: ObjectIdentifier?
@@ -1201,6 +1205,7 @@ final class MapController {
         let hw = Double(size.width) / 2 / k, hh = Double(size.height) / 2 / k
         let a = EqualEarth.unproject(SIMD2(centre.x - hw, centre.y - hh)), b = EqualEarth.unproject(SIMD2(centre.x + hw, centre.y + hh))
         let m = EqualEarth.unproject(centre)
+        AppleWarm.places = true
         AppleWarm.ask(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: m.lat, longitude: m.lon),
                                          span: MKCoordinateSpan(latitudeDelta: abs(a.lat - b.lat), longitudeDelta: abs(a.lon - b.lon))), size: size, first: true)
     }
@@ -1211,6 +1216,8 @@ final class MapController {
     @MainActor enum AppleWarm {
         private static var queue: [(MKCoordinateRegion, CGSize)] = []
         private static var busy: MKMapSnapshotter?
+        /// Places is on (its own look may be set apart from Style's)
+        static var places = false
         static func ask(_ r: MKCoordinateRegion, size: CGSize, first: Bool = false) {
             guard size.width > 0, size.height > 0, r.span.latitudeDelta > 0, r.span.longitudeDelta > 0 else { return }
             let clamped = MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: min(170, r.span.latitudeDelta), longitudeDelta: min(350, r.span.longitudeDelta)))
@@ -1231,7 +1238,13 @@ final class MapController {
             let o = MKMapSnapshotter.Options()
             o.region = r
             o.size = size
-            o.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
+            // (the look Apple's map will draw: a photo's tiles are not the plain map's, and warming the plain ones left
+            // the satellite map near black for a second on a zoom out, 11 Dec)
+            switch AppleWorldView.look(places: places) {
+            case "satellite": o.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
+            case "hybrid": o.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .flat)
+            default: o.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
+            }
             let shot = MKMapSnapshotter(options: o)
             busy = shot
             shot.start { _, _ in

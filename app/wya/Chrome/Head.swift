@@ -200,7 +200,7 @@ struct HeadView: View {
     var body: some View {
         let L = water.layout
         let form = water.form()
-        let ink: Color = FullView.night(form.page) ? Palette.white : Palette.ink
+        let ink: Color = map.chromeNight(form.page, water) ? Palette.white : Palette.ink
         let aiOut = head.pull > 0.5 || head.pullStop > 0
         let tools = head.toolsOpen && !aiOut && !head.searching
         // the search grows out of its circle into the field, up to the plus

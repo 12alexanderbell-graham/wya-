@@ -575,6 +575,8 @@ final class TestDriver {
                 case "streak": map?.streakHeld = true; map?.streakWeeks = Int(a) ?? 0
                 case "sunpick": map?.sunPicked = a == "on"
                 case "settings": if a == "on" { head?.openSettings() } else { head?.closeSettings() }
+                // style <standard|satellite|hybrid>: the map's look, as Settings' Style row sets it
+                case "style": MapSettingsStore.shared.change { $0.style = a }
                 // pinsclear: every route and drawing taken away (the test ones), each file first copied beside itself
                 // as so they can be brought back by hand
                 case "pinsclear":

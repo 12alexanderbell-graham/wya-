@@ -1078,7 +1078,9 @@ struct PinsMapView: UIViewRepresentable {
         // picture is whole, then it is there at once; never empty squares while its tiles come in. Three seconds at
         // most (offline, or very slow), then it shows as it is.
         v.alpha = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v] in v?.alpha = 1 }
+        // (the words over it turn white for a photo once it shows, never over ours meanwhile)
+        map.appleSeen = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v] in v?.alpha = 1; PinsMapState.shared.map?.appleSeen = true }
         // its town found for (the index is read once, in the background)
         TownIndex.shared.load()
         context.coordinator.sync(v, store.pins.filter { PinMaps.shared.draws(pin: $0.map, layer: $0.layer) })
@@ -1547,7 +1549,7 @@ struct PinsMapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
-            if fullyRendered, v.alpha < 1 { v.alpha = 1 }
+            if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
 

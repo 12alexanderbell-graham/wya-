@@ -152,8 +152,8 @@ struct WaterView: View {
         let keys = logicalTabs ? ["tab-map", "tab-lists-b", "tab-profile-b"] : ["tab-map", "tab-lists", "tab-profile"]
         let names = ["Map", "Lists", "Profile"]
         let spacing: CGFloat = (L.capsule.width - 8) / 3
-        // the tabs are always on clear glass over the map (at full too), so always the dark ink
-        let ink: Color = Palette.ink
+        // the tabs are always on clear glass over the map (at full too): the dark ink, white over Apple's photo
+        let ink: Color = map.chromeNight(water.form().page, water) ? Palette.white : Palette.ink
         return ZStack(alignment: .topLeading) {
             ForEach(0 ..< 3, id: \.self) { i in
                 Button {
@@ -393,7 +393,7 @@ struct SheetContent: View {
                     Caption(name: hc?.name ?? vw.map { "Viewing " + $0.name } ?? (map.placesMode ? (placesCaption?.name ?? "") : map.moonHeld ? CosmosView.stops[map.filter] : map.sunPicked ? "Streak" : (map.continent ?? "World")),
                             count: hc?.count ?? vw?.been ?? (map.placesMode ? (placesCaption?.count ?? map.stampedTowns(on: .everywhere)) : map.sunPicked ? map.streakWeeks : count),
                             tail: hc.map { "\($0.count.formatted()) \($0.tail)" } ?? vw.map { "of \($0.places.count)" } ?? (map.placesMode ? (placesCaption?.tail ?? (map.stampedTowns(on: .everywhere) == 1 ? "place" : "places")) : map.sunPicked ? (map.streakWeeks == 1 ? "week" : "weeks") : "of \(total)"),
-                            night: FullView.night(form.page), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
+                            night: map.chromeNight(form.page, water), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
                             // (Places with its swipe: read as the set element's value instead; a page up: not read under it)
                             spoken: !(map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil) && !PlacePageState.shared.isOpen,
                             quiet: water.modeSwitching,
