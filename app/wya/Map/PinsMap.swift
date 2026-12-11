@@ -956,6 +956,39 @@ final class PinAnnotation: NSObject, MKAnnotation {
 
 /// APPLE'S MAP IN PINS
 struct PinsMapView: UIViewRepresentable {
+    /// A LINE WITH NO COLOUR OF ITS OWN takes the map's ink: black by day, white on Apple's night map, where black lines
+    /// and dashes all but vanished on the dark land and sea (11 Dec critic); a colour you picked stays as picked
+    static func plainInk(_ v: MKMapView) -> UIColor {
+        v.overrideUserInterfaceStyle == .dark ? UIColor(Palette.white) : UIColor(Palette.ink)
+    }
+    static func routeInk(_ l: PinRouteLine, _ v: MKMapView) -> UIColor {
+        if let id = l.routeID, let r = PinRoutes.shared.routes.first(where: { $0.id == id }), r.pick != nil { return r.ink }
+        return plainInk(v)
+    }
+    /// day turned to night or back: the plain lines and pins drawn already take the new ink
+    static func recolourPlain(_ v: MKMapView) {
+        DrawingsShown.shared.frame &+= 1
+        for a in v.annotations {
+            if let a = a as? PinAnnotation, let pv = v.view(for: a) as? PinAnnotationView {
+                // (a fade, as Apple's map turns, not a pop a few frames after it)
+                UIView.transition(with: pv, duration: Motion.reduce ? 0 : 0.2, options: .transitionCrossDissolve) {
+                    pv.show(PinStore.shared.pin(a.id))
+                }
+            }
+        }
+        for o in v.overlays {
+            if let l = o as? PinDrawingLine, let r = v.renderer(for: l) as? MKPolylineRenderer {
+                let d = l.drawingID.flatMap { PinDrawings.shared.drawing($0) }
+                if d?.pick == nil { r.strokeColor = plainInk(v); r.setNeedsDisplay() }
+            } else if let s = o as? PinDrawingShape, let r = v.renderer(for: s) as? MKPolygonRenderer {
+                let d = s.drawingID.flatMap { PinDrawings.shared.drawing($0) }
+                if d?.pick == nil { let ink = plainInk(v); r.strokeColor = ink; r.fillColor = ink.withAlphaComponent(0.25); r.setNeedsDisplay() }
+            } else if let l = o as? PinRouteLine, let r = v.renderer(for: l) as? MKPolylineRenderer {
+                r.strokeColor = l.other ? plainInk(v).withAlphaComponent(0.5) : routeInk(l, v); r.setNeedsDisplay()
+            }
+        }
+    }
+
     /// every tap recognizer on Apple's map and the views inside it
     static func taps(in v: UIView) -> [UITapGestureRecognizer] {
         (v.gestureRecognizers ?? []).compactMap { $0 as? UITapGestureRecognizer } + v.subviews.flatMap { taps(in: $0) }
@@ -1052,7 +1085,7 @@ struct PinsMapView: UIViewRepresentable {
     }
 
     func updateUIView(_ v: MKMapView, context: Context) {
-        AppleWorldView.night(v)
+        if AppleWorldView.night(v) { Self.recolourPlain(v) }
         // Apple's look from Settings in Pins
         let look = MapSettingsStore.shared.value.pinsMap
         if context.coordinator.look != look {
@@ -1319,7 +1352,7 @@ struct PinsMapView: UIViewRepresentable {
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
         func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; DrawingsShown.shared.moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); AppleWorldView.night(v) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) } }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) {
             arrange(v); PinsMapState.shared.updateCaps()
@@ -1529,7 +1562,7 @@ struct PinsMapView: UIViewRepresentable {
             if let l = o as? PinDrawingLine {
                 let r = MKPolylineRenderer(polyline: l)
                 let d = l.drawingID.flatMap { PinDrawings.shared.drawing($0) }
-                r.strokeColor = d?.ink ?? UIColor(Palette.ink)
+                r.strokeColor = d?.pick != nil ? d!.ink : PinsMapView.plainInk(v)
                 r.lineWidth = d?.width ?? 2; r.lineCap = .round; r.lineJoin = .round
                 if d?.dash == true { r.lineDashPattern = [NSNumber(value: (d?.width ?? 2) * 2.5), NSNumber(value: (d?.width ?? 2) * 2)] }
                 return r
@@ -1537,7 +1570,7 @@ struct PinsMapView: UIViewRepresentable {
             if let s = o as? PinDrawingShape {
                 let r = MKPolygonRenderer(polygon: s)
                 let d = s.drawingID.flatMap { PinDrawings.shared.drawing($0) }
-                let ink = d?.ink ?? UIColor(Palette.ink)
+                let ink = d?.pick != nil ? d!.ink : PinsMapView.plainInk(v)
                 r.strokeColor = ink; r.fillColor = ink.withAlphaComponent(0.25)
                 r.lineWidth = d?.width ?? 2; r.lineJoin = .round
                 if d?.dash == true { r.lineDashPattern = [NSNumber(value: (d?.width ?? 2) * 2.5), NSNumber(value: (d?.width ?? 2) * 2)] }
@@ -1547,8 +1580,8 @@ struct PinsMapView: UIViewRepresentable {
             if let l = o as? PinRouteLine {
                 let r = MKPolylineRenderer(polyline: l)
                 // a kept route in its own colour (black unless you gave it one); another way always black 50%
-                let ink = l.routeID.flatMap { id in PinRoutes.shared.routes.first { $0.id == id }?.ink } ?? UIColor(Palette.ink)
-                r.strokeColor = l.other ? UIColor(Palette.ink).withAlphaComponent(0.5) : ink
+                let ink = PinsMapView.routeInk(l, v)
+                r.strokeColor = l.other ? PinsMapView.plainInk(v).withAlphaComponent(0.5) : ink
                 r.lineWidth = l.other ? 1.5 : 2
                 r.lineCap = .round
                 r.lineJoin = .round
@@ -1693,7 +1726,9 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
     }
 
     @MainActor func show(_ p: Pin?) {
-        let c = p?.colour.map { SIMD3($0[0], $0[1], $0[2]) } ?? PinColours.standard
+        // (a pin with no colour of its own in the map's ink: white on Apple's night map, as the plain lines)
+        let night = PinsMapState.shared.view?.overrideUserInterfaceStyle == .dark
+        let c = p?.colour.map { SIMD3($0[0], $0[1], $0[2]) } ?? (night ? PinLight.v3(Palette.whiteV) : PinColours.standard)
         let key = "\(c.x),\(c.y),\(c.z)"
         if Self.images[key] == nil {
             let r = ImageRenderer(content: PinMarker(colour: c, p3: p?.colour != nil))

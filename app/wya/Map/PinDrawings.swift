@@ -299,7 +299,8 @@ struct DrawingsLayer: View {
                             let p = v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v)
                             if k == 0 { path.move(to: p) } else { path.addLine(to: p) }
                         }
-                        let ink = Color(uiColor: d.ink)
+                        // (no colour picked: the map's ink, white on the night map)
+                        let ink = Color(uiColor: d.pick != nil ? d.ink : PinsMapView.plainInk(v))
                         if d.isShape { path.closeSubpath(); ctx.fill(path, with: .color(ink.opacity(0.25))) }
                         ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round,
                                                                              dash: d.dash == true ? Self.dash : []))

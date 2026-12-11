@@ -248,7 +248,8 @@ struct AppleWorldView: UIViewRepresentable {
     /// NIGHT ON APPLE'S MAP TOO (10 Dec): ours darkens where the sun is down, so Apple's, taking over close up, is its
     /// own dark look where the middle of the screen is past dusk (the sun 4° under the horizon), never a daylit map
     /// over a night one
-    static func night(_ v: MKMapView) {
+    /// (true when the map changed between day and night)
+    @discardableResult static func night(_ v: MKMapView) -> Bool {
         var dark = false
         if UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true {
             let s = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
@@ -258,11 +259,13 @@ struct AppleWorldView: UIViewRepresentable {
             dark = h < sin(-4 * r)
         }
         let style: UIUserInterfaceStyle = dark ? .dark : .light
-        if v.overrideUserInterfaceStyle != style { v.overrideUserInterfaceStyle = style }
+        let changed = v.overrideUserInterfaceStyle != style
+        if changed { v.overrideUserInterfaceStyle = style }
         // (Apple's night is navy; ours goes to grey, toward black: its colour mostly taken out, under your own fills)
         let on = v.overlays.contains { $0 === PinsDeepen.night }
         if dark, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
         if !dark, on { v.removeOverlay(PinsDeepen.night) }
+        return changed
     }
 
     func updateUIView(_ v: MKMapView, context: Context) {

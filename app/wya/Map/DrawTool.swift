@@ -249,7 +249,9 @@ struct DrawLayer: View {
                     let pen = PinsDockState.shared.chosen == 2
                     let w = pen ? DrawingsLayer.width : 2
                     let dash: [CGFloat] = pen && PinsDockState.shared.penDash ? DrawingsLayer.dash : []
-                    let ink = pen ? (PinsDockState.shared.penPick?.color ?? Palette.ink) : Palette.ink
+                    // (with no colour picked, the map's ink, as it will be kept: white on Apple's night map)
+                    let plain = PinsMapState.shared.view.map { Color(PinsMapView.plainInk($0)) } ?? Palette.ink
+                    let ink = pen ? (PinsDockState.shared.penPick?.color ?? plain) : plain
                     ctx.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round, dash: dash))
                 }
             }
