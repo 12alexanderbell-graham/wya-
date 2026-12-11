@@ -320,7 +320,10 @@ struct SheetContent: View {
                     // (at full under the head, as every caption: never in the head's row)
                     .padding(.top, max(L.headBottom + 10, form.top + 18))
                     .frame(width: L.W, height: L.H, alignment: .top)
-                    .modifier(RollThrough(phase: captionShown ? 0 : -1, slot: slot, cutY: L.capsule.minY - 2))
+                    // (coming, it rises from below as the caption's letters and everything else coming into the water do; it
+                    // fell in from above the water's top, the levels in first and the country's name over them after,
+                    // 11 Dec film; leaving, it still goes up out of the top edge)
+                    .modifier(RollThrough(phase: captionShown ? 0 : lineFrom, slot: slot, cutY: L.capsule.minY - 2))
                     .clipShape(WaterShape(form: form))
                     .softAboveTabs(L)
                     .allowsHitTesting(captionShown)
@@ -547,6 +550,13 @@ struct SheetContent: View {
                     // (and out as Details take the water from the caption: it waits for them, film 193)
                     || (!fits && water.details && !takenWas && !water.settings && !water.upload
                         && (water.stop == .quarter || water.stop == .closed) && DetailsState.shared.rollingOut)
+                // (the region line leaves upward; once out, it waits below for its next coming)
+                if !fits {
+                    lineFrom = -1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        if !captionShown { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { lineFrom = 1 } }
+                    }
+                }
                 if water.modeSwitching || water.tabSwitching || (taken != takenWas && !still) { captionShown = fits }
                 else { withAnimation(fits ? Motion.quick : .smooth(duration: Motion.reduce ? 0.1 : 0.15)) { captionShown = fits } }
             }
@@ -660,6 +670,8 @@ struct SheetContent: View {
     /// whether the solar system was on show when it last looked
     @State private var cosmosWas = true
     @State private var captionShown = false
+    /// where the region line comes from when the caption comes: below (1), or above (-1) while it is still leaving
+    @State private var lineFrom: CGFloat = 1
     /// whether settings, Details or the upload had the water when the caption last looked
     @State private var takenWas = false
     /// whether the upload had the water when the caption last looked

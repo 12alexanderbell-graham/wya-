@@ -25,7 +25,14 @@ struct RegionsMenu: View {
         let h = max(Self.rowH, ((L.capsule.minY - 10 - restTop) / Self.rowH).rounded(.down) * Self.rowH)
         let bottom = restTop + h
         // with the water's top while it comes and goes; under the head once it is up
-        let top = max(restTop, form.top + 8)
+        // (leaving for a stop the rows would still fit in, they go faster than the water, so the last of them is
+        // through the foot by the time the water is three fifths of its way (it lingered in the
+        // foot while the water slowed into its stop); riding its edge, the two at the top stayed in the 25% water and went
+        // in one frame 0.6 s later, 11 Dec film)
+        let end = L.top(water.stop) + 8
+        let p = water.menuLeaving && !water.regions && end > restTop + 1
+            ? max(0, min(1, (form.top + 8 - restTop) / (0.6 * (end - restTop)))) : 0
+        let top = max(restTop, form.top + 8) + p * max(0, bottom - end)
         let rows = shownRows
         let found = regionHits
         ScrollViewReader { reader in
