@@ -688,8 +688,10 @@ fragment float4 lensComposite(LensV in [[stage_in]], texture2d<float> sharp [[te
     for (int i = 0; i < int(u.z); i++) {
         float4 r = g[2 * i], q = g[2 * i + 1];
         float2 h = r.zw * 0.5;
-        float2 e = abs(p - (r.xy + h)) - (h - q.x);
-        float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - q.x;
+        // (its left corners may have their own radius: the passport's page is square at the spine)
+        float rad = p.x < r.x + h.x ? q.z : q.x;
+        float2 e = abs(p - (r.xy + h)) - (h - rad);
+        float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - rad;
         grey = max(grey, clamp(0.5 - d, 0.0, 1.0) * q.y);
     }
     float l = dot(c, float3(0.2126, 0.7152, 0.0722));

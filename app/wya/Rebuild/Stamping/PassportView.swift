@@ -371,6 +371,9 @@ struct PassportOverMap: View {
         }
         .frame(width: r.width, height: r.height)
         .glassEffect(Glass.see, in: shape)
+        // (the map grey under the page once the cover is open, and no diamond on its stamps: stamps stood on lime
+        // Algeria and a diamond on the oval's date, critic 11 Dec; while it flies and opens, the map as it is)
+        .greysMap("passport.page", radius: g.corner, left: 0, hidesMarks: true, now: true, on: pp.out > 0.999 && pp.cover > 1)
         // BROWSING: the page under the finger (sideways turns leaves; up or down is nobody's)
         .contentShape(shape)
         // VoiceOver's two-finger scrub puts it away

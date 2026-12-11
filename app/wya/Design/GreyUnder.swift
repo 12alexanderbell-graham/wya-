@@ -8,7 +8,21 @@ import SwiftUI
 /// and only a control that is on carries a colour. The glass stays clear; nothing is frosted.
 @MainActor final class GreyUnder {
     static let shared = GreyUnder()
-    struct Spot: Equatable { var rect: CGRect; var radius: CGFloat }
+    struct Spot: Equatable {
+        var rect: CGRect; var radius: CGFloat
+        /// its left corners' radius when they differ (the passport's page, square at the spine), else nil
+        var left: CGFloat? = nil
+        /// the map's diamonds go under it (a page with stamps on it, never a diamond on their ink)
+        var hidesMarks = false
+        /// already where it stands when it comes (the page, its book landed): no wait, only the fade
+        var now = false
+    }
+    /// how far a mark at p (points) is under a page that hides marks, 0 to 1
+    func hidden(_ p: CGPoint, now: CFTimeInterval) -> Float {
+        var h: Float = 0
+        for (id, s) in spots where s.hidesMarks && s.rect.insetBy(dx: -6, dy: -6).contains(p) { h = max(h, amount(id, now: now)) }
+        return h
+    }
     private(set) var spots: [String: Spot] = [:]
     /// when each spot came: a control coming in reports where it will stand, not where it is in its animation, so its
     /// grey comes in 0.3 s later (0.2 s fade), never a grey patch on the map ahead of it
@@ -16,40 +30,62 @@ import SwiftUI
     static let wait = 0.3, fade = 0.2
     /// how much of spot id's grey is there now
     func amount(_ id: String, now: CFTimeInterval) -> Float {
-        Float(min(1, max(0, (now - (moved[id] ?? 0) - Self.wait) / Self.fade)))
+        let come = min(1, max(0, (now - (moved[id] ?? 0) - (spots[id]?.now == true ? 0 : Self.wait)) / Self.fade))
+        guard let l = leaving[id] else { return Float(come) }
+        // (going: it fades out over the same 0.2 s, never the map's colour back in one frame under a page still there)
+        let go = 1 - (now - l) / Self.fade
+        if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; return 0 }
+        return Float(min(come, go))
     }
+    /// when each going spot began to go
+    private(set) var leaving: [String: CFTimeInterval] = [:]
     /// the map that draws them (set by it each frame), asked for a frame when they move
     weak var map: MapController?
 
     func set(_ id: String, _ s: Spot?) {
-        guard spots[id] != s else { return }
         // (only a control that has just come waits: one scrolled or carried by the water reports where it truly is)
-        if s == nil { moved[id] = nil } else if spots[id] == nil { moved[id] = CACurrentMediaTime() }
-        spots[id] = s
+        if let s {
+            if spots[id] == nil { moved[id] = CACurrentMediaTime() }
+            leaving[id] = nil
+            guard spots[id] != s else { return }
+            spots[id] = s
+        } else {
+            guard spots[id] != nil, leaving[id] == nil else { return }
+            leaving[id] = CACurrentMediaTime()
+        }
         map?.needsFrame = true
     }
 }
 
 extension View {
     /// the map under this control is drawn without its colours (see GreyUnder); `radius` nil: a capsule
-    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, on: Bool = true) -> some View {
-        modifier(GreysMap(given: id, radius: radius, on: on))
+    func greysMap(_ id: String? = nil, radius: CGFloat? = nil, left: CGFloat? = nil, hidesMarks: Bool = false, now: Bool = false, on: Bool = true) -> some View {
+        modifier(GreysMap(given: id, radius: radius, left: left, hidesMarks: hidesMarks, now: now, on: on))
     }
 }
 
 private struct GreysMap: ViewModifier {
     let given: String?
     let radius: CGFloat?
+    var left: CGFloat? = nil
+    var hidesMarks = false
+    var now = false
     let on: Bool
     /// (a control drawn by a shared helper, several at once, has an id of its own)
     @State private var own = UUID().uuidString
+    /// where it stands (kept for when it is turned on standing still)
+    @State private var at: CGRect = .zero
+    private func spot(_ r: CGRect, _ o: Bool) -> GreyUnder.Spot? {
+        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now) : nil
+    }
     func body(content: Content) -> some View {
         let id = given ?? own
         content
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { _, r in
-                GreyUnder.shared.set(id, on && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2) : nil)
+                at = r
+                GreyUnder.shared.set(id, spot(r, on))
             }
-            .onChange(of: on) { _, o in if !o { GreyUnder.shared.set(id, nil) } }
+            .onChange(of: on) { _, o in GreyUnder.shared.set(id, spot(at, o)) }
             .onDisappear { GreyUnder.shared.set(id, nil) }
     }
 }

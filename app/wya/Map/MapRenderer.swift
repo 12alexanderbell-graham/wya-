@@ -844,7 +844,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             if a < 1 { controller.needsFrame = true }
             guard a > 0.001, greys.count < 2 * 24 else { continue }
             greys.append(SIMD4(Float(sp.rect.minX), Float(sp.rect.minY), Float(sp.rect.width), Float(sp.rect.height)))
-            greys.append(SIMD4(Float(sp.radius), a, 0, 0))
+            greys.append(SIMD4(Float(sp.radius), a, Float(sp.left ?? sp.radius), 0))
         }
         var greyOn = false
         if lens <= 0.001, !greys.isEmpty, lensCompositePipe != nil {
@@ -1407,6 +1407,9 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                     c.w *= Float(min(1, max(0, (top - 7 - y) / 6)))
                     if c.w < 0.01 { continue }
                 }
+                // (and none on a passport page's stamps: under the page it goes, as the page comes)
+                let under = GreyUnder.shared.hidden(controller.screenPoint(at), now: now)
+                if under > 0 { c.w *= 1 - under; if c.w < 0.01 { continue } }
                 ds.append(D(p: SIMD2(Float(at.x), Float(at.y)), pad: SIMD2(size, 0), colour: c))
             }
             if !ds.isEmpty {
