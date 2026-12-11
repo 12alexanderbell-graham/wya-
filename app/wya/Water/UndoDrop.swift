@@ -8,6 +8,9 @@ import SwiftUI
 struct UndoDrop: View {
     let water: Water
     let form: Water.Form
+    /// the water's own glass is frosted now (the drop is the water's glass rising out of its edge: one glass, never a
+    /// clear bump on a frosted sheet, 11 Dec)
+    var frosted = false
     @State private var marks = MarkStore.shared
     @State private var up = false
     @State private var words = ""
@@ -78,7 +81,7 @@ struct UndoDrop: View {
             // the water's own kind of glass (clear, as the water is since 25 Nov), so inside the water it merges
             // away (a different glass stood in the water as a second shape, 12 Nov, 14 Nov and 25 Nov)
             // (the water's own glass, whichever it is: clear drop in the page sheet's frost showed as a pale capsule)
-            .glassEffect(water.pageSheet || WaterView.frostTrial(water) ? PageGlass.surface : Glass.see, in: .capsule)
+            .glassEffect(water.pageSheet || WaterView.frostTrial(water) || frosted ? PageGlass.surface : Glass.see, in: .capsule)
             // touched over 44 pt (the pill is drawn 36 pt high)
             .frame(minHeight: 44)
             .contentShape(Capsule())

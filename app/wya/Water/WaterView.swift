@@ -18,6 +18,13 @@ struct WaterView: View {
         w.settings || w.details || w.stampedList || w.regions || w.menuLeaving || w.upload
     }
 
+    /// PLACES' ROWS UP (11 Dec): a set's places as rows at half or full, over a map that is Apple's busy one once a
+    /// country is open; their grey second lines and the count were lost among its labels
+    private var placesRows: Bool {
+        map.placesMode && map.placesPicked && water.stop != .quarter && water.stop != .closed && map.regionScene == nil
+            && !water.settings && !water.details && !water.upload && !PlacePageState.shared.isOpen
+    }
+
     var body: some View {
         let f = water.form()
         let L = water.layout
@@ -47,10 +54,10 @@ struct WaterView: View {
                             // The page's own sheet takes the regular frost: its words lie over the page's words.
                             // (the Profile's own sheets stay clear glass when they land, as while they move: frost
                             // there was taken back, 2 Dec; the Profile's lines under them are the Profile's own work)
-                            .glassEffect(water.pageSheet || Self.frostTrial(water) ? PageGlass.surface : Glass.see, in: shape)
+                            .glassEffect(water.pageSheet || Self.frostTrial(water) || placesRows ? PageGlass.surface : Glass.see, in: shape)
                             .allowsHitTesting(false)
                     }
-                    UndoDrop(water: water, form: f)
+                    UndoDrop(water: water, form: f, frosted: placesRows)
                 }
                 .frame(width: L.W, height: L.H, alignment: .topLeading)
             }
