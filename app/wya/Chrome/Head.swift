@@ -2088,6 +2088,21 @@ struct SearchResults: View {
         "us": "USA", "gb": "UK", "ae": "UAE", "cd": "DR Congo", "ba": "Bosnia", "va": "Vatican",
     ]
     /// a row's leading flag (22 pt, square, as the country rows'), or its empty place
+    /// two countries' flags in one flag's place, halved down the middle: each one's hoist half, the first's on the left,
+    /// with a hairline of the row's white between (a diagonal cut read as Tanzania's own flag beside Kenya's)
+    private func rowFlagPair(_ ids: [String]) -> some View {
+        let a = Flags.row(ids[0]), b = Flags.row(ids[1])
+        return ZStack {
+            if let a { a.resizable().interpolation(.high).mask(alignment: .leading) { Rectangle().frame(width: 11) } }
+            // (each flag's hoist half, where its emblem is: Nepal's pennant has nothing in its right half)
+            if let b { b.resizable().interpolation(.high).frame(width: 22, height: 16.5).offset(x: 11).mask(alignment: .trailing) { Rectangle().frame(width: 11) } }
+            Rectangle().fill(Palette.white).frame(width: 1)
+        }
+        .frame(width: 22, height: 16.5)
+        .clipped()
+        .overlay { if Flags.edged(ids[0]) || Flags.edged(ids[1]) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
+        .frame(width: 22, height: 22)
+    }
     private func rowFlag(_ id: String?) -> some View {
         Group {
             if let f = id.flatMap({ Flags.row($0.lowercased()) }) { f.resizable().interpolation(.high) } else { Color.clear }
@@ -2575,7 +2590,13 @@ struct SearchResults: View {
         if let cc, itemNotes.first == h?.item.short, let s = Territories.sovereign[cc.lowercased()] { itemNotes = countryNotes(s) }
         return Button { itemAct(h) } label: {
             HStack(spacing: 12) {
-                rowFlag(cc)
+                // (on two or more countries: the first two flags halved, one flag's place, not a gap;
+                // Mount Everest's row stood without one beside every flagged row)
+                if cc == nil, ccs.count >= 2 {
+                    rowFlagPair(ccs.map { $0.lowercased() }.sorted { (named($0) ?? $0) < (named($1) ?? $1) })
+                } else {
+                    rowFlag(cc)
+                }
                 ResultWords(name: h?.item.short ?? "", notes: itemNotes)
             }
             .padding(.horizontal, 16)
