@@ -366,7 +366,9 @@ struct OnboardingView: View {
     /// screen with every country that has a view of its own, as Map settings > Borders lists them
     private func borders(_ W: CGFloat, _ H: CGFloat) -> some View {
         let pick = MapSettingsStore.shared.value.borders ?? "deFacto"
-        let shown = bordersPicked == nil ? nil : pick
+        // (the borders the map has now, chosen from the start, as the next page shows its map and look: with nothing
+        // chosen the page read as a question left open, though a swipe on keeps de facto, 11 Dec)
+        let shown: String? = pick
         let half = (W - 64 - 12) / 2
         let country = shown.flatMap { $0 == "deFacto" || $0 == "un" ? nil : BordersNames.name($0, map) }
         return card("whose borders") {
