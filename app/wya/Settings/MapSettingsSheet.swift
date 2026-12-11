@@ -79,13 +79,15 @@ struct RowWords: View {
     var height: CGFloat = 48
     /// a place's square flag before its name (the Borders page's countries), 28 pt, never rounded, never in a box
     var flag: String? = nil
+    /// the words' own colour (a row that deletes: red, as Apple's destructive rows)
+    var tint: Color? = nil
     @State private var inList = false
     @Environment(\.settingsWordsOn) private var wordsOn
     @Environment(\.rowsRollIn) private var rollIn
 
     var body: some View {
         let shown = (inList || !rollIn) && wordsOn
-        let ink = band ? Color.white : Palette.ink
+        let ink = band ? Color.white : tint ?? Palette.ink
         HStack(spacing: 8) {
             if let flag, let img = Flags.row(flag) {
                 // shown with the row's words, rolling with them as the › does

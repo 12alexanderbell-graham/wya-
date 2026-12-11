@@ -44,7 +44,7 @@ struct AppSettingsList: View {
     /// a page pushed inside Settings, and its title
     private static let pages: [String: String] = ["sources": "Sources", "privacy": "Privacy", "terms": "Terms"]
 
-    private static let unitChoices: [(String, String)] = [("phone", "Phone"), ("metric", "Metric"), ("imperial", "Imperial")]
+    private static let unitChoices: [(String, String)] = [("phone", "Automatic"), ("metric", "Metric"), ("imperial", "Imperial")]
 
     var body: some View {
         let sub = edit.settingsPage.flatMap { Self.pages[$0] != nil ? $0 : nil }
@@ -111,7 +111,7 @@ struct AppSettingsList: View {
                     Feel.tap()
                     withAnimation(Motion.chrome) { open.toggle() }
                 } label: {
-                    RowWords(name: "Units", value: Self.unitChoices.first { $0.0 == units }?.1 ?? "Phone")
+                    RowWords(name: "Units", value: Self.unitChoices.first { $0.0 == units }?.1 ?? "Automatic")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows the choices")
@@ -180,7 +180,7 @@ struct AppSettingsList: View {
                     }
                 } label: {
                     // (no account without Apple's sign-in: then it is your data it deletes, critic 9 Dec)
-                    RowWords(name: account.signedIn ? "Delete account" : "Delete your data", value: "")
+                    RowWords(name: account.signedIn ? "Delete account" : "Delete your data", value: "", tint: Palette.red)
                 }
                 .simultaneousGesture(TapGesture().onEnded { Feel.tap() })
                 .padding(.top, 28)
