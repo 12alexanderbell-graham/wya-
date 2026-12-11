@@ -1030,23 +1030,26 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 for (c, ps) in by { group(ps.sorted(), kind: 2, tint: c, pattern: hatch) }
             }
         }
+        // a country whose region map is on its way is drawn plain meanwhile, as its map will be (11 Dec: France, stamped,
+        // flashed lime for a frame between Algeria's regions and its own)
+        let coming = controller.regionComing ?? -1
         // Stamped+ and Wishlist+ (1.14): each place by its passes (lime by visits, ink where you lived; blue by want)
         if drained || viewing != nil {
         } else if controller.filter == 2 {
             let sp = controller.stampPasses
-            let st = controller.stamped.filter { $0 != pressed }
+            let st = controller.stamped.filter { $0 != pressed && $0 != coming }
             group(st.filter { sp[$0] == 0 }.sorted(), kind: 2, tint: Palette.inkV)
             for n in 1 ... 5 { group(st.filter { (sp[$0] ?? 2) == n }.sorted(), kind: 2, tint: Palette.passes(Palette.limeV, n), pattern: hatch) }
         } else if controller.showsStamped {
-            group(controller.stamped.filter { $0 != pressed }.sorted(), kind: 2, tint: Palette.limeV, pattern: hatch)
+            group(controller.stamped.filter { $0 != pressed && $0 != coming }.sorted(), kind: 2, tint: Palette.limeV, pattern: hatch)
         }
         if drained || viewing != nil {
         } else if controller.filter == 3 {
             let wp = controller.wantPasses
-            let wi = controller.wished.filter { $0 != pressed }
+            let wi = controller.wished.filter { $0 != pressed && $0 != coming }
             for n in 1 ... 5 { group(wi.filter { (wp[$0] ?? 1) == n }.sorted(), kind: 2, tint: Palette.passes(Palette.blueV, n), pattern: dots) }
         } else if controller.showsWished {
-            group(controller.wished.filter { $0 != pressed }.sorted(), kind: 2, tint: Palette.blueV, pattern: dots)
+            group(controller.wished.filter { $0 != pressed && $0 != coming }.sorted(), kind: 2, tint: Palette.blueV, pattern: dots)
         }
         // finds (9.4): darkened as a press darkens, over their own colour (a wished one stays blue under the shade);
         // a stamped place is never a find (its row reads instead)

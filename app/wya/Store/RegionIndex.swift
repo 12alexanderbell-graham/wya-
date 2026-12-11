@@ -219,27 +219,32 @@ enum RegionNames {
         RegionIndex.shared.load()
         guard byCountry[c] == nil, store.asked.insert(c).inserted else { return }
         defer { if byCountry[c] == nil { store.asked.remove(c) } }
-        guard case .ok(let d) = await Servers.data.file("regions/\(c).json"),
-              let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
-        var m: [String: String] = [:]
-        for v in all.values {
-            guard let r = v as? [String: Any], let n = PlacePageState.recordName(r) else { continue }
-            for u in (r["u"] as? [String]) ?? [] where u.townFolded != n.townFolded { m[u.townFolded] = n }
-        }
-        // the first level's own names by their codes too, where the records were matched by code alone (Germany's
-        // DE-BY has its English name and no local name beside it)
-        if let first = RegionCatalog.shared.first(c) {
-            let units = await Task.detached(priority: .userInitiated) {
-                RegionCatalog.shared.file(c, row: first.row)?.units.map { ($0.code, $0.name) } ?? []
-            }.value
-            let word = " " + first.level.one
-            for (code, name) in units {
-                guard let code, let r = all[code] as? [String: Any], var n = PlacePageState.recordName(r) else { continue }
-                if n.hasSuffix(word) && n.count > word.count { n = String(n.dropLast(word.count)) }
-                if name.townFolded != n.townFolded, m[name.townFolded] == nil { m[name.townFolded] = n }
+        guard case .ok(let d) = await Servers.data.file("regions/\(c).json") else { return }
+        // (read off the main thread: France's records held the screen still for half a second as its region map was
+        // picked from search, the search panel frozen open over Algeria, 11 Dec)
+        let first = RegionCatalog.shared.first(c)
+        let read: [String: String]? = await Task.detached(priority: .userInitiated) {
+            guard let all = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+            var m: [String: String] = [:]
+            for v in all.values {
+                guard let r = v as? [String: Any], let n = PlacePageState.recordName(r) else { continue }
+                for u in (r["u"] as? [String]) ?? [] where u.townFolded != n.townFolded { m[u.townFolded] = n }
             }
-        }
-        byCountry[c] = m
+            // the first level's own names by their codes too, where the records were matched by code alone (Germany's
+            // DE-BY has its English name and no local name beside it)
+            if let first {
+                let units = RegionCatalog.shared.file(c, row: first.row)?.units.map { ($0.code, $0.name) } ?? []
+                let word = " " + first.level.one
+                for (code, name) in units {
+                    guard let code, let r = all[code] as? [String: Any], var n = PlacePageState.recordName(r) else { continue }
+                    if n.hasSuffix(word) && n.count > word.count { n = String(n.dropLast(word.count)) }
+                    if name.townFolded != n.townFolded, m[name.townFolded] == nil { m[name.townFolded] = n }
+                }
+            }
+            return m
+        }.value
+        guard let read else { return }
+        byCountry[c] = read
     }
     /// a country's names read, or their reading over without them (nothing more will come by waiting)
     static func settled(_ cc: String) -> Bool {

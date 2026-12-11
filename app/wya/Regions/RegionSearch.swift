@@ -19,9 +19,34 @@ enum RegionSearch {
     /// the last answer, so the results' every redraw (their slots move on their own clock) doesn't search again
     private static var last: (q: String, id: String, hits: [Hit])?
 
+    /// LEVELS' NAMES READ OFF THE MAIN THREAD (11 Dec: France picked from search over Algeria's map held the screen
+    /// still for over a second, the closing results reading all France's levels' files inside their own drawing): a
+    /// level not read yet is read in the background and the results are drawn again when it has come
+    @Observable final class Built { var n = 0 }
+    static let built = Built()
+    private static var reading: Set<String> = []
+    private static func read(_ key: String, _ id: String, row: Int) {
+        guard reading.insert(key).inserted else { return }
+        Task.detached(priority: .userInitiated) {
+            var seen = Set<String>()
+            let list = RegionCatalog.shared.file(id, row: row)?.units.compactMap { u in
+                seen.insert(u.id).inserted ? (folded: u.name.townFolded, id: u.id, name: u.name) : nil
+            }
+            await MainActor.run {
+                reading.remove(key)
+                // (a level not on the phone yet stays unread, asked again when next searched)
+                guard let list else { return }
+                names[key] = list
+                last = nil
+                built.n += 1
+            }
+        }
+    }
+
     static func hits(_ query: String, place id: String) -> [Hit] {
         let q = SearchResults.fold(query.trimmingCharacters(in: .whitespaces))
         guard !q.isEmpty else { return [] }
+        _ = built.n
         if let l = last, l.q == q, l.id == id { return l.hits }
         let h = search(q, place: id)
         last = (q, id, h)
@@ -32,10 +57,7 @@ enum RegionSearch {
         var starts: [Hit] = [], inside: [Hit] = []
         for (row, level) in RegionCatalog.shared.used(id) {
             let key = "\(id)-\(row)"
-            if names[key] == nil, let f = RegionCatalog.shared.file(id, row: row) {
-                var seen = Set<String>()
-                names[key] = f.units.compactMap { u in seen.insert(u.id).inserted ? (SearchResults.fold(u.name), u.id, u.name) : nil }
-            }
+            if names[key] == nil { read(key, id, row: row); continue }
             let word = RegionsMenuModel.word(level.one)
             // (the first level in English, as its card names it, found by either name: its English or its own spelling gives
             // Andalusia, 3 Dec)

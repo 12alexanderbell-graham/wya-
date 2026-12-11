@@ -62,6 +62,10 @@ struct RegionLevels: View {
                 // (two lines 40 pt apart and 8 under the name, not 44 and 12: the second line's chip stood in the soft
                 // edge above the tabs, its foot fading to nothing)
                 .padding(.top, laid.count > 1 ? -4 : 0)
+                // another country's levels come in one frame, never moved from the last one's (11 Dec film: Algeria's
+                // "Towns" faded out where it stood, over France's "Departments", for six frames); within one country
+                // the chip still slides
+                .transaction(value: levels) { $0.animation = nil; $0.disablesAnimations = true }
                 .animation(Motion.quick, value: current)
                 .animation(Motion.quick, value: loading)
                 // (the words' places change with the words, in the same frame: see `roll`)
