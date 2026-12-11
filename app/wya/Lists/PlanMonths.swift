@@ -75,6 +75,10 @@ struct PlanMonths: View {
             // screen's sides
             VStack(spacing: 0) {
             if shown {
+                // (the week's letters over its columns, as every calendar in the app shows them: the plan's had none,
+                // so which day a number fell on had to be counted from the month's first, 11 Dec)
+                VStack(spacing: 6) {
+                WeekLetters().frame(height: 20)
                 VStack(spacing: 6) {
                     ForEach(weeks.indices, id: \.self) { w in week(weeks[w], first: first) }
                 }
@@ -99,6 +103,10 @@ struct PlanMonths: View {
                         }
                         DayGoo(rects: DayGoo.meet(rects, gap: 6), soft: 5, corner: 20, ink: Palette.ink)
                     }
+                }
+                // (the black shape moves with its numbers as one piece: while a month above opened, December's band
+                // trailed its 10 by a row's height and caught up after, 11 Dec film)
+                .geometryGroup()
                 }
                 .transition(.move(edge: .top))
             }
