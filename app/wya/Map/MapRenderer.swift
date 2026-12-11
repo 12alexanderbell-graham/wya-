@@ -839,10 +839,13 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         // inside each control (the simulator cannot read back what is drawn, so no pass of its own over the frame)
         GreyUnder.shared.map = controller
         var greys: [SIMD4<Float>] = []
-        for (id, sp) in GreyUnder.shared.spots {
+        // (only those on the screen, the highest first: Details' rows laid out below the screen filled the 24 places
+        // in no order, and the passport's page and the head's circles over the map went without their grey, 11 Dec)
+        let screen = CGRect(origin: .zero, size: view.bounds.size).insetBy(dx: -4, dy: -4)
+        for (id, sp) in GreyUnder.shared.spots.filter({ $0.value.rect.intersects(screen) }).sorted(by: { $0.value.rect.minY < $1.value.rect.minY }) {
             let a = GreyUnder.shared.amount(id, now: now)
             if a < 1 { controller.needsFrame = true }
-            guard a > 0.001, greys.count < 2 * 24 else { continue }
+            guard a > 0.001, greys.count < 2 * 32 else { continue }
             greys.append(SIMD4(Float(sp.rect.minX), Float(sp.rect.minY), Float(sp.rect.width), Float(sp.rect.height)))
             greys.append(SIMD4(Float(sp.radius), a, Float(sp.left ?? sp.radius), 0))
         }

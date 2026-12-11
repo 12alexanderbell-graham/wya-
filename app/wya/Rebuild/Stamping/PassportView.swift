@@ -58,6 +58,11 @@ struct PassportOverMap: View {
     @State private var controls: CGFloat = 0
     /// Details | Verify? out from under the book (0 in it, 1 out)
     @State private var lower: CGFloat = 0
+    /// Stamp | Wishlist out (1) or back in the page while Details or Verify is up (0)
+    @State private var upper: CGFloat = 1
+    /// and taken away once in (glass in a group takes no fade: left in the page, Stamped stood as a lime blur in the
+    /// page's glass over its stamps all the while Details was up)
+    @State private var upperIn = false
     @State private var proofWord = "Verify?"
     /// what Details | Verify? shows, held while it goes back into the page: read from the country shown now, the pair
     /// became Details alone, in the middle, on the frame its way in began, and Verify? was gone in that frame (the next
@@ -101,7 +106,7 @@ struct PassportOverMap: View {
                         if !pp.browsing || country > 0 {
                             catcher(g)
                             nameCapsule(g, key: key, id: id)
-                            pair(g, stamped: stamped, wished: wished)
+                            if !upperIn { pair(g, stamped: stamped, wished: wished) }
                             lowerPair(g, key: key, stamped: stamped, wished: wished)
                         }
                         book(g)
@@ -139,7 +144,7 @@ struct PassportOverMap: View {
                 if c { withAnimation(.smooth(duration: 0.18)) { controls = 0; lower = 0 } }
             }
             .onAppear {
-                controls = pp.opened ? 1 : 0; lower = stamped || wished ? 1 : 0; country = pp.browsing ? 0 : 1
+                controls = pp.opened ? 1 : 0; lower = (stamped || wished) && !up ? 1 : 0; upper = up ? 0 : 1; upperIn = up; country = pp.browsing ? 0 : 1
                 lowerBoth = stamped; lowerWord = proofWord
             }
             // (looking through it, a country touched: its name and buttons come out of the page, as when it opened)
@@ -176,7 +181,9 @@ struct PassportOverMap: View {
             }
             .onChange(of: proofWord) { _, w in if stamped { lowerWord = w } }
             .onChange(of: up) { _, v in
-                withAnimation(Motion.chrome) { lower = v ? 0 : (stamped || wished ? 1 : 0) }
+                if !v { upperIn = false }
+                withAnimation(Motion.chrome) { lower = v ? 0 : (stamped || wished ? 1 : 0); upper = v ? 0 : 1 }
+                if v { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if details.isOpen || verify.isOpen { upperIn = true } } }
             }
             .task(id: "\(id)|\(marks.changes)|\(state.stamped)") {
                 proofWord = state.stamped ? (await MarkStore.shared.verification(key))?.word ?? "Verify?" : "Verify?"
@@ -266,7 +273,9 @@ struct PassportOverMap: View {
     }
 
     private func pair(_ g: PassportGeometry, stamped: Bool, wished: Bool) -> some View {
-        let k = out
+        // (back into the page while Details or Verify is up, as Details | Verify? go under it: shrunk with the column
+        // they stood there as two toy pills of 20 pt that a touch could not use, critic 11 Dec)
+        let k = min(out, upper)
         return HStack(spacing: 12) {
             capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: stamped ? Palette.lime : nil, ink: Palette.ink, out: k) {
                 if stamped { pp.lift() } else { pp.stamp() }
