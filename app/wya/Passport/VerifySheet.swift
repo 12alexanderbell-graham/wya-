@@ -195,6 +195,14 @@ struct VerifySheet: View {
             .animation(Motion.reduce ? nil : Motion.quick, value: s.proof == nil)
             // (a pull down from the list's top at full brings the water down, Water/WaterHandoff)
             .background(WaterHandoff())
+            // A SHEET AS HIGH AS WHAT IT HOLDS, as a chosen pin's (critic 11 Dec: at full some 470 pt of empty glass stood
+            // under Remove the stamp, everything already shown at 50%): its 50% is its rows' height and it goes no
+            // higher; only rows taller than 50% (the largest text) leave it free to go to full
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, ch in
+                let need = bottom - 24 - ch - (top - form.top)
+                let f: CGFloat? = need >= L.top(.half) ? min(need, L.top(.quarter) - 60) : nil
+                if water.fitHalf != f { water.fitHalf = f }
+            }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
@@ -210,6 +218,7 @@ struct VerifySheet: View {
         }
         .frame(width: L.W - 2 * L.sheetInset, height: h)
         .position(x: L.W / 2, y: top + h / 2)
+        .onDisappear { water.fitHalf = nil }
         .photosPicker(isPresented: $photoPicking, selection: $photoItem, matching: .images, photoLibrary: .shared())
         .onChange(of: photoItem) { _, it in if let it { photo(it) } }
         .background {
