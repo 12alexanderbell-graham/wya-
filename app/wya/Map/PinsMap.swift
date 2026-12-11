@@ -59,8 +59,10 @@ struct Pin: Codable, Identifiable, Hashable {
     }
     /// the pins just dropped whose place is still being asked for (a second or so)
     nonisolated(unsafe) static var naming: Set<UUID> = []
-    /// the title as it is drawn (its coordinates while its place is asked for: never a made-up name)
-    var shownTitle: String { title }
+    /// the title as it is drawn: nothing in the second its place is asked for (its coordinates flashed up there and
+    /// rolled straight on into the place's name, two changes in half a second, filmed 11 Dec), then its place, or its
+    /// coordinates if no place came; never a made-up name
+    var shownTitle: String { name.isEmpty && place.isEmpty && Pin.naming.contains(id) ? "" : title }
     /// under its title: where it is, when it has your name; its day
     var line: String {
         let day = made.formatted(.dateTime.day().month(.abbreviated).year())
@@ -393,6 +395,9 @@ final class PinStore {
         _ = known
         var parts: [String] = []
         for x in [region, country] where !x.isEmpty && !parts.contains(x) { parts.append(x) }
+        // (at sea, no city and no country: the water it is on, as Apple's answer names it, the South Atlantic Ocean,
+        // not its coordinates as its title; on land the answer's own name can be a street, never used there)
+        if parts.isEmpty, let sea = item?.name, !sea.isEmpty, !sea.contains(where: \.isNumber) { parts.append(sea) }
         let place = parts.joined(separator: ", ")
         // the pin still where it was read (a move, or its undo, while Apple was answering, reads it again)
         guard let k = pins.firstIndex(where: { $0.id == id }), pins[k].lat == p.lat, pins[k].lon == p.lon else { return }
@@ -658,7 +663,7 @@ final class PinsMapState {
     }
     private static func capWords(_ p: Pin) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "MMM yyyy"
-        return "\(p.shownTitle) · \(f.string(from: p.made))"
+        return p.shownTitle.isEmpty ? f.string(from: p.made) : "\(p.shownTitle) · \(f.string(from: p.made))"
     }
     /// the line again when the pins changed under it
     func historyNeedsRedraw(_ pins: [Pin]) -> Bool {
@@ -1949,7 +1954,9 @@ struct PinsWater: View {
                         // while the phone names a new pin, the nearest town we know at once (never an empty line,
                         // 19:18), the real name rolling in over it when it comes, letter by letter as every caption's name (never
                         // blurred in, 26 Nov)
-                        let name = p.shownTitle
+                        // (a space while its place is asked for: the line keeps its height, the date never rising
+                        // into the old name)
+                        let name = p.shownTitle.isEmpty ? " " : p.shownTitle
                         let width = Self.nameWidth(L)
                         ZStack {
                             if editable {
@@ -1967,9 +1974,12 @@ struct PinsWater: View {
                                 .multilineTextAlignment(.center).lineLimit(1...2)
                                 .focused($naming).submitLabel(.done)
                             } else {
+                                // (one name to the next: the old fades where it stood as the new one fades in, each at
+                                // its own width; rolled as one text, the old slid off to the right into the blank)
                                 Text(name).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                                     .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                                    .contentTransition(.numericText())
+                                    .id(name)
+                                    .transition(.opacity)
                             }
                         }
                         .animation(Motion.quick, value: name)
