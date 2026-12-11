@@ -6,6 +6,9 @@ import SwiftUI
 /// found too.
 struct ListAddRow: View {
     let listID: String
+    /// THE WISHLIST'S OWN (11 Dec: its page had no way to add a place, only a row and empty ground): what is picked is
+    /// wished, as on the map; countries only, the wishlist's own places
+    var wish = false
     @State private var text = ""
     @FocusState private var typing: Bool
 
@@ -81,7 +84,10 @@ struct ListAddRow: View {
     }
 
     /// what is typed, found: countries first (the start of their name), then regions, then towns
-    private var found: [Found] { Self.find(text, listID: listID) }
+    private var found: [Found] {
+        let all = Self.find(text, listID: listID)
+        return wish ? all.filter { $0.set == nil && $0.ref == nil && $0.line == "Country" } : all
+    }
     static func find(_ text: String, listID: String) -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { return [] }
@@ -180,6 +186,16 @@ struct ListAddRow: View {
     }
 
     private func add(_ f: Found) {
+        if wish {
+            let key = PlaceKey.country(f.cc), st = MarkStore.shared.state(key)
+            // (a place you have been is never wished, as on the passport; one wished already stays)
+            if st.stamped { Feel.refuse(); return }
+            Feel.tap()
+            if !st.wished { Task { await MarkStore.shared.wish(key, name: f.name) } }
+            text = ""
+            typing = true
+            return
+        }
         Feel.tap()
         if let r = f.ref { put(ListItem.mine(.list, r)); return }
         if let set = f.set {
@@ -210,6 +226,8 @@ struct ListAddRow: View {
         guard !t.isEmpty else { return }
         // the place of exactly that name when there is one, else the words as they are
         if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return }
+        // (the wishlist holds places only: words that are no country stay typed)
+        if wish { if let f = found.first { add(f) } else { Feel.refuse() }; return }
         Feel.tap()
         put(t.lowercased().hasPrefix("http") ? ListItem.thing(t, link: t) : ListItem.thing(t))
     }

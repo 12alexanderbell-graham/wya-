@@ -1145,11 +1145,15 @@ struct ListsWater: View {
                 }
                 // adding, in the list (ListEdit)
                 if editable, let id = s.open { ListAddRow(listID: id) }
+                if s.open == "wish" { ListAddRow(listID: "wish", wish: true) }
                 // Suggestions for one of your own lists (AI on; PlanIdeas)
                 if editable, MapSettingsStore.shared.value.ai, !things.isEmpty, let id = s.open {
                     ListSuggestions(listID: id, name: title, things: things)
                 }
             }
+            // (the wishlist's rows come and go with the map's marks, outside any change of ours: a place wished from its
+            // Add row stood there in one frame and the rows under it jumped, 11 Dec)
+            .animation(Motion.reduce ? nil : Motion.quick, value: things.map(\.id))
             // (its rows found by their ids: a note typed in is brought up over the keys)
             .scrollTargetLayout()
             .frame(width: w, alignment: .leading)
@@ -2188,6 +2192,10 @@ struct ListCover: View {
             ZStack {
                 if let shown = img ?? ListMapCovers.cached(ccs, spots: spots, size: g.size) {
                     Image(uiImage: shown).resizable().scaledToFill()
+                        // (a place added or taken out: the old cover stays until the new one is drawn and the new one
+                        // fades in over it; the cover stood blank for half a second and then popped in, 11 Dec)
+                        .id(ObjectIdentifier(shown))
+                        .transition(.opacity)
                 } else { Color.clear }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -2195,8 +2203,10 @@ struct ListCover: View {
             // (made again once the towns' and sights' indexes have come: their dots move to their own places)
             .task(id: ccs.joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(g.size.width))x\(Int(g.size.height))"
                   + (TownIndex.shared.ready && ThingIndex.shared.ready ? "|r" : "")) {
-                img = ListMapCovers.cached(ccs, spots: spots, size: g.size)
-                if img == nil { img = await ListMapCovers.image(ccs, spots: spots, world: world, size: g.size, scale: scale) }
+                var next = ListMapCovers.cached(ccs, spots: spots, size: g.size)
+                if next == nil { next = await ListMapCovers.image(ccs, spots: spots, world: world, size: g.size, scale: scale) }
+                guard let next, next !== img else { return }
+                if img == nil || Motion.reduce { img = next } else { withAnimation(.smooth(duration: 0.4)) { img = next } }
             }
         }
         .accessibilityHidden(true)
@@ -2210,8 +2220,39 @@ struct ListCover: View {
 nonisolated enum ListOwnMap {
     /// frame: x, y, width, height in Apple's map points; dots in the same
     /// `details`: countries' finer relief (the Map tab's own, eight times the world's), read inside their boxes
+    /// THE COUNTRIES' OUTLINES IN A FRAME, as the Map tab draws its borders (11 Dec: a cover all land had nothing on it
+    /// but a dot; with its borders it is a piece of the map you know): each country's rings that cross the frame, in
+    /// Apple's map points, broken where a ring crosses the date line
+    static func borders(_ world: World, in cover: MKMapRect) -> [[SIMD2<Double>]] {
+        var lo = SIMD2<Float>(.infinity, .infinity), hi = SIMD2<Float>(-.infinity, -.infinity)
+        for fx in [0.0, 0.5, 1.0] {
+            for fy in [0.0, 0.5, 1.0] {
+                let c = MKMapPoint(x: cover.minX + cover.width * fx, y: cover.minY + cover.height * fy).coordinate
+                let q = EqualEarth.project(lon: c.longitude, lat: c.latitude)
+                lo = simd_min(lo, q); hi = simd_max(hi, q)
+            }
+        }
+        var lines: [[SIMD2<Double>]] = []
+        for r in world.rings where r.unit >= 0 && r.box.x <= hi.x && r.box.z >= lo.x && r.box.y <= hi.y && r.box.w >= lo.y {
+            var line: [SIMD2<Double>] = [], first: SIMD2<Double>?, broke = false
+            for j in r.start ..< r.start + r.count {
+                let p = world.points[j]
+                let ll = EqualEarth.unproject(SIMD2(Double(p.x), Double(p.y)))
+                let m = MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, ll.lat)), longitude: ll.lon))
+                if first == nil { first = SIMD2(m.x, m.y) }
+                if let last = line.last, abs(m.x - last.x) > MKMapSize.world.width / 2 { lines.append(line); line = []; broke = true }
+                line.append(SIMD2(m.x, m.y))
+            }
+            // (closed back to the ring's own start, never a piece's: the last piece of a ring cut at the date line was
+            // closed on itself, a straight line across Mongolia)
+            if !broke, let f = first { line.append(f) }
+            if line.count > 1 { lines.append(line) }
+        }
+        return lines
+    }
+
     static func draw(_ frame: SIMD4<Double>, dots: [SIMD2<Double>], size: CGSize, scale: CGFloat,
-                     details: [ReliefDetail] = []) -> UIImage? {
+                     details: [ReliefDetail] = [], borders: [[SIMD2<Double>]] = []) -> UIImage? {
         guard let r = BadgeFlat.relief else { return nil }
         let W = max(8, Int(size.width * scale)), H = max(8, Int(size.height * scale))
         var z = [Double](repeating: 0, count: W * H)
@@ -2284,6 +2325,16 @@ nonisolated enum ListOwnMap {
         return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
             UIImage(cgImage: img, scale: scale, orientation: .up).draw(in: CGRect(origin: .zero, size: size))
             let g = ctx.cgContext
+            // (the borders a hairline of ink, as the Map tab's)
+            g.setStrokeColor(UIColor.black.withAlphaComponent(0.3).cgColor)
+            g.setLineWidth(0.6); g.setLineJoin(.round)
+            for l in borders {
+                for (n, d) in l.enumerated() {
+                    let p = CGPoint(x: (d.x - frame.x) / frame.z * size.width, y: (d.y - frame.y) / frame.w * size.height)
+                    if n == 0 { g.move(to: p) } else { g.addLine(to: p) }
+                }
+            }
+            g.strokePath()
             g.setFillColor(UIColor.black.cgColor)
             for d in dots {
                 let p = CGPoint(x: (d.x - frame.x) / frame.z * size.width, y: (d.y - frame.y) / frame.w * size.height)
@@ -2452,7 +2503,11 @@ enum ListMapCovers {
                 let x0 = pts.map(\.x).min()!, x1 = pts.map(\.x).max()!, y0 = pts.map(\.y).min()!, y1 = pts.map(\.y).max()!
                 r = MKMapRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
             }
-            var ow = max(r.size.width, MKMapSize.world.width / 60) * 1.4, oh = max(r.size.height, MKMapSize.world.height / 60) * 1.4
+            // (at least two fifths of its places' own country round them: one place in Siberia was 8 degrees of white
+            // relief and a dot, nothing on it to say where, 11 Dec; Paris in a list still shows France, not Europe)
+            let own = all.compactMap { frames[$0] }
+            let cw = own.map(\.size.width).max() ?? 0, ch = own.map(\.size.height).max() ?? 0
+            var ow = max(r.size.width, MKMapSize.world.width / 60, cw * 0.4) * 1.4, oh = max(r.size.height, MKMapSize.world.height / 60, ch * 0.4) * 1.4
             if ow / oh < aspect { ow = oh * aspect } else { oh = ow / aspect }
             if ow > MKMapSize.world.width { ow = MKMapSize.world.width; oh = ow / aspect }
             if oh > MKMapSize.world.height { oh = MKMapSize.world.height; ow = oh * aspect }
@@ -2481,7 +2536,8 @@ enum ListMapCovers {
             }
             let fine = details
             if let own = await Task.detached(priority: .userInitiated, operation: {
-                ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine)
+                ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine,
+                                borders: ListOwnMap.borders(world, in: MKMapRect(x: ox, y: oy, width: ow, height: oh)))
             }).value {
                 cache[k] = own
                 return own
