@@ -424,6 +424,10 @@ struct ProfileBadgesList: View {
                             // (a name may use half the gap on each side: "The Mediterranean" went onto two lines in
                             // its 128 pt cell while every other name was one; never smaller type, 25 Nov)
                             .frame(width: cell + gap)
+                        // (its level in words, as the medal's colour alone said nothing: grey, blue and lime globes
+                        // side by side with no key, critic 11 Dec)
+                        Text(Badges.levelName[min(b.level, 5)]).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                            .lineLimit(1).padding(.top, -6)
                     }
                     .frame(width: cell)
                     .contentShape(Rectangle())
