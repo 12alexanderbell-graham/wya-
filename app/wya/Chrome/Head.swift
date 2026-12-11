@@ -2868,7 +2868,9 @@ struct SearchResults: View {
             let n = names[i]
             if n[0].hasPrefix(q) { own.append(i) }
             else if n.dropFirst().contains(where: { $0.hasPrefix(q) }) { other.append(i) }
-            else if n.contains(where: { name in Self.words(name).contains { $0.hasPrefix(q) } }) { contains.append(i) }
+            // (a later word of another of its names from three letters: "on" listed Pitcairn Islands alone over a region
+            // map, by the Oeno of "Pitcairn, Henderson, Ducie and Oeno Islands" folded to "ono", 11 Dec)
+            else if n.enumerated().contains(where: { k, name in (k == 0 || q.count >= 3) && Self.words(name).contains { $0.hasPrefix(q) } }) { contains.append(i) }
         }
         // its names in other languages (, "ドイツ") last, so they never push an English match down
         var language: [Int] = []
