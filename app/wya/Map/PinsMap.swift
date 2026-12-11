@@ -979,6 +979,9 @@ struct PinsMapView: UIViewRepresentable {
         v.register(PinAnnotationView.self, forAnnotationViewWithReuseIdentifier: PinAnnotationView.id)
         v.setRegion(PinsMapState.region(from: map), animated: false)
         v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads)
+        // (night as on the countries' map, set before the first picture: Pins came up in daylight over a map at night,
+        // filmed 11 Dec)
+        AppleWorldView.night(v)
         if let w = map.world {
             Pin.countryNames = Dictionary(w.places.map { ($0.id, $0.n) }, uniquingKeysWith: { a, _ in a })
             Pin.appleNames = Dictionary(w.places.map { p in
@@ -1049,6 +1052,7 @@ struct PinsMapView: UIViewRepresentable {
     }
 
     func updateUIView(_ v: MKMapView, context: Context) {
+        AppleWorldView.night(v)
         // Apple's look from Settings in Pins
         let look = MapSettingsStore.shared.value.pinsMap
         if context.coordinator.look != look {
@@ -1315,7 +1319,7 @@ struct PinsMapView: UIViewRepresentable {
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
         func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; DrawingsShown.shared.moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); AppleWorldView.night(v) }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) {
             arrange(v); PinsMapState.shared.updateCaps()
@@ -1509,6 +1513,12 @@ struct PinsMapView: UIViewRepresentable {
 
         /// the journey's line (history on): black at its start to blue at its end
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
+            if o === PinsDeepen.night {
+                let r = MKPolygonRenderer(polygon: PinsDeepen.night)
+                r.fillColor = UIColor(white: 0.5, alpha: 0.7)
+                r.blendMode = .saturation
+                return r
+            }
             if o === PinsDeepen.world {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.world)
                 r.fillColor = UIColor(white: PinsDeepen.white, alpha: 1)

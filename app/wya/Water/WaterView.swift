@@ -18,10 +18,12 @@ struct WaterView: View {
         w.settings || w.details || w.stampedList || w.regions || w.menuLeaving || w.upload
     }
 
-    /// PLACES' ROWS UP (11 Dec): a set's places as rows at half or full, over a map that is Apple's busy one once a
+    /// PLACES' AND PINS' ROWS UP (11 Dec): a set's places, or Pins' pins, routes and drawings, as rows at half or full, over a map that is Apple's busy one once a
     /// country is open; their grey second lines and the count were lost among its labels
     private var placesRows: Bool {
-        map.placesMode && map.placesPicked && water.stop != .quarter && water.stop != .closed && map.regionScene == nil
+        // (Pins' at every stop: its tools' words are there at a quarter too, black over Apple's night)
+        (map.placesMode && map.placesPicked && water.stop != .quarter || water.head?.mode == .pins)
+            && water.stop != .closed && map.regionScene == nil
             && !water.settings && !water.details && !water.upload && !PlacePageState.shared.isOpen
     }
 
