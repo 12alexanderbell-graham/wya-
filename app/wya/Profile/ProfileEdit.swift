@@ -443,7 +443,9 @@ struct ProfileBadgesList: View {
             .padding(.top, 8).padding(.bottom, foot > 0 ? 40 : 16)
         }
         .scrollTargetBehavior(.viewAligned)
-        .scrollBlur(underTabs: foot > 0)
+        // (iOS's soft edge under the title cut the pictures at the bar's foot in a straight line while the names went
+        // on under it: the page's own fade, TopBar's mask, takes both alike)
+        .scrollBlur(underTabs: foot > 0, ownTop: title != nil)
         .scrollPosition($pos)
         #if DEBUG
         .onChange(of: ScrollTest.shared.y) { _, y in pos.scrollTo(y: y) }
@@ -969,16 +971,27 @@ struct TopBar: ViewModifier {
             // the back circle; clear over the head's row, coming in over the room under it, as a place page's rows
             // under its circles)
             // (measured on the screen: the list's own frame does not start at the screen's top)
+            // (laid out from the screen's top, 11 Dec: the list's frame starts under the bar, at `top`, so a mask the
+            // frame's size had nothing over it, and everything that went up under the bar was cut there in a straight
+            // line, through the Badges' top row and the letters of Stats' first; the fade runs from the title's foot
+            // to where the lists' first rows rest, 8 pt under `top`, so a row at rest is whole)
             content.mask(alignment: .top) {
                 GeometryReader { g in
                     let y0 = g.frame(in: .global).minY
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: max(0, titleY + 22 - y0))
-                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                            .frame(height: max(0, top - max(titleY + 22, y0)))
+                        Color.clear.frame(height: titleY + 22)
+                        // (eased at both ends: a straight ramp began as a faint line and met the list in a step)
+                        LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
+                                               .init(color: .black.opacity(0.12), location: 0.3),
+                                               .init(color: .black.opacity(0.5), location: 0.6),
+                                               .init(color: .black.opacity(0.88), location: 0.85),
+                                               .init(color: .black, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: max(0, top + 8 - titleY - 22))
                         Color.black
                     }
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    .frame(height: g.size.height + max(0, y0), alignment: .top)
+                    .offset(y: -max(0, y0))
                 }
             }
             .safeAreaBar(edge: .top, spacing: 0) {

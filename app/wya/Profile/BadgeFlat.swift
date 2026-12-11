@@ -85,7 +85,7 @@ nonisolated enum BadgeFlat {
         default: []
         }
     }
-    static func render(_ plan: Plan?, number: String?, face: String? = nil, swirl: Bool, level: BadgeLevel, px: Int, scale: CGFloat) -> UIImage? {
+    static func render(_ plan: Plan?, number: String?, face: (id: String, turn: Double)? = nil, swirl: Bool, level: BadgeLevel, px: Int, scale: CGFloat) -> UIImage? {
         guard px > 8, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -136,9 +136,9 @@ nonisolated enum BadgeFlat {
                 // THE EARTH STRUCK ON IT (2 Dec: the count badges were plain discs beside the regions' relief, two
                 // families on one page): the whole globe's relief in the level's colours, each badge turned to its own
                 // side of the world
-                let lines = face.map(Self.lines) ?? []
-                // (the four hemispheres: turned so the first meridian and the equator cross on its face)
-                let turn = face == "four-hemispheres" ? 20 : [-100.0, -60, 15, 40, 80, 115, 140][abs((number ?? face ?? "").unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % 7]
+                let lines = face.map { Self.lines($0.id) } ?? []
+                // (a count badge: the side of the world its place on the page gives it, BadgeForm.turn)
+                let turn = face?.turn ?? [-100.0, -60, 15, 40, 80, 115, 140][abs((number ?? "").unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % 7]
                 if let globe = shaded(Plan(plane: .globe(lat: 18, lon: turn), aspect: 1, sea: true, coin: true), inks: inks, px: px) {
                     ctx.saveGState(); ctx.addEllipse(in: disc); ctx.clip()
                     ctx.translateBy(x: 0, y: disc.maxY + disc.minY); ctx.scaleBy(x: 1, y: -1)

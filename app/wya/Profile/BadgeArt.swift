@@ -34,7 +34,7 @@ enum BadgeForm: Hashable {
     /// A COUNT BADGE'S OWN FACE (11 Dec: every count badge was the same globe turned to the Americas, ten alike on the
     /// page and one picture cached for all): the earth turned to the badge's own side of the world, and where the
     /// badge is about a line of the earth (the equator, the tropics, the four hemispheres) that line drawn on it
-    case face(String)
+    case face(String, turn: Double)
     /// A MEDAL STRUCK WITH ITS NUMBER (20 Nov: half the badges were blank discs that said nothing): the step its level
     /// stands for ("20" for Languages at gold, the first step for one not yet earned) raised on its face, as a real
     /// medal is struck with what it was won for
@@ -75,12 +75,24 @@ enum BadgeForm: Hashable {
             // (a set too spread to read as one shape draws nothing, and was a bare disc: On the equator's 13 countries
             // round the whole world, 21 Nov; it takes its number, as the count badges do)
             if BadgeRings.placesBoxed(BadgeArt.shared.world, Set(m), in: cont).rings.isEmpty, !b.steps.isEmpty {
-                return .face(b.id)
+                return .face(b.id, turn: turn(b))
             }
             return .places(m.sorted(), in: cont)
         }
         // (no number on a badge, 9 Dec: a count badge is a plain face, its name says what it is)
-        return .face(b.id)
+        return .face(b.id, turn: turn(b))
+    }
+
+    /// WHICH SIDE OF THE WORLD A COUNT BADGE'S GLOBE SHOWS (11 Dec: seven turns by a hash of the name put the same
+    /// Americas on Time zones and Wishlist side by side): by its place on the Badges page, nine sides with land on
+    /// them in turn, so no two neighbours across or down the three-wide grid show the same one. The four hemispheres
+    /// keep the side where the first meridian and the equator cross
+    @MainActor static func turn(_ b: Badge) -> Double {
+        if b.id == "four-hemispheres" { return 20 }
+        let sides: [Double] = [-100, 15, 110, -60, 45, 140, -20, 80, -130]
+        let i = ProfileBadgesList.order(ProfileNumbers.shared.earned).firstIndex { $0.id == b.id }
+            ?? abs(b.id.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
+        return sides[i % sides.count]
     }
 
     /// the places a badge is about, where it is about a set of them on the map
@@ -108,7 +120,7 @@ enum BadgeForm: Hashable {
         case .places(let ids, let c): "p:" + (c.map { $0 + ":" } ?? "") + ids.joined(separator: ",")
         case .swirl: "swirl"
         case .medal: "medal"
-        case .face(let id): "face:" + id
+        case .face(let id, let t): "face:" + id + ":" + String(Int(t))
         case .struck(let t): "struck:" + t
         case .natural(_, let k, _): "n:" + k
         case .arctic: "arctic"
@@ -386,7 +398,7 @@ final class BadgeArt {
     /// THE FLAT PICTURE (relief map, flat): a region's relief cut to its shape, a number on a flat
     /// disc, drawn off the main thread (BadgeFlat); the 3D solid below is no longer drawn
     private func render(_ form: BadgeForm, _ level: BadgeLevel, px: Int, scale: CGFloat) async -> UIImage? {
-        var plan: BadgeFlat.Plan?, number: String?, face: String?, swirl = false
+        var plan: BadgeFlat.Plan?, number: String?, face: (String, Double)?, swirl = false
         func boxed(_ r: (rings: [[CGPoint]], aspect: CGFloat, box: SIMD4<Float>)) -> BadgeFlat.Plan? {
             r.rings.isEmpty ? nil : BadgeFlat.Plan(plane: .equalEarth(box: SIMD4<Double>(r.box)), rings: r.rings, aspect: r.aspect)
         }
@@ -397,7 +409,7 @@ final class BadgeArt {
         case .arctic: plan = BadgeFlat.Plan(plane: .pole(edge: 62), sea: true)
         case .swirl: swirl = true
         case .medal: break
-        case .face(let id): face = id
+        case .face(let id, let t): face = (id, t)
         case .struck(let t): number = t
         }
         #if DEBUG

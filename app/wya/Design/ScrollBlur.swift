@@ -7,12 +7,15 @@ struct ScrollBlur: ViewModifier {
     /// (a page that runs on under the tab capsule's glass: its foot is soft from the start while more is below, as
     /// Apple's own lists under a tab bar; at rest its rows stood sharp beside the capsule, cut by its rim, 3 Dec)
     var underTabs = false
+    /// (a list whose own mask fades it under its title: no soft edge at its top, which cuts pictures in a straight
+    /// line at the bar's foot while words go on under it; the Badges grid, 11 Dec)
+    var ownTop = false
     @State private var above = false
     @State private var below = false
     func body(content: Content) -> some View {
         content
             .scrollEdgeEffectStyle(.soft, for: .all)
-            .scrollEdgeEffectHidden(!above, for: .top)
+            .scrollEdgeEffectHidden(!above || ownTop, for: .top)
             .scrollEdgeEffectHidden(!below, for: .bottom)
             .onScrollGeometryChange(for: [Bool].self) { g in
                 [g.contentOffset.y + g.contentInsets.top > 1,
@@ -24,7 +27,7 @@ struct ScrollBlur: ViewModifier {
 }
 
 extension View {
-    func scrollBlur(underTabs: Bool = false) -> some View { modifier(ScrollBlur(underTabs: underTabs)) }
+    func scrollBlur(underTabs: Bool = false, ownTop: Bool = false) -> some View { modifier(ScrollBlur(underTabs: underTabs, ownTop: ownTop)) }
 }
 
 #if DEBUG
