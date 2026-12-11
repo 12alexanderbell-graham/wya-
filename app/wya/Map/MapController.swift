@@ -1196,6 +1196,20 @@ final class MapController {
         if onApple, !appleHandsBack(to: to, k: nk) { PinsMapState.shared.fly(centre: to, k: nk, size: view); return }
         flyFar(to: to, k: nk, dur: Self.flight)
     }
+    /// PLACES BROUGHT INTO SIGHT (12 Dec): when none of them stands in the room above the 25% water, the map turns to
+    /// show them all, and is free after; one already in sight, nothing moves. (Upload's found places opened from the
+    /// tools: two regions of Japan waiting, the map on Europe, the sheet said 2 found with nothing to be seen)
+    func bringIntoSight(_ places: [Int]) {
+        guard let w = world else { return }
+        let boxes = places.compactMap { w.frame(of: $0) }
+        guard let first = boxes.first else { return }
+        let room = layout.room(sheetTop: layout.top(.quarter))
+        let a = mapPoint(CGPoint(x: 0, y: room.lowerBound)), b = mapPoint(CGPoint(x: view.width, y: room.upperBound))
+        let seen = boxes.contains { f in Double(f.z) > a.x && Double(f.x) < b.x && Double(f.w) > a.y && Double(f.y) < b.y }
+        guard !seen else { return }
+        let all = boxes.dropFirst().reduce(first) { u, f in SIMD4(min(u.x, f.x), min(u.y, f.y), max(u.z, f.z), max(u.w, f.w)) }
+        showFree(all)
+    }
     /// APPLE'S TILES ASKED FOR AS THE FLIGHT LEAVES (11 Dec): a sight picked from the Landmarks list lands close up,
     /// where Apple's map takes over, but its view is only made on landing and its tiles only asked for then: Liberty
     /// Island stood as a bare white coast with no name on it for two and a half seconds. A picture of the landing place

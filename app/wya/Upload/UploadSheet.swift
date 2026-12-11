@@ -787,6 +787,8 @@ final class UploadState {
         phase = .review
         captionIn = false; markIn = false; xIn = false; goIn = false; message = nil
         count = order.count - dropped.count
+        // (the finds in sight as the water comes down: from the tools the map may be anywhere)
+        m.bringIntoSight(order.filter { !dropped.contains($0) })
         job += 1
         let me = job
         DispatchQueue.main.asyncAfter(deadline: .now() + (at25 ? 0.36 : 0.45)) { [self] in
@@ -1288,6 +1290,9 @@ final class UploadState {
         phase = .review
         captionIn = false; markIn = false; xIn = false; goIn = false; message = nil
         count = wr.1.count - wr.2.count
+        // (their countries in sight: the regions are not drawn on the Countries map, so where they are is shown by
+        // the country they are in)
+        if let w = m.world { m.bringIntoSight(Array(Set(wr.1.filter { !wr.2.contains($0.id) }.compactMap { w.placeIndex[$0.cc.lowercased()] }))) }
         job += 1
         let me = job
         DispatchQueue.main.asyncAfter(deadline: .now() + (at25 ? 0.36 : 0.45)) { [self] in
