@@ -1734,8 +1734,9 @@ struct DetailsSheet: View {
                 guard let n else { Feel.refuse(); return }
                 Feel.tap(); s.d[keyPath: k] = n > 1 ? String(n - 1) : nil
             }
-            // (no length yet: 0 days at 50%, as the stepper it is, not Add between its circles)
-            Text(blank ? Caption.blank("0 days", "\u{2002}") : n.map { $0 == 1 ? "1 day" : "\($0) days" } ?? "0 days")
+            // (no length yet: Days at 50%, as the stepper it is, not Add between its circles; 0 days read as a
+            // length given for a visit that happened)
+            Text(blank ? Caption.blank("Days", "\u{2002}") : n.map { $0 == 1 ? "1 day" : "\($0) days" } ?? "Days")
                 .font(.body.weight(n == nil ? .regular : .semibold))
                 .foregroundStyle(Palette.ink.opacity(n == nil ? 0.5 : 1))
                 .contentTransition(.numericText(value: Double(n ?? 0)))
@@ -2300,15 +2301,17 @@ private struct DetailsPlace<Head: View, Rows: View>: View {
 
 /// the sheet's name, or what it is: the place's name only when no card shows above it (at full the card has gone);
 /// read from the water each frame on its own, so the rows are not made again for it
-private struct DetailsTitle: View {
+struct DetailsTitle: View {
     let water: Water
     let name: String
     let wish: Bool
     let blank: Bool
     let out: Bool
+    /// what the sheet is, under a card (Verify's "Verify"; Details' own by default)
+    var what: String? = nil
     var body: some View {
         let named = water.form().page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
-        let head = named ? PlacePageState.curled(name) : (wish ? "Wish details" : "Details")
+        let head = named ? PlacePageState.curled(name) : (what ?? (wish ? "Wish details" : "Details"))
         Text(blank ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
             .lineLimit(1)
             .contentTransition(.numericText(value: out ? 0 : 1))

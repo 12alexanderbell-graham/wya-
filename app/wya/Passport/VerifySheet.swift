@@ -123,12 +123,23 @@ struct VerifySheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 // (no name while the passport's name capsule stands over it, as under the old card; nor while a town's
                 // or region's card stands over it, its name 12 pt above: Lyon twice, 10 Dec)
-                if form.page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen) {
-                    Text(said(PlacePageState.curled(s.name))).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText(value: out ? 0 : 1))
-                        .padding(.bottom, 12)
-                        .accessibilityAddTraits(.isHeader)
+                // (11 Dec: Details' head row, what the sheet is and Done, so the two sheets out of the passport are one
+                // kind; Verify had no title under the passport and no way to finish but moving the water)
+                HStack(alignment: .center, spacing: 12) {
+                    DetailsTitle(water: water, name: s.name, wish: false, blank: out, out: out, what: "Verify")
+                    Spacer(minLength: 0)
+                    Button { Feel.tap(); s.close(water: water) } label: {
+                        Text(said("Done"))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .contentTransition(.numericText(value: out ? 0 : 1))
+                            .padding(.horizontal, 22)
+                            .frame(height: 44)
+                            .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.bottom, 12)
                 if let p = s.proof, p.state != "notAccepted" {
                     // the stamp's state as the sheet's top line (4.5.4)
                     Text(said(p.state == "verified" ? "Verified · \(Self.wayName(p.how))" : "Waiting to send · \(Self.wayName(p.how))"))
@@ -170,6 +181,10 @@ struct VerifySheet: View {
                             }
                         }
                     }
+                    // (each row as tall as its taller tile, no taller: the tiles fill their row's height)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // (a row grows and shrinks with its word's roll, never a jump with the old word cut, 11 Dec film 340)
+                    .animation(Motion.reduce ? nil : Motion.quick, value: [s.hereWord, photoWord, historyWord, cameraWord, ticketWord])
                     .padding(.vertical, 4)
                 }
                 // (its own group, a gap above it, as Apple's destructive rows stand apart, 14 Nov)
@@ -225,6 +240,7 @@ struct VerifySheet: View {
     /// the words a way shows while it works
     static let waiting: Set<String> = ["Finding you", "Reading the photo", "Reading your history", "Reading the ticket"]
 
+    static let tileShape = RoundedRectangle(cornerRadius: 26, style: .circular)
     static func wayName(_ id: String) -> String { allWays.first { $0.id == id }?.name ?? "Another way" }
 
     /// a tile's words, whole first, then with a country's short name (USA, UK) when it has one
@@ -256,9 +272,9 @@ struct VerifySheet: View {
                 Text(said(fitted(word, room: tileW - 24 - (Self.waiting.contains(word) ? 26 : 0))))
                 .font(.body)
                 .multilineTextAlignment(.center)
-                // (one line always, 10 Dec: two lines made one tile taller than its neighbour; the fixed words are
-                // short enough, a long place name after Taken in shrinks a little)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                // (never shrunk: a long place name with no short form takes more lines, and its row's other tile
+                // grows with it, so the two stay one height)
+                .lineLimit(3)
                 .foregroundStyle(on ? Palette.white : Palette.ink)
                 .contentTransition(.numericText(value: out ? 0 : 1))
             }
@@ -270,11 +286,14 @@ struct VerifySheet: View {
                 // it, so the chosen one stood black with no word for 2-4 frames, film 233)
                 .transaction(value: on) { $0.animation = nil }
                 .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileW = $0 }
-                .animation(nil) { $0.background { Capsule().fill(Palette.ink).opacity(on ? 1 : 0) } }
-                .glassEffect(on || out ? .identity : Glass.see, in: .capsule)
-                .contentShape(Capsule())
+                // (a capsule at one line, 52 tall; a taller tile keeps the same 26 pt ends rather than a round one
+                // crowding its words)
+                .animation(nil) { $0.background { Self.tileShape.fill(Palette.ink).opacity(on ? 1 : 0) } }
+                .glassEffect(on || out ? .identity : Glass.see, in: Self.tileShape)
+                .contentShape(Self.tileShape)
                 .onTapGesture { tapWay(id) }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAddTraits(on ? .isSelected : [])

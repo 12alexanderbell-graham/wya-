@@ -1413,6 +1413,8 @@ final class TestDriver {
                         CardState.shared.heldTop = water.form().top
                         VerifyState.shared.open(.country(w.places[i].id), name: w.places[i].n, place: i, water: water)
                     }
+                // hereword <words>: the Location tile's word, as finding you would set it (a long place name's two lines)
+                case "hereword": VerifyState.shared.hereWord = a.isEmpty ? nil : p.dropFirst().joined(separator: " ")
                 case "close":
                     if VerifyState.shared.isOpen, let water { VerifyState.shared.close(water: water) }
                     else if DetailsState.shared.isOpen, let water { DetailsState.shared.close(water: water) }
