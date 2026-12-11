@@ -490,6 +490,14 @@ struct HeadView: View {
         if map.placesMode { map.showPlacesMap(.country(i)); head.water?.go(.half); closeSearch(); return }
         // Pins: Apple's map frames the country (our map is under it, unseen)
         if map.pinsMode { PinsMapState.shared.show(place: i, world: map.world); closeSearch(); return }
+        // Regions: its region map, as picked from Regions' list
+        // (one already open: the new one comes in its place, the old borders going back into its outline, as a level
+        // turned; through the list it went out to the white world and the Countries caption for a second first)
+        if head.mode == .regions {
+            closeSearch()
+            if map.regionScene != nil { map.openRegions(i) } else { ContentView.openRegionMap(i, head: head, map: map) }
+            return
+        }
         // COUNTRIES: the card comes up ready to stamp. The water to 25%, the camera frames the place, and the card
         // grows out of it once the camera has landed, as from the Stamped list
         if water.stop != .quarter && water.stop != .closed { water.go(.quarter) }
@@ -1097,8 +1105,11 @@ struct SearchResults: View {
         let regionHits = map.regionScene != nil && !head.settingsOpen && typed
             ? RegionSearch.hits(head.query, place: map.regionScene!.id) : []
         // over Regions' menu the field filters the menu's own rows instead (6.3, A6.6)
+        // (and after them the other countries found, 11 Dec: "France" typed over Algeria's map said No results; a
+        // country picked there opens its own region map)
+        let otherCountries: [ResultKey] = map.regionScene.map { sc in hits.filter { $0 != sc.place }.prefix(4).map { .place($0) } } ?? []
         let baseKeys: [ResultKey] = map.regionScene != nil && !head.settingsOpen
-            ? (typed ? (regionHits.isEmpty ? [.miss] : regionHits.map { .region($0.key) }) : [])
+            ? (typed ? (regionHits.isEmpty && otherCountries.isEmpty ? [.miss] : regionHits.map { .region($0.key) } + otherCountries) : [])
             : head.filtersMenu && !head.settingsOpen ? [] : head.settingsOpen
             ? (typed ? (settingHits.isEmpty ? [.miss] : settingHits.map { .setting($0.id) }) : [])
             : hits.isEmpty ? (typed ? [guess.map { .place($0) } ?? .miss] : []) : hits.map { .place($0) }

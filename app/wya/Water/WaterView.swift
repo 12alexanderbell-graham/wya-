@@ -23,7 +23,7 @@ struct WaterView: View {
     private var placesRows: Bool {
         // (Pins' at every stop: its tools' words are there at a quarter too, black over Apple's night)
         (map.placesMode && map.placesPicked && water.stop != .quarter || water.head?.mode == .pins)
-            && water.stop != .closed && map.regionScene == nil
+            && water.stop != .closed && !map.regionUp
             && !water.settings && !water.details && !water.upload && !PlacePageState.shared.isOpen
     }
 
@@ -220,7 +220,7 @@ struct SheetContent: View {
                 if Perf.shared.off.contains("stars") || water.regions || water.menuLeaving || map.placesMode || map.pinsMode || water.pageSheet
                     || water.details || water.settings || water.upload
                     // nor on a country's region map (the solar system is the Countries world's; it stood in France's sheet)
-                    || map.regionScene != nil {
+                    || map.regionUp {
                     Color.clear
                 } else {
                     PlasmaStars(page: form.page, top: form.top, stars: map.placesLeft, sun: CGPoint(x: L.W / 2, y: L.H / 2), map: map,
@@ -260,7 +260,7 @@ struct SheetContent: View {
             // the tools' own circles, changing in place: PinsDock)
             if DrawTool.shared.on, !water.settings, !map.pinsMode { DrawBar(water: water).transition(.move(edge: .bottom).animation(Motion.quick)) }
             if map.placesMode, !water.settings, !water.details, !water.stampedList, !water.upload, !water.pageSheet,
-               !water.historyUp, !PlacePageState.shared.isOpen, map.regionScene == nil, !DrawTool.shared.on {
+               !water.historyUp, !PlacePageState.shared.isOpen, !map.regionUp, !DrawTool.shared.on {
                 PlacesSheet(water: water, map: map, captionY: max(L.headBottom + 12 + 52, form.top + 72), top: form.top, captionUp: captionShown)
             }
             // REGIONS' SELECTION MENU (6.3), riding the water's top; kept while its rows leave
@@ -371,7 +371,7 @@ struct SheetContent: View {
                 .clipShape(WaterShape(form: form))
                 .animation(Motion.quick, value: kind)
             }
-            if !Perf.shared.off.contains("caption"), map.regionScene == nil || (water.historyUp && map.historyInfo != nil), !water.pageSheet, !map.pinsMode, !water.menuShown {
+            if !Perf.shared.off.contains("caption"), !map.regionUp || (water.historyUp && map.historyInfo != nil), !water.pageSheet, !map.pinsMode, !water.menuShown {
                     // 7.4: the Places caption: Everywhere's (every town you marked anywhere, no "of N"), or the open
                     // country's (its towns you marked, of its towns)
                     // (history up: the journey's range, its places and its length, 13.4)
@@ -484,7 +484,7 @@ struct SheetContent: View {
                 && abs(form.top - water.layout.top(.half)) < 2
             // (on show a moment ago: nothing else had the water; the remembered flag has already flipped by now)
             let shown = !(water.stampedList || water.listLeaving || water.regions || water.menuLeaving || water.pageSheet
-                || water.historyUp || water.upload || map.placesMode || map.pinsMode || map.regionScene != nil
+                || water.historyUp || water.upload || map.placesMode || map.pinsMode || map.regionUp
                 || (water.settings && water.details))
             if taken, resting, shown {
                 cosmosLeaving = true
@@ -542,19 +542,20 @@ struct SheetContent: View {
 
     /// THE REGION MAP'S LINE (6.6, the old app's band row): the country's name and its levels, in the caption's place
     private func regionLevels(width: CGFloat) -> AnyView? {
-        guard let sc = map.regionScene, let w = map.world, sc.place < w.places.count else { return nil }
+        guard let w = map.world, let place = map.regionScene?.place ?? map.regionComing, place < w.places.count else { return nil }
+        let scID = map.regionScene?.id ?? w.places[place].id.lowercased()
         // (as labels, capitalised like every other label: Regions, Departments, Towns)
-        var levels = RegionCatalog.shared.used(sc.id).map { RegionLevels.Level(row: $0.row, word: RegionsMenuModel.label($0.level.many)) }
+        var levels = RegionCatalog.shared.used(scID).map { RegionLevels.Level(row: $0.row, word: RegionsMenuModel.label($0.level.many)) }
         // the last word: towns (6.6), for a country with towns in the data
         levels.append(RegionLevels.Level(row: Self.townsRow, word: "Towns"))
         // while another level loads, the one asked for is already the bold one
-        let current = map.regionTowns ? Self.townsRow : map.regionRow > 0 && map.regionNotReady == nil ? map.regionRow : sc.row
-        return AnyView(RegionLevels(name: w.places[sc.place].n, levels: levels, current: current, notReady: map.regionNotReady,
+        let current = map.regionTowns ? Self.townsRow : map.regionRow > 0 && map.regionNotReady == nil ? map.regionRow : map.regionScene?.row ?? map.regionRow
+        return AnyView(RegionLevels(name: w.places[place].n, levels: levels, current: current, notReady: map.regionNotReady,
                                     failed: map.regionFailed, loading: map.regionLoading,
                                     width: width, visible: true) { row in
             // the card of a region of the old level goes (its region is no longer drawn)
             RegionCardState.shared.close(map: map); DetailsState.shared.close(water: water); VerifyState.shared.close(water: water)
-            if row == Self.townsRow { map.showRegionTowns() } else { map.leaveRegionTowns(); map.openRegions(sc.place, row: row) }
+            if row == Self.townsRow { map.showRegionTowns() } else { map.leaveRegionTowns(); map.openRegions(place, row: row) }
         })
     }
 
@@ -596,7 +597,7 @@ struct SheetContent: View {
     }
 
     /// is a region map up (the caption's own taps stand down for it)
-    private var region: Bool? { map.regionScene != nil ? true : nil }
+    private var region: Bool? { map.regionUp ? true : nil }
 
     /// A2.5: the top at or above the capsule's top less 134 pt (PM 739, 17e 627: 10 pt under the 25% stop); and not
     /// on its way into the capsule (sent there, not held), so the words go as the water starts down, not after
@@ -634,7 +635,7 @@ struct SheetContent: View {
             // Places' water holds your maps, and Pins' its pins
             || map.placesMode || map.pinsMode
             // and a region map's (the system is the Countries world's; it sat in France's sheet at 50%)
-            || map.regionScene != nil
+            || map.regionUp
     }
     /// the water near enough its 25% rest for the upload's pair (the spring's last points take long)
     private var uploadRest: Bool { abs(form.top - water.layout.top(.quarter)) < 8 }

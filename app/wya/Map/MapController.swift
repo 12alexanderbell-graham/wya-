@@ -783,7 +783,12 @@ final class MapController {
     // MARK: REGIONS (Part 6)
     /// THE REGION MAP (6.5): the country whose regions are drawn, its scene, the region under the finger, and which
     /// regions are yours (from MarkStore's `r:` keys)
-    private(set) var regionScene: RegionScene?
+    private(set) var regionScene: RegionScene? { didSet { if regionScene != nil { regionComing = nil } } }
+    /// the country asked for in Regions while its map is on its way (another's taken down for it): its name and levels
+    /// stand in the water meanwhile, never the Countries caption ("World 9 of 263" for a second, 11 Dec film)
+    private(set) var regionComing: Int?
+    /// a region map up, or one on its way
+    var regionUp: Bool { regionScene != nil || regionComing != nil }
     /// the country the camera is on in Regions: the rest of the world goes into the continent's one blue round it
     @ObservationIgnored private(set) var focusPlace: Int? { didSet { if focusPlace != oldValue { closeK = nil } } }
     /// A SMALL COUNTRY: the world's drawing of one is rougher than the screen it fills (Monaco's is twice the
@@ -844,6 +849,7 @@ final class MapController {
             // another country's borders go back into its outline as this one comes (never left drawn)
             if let old = regionScene { regionLines = RegionLines(shared: [], new: [], old: old.segs, start: CACurrentMediaTime(), delay: 0) }
             regionScene = nil; regionPressed = nil; frameRegion(i)
+            regionComing = i
         }
         regionRow = r
         regionNotReady = nil
@@ -882,6 +888,7 @@ final class MapController {
                 // a level that can't be had now: the one shown stays, its word says so (6.6); with nothing shown yet
                 // (a finer level asked for at launch, offline), the country's bundled first level instead
                 guard let scene else {
+                    defer { if self.regionScene == nil && self.regionNotReady != nil { self.regionComing = nil } }
                     if self.regionScene == nil, let first = RegionCatalog.shared.first(id)?.row, first != r {
                         self.openRegions(i, row: first, focus: focus, card: card); return
                     }
@@ -915,6 +922,7 @@ final class MapController {
         if instant { regionLines = nil }
         else if let sc = regionScene { regionLines = RegionLines(shared: [], new: [], old: sc.segs, start: CACurrentMediaTime(), delay: 0) }
         regionScene = nil
+        regionComing = nil
         regionPressed = nil
         regionStamped = []; regionWished = []; regionStampedEntries = []; regionWishedEntries = []
         if focusPlace != nil {
