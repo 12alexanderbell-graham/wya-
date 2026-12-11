@@ -1082,7 +1082,7 @@ final class MapController {
         // column's 44 pt and its 16 pt margin, and 4 pt more)
         let side: CGFloat = 16 + 44 + 4
         // (a country wider than the screen at the world's least zoom, Russia or Canada, runs past the sides as the world
-        // does, never out past the world's top and bottom: his 11 Dec, the land past the north edge showed over Russia,
+        // does, never out past the world's top and bottom: 11 Dec, the land past the north edge showed over Russia,
         // Greenland, Canada and Norway)
         let fit = max(worldKMin, min((W - 2 * Double(side)) / fw, max(80, bottom - top) / fh))
         focusPlace = i
@@ -1419,7 +1419,7 @@ final class MapController {
         if y0 > y1 { y0 = (Self.north + bottom) / 2; y1 = y0 }
         // on a continent's map the view is held to the continent, not the world (the old cbox): it may sit past the
         // world's edge, where everything is the same flat blue, so the continent is in the middle of the room
-        // (never past the world's top or bottom, on a continent's map or a country's: his 11 Dec)
+        // (never past the world's top or bottom, on a continent's map or a country's: 11 Dec)
         return SIMD2(x, min(max(p.y, y0), y1))
     }
 
@@ -1820,10 +1820,9 @@ final class MapController {
         // (no longer zoomed in until the screen stays inside the world: past its edge the sea goes on, flat, and the
         // continent is what is framed)
         let roomMid = (top + bottom) / 2
-        // THE WORLD'S EDGE IS NEVER ON SCREEN (his 11 Dec: "area underneath antartica or north of what is the top of the
-        // map usually should not be visible (it is visible in the continent maps)"; his 4 Sep: "The end of Antarctica is
-        // the end of the map"): never further out than the world itself; zoomed in towards the land's middle sitting in
-        // the room's middle with the whole screen inside the world, but never past half as close again (Europe's land
+        // THE WORLD'S EDGE IS NEVER ON SCREEN (11 Dec: past the world's top and below Antarctica showed on the
+        // continents' maps; Antarctica's end is the end of the map): never further out than the world itself; zoomed in
+        // towards the land's middle sitting in the room's middle with the whole screen inside the world, but never past half as close again (Europe's land
         // begins at the world's top: centred, it took 6.9 times the world's zoom and lost Iberia and Russia), and the
         // camera held inside the world, so a northern one sits high as it does on the world (a wide one runs past the
         // sides, as the world does)
