@@ -2228,12 +2228,12 @@ struct TierBandsCover: View {
 /// filled black, the rest faint (a someday plan, one empty week)
 struct PlanCalendarCover: View {
     let plan: Plan
-    /// where its first day falls in its week (a dated plan: its days on their weekdays, the week's first day the
-    /// phone's; 11 Dec: a one-day plan on a Thursday was a black Monday and six days it did not have)
+    /// where its first day falls in its week (a dated plan: its days on their weekdays, Monday first as the plan's
+    /// own months (PlanMonths); 11 Dec: a one-day plan on a Thursday was a black Monday and six days it did not have)
     private var lead: Int {
         guard !plan.start.isEmpty, let d = PlanDates.date(plan.start) else { return 0 }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
-        return (cal.component(.weekday, from: d) - Calendar.current.firstWeekday + 7) % 7
+        return (cal.component(.weekday, from: d) + 5) % 7
     }
     var body: some View {
         let days = Array(plan.days.prefix(28))
