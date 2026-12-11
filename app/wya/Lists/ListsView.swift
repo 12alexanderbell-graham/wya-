@@ -154,7 +154,10 @@ struct ListsWater: View {
         let w = L.W - 2 * L.sheetInset - 32
         let top = L.safeTop
         // the next trip's line, under the square on the shelves (NextTripLine)
-        let trip = s.open == nil && !s.searching ? NextTripLine.current() : nil
+        // (the shelf itself showing: a list's own page or the archive opened over the shelf took it away too, and the line
+        // stood on over the page, across its name, 11 Dec)
+        let onShelf = s.open == nil && infoFor == nil && editingItem == nil && !archiveOpen
+        let trip = onShelf && !s.searching ? NextTripLine.current() : nil
         // (the shelf's own: kept while a list is opened, so the shelf goes out left as it stood, its line with it; the
         // tiles jumped up 18 pt as the line went in one frame and only then went, 11 Dec)
         let shelfTrip = !s.searching ? NextTripLine.current() : nil
@@ -251,7 +254,7 @@ struct ListsWater: View {
             if let (t, p) = shelfTrip {
                 NextTripLine(trip: t, plan: p)
                     .frame(width: w, height: 40)
-                    .offset(x: L.sheetInset + 16 - (s.open == nil ? 0 : L.W), y: top + 44 + gap)
+                    .offset(x: L.sheetInset + 16 - (onShelf ? 0 : L.W), y: top + 44 + gap)
                     .allowsHitTesting(trip != nil)
                     .accessibilityHidden(trip == nil)
             }
