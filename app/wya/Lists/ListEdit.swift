@@ -10,7 +10,8 @@ struct ListAddRow: View {
     /// wished, as on the map; countries only, the wishlist's own places
     var wish = false
     @State private var text = ""
-    @FocusState private var typing: Bool
+    /// it has the keys (a KeptField: Return adds and they stay)
+    @State private var typing = false
 
     struct Found: Hashable {
         let name: String; let cc: String; let line: String; var ref: String? = nil
@@ -38,12 +39,8 @@ struct ListAddRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture { typing = true }
                 .accessibilityHidden(true)
-                TextField("", text: $text, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
-                    .font(.body).foregroundStyle(Palette.ink)
-                    .focused($typing)
-                    .submitLabel(.done)
-                    .autocorrectionDisabled()
-                    .onSubmit(submit)
+                // (Return adds and the keys stay for the next: Design/KeptField)
+                KeptField(text: $text, typing: $typing, prompt: "Add", onReturn: submit)
                     .keysLiftField("listadd", typing: typing)
                     // (what it finds comes under it: the page lifts again so they stand over the keys)
                     .onChange(of: text) { if typing { NotificationCenter.default.post(name: KeysLift.again, object: nil) } }
@@ -230,7 +227,7 @@ struct ListAddRow: View {
 
     private func submit() {
         let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { return }
+        guard !t.isEmpty else { typing = false; return }  // (Done on nothing typed: the keys go)
         // the place of exactly that name when there is one, else the words as they are
         if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return }
         // (the wishlist holds places only: words that are no country stay typed)

@@ -337,7 +337,8 @@ struct BookOpenView: View {
                             .focused(naming)
                             .submitLabel(.done)
                             .onSubmit { s.naming = false }
-                            .onAppear { naming.wrappedValue = true }
+                            .onAppear { s.naming = true; naming.wrappedValue = true }
+                            .onChange(of: naming.wrappedValue) { _, f in if !f { s.naming = false } }
                             .frame(minHeight: 44)
                     } else {
                         Text(b.name).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)

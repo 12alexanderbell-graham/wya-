@@ -631,7 +631,8 @@ struct ListsWater: View {
             let pages = [("Wishlist", wishThings)] + store.book.lists.filter { !$0.arch && !$0.hid && !$0.wish }.map { ($0.name, things($0)) }
             for (title, th) in pages {
                 let (ccs, spots) = Self.pageCover(title: title, things: th)
-                guard !ccs.isEmpty else { continue }
+                // (a list of no places too: its world, the slowest cover to draw, came six seconds after its page, 11 Dec;
+                // every such list shares the one)
                 _ = await ListMapCovers.image(ccs, spots: spots, world: map.world, size: CGSize(width: w, height: 180), scale: scale)
             }
         }
@@ -1387,7 +1388,7 @@ struct ListsWater: View {
                     .focused($naming)
                     .submitLabel(.done)
                     .onSubmit { s.naming = false }
-                    .onAppear { naming = true }
+                    .onAppear { s.naming = true; naming = true }
                     .onChange(of: naming) { _, f in if !f { s.naming = false } }
                     .frame(minHeight: 44)
                 } else {
@@ -1781,7 +1782,7 @@ struct TierPage: View {
     private static func colour(_ n: String) -> Color { ListColours.shade(n) }
 
     /// its Add has the keys; the page's scroll, to bring it up over them
-    @FocusState private var addTyping: Bool
+    @State private var addTyping = false
     @State private var pos = ScrollPosition(edge: .top)
     var body: some View {
         ScrollView {
@@ -1793,7 +1794,10 @@ struct TierPage: View {
                     .focused(naming)
                     .submitLabel(.done)
                     .onSubmit { s.naming = false }
-                    .onAppear { naming.wrappedValue = true }
+                    // (being named, so its first letter keeps the field: an unnamed tier list opened from the shelf
+                    // swapped the field for the title at the first letter and the rest went nowhere, "Sydne", 11 Dec)
+                    .onAppear { s.naming = true; naming.wrappedValue = true }
+                    .onChange(of: naming.wrappedValue) { _, f in if !f { s.naming = false } }
                     .frame(minHeight: 44)
                 } else {
                     HStack(alignment: .center, spacing: 8) {
@@ -1821,6 +1825,8 @@ struct TierPage: View {
                 }
                 // EDGE TO EDGE, FULL COLOUR: each tier's whole row is its colour, from one side of the screen to the
                 // other; its letter in line with the title
+                // (12 under the title, as a list's title over its rows: the S band sat on the name's descenders, 11 Dec)
+                Color.clear.frame(height: 12)
                 let m = max(0, (Screen.width - w) / 2)
                 // (the letters' column, one width for every tier: 52, or as wide as the longest word of a longer name
                 // needs at the smaller size, up to 112, so no word is ever broken or shrunk)
@@ -1896,7 +1902,10 @@ struct TierPage: View {
                 // the things not ranked yet
                 // (none: no room kept for them, 2 Dec: an empty 68 pt band stood between "Add a tier" and Add; a thing
                 // dragged off its tier can be let go anywhere on the page off the tiers, the whole page takes it)
-                FlowRow(items: t.pool) { chip($0) }
+                // (a thing added comes in once the page has moved up for its row: at once it faded in under Add, 11 Dec)
+                FlowRow(items: t.pool) {
+                    chip($0).transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)), removal: .opacity))
+                }
                     .frame(minHeight: t.pool.isEmpty ? 0 : 52, alignment: .topLeading)
                     .padding(.top, t.pool.isEmpty ? 0 : 16)
                     .contentShape(Rectangle())
@@ -1905,17 +1914,21 @@ struct TierPage: View {
                         withAnimation(Motion.quick) { change { _ = $0.move(n, to: .pool) } }
                         return true
                     }
-                TextField("", text: $adding, prompt: Text("Add").foregroundStyle(Palette.ink.opacity(0.5)))
-                    .font(.body).foregroundStyle(Palette.ink)
-                    .focused($addTyping)
+                // (Return adds and the keys stay for the next one, as a list's Add: they went down after each, and given
+                // back at once they dipped and came back on every add, 11 Dec; Design/KeptField. Place names as typed:
+                // Maroubra went in as "Marubra")
+                KeptField(text: $adding, typing: $addTyping, prompt: "Add") {
+                    let n = adding.trimmingCharacters(in: .whitespaces)
+                    guard !n.isEmpty else { return }
+                    Feel.tap()
+                    withAnimation(Motion.quick) { change { $0.add([n]) }; adding = "" }
+                }
                     .keysLiftField("tieradd", typing: addTyping)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        let n = adding.trimmingCharacters(in: .whitespaces)
-                        guard !n.isEmpty else { return }
-                        Feel.tap()
-                        change { $0.add([n]) }
-                        adding = ""
+                    // (a new row of things pushes Add down: brought up over the keys again once the row has its place;
+                    // lifted at once it was lifted for the old page and went half under the keys, 11 Dec)
+                    .onChange(of: t.pool.count) {
+                        guard addTyping else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { NotificationCenter.default.post(name: KeysLift.again, object: nil) }
                     }
                     .frame(minHeight: 44)
             }
@@ -1930,6 +1943,9 @@ struct TierPage: View {
             return true
         }
         .scrollPosition($pos)
+        // (typing in Add, the page grows upward: a new row of things moves what is above it up and Add stays over the
+        // keys; it went down behind them for a moment and came back, 11 Dec)
+        .defaultScrollAnchor(addTyping ? .bottom : nil, for: .sizeChanges)
         // its Add typed in: brought up over the keys (Design/KeysLift)
         .keysLiftRoom(kept: kept) { _ in pos.scrollTo(edge: .bottom) }
         .scrollBlur()
