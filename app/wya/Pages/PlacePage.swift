@@ -96,6 +96,8 @@ final class PlacePageState {
         /// everything it asks for has come (or given up): the page shows only then, so nothing arrives after it and
         /// moves what is already there
         var settled = false
+        /// its top (photo, words, facts) is there: the page may show while what is below the first screen comes
+        var headReady = false
         /// a photo it came with (a highlight's), for a thing the data has no row for
         var photo: String?
         /// the card's photo it grew out of (a highlight's), drawn in the growing shape under the page: the page opens
@@ -767,6 +769,12 @@ extension PlacePageState.OnePage {
             let t = a.replacingOccurrences(of: "_", with: " ")
             out.advice.append(("United Kingdom", t.prefix(1).uppercased() + t.dropFirst(), PlacePageState.day(uk["updated"] as? String)))
         }
+        // THE PAGE'S TOP FIRST (11 Dec: a page stood with the turning logo for 0.6 to 2 s after it had grown, its long
+        // lists being worked out): the photo, the opening words and the facts are there now, so the page shows them;
+        // its cards and lists, all below the first screen, follow out of sight. The top photo is looked for here
+        // (the best known sight's, as below), so the page never shows without it
+        if out.photo == nil { out.photo = await PlacePageState.bestSightPhoto(cc) }
+        if out.photo != nil, key.id.lowercased() == cc { facts = out; headReady = true }
         var regionLooks: ([String: String], [String: Set<String>]) = ([:], [:])
         var regionShown: [String: String] = [:]
         // what is in it: the first level's regions (by people, from the server's regions where it has them) and the cities
@@ -3683,7 +3691,7 @@ private struct PageLayer: View {
             // THE NAME YOU TAPPED, while the page's photo is fetched: drawn where it will stand on the photo's dissolve,
             // so it is there before the photo and the rest arrive round it in one frame (Bretagne's page stood a second
             // as the turning logo alone, the name gone, 2 Dec)
-            if !shown, page.settled, page.facts?.photo != nil, let r = nameAt {
+            if !shown, page.settled || page.headReady, page.facts?.photo != nil, let r = nameAt {
                 VStack(spacing: 12) {
                     Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -3713,8 +3721,8 @@ private struct PageLayer: View {
             }
         }
         // (the facts' photo fetched before the page shows, so it never pops in over a page already laid out)
-        .task(id: page.settled) {
-            guard !shown, page.settled else { return }
+        .task(id: page.settled || page.headReady) {
+            guard !shown, page.settled || page.headReady else { return }
             // (not while it is still growing: switched on without animation mid-growth, the growing jumped to full size
             // in one frame, filmed 11 Dec; the spring's half second and a frame)
             let left = page.grewFrom + 0.55 - CACurrentMediaTime()
