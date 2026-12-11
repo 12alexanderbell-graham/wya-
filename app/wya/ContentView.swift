@@ -72,7 +72,10 @@ struct ContentView: View {
                 ZStack {
                     if map.continent == "Antarctica", head.mode != .pins {
                         sideways(AntarcticaPolar(map: map, water: water, size: sidewaysSize))
-                            .transition(.move(edge: .bottom))
+                            // (appearing in place as the world's land washes away, until the projection morph (A1.18)
+                            // is built; slid up from the bottom it was a box over the world, its top edge cutting Europe and
+                            // Africa straight across and the world left in a corner past its round sea, 11 Dec film)
+                            .transition(.opacity)
                     }
                 }
                 .animation(Motion.chrome, value: map.continent == "Antarctica")
