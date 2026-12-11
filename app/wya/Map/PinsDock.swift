@@ -6,7 +6,7 @@ import MapKit
 /// segmented controls). No title over it ("All pins" said nothing). The chosen tool's own row slides down out from under
 /// it: its choices at the left, Undo and Done at the right, all inside the water, never on its rounded corners.
 /// Import and Export are in the plus menu's Upload while Pins is up (Chrome/Head.swift), not a tool.
-/// - Pin: waits for a tap on the map; the pin falls there and the tool lets go.
+/// - Pin: waits for a tap on the map; the pin is there at once and the tool lets go.
 /// - Route: taps on the map are its corners; Drawn, Drive or Walk; Done makes it.
 /// - Draw: freehand, every stroke its own line in the pen's look at that moment (solid or dashed, a colour); one width.
 /// - Measure: taps or strokes make a line (Distance) or a shape (Area); what it comes to stands in its row.
@@ -67,7 +67,7 @@ final class PinsDockState {
     }
 
     /// THE PIN TOOL (15 Nov: a pin where you tap, never dropped in the middle of the map): the Pin tool waits for a tap
-    /// on the map, the pin falls there and the tool lets go. A tap on a place found in search (within a finger's
+    /// on the map, the pin is there at once (no fall, 8 Nov) and the tool lets go. A tap on a place found in search (within a finger's
     /// width) pins that place, at its own point and with its name.
     func place(at p: CGPoint, in v: MKMapView) {
         // (refused, the tool lets go too: it never stays waiting and buzzing on every tap)
