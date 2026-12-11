@@ -44,6 +44,7 @@ struct ZoomColumn: View {
             .frame(width: 44, height: max(0, 44 * still))
             .glassEffect(PageGlass.head, in: .capsule)
             .opacity(still > 0.05 ? 1 : 0)
+            .greysMap(on: still > 0.05)
             .allowsHitTesting(false)
         VStack(spacing: 0) {
             // at a limit a button dims to the one low-opacity black (50%) and can't be pressed
@@ -152,6 +153,7 @@ struct ZoomColumn: View {
             LimitIcon(key: key, ink: ink, dim: dim)
                 .frame(width: 44, height: 44)
                 .glassEffect(PageGlass.head, in: .circle)
+                .greysMap()
                 .contentShape(Rectangle())
         }
         .accessibilityElement()
@@ -172,6 +174,7 @@ struct ZoomColumn: View {
             LimitIcon(key: key, on: on, ink: ink, dim: dim)
                 .frame(width: 44, height: 44)
                 .glassEffect(PageGlass.head, in: .circle)
+                .greysMap()
                 .contentShape(Rectangle())
         }
         .buttonStyle(BareButton())

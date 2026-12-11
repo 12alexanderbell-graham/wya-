@@ -125,6 +125,7 @@ struct TutorialBox: View {
                 .buttonStyle(.plain)
                 .frame(width: w)
                 .glassEffect(PageGlass.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .greysMap(radius: 22)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxH = $0 }
                 .padding(.top, 8)
                 .accessibilityHint("Goes on")

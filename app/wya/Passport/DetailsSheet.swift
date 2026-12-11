@@ -268,6 +268,7 @@ struct DetailsSheet: View {
                     .padding(.horizontal, 22)
                     .frame(height: 44)
                     .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
+                    .greysMap(on: !out)
             }
             .buttonStyle(.plain)
         }
@@ -1634,6 +1635,7 @@ struct DetailsSheet: View {
             .background {
                 Capsule().fill(.clear).frame(height: 44)
                     .glassEffect(on || blank ? .identity : Glass.see, in: .capsule)
+                    .greysMap(on: !(on || blank))
             }
             .edgeRow()
             // edge to edge of the screen, no gap at the sides
@@ -1708,6 +1710,7 @@ struct DetailsSheet: View {
             .animation(nil) { $0.background { Capsule().fill(picked ? Palette.ink : .clear).opacity(blank ? 0 : 1) } }
             // the others are clear glass capsules, so every choice reads as a control (F46, F54)
             .glassEffect(picked || blank ? .identity : Glass.see, in: .capsule)
+            .greysMap(on: !(picked || blank))
             .padding(.vertical, 4)
             .edgeRow()
             .contentShape(Rectangle())
@@ -1806,6 +1809,7 @@ struct DetailsSheet: View {
         HStack(spacing: 0) { c() }
             .frame(height: 36)
             .glassEffect(blank ? .identity : Glass.see, in: .capsule)
+            .greysMap(on: !blank)
             .frame(height: 44)
     }
     /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch

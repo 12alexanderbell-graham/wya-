@@ -240,6 +240,7 @@ struct PassportOverMap: View {
             .frame(minHeight: 44)
             // one line: the 44 capsule (radius 22, round ends as Capsule draws them); two: the same ends on a taller pill
             .glassEffect(Glass.see.interactive(), in: .rect(cornerRadius: 22, style: .circular))
+            .greysMap(radius: 22)
             // (its laid-out height, which the scale while it comes out does not change: the column makes room for it)
             // (open, a name of another height moves the pair and the book in the page turn's time: in one frame they
             // stepped 13 pt as France turned to South Georgia on a 6.3 inch phone, 10 Dec film 148)
@@ -342,6 +343,7 @@ struct PassportOverMap: View {
                 // (filled: the app's black for what is done, in one frame and out in one, never a fade)
                 .animation(nil) { $0.background { Capsule().fill(filled ? Palette.ink : .clear) } }
                 .glassEffect(filled ? .identity : (tint.map { Glass.see.tint($0) } ?? Glass.see).interactive(), in: .capsule)
+                .greysMap(on: !filled)
                 // (no glass appearing effect of its own: Details | Verify? are made as they drop out of the book, and
                 // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
                 .glassEffectTransition(Motion.reduce ? .materialize : .identity)

@@ -671,12 +671,27 @@ fragment float4 lensBlur(LensV in [[stage_in]], texture2d<float> src [[texture(0
 }
 // laid back: the sharp frame where the place is (with a soft edge just outside its coast), the soft one elsewhere;
 // u.x how far the lens has gone (0 to 1), u.y 1 when a place stays sharp
+// THE MAP GREY UNDER A GLASS CONTROL (GreyUnder.swift): inside each control's rounded rectangle (g: x, y, width,
+// height in points, then radius and how much, u.z of them, u.w points to pixels) the frame drawn without its colour,
+// with a point of soft edge, so its clear glass bends grey and a control that is off never shows the lime or blue of
+// one that is on
 fragment float4 lensComposite(LensV in [[stage_in]], texture2d<float> sharp [[texture(0)]],
                               texture2d<float> soft [[texture(1)]], sampler s [[sampler(0)]],
-                              constant float4& u [[buffer(0)]]) {
+                              constant float4& u [[buffer(0)]], constant float4* g [[buffer(1)]]) {
     float3 a = sharp.read(uint2(in.position.xy)).rgb;
     float4 b = soft.sample(s, in.uv);
     float keep = u.y > 0.5 ? smoothstep(0.06, 0.45, b.a) : 0.0;
     float k = smoothstep(0.0, 0.35, u.x) * (1.0 - keep);
-    return float4(mix(a, b.rgb, k), 1.0);
+    float3 c = mix(a, b.rgb, k);
+    float2 p = in.position.xy / u.w;
+    float grey = 0.0;
+    for (int i = 0; i < int(u.z); i++) {
+        float4 r = g[2 * i], q = g[2 * i + 1];
+        float2 h = r.zw * 0.5;
+        float2 e = abs(p - (r.xy + h)) - (h - q.x);
+        float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - q.x;
+        grey = max(grey, clamp(0.5 - d, 0.0, 1.0) * q.y);
+    }
+    float l = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return float4(mix(c, float3(l), grey), 1.0);
 }

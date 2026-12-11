@@ -237,6 +237,7 @@ struct HeadView: View {
                             // open, the field is the sheet's glass like its results under it; shut, a head circle
                             // like the rest
                             .glassEffect(p > 0.01 ? PageGlass.surface : PageGlass.head, in: .capsule)
+                            .greysMap(on: p < 0.01)
                     }
                     .frame(width: fieldW, height: L.circle, alignment: .leading)
                     .position(x: L.side + fieldW / 2, y: L.headY)
@@ -765,6 +766,7 @@ private struct ToolsCapsule<Tool: View, Plus: View>: View, Animatable {
         .frame(width: 44 + e, height: 44, alignment: .trailing)
         .clipShape(Capsule())
         .glassEffect(PageGlass.head, in: .capsule)
+        .greysMap()
     }
 }
 

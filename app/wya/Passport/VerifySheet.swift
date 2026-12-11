@@ -136,6 +136,7 @@ struct VerifySheet: View {
                             .padding(.horizontal, 22)
                             .frame(height: 44)
                             .glassEffect(out ? .identity : Glass.see.interactive(), in: .capsule)
+                            .greysMap(on: !out)
                     }
                     .buttonStyle(.plain)
                 }
@@ -302,6 +303,7 @@ struct VerifySheet: View {
                 // crowding its words)
                 .animation(nil) { $0.background { Self.tileShape.fill(Palette.ink).opacity(on ? 1 : 0) } }
                 .glassEffect(on || out ? .identity : Glass.see, in: Self.tileShape)
+                .greysMap(radius: 26, on: !(on || out))
                 .contentShape(Self.tileShape)
                 .onTapGesture { tapWay(id) }
                 .accessibilityAddTraits(.isButton)

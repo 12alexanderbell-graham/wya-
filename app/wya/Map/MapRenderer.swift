@@ -835,6 +835,28 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         let lens = lensNow(now)
         if abs(lens - lensTo) > 0.001 { controller.needsFrame = true }
         var lensOn = false, lensKeep = false
+        // THE MAP GREY UNDER GLASS CONTROLS (GreyUnder): the frame goes through the lens's last step, which greys it
+        // inside each control (the simulator cannot read back what is drawn, so no pass of its own over the frame)
+        GreyUnder.shared.map = controller
+        var greys: [SIMD4<Float>] = []
+        for (id, sp) in GreyUnder.shared.spots {
+            let a = GreyUnder.shared.amount(id, now: now)
+            if a < 1 { controller.needsFrame = true }
+            guard a > 0.001, greys.count < 2 * 24 else { continue }
+            greys.append(SIMD4(Float(sp.rect.minX), Float(sp.rect.minY), Float(sp.rect.width), Float(sp.rect.height)))
+            greys.append(SIMD4(Float(sp.radius), a, 0, 0))
+        }
+        var greyOn = false
+        if lens <= 0.001, !greys.isEmpty, lensCompositePipe != nil {
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: tw, height: th, mipmapped: false)
+            td.usage = [.renderTarget, .shaderRead]; td.storageMode = .private
+            if lensSharp == nil || lensSharp!.width != tw || lensSharp!.height != th { lensSharp = device.makeTexture(descriptor: td) }
+            if let sharp = lensSharp {
+                pass.colorAttachments[0].resolveTexture = sharp
+                pass.colorAttachments[0].storeAction = .multisampleResolve
+                greyOn = true
+            }
+        }
         if lens > 0.001, lensDownPipe != nil, lensBlurPipe != nil, lensCompositePipe != nil {
             func tex(_ t: MTLTexture?, _ w: Int, _ h: Int, _ f: MTLPixelFormat) -> MTLTexture? {
                 if let t, t.width == w, t.height == h { return t }
@@ -1518,12 +1540,30 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             d.colorAttachments[0].loadAction = .dontCare
             d.colorAttachments[0].storeAction = .store
             if let cp = lensCompositePipe, let e = cb.makeRenderCommandEncoder(descriptor: d) {
-                var u = SIMD4<Float>(lens, lensKeep ? 1 : 0, 0, 0)
+                var u = SIMD4<Float>(lens, lensKeep ? 1 : 0, Float(greys.count / 2), Float(view.contentScaleFactor))
                 e.setRenderPipelineState(cp)
                 e.setFragmentSamplerState(ls, index: 0)
                 e.setFragmentTexture(sharp, index: 0)
                 e.setFragmentTexture(qa, index: 1)
                 e.setFragmentBytes(&u, length: 16, index: 0)
+                var gb = greys.isEmpty ? [SIMD4<Float>(0, 0, 0, 0)] : greys
+                e.setFragmentBytes(&gb, length: gb.count * 16, index: 1)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                e.endEncoding()
+            }
+        } else if greyOn, let sharp = lensSharp, let cp = lensCompositePipe, let ls = lensSampler {
+            let d = MTLRenderPassDescriptor()
+            d.colorAttachments[0].texture = drawable.texture
+            d.colorAttachments[0].loadAction = .dontCare
+            d.colorAttachments[0].storeAction = .store
+            if let e = cb.makeRenderCommandEncoder(descriptor: d) {
+                var u = SIMD4<Float>(0, 0, Float(greys.count / 2), Float(view.contentScaleFactor))
+                e.setRenderPipelineState(cp)
+                e.setFragmentSamplerState(ls, index: 0)
+                e.setFragmentTexture(sharp, index: 0)
+                e.setFragmentTexture(sharp, index: 1)
+                e.setFragmentBytes(&u, length: 16, index: 0)
+                e.setFragmentBytes(&greys, length: greys.count * 16, index: 1)
                 e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 e.endEncoding()
             }
