@@ -2596,7 +2596,41 @@ enum ListMapCovers {
     /// mark for both, the towns' alone coming changed the dots but not the cover's name, and a tile drawn at launch kept
     /// every place at its country's middle while the list's own page had them on the coast)
     static var readyMark: String { (TownIndex.shared.ready ? "|t" : "") + (ThingIndex.shared.ready ? "|s" : "") }
-    static func cached(_ ccs: [String], spots: [String] = [], size: CGSize) -> UIImage? { cache[key(ccs, spots, size)] }
+    static func cached(_ ccs: [String], spots: [String] = [], size: CGSize) -> UIImage? {
+        if let c = cache[key(ccs, spots, size)] { return c }
+        // (a cover finished in an earlier run, from the phone's caches: after every launch the covers were drawn again,
+        // and one with places across the world stood a blank pale square for seconds before its map came, 12 Dec)
+        let b = base(ccs, spots, size)
+        if let c = cache[b] { return c }
+        // (looked for once a run: the tiles ask in every drawing of the shelf)
+        guard !missed.contains(b) else { return nil }
+        guard let u = diskURL(b), let img = UIImage(contentsOfFile: u.path) else { missed.insert(b); return nil }
+        cache[b] = img
+        return img
+    }
+    private static var missed: Set<String> = []
+    /// a cover's name without which indexes had come: the one kept on disk is the one drawn with both
+    private static func base(_ ccs: [String], _ spots: [String], _ size: CGSize) -> String {
+        "v1|" + ccs.sorted().joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(size.width))x\(Int(size.height))"
+    }
+    private static func diskURL(_ base: String) -> URL? {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in base.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("covers", isDirectory: true).appendingPathComponent(String(h, radix: 16) + ".png")
+    }
+    /// a cover just drawn: kept for this run, and on disk once its dots stand at their own places (both indexes come)
+    private static func keep(_ img: UIImage, _ k: String, _ ccs: [String], _ spots: [String], _ size: CGSize) {
+        cache[k] = img
+        guard TownIndex.shared.ready, ThingIndex.shared.ready else { return }
+        let b = base(ccs, spots, size)
+        cache[b] = img
+        guard let u = diskURL(b), let png = img.pngData() else { return }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? png.write(to: u, options: .atomic)
+        }
+    }
     /// the same cover already drawn at another size of the same shape, to show at once while this size is drawn (11 Dec:
     /// a new list's own page showed a blank square beside its name for seconds, its shelf tile's world already drawn)
     static func similar(_ ccs: [String], spots: [String] = [], size: CGSize) -> UIImage? {
@@ -2627,6 +2661,7 @@ enum ListMapCovers {
     static func image(_ ccs: [String], spots: [String] = [], world: World?, size: CGSize, scale: CGFloat) async -> UIImage? {
         let k = key(ccs, spots, size)
         if let c = cache[k] { return c }
+        if TownIndex.shared.ready, ThingIndex.shared.ready, let c = cached(ccs, spots: spots, size: size) { return c }
         if let t = drawing[k] { return await t.value }
         let t = Task { await make(ccs, spots: spots, world: world, size: size, scale: scale, k: k) }
         drawing[k] = t
@@ -2796,7 +2831,7 @@ enum ListMapCovers {
                 ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine,
                                 borders: ListOwnMap.borders(world, in: MKMapRect(x: ox, y: oy, width: ow, height: oh)))
             }).value {
-                cache[k] = own
+                keep(own, k, ccs, spots, size)
                 return own
             }
         }
@@ -2826,7 +2861,7 @@ enum ListMapCovers {
                 c.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
             }
         }
-        cache[k] = out
+        keep(out, k, ccs, spots, size)
         return out
     }
 }
