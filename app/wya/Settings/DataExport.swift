@@ -17,13 +17,15 @@ enum DataExport {
         Task { @MainActor in
             let places = await MarkStore.shared.exportCSV()
             let zip = await Task.detached(priority: .userInitiated) { make(group: group, places: places) }.value
-            done()
-            guard let zip else { Feel.refuse(); return }
+            guard let zip else { done(); Feel.refuse(); return }
             let vc = UIActivityViewController(activityItems: [zip], applicationActivities: nil)
             let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
             var top = root
             while let next = top?.presentedViewController { top = next }
-            top?.present(vc, animated: true)
+            // (the row says it is making a copy until the share sheet is up: the sheet takes a moment to come, and the row stood blank
+            // over a second with nothing saying the copy was on its way)
+            guard let top else { done(); return }
+            top.present(vc, animated: true) { done() }
         }
     }
 
