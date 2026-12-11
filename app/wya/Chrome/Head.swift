@@ -1358,9 +1358,27 @@ struct SearchResults: View {
         // (a kind of place typed whole leads, as Places' search has it: its row opens those places on the map)
         let kindLead: [ResultKey] = countriesSearch && typed && wholeCountry == nil ? Self.typeWhole(head.query).map { [ResultKey.set(.collection($0))] } ?? [] : []
         var keySeen = Set<ResultKey>()
-        let mapKeys: [ResultKey] = !kindLead.isEmpty ? Array((kindLead + mapKeys0).prefix(8))
+        let mapKeys1: [ResultKey] = !kindLead.isEmpty ? Array((kindLead + mapKeys0).prefix(8))
             : citySights.isEmpty ? mapKeys0
             : Array(([mapKeys0[0]] + citySights.map { ResultKey.thing($0.key) } + mapKeys0.dropFirst()).filter { keySeen.insert($0).inserted }.prefix(8))
+        // A MOUNTAIN TYPED BY ITS NAME LEADS, as on Apple's Maps (kilimanjaro gave the region, the park, then the
+        // mountain, critic 11 Dec): Mount, Mt, Mont or Monte and the word typed whole; a country typed whole stays first
+        let typedWhole = typedFold.trimmingCharacters(in: .whitespaces)
+        // (from the peaks' set or the sights: Mount Kilimanjaro is the set's)
+        let mountName = { (n: String) in ["mount ", "mt ", "mt. ", "mont ", "monte "].contains { n.townFolded == $0 + typedWhole } }
+        let mountKey: ResultKey? = !(countriesSearch && typed && !typedWhole.isEmpty) ? nil
+            : itemHits.first { mountName($0.item.name) }.map { ResultKey.item($0.key) }
+            ?? thingHits.first { mountName($0.name) }.map { ResultKey.thing($0.key) }
+        let mapKeys2: [ResultKey] = {
+            guard let m = mountKey, mapKeys1.first != m else { return mapKeys1 }
+            if case .place(let i) = mapKeys1.first, map.world?.places[i].n.townFolded == typedWhole { return mapKeys1 }
+            return [m] + mapKeys1.filter { $0 != m }
+        }()
+        // (one place once: a set's place and a sight of the same Wikidata id, Mount Fuji and Mount Everest, were two rows)
+        let setIDs = Set(mapKeys2.compactMap { k -> String? in if case .item(let r) = k { return r.split(separator: "|").last.map(String.init) } else { return nil } })
+        let mapKeys: [ResultKey] = Array(mapKeys2.filter { k in
+            if case .thing(let r) = k { return !setIDs.contains(String(r.dropFirst(5))) } else { return true }
+        }.prefix(8))
         #if DEBUG
         let _ = NSLog("wya searchcity %@ leads %@ sights %@", leadCity?.name ?? "-", cityLeads ? "yes" : "no", citySights.map(\.name).joined(separator: ","))
         #endif
