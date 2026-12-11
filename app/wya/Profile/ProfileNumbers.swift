@@ -230,13 +230,28 @@ final class ProfileNumbers {
             let known = [r.firstVisit, r.from, r.when].filter { $0.count >= 4 && $0.prefix(4).allSatisfy(\.isNumber) }.map(padded)
             return known.min() ?? day.string(from: r.at)
         }
+        // (as exactly as it is known: the day, else the month, else the year)
+        func shown(_ id: String) -> String {
+            let r = rows[id]!
+            let w = went(id)
+            let raw = [r.firstVisit, r.from, r.when].first { padded($0) == w } ?? w
+            let parts = raw.split(separator: "-").compactMap { Int($0) }
+            var cal = Calendar(identifier: .gregorian); cal.locale = Locale(identifier: "en_GB")
+            let months = cal.shortMonthSymbols
+            switch parts.count {
+            case 3...: return "\(parts[2]) \(months[max(0, min(11, parts[1] - 1))]) \(parts[0])"
+            case 2: return "\(months[max(0, min(11, parts[1] - 1))]) \(parts[0])"
+            default: return String(w.prefix(4))
+            }
+        }
         let first = ids.min { went($0) != went($1) ? went($0) < went($1) : $0 < $1 }
-        add("Places", "First stamp", first.map { "\(name($0)), \(went($0).prefix(4))" })
+        add("Places", "First stamp", first.map { "\(name($0)), \(shown($0))" })
         // the latest: whatever you stamped last, a country, a region or a town
         var latest: (Date, String)?
         for id in ids { let a = rows[id]!.at; if latest == nil || a > latest!.0 { latest = (a, name(id)) } }
         for r in regions + towns where !r.name.isEmpty && (latest == nil || r.at > latest!.0) { latest = (r.at, r.name) }
-        add("Places", "Latest stamp", latest.map { "\($0.1), \(Calendar(identifier: .gregorian).component(.year, from: $0.0))" })
+        let dmy = DateFormatter(); dmy.locale = Locale(identifier: "en_GB"); dmy.dateFormat = "d MMM yyyy"
+        add("Places", "Latest stamp", latest.map { "\($0.1), \(dmy.string(from: $0.0))" })
         // the country with the most stamps: itself, and its regions and towns
         var most: [String: Int] = [:]
         for id in ids { most[id] = 1 }
