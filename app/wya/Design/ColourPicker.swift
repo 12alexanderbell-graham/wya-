@@ -175,7 +175,8 @@ struct ColourPicker: View {
             field
                 .frame(width: width)
             strip.padding(.top, 16)
-            row.padding(.top, 16)
+            // (no row while there is nothing in it: an empty one was a 48 pt hole under the bar, 11 Dec)
+            if suggested != nil || !store.recent.isEmpty { row.padding(.top, 16) }
         }
         .frame(width: width)
         .task(id: Int(colour.light * 40)) { await redraw() }

@@ -1771,6 +1771,8 @@ struct TierPage: View {
     @State private var adding = ""
     /// the tier whose own strip is open under it (its name, its colour, Remove)
     @State private var tierOpen: Int?
+    /// the tier whose strip is drawn: the open one, and the one closing until another opens
+    @State private var stripShown: Int?
     /// the open tier's colour under the finger on the wheel (its band shows it; kept when the finger lifts)
     @State private var tierLive: ColourPick?
     /// a thing is being dragged over the bin
@@ -1850,7 +1852,12 @@ struct TierPage: View {
                                 .frame(minHeight: 52)
                                 .contentShape(Rectangle())
                                 // (its letter tapped: its own strip opens under it)
-                                .onTapGesture { Feel.tap(); withAnimation(Motion.quick) { tierLive = nil; tierOpen = tierOpen == i ? nil : i } }
+                                .onTapGesture {
+                                    Feel.tap()
+                                    // (what the drawer holds is there before it opens, and stays while it closes)
+                                    if tierOpen != i { stripShown = i }
+                                    withAnimation(Motion.quick) { tierLive = nil; tierOpen = tierOpen == i ? nil : i }
+                                }
                                 .accessibilityLabel("Tier \(r.t)")
                                 .accessibilityHint("Its name and colour")
                             // (a full tier wraps to more lines, every place in it seen: one line scrolled sideways cut
@@ -1873,10 +1880,16 @@ struct TierPage: View {
                         // A TIER'S OWN STRIP OPENS AS A DRAWER under its band (26 Nov: nothing fades): it slides down out
                         // from under the band, cut at the band's foot (only top and bottom, so the bands still reach the
                         // screen's sides), and back up under it
+                        // (drawn whole at once and where it stays, its drawer's height opening from nothing over it and
+                        // closing back: moved in, its wheel came squashed onto its bar, the marker outside the wheel, the
+                        // name last; and closing, it went at once and the bands rose over nothing, 11 Dec)
                         VStack(spacing: 0) {
-                            if tierOpen == i { tierStrip(i, r).transition(.move(edge: .top)) }
+                            if stripShown == i { tierStrip(i, r).transaction { $0.animation = nil } }
                         }
+                        .frame(height: tierOpen == i ? nil : 0, alignment: .top)
                         .mask { Rectangle().padding(.horizontal, -400) }
+                        .allowsHitTesting(tierOpen == i)
+                        .accessibilityHidden(tierOpen != i)
                     }
                 }
                 // ADD A TIER (two at least, as many as wanted)
@@ -1933,7 +1946,12 @@ struct TierPage: View {
                     .keysLiftField("tieradd", typing: addTyping)
                     // (what it finds comes under it: the page lifts again so they stand over the keys)
                     .onChange(of: adding) { if addTyping { NotificationCenter.default.post(name: KeysLift.again, object: nil) } }
-                    .onAppear { TownIndex.shared.load(); RegionIndex.shared.load(); ThingIndex.shared.load(); CollectionStore.shared.load() }
+                    .onAppear {
+                        TownIndex.shared.load(); RegionIndex.shared.load(); ThingIndex.shared.load(); CollectionStore.shared.load()
+                        // (the first tier's strip made, closed, with the page: made on the first tap, its making took the
+                        // drawer's first tenth of a second and it jumped open, 11 Dec)
+                        if stripShown == nil, !t.rows.isEmpty { stripShown = 0 }
+                    }
                     // (a new row of things pushes Add down: brought up over the keys again once the row has its place;
                     // lifted at once it was lifted for the old page and went half under the keys, 11 Dec)
                     .onChange(of: t.pool.count) {
@@ -2020,7 +2038,9 @@ struct TierPage: View {
             // ITS COLOUR ON THE APP'S OWN COLOUR WHEEL (23 Oct: no pre-made colours): the band above takes it as the
             // finger moves, kept when it lifts
             ColourPicker(colour: Binding(get: { tierLive ?? ListColours.start(t.colour(i)) }, set: { tierLive = $0 }),
-                         suggested: nil, width: w) { c in
+                         // (its own first colour offered, the way back to it: with no colours of yours yet the row under
+                         // the bar stood empty, a 48 pt hole above Remove tier, 11 Dec)
+                         suggested: ListColours.start(TierList.automatic(i)), width: w) { c in
                 tierLive = nil
                 ColourStore.shared.add(c)
                 change { tl in if tl.rows.indices.contains(i) { tl.rows[i].c = ListColours.name(c) } }
@@ -2031,6 +2051,7 @@ struct TierPage: View {
                     Feel.lift()
                     withAnimation(Motion.quick) {
                         tierOpen = nil
+                        stripShown = nil
                         change { tl in
                             guard tl.rows.indices.contains(i) else { return }
                             // (its things go back to the ones not ranked yet, never lost)
