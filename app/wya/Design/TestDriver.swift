@@ -1475,6 +1475,17 @@ final class TestDriver {
                     } else {
                         let st = PlanLiveAttributes.ContentState(big: "3 days to Bangkok", dates: "12 \u{2013} 15 Dec",
                                                                  line: "Chiang Mai, Krabi", short: "3d")
+                        // (its map square drawn as a real plan's is: Thailand; with the word bare it is left without, as a plan with
+                        // no places)
+                        if let u = PlanLiveAttributes.mapURL("test") {
+                            try? FileManager.default.removeItem(at: u)
+                            if a != "bare", let img = await ListMapCovers.image(["th"], world: AIContext.map?.world,
+                                                                                size: CGSize(width: 64, height: 64), scale: 2),
+                               let png = img.pngData() {
+                                try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                                try? png.write(to: u, options: .atomic)
+                            }
+                        }
                         do {
                             _ = try Activity.request(attributes: PlanLiveAttributes(plan: "test", name: "Thailand"),
                                                      content: ActivityContent(state: st, staleDate: nil))
