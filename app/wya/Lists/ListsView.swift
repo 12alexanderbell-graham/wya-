@@ -632,7 +632,7 @@ struct ListsWater: View {
         // days as a little calendar while it has no places; a tier list's its tiers in full colour
         case 1:
             let plans = store.book.plans.filter { !$0.arch && !$0.hid && !$0.ai && match($0.name) }
-            if plans.isEmpty { if q.isEmpty { none("No plans yet") } else { noResults } }
+            if plans.isEmpty { if q.isEmpty { none("No plans yet", "Plan a trip day by day.\nTap + to start one.") } else { noResults } }
             if !plans.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
                     ForEach(plans) { p in
@@ -647,7 +647,7 @@ struct ListsWater: View {
             archiveLine(q)
         case 2:
             let tiers = store.book.tiers.filter { !$0.arch && !$0.hid && match($0.name) }
-            if tiers.isEmpty { if q.isEmpty { none("No tier lists yet") } else { noResults } }
+            if tiers.isEmpty { if q.isEmpty { none("No tier lists yet", "Rank places from best to worst.\nTap + to start one.") } else { noResults } }
             if !tiers.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
                     ForEach(tiers) { t in
@@ -739,8 +739,18 @@ struct ListsWater: View {
     }
     /// a kind with nothing in it: its words, quiet, in the middle of the shelf (: no words (R01): an empty kind is
     /// simply empty, its "+" is how to start)
-    private func none(_ t: String) -> some View {
-        Color.clear.frame(maxWidth: .infinity, minHeight: 240).accessibilityLabel(t)
+    /// AN EMPTY KIND SAYS WHAT IT IS FOR (critic 11 Dec: Tiers was an empty page under one line, no word of what a tier
+    /// list is or how one starts): its name, and under it, in the notes' grey, what it holds and the + that makes one,
+    /// as Apple's empty pages say
+    private func none(_ t: String, _ how: String) -> some View {
+        VStack(spacing: 6) {
+            Text(t).font(.headline).foregroundStyle(Palette.ink)
+            Text(how).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, minHeight: 240)
+        .accessibilityElement(children: .combine)
     }
 
     /// A LIST ON THE SHELF: a tile, its cover (until covers come: the flags of its first four countries, side by side;
