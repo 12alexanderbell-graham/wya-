@@ -304,16 +304,27 @@ struct ListInfoSheet: View {
 /// it comes back to the shelf
 struct ListArchiveSheet: View {
     var open: (String) -> Void
+    /// back to the shelf (the last thing put back on it: the page would be left empty, so it goes to where that thing now is)
+    var back: () -> Void = {}
     @State private var store = ListsStore.shared
+    /// the rows as they stood when the last one was put back: the page goes as it was, never emptying on its way out
+    @State private var leaving: [(id: String, name: String, kind: Int, arch: Bool, hid: Bool)]?
+    /// a row put back, on its way off toward the shelf before the rows under it close up
+    @State private var going: Set<String> = []
     var body: some View {
         // (every kind, 26 Nov: plans, tier lists and books are archived and hidden too)
-        let away = store.book.away
+        let away = leaving ?? store.book.away
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if away.isEmpty {
-                    Text("Nothing archived or hidden").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
-                        .frame(maxWidth: .infinity, minHeight: 88)
-                }
+                // ITS NAME FIRST, AS EVERY PAGE PUSHED FROM THE SHELF (a book, a plan, a list: its name large at the top;
+                // 11 Dec: the archive alone started with a bare row under the back circle), in the words of the line that
+                // opened it
+                Text("Archived and hidden").font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
+                    .lineLimit(2)
+                    .frame(minHeight: 44)
+                    .accessibilityAddTraits(.isHeader)
+                // (no words for an empty page: it is never seen empty, the shelf's line to it shows only with something
+                // away and the last one put back goes back to the shelf; its words showed on the page as it went, 11 Dec)
                 ForEach(away, id: \.id) { a in
                     HStack(spacing: 14) {
                         Color.clear.frame(width: 56, height: 56)
@@ -329,7 +340,25 @@ struct ListArchiveSheet: View {
                         Spacer(minLength: 0)
                         Button {
                             Feel.tap()
-                            withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(a.id, arch: false, hid: false) } }
+                            // (11 Dec: the last one back left the page empty, its words fading in through the row as it
+                            // faded out; the shelf it went back to comes in instead, the thing on it)
+                            let last = away.count == 1
+                            if last {
+                                leaving = away
+                                withAnimation(Motion.quick) {
+                                    ListsStore.shared.change { $0.setAway(a.id, arch: false, hid: false) }
+                                    back()
+                                }
+                            } else {
+                                // (two beats, 11 Dec: it goes off toward the shelf, then the rows under it close up; at
+                                // once, the row rising into its place ran under it as it went)
+                                withAnimation(Motion.quick) { _ = going.insert(a.id) }
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(260))
+                                    withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(a.id, arch: false, hid: false) } }
+                                    going.remove(a.id)
+                                }
+                            }
                         } label: {
                             Text("Back on the shelf").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                                 .padding(.horizontal, 16).frame(height: 44)
@@ -340,9 +369,12 @@ struct ListArchiveSheet: View {
                     .frame(minHeight: 64)
                     .contentShape(Rectangle())
                     .onTapGesture { Feel.tap(); open(a.id) }
+                    // (one put back goes off toward the shelf it went back to, by the screen's width as a page goes, and
+                    // is gone from there; never faded)
+                    .offset(x: going.contains(a.id) ? -UIScreen.main.bounds.width : 0)
+                    .transition(.identity)
                 }
             }
-            .padding(.top, 8)
         }
         .scrollBlur()
         .scrollIndicators(.hidden)

@@ -205,7 +205,8 @@ struct ListsWater: View {
                             .frame(width: w)
                             .transition(fromRight)
                     } else if archiveOpen {
-                        ListArchiveSheet(open: { id in s.parents = []; withAnimation(Motion.quick) { archiveOpen = false; s.open = id } })
+                        ListArchiveSheet(open: { id in s.parents = []; withAnimation(Motion.quick) { archiveOpen = false; s.open = id } },
+                                         back: { archiveOpen = false })
                             .frame(width: w)
                             .transition(fromRight)
                     } else if s.open == nil {
@@ -603,6 +604,9 @@ struct ListsWater: View {
                     shelf(q)
                 }
                 .frame(width: w, alignment: .leading)
+                // (the last row rests clear of the soft edge over the tabs: scrolled to the end, its names stood in that
+                // edge's blur, half there, 11 Dec)
+                .padding(.bottom, 24)
                 .id(s.kind)
                 // (the side read while it moves: a shelf leaving kept the side of the turn that brought it, and went out
                 // the same way the next one came in)
