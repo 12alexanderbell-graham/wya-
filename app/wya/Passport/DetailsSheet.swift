@@ -353,6 +353,8 @@ struct DetailsSheet: View {
             }
             .scrollBlur()
             .scrollIndicators(.hidden)
+            // (each row's grey on the map stays inside the list: out of it, it stood over the map above the sheet)
+            .greyClipped()
             // from the Stamped list: the sheet comes up through its bottom soft edge as one block, its words in place,
             // as the list went down through it (21 Nov: it stood there whole in one frame; its words' roll was never seen)
             .offset(y: rise)

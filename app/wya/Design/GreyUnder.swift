@@ -109,6 +109,29 @@ extension View {
     }
 }
 
+/// THE GREY STAYS INSIDE ITS SCROLLING LIST (11 Dec): a row's grey followed it out of Details' scrolled view and stood
+/// on the map above the sheet, grey pills over Spain where the first row had scrolled to. A list that scrolls says where
+/// its rows can be seen (global); each row's grey is cut to it
+private struct GreyClipKey: EnvironmentKey { static let defaultValue: CGRect? = nil }
+extension EnvironmentValues {
+    var greyClip: CGRect? {
+        get { self[GreyClipKey.self] }
+        set { self[GreyClipKey.self] = newValue }
+    }
+}
+extension View {
+    /// a scroll view's rows keep their grey inside the scroll view's own frame
+    func greyClipped() -> some View { modifier(GreyClipped()) }
+}
+private struct GreyClipped: ViewModifier {
+    @State private var frame: CGRect?
+    func body(content: Content) -> some View {
+        content
+            .environment(\.greyClip, frame)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { _, r in frame = r }
+    }
+}
+
 private struct GreysMap: ViewModifier {
     let given: String?
     let radius: CGFloat?
@@ -122,8 +145,12 @@ private struct GreysMap: ViewModifier {
     @State private var own = UUID().uuidString
     /// where it stands (kept for when it is turned on standing still)
     @State private var at: CGRect = .zero
+    @Environment(\.greyClip) private var clip
     private func spot(_ r: CGRect, _ o: Bool) -> GreyUnder.Spot? {
-        o && r.width > 1 ? .init(rect: r, radius: radius ?? min(r.width, r.height) / 2, left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength), quick: quick) : nil
+        let whole = radius ?? min(r.width, r.height) / 2
+        var r = r
+        if let clip { r = r.intersection(clip); if r.isNull || r.height < 1 { return nil } }
+        return o && r.width > 1 ? .init(rect: r, radius: min(whole, r.height / 2), left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength), quick: quick) : nil
     }
     func body(content: Content) -> some View {
         let id = given ?? own
@@ -133,6 +160,7 @@ private struct GreysMap: ViewModifier {
                 GreyUnder.shared.set(id, spot(r, on))
             }
             .onChange(of: on) { _, o in GreyUnder.shared.set(id, spot(at, o)) }
+            .onChange(of: clip) { _, _ in GreyUnder.shared.set(id, spot(at, on)) }
             .onChange(of: strength) { _, _ in GreyUnder.shared.set(id, spot(at, on)) }
             .onDisappear { GreyUnder.shared.set(id, nil) }
     }
