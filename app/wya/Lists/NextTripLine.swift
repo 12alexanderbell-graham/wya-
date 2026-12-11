@@ -48,12 +48,15 @@ struct NextTripLine: View {
         Feel.tap()
         let s = ListsState.shared
         if trip.phase == .after {
-            // the book, named as the plan is, waits on the Books shelf (its pages come with the book's page)
+            // the book, named as the plan is, made and opened at once, to be made (11 Dec: it was only put on the
+            // Books shelf as an empty white tile, the line gone, and nothing said where it went)
             let name = plan.name.trimmingCharacters(in: .whitespaces).isEmpty ? trip.place : plan.name
-            ListsStore.shared.change { b in
-                if !b.books.contains(where: { $0.name == name }) { b.books.append(PhotoBook(name: name)) }
-            }
-            withAnimation(Motion.quick) { s.kind = 3 }
+            // (the shelf keeps the room this line had while it goes out: ListsView's shelfLine)
+            let had = ListsStore.shared.book.books.first(where: { $0.name == name })
+            let made = had ?? PhotoBook(name: name)
+            if had == nil { ListsStore.shared.change { $0.books.append(made) } }
+            s.parents = []
+            withAnimation(Motion.quick) { s.kind = 3; s.open = made.id }
             return
         }
         if case .during(let d, _) = trip.phase, d >= 1, d <= plan.days.count { s.showDay = d - 1 }

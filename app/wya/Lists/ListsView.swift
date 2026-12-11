@@ -145,6 +145,8 @@ struct ListsWater: View {
     #endif
     /// the archive sheet is up (archived and hidden lists)
     @State private var archiveOpen = false
+    /// the shelf starts under the trip's line (kept as it was while the shelf goes out)
+    @State private var shelfLine = false
     /// the search field's growth out of its circle (0 shut, 1 open), and the wheel rolled out of the row for it
     @State private var searchP: CGFloat = 0
     @State private var wheelAway = false
@@ -209,7 +211,7 @@ struct ListsWater: View {
                     } else if s.open == nil {
                         rows(w)
                             // (with a trip the shelf starts under its line, and scrolls up under it: the line floats)
-                            .contentMargins(.top, shelfTrip == nil ? 0 : 48, for: .scrollContent)
+                            .contentMargins(.top, shelfLine ? 48 : 0, for: .scrollContent)
                             .transition(fromLeft)
                     }
                 }
@@ -230,6 +232,10 @@ struct ListsWater: View {
                 // over the black bars, never a frosted box with hard sides the page's width)
                 .safeAreaPadding(.horizontal, L.sheetInset + 16)
                 .frame(width: L.W, height: L.H, alignment: .top)
+                // (the shelf's room for the trip's line, taken from the line only while the shelf is showing: the line's
+                // book made and opened, the line went, and the leaving shelf jumped up 48 pt as it went, 11 Dec)
+                .onChange(of: shelfTrip?.1.id, initial: true) { _, v in if s.open == nil { shelfLine = v != nil } }
+                .onChange(of: s.open == nil) { _, shelf in if shelf { shelfLine = shelfTrip != nil } }
             }
             // THE PAGE GOES OUT JUST ABOVE THE TABS (3 Dec): with the tabs on the water itself, one glass with the
             // page, words scrolled on under the circle, square and triangle sat on their line with nothing between;
