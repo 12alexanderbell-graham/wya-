@@ -2156,14 +2156,41 @@ struct PlanDays: View {
     }
 }
 
-/// A TIER LIST'S COVER: its tiers in full colour, flush, top tier first, the tile's whole square (as its page shows them)
+/// A TIER LIST'S COVER: its tiers in full colour, flush, top tier first, the tile's whole square (as its page shows them),
+/// and in each tier what is ranked there, as on its page: a place its flag, anything else a little cream chip (11 Dec:
+/// two tier lists on the shelf had the same five stripes, and only their names told them apart)
 struct TierBandsCover: View {
     let tiers: TierList
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(0 ..< max(1, min(tiers.rows.count, 8)), id: \.self) { i in
-                let v = ListColours.srgb(tiers.colour(i))
-                Rectangle().fill(Color(red: v.x, green: v.y, blue: v.z))
+        let n = max(1, min(tiers.rows.count, 8))
+        GeometryReader { g in
+            let bandH = g.size.height / CGFloat(n)
+            // (a mark six tenths of its band, its gaps a fifth of the mark: the page's chip on its band, small)
+            let side = (bandH * 0.6).rounded()
+            let gap = max(3, (side / 5).rounded())
+            let fits = max(0, Int((g.size.width - 2 * gap * 2 + gap) / (side + gap)))
+            VStack(spacing: 0) {
+                ForEach(0 ..< n, id: \.self) { i in
+                    let v = ListColours.srgb(tiers.colour(i))
+                    let items = tiers.rows.indices.contains(i) ? Array(tiers.rows[i].items.prefix(fits)) : []
+                    HStack(spacing: gap) {
+                        ForEach(items, id: \.self) { t in
+                            if let cc = tiers.cc[t], let f = Flags.square(cc.lowercased()) {
+                                f.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side)
+                                    .clipShape(RoundedRectangle(cornerRadius: side * 0.25, style: .continuous))
+                            } else {
+                                // (its first letter, as its chip on the page is its words: a bare cream square read as empty)
+                                Text(String(t.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                                    .font(.system(size: side * 0.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                                    .frame(width: side, height: side)
+                                    .background(Palette.cream, in: RoundedRectangle(cornerRadius: side * 0.25, style: .continuous))
+                            }
+                        }
+                    }
+                    .padding(.horizontal, gap * 2)
+                    .frame(width: g.size.width, height: bandH, alignment: .leading)
+                    .background(Color(red: v.x, green: v.y, blue: v.z))
+                }
             }
         }
         .accessibilityHidden(true)
