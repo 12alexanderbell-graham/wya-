@@ -422,17 +422,24 @@ struct ListsWater: View {
         // the cross meanwhile, and closes it. The wheel rolls out of the row first and comes back once the field has
         // drawn back, so the two never overlap (as the map's dot goes into the island)
         let fieldW = w - 44 - 8
+        // THE SQUARE GOES UP INTO THE ISLAND AND COMES BACK OUT OF IT, as the map's dot does (11 Dec: it rolled up out
+        // of its own row and was cut at the row's top, 11 pt under the island, so for three frames of a list opening it
+        // stood as a flat black dash in the gap, then went): black into black, then gone; a notch takes it the same way,
+        // and a phone with neither sees it leave by the screen's top
+        let L = water.layout
+        let cut = L.island != .zero ? L.island : L.notch
+        let rise = cut != .zero ? L.headY - cut.midY : L.headY + 30
         return ZStack(alignment: .leading) {
             ZStack {
                 if !shut && !wheelAway {
                     ListsWheel(s: s)
-                        .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
+                        .transition(.offset(y: -rise))
                 }
             }
             .frame(width: w, height: 44)
-            // cut only at the row's top edge, where it rolls out: held, the wheel's kinds ride its rim below the row and
-            // its kind's name stands under it (3 Dec: a clip to the row cut the rim's shapes in half and hid the name)
-            .mask(alignment: .top) { Rectangle().frame(width: w, height: 400) }
+            // cut only at the screen's top: held, the wheel's kinds ride its rim below the row and its kind's name
+            // stands under it (3 Dec: a clip to the row cut the rim's shapes in half and hid the name)
+            .mask(alignment: .top) { Rectangle().frame(width: w, height: 400 + L.headY).offset(y: -L.headY) }
             HStack(spacing: 0) {
                 // ONE CIRCLE IN THE LEFT CORNER for search and for back (a list open: its way back where search was, in the
                 // same glass, 19 Nov)
@@ -1341,8 +1348,8 @@ struct ListsWater: View {
     }
 
     @ViewBuilder private func datePills(_ p: Plan, half: CGFloat) -> some View {
-        dateBox(p.start, label: "First day", width: half) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
-        dateBox(p.end, label: "Last day", width: half) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
+        dateBox(p.start, label: "First day", lead: "From", width: half) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
+        dateBox(p.end, label: "Last day", lead: "To", width: half) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
     }
     @ViewBuilder private func calendarPills(_ p: Plan, half: CGFloat) -> some View {
         if !p.start.isEmpty, p.count > 0, let url = Self.icsFile(p) {
@@ -1654,10 +1661,20 @@ struct ListsWater: View {
     }
 
     /// a day picked on Apple's own calendar, its words the day, or the label at 50% when not set
-    private func dateBox(_ v: String, label: String, width: CGFloat? = nil, set: @escaping (String) -> Void) -> some View {
+    private func dateBox(_ v: String, label: String, lead: String? = nil, width: CGFloat? = nil, set: @escaping (String) -> Void) -> some View {
         let shown = v.isEmpty ? Date() : PlanDates.date(v) ?? Date()
-        return Text(v.isEmpty ? label : WhenWords.day(v)).font(.body)
-            .foregroundStyle(v.isEmpty ? Palette.ink.opacity(0.5) : Palette.ink)
+        // SET, EACH SAYS WHICH END IT IS (11 Dec: the empty boxes' names went as soon as a day was picked, and a
+        // one-day plan stood as the same date twice, side by side, nothing to say which was which): the word in grey
+        // before the day, as Details' When has its count in grey after its dates
+        let words: AttributedString = {
+            if v.isEmpty { var a = AttributedString(label); a.foregroundColor = Palette.ink.opacity(0.5); return a }
+            var a = AttributedString(WhenWords.day(v)); a.foregroundColor = Palette.ink
+            guard let lead else { return a }
+            var l = AttributedString(lead + "  "); l.foregroundColor = Palette.ink.opacity(0.5)
+            return l + a
+        }()
+        return Text(words).font(.body)
+            .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, width == nil ? 16 : 0).frame(width: width, height: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
