@@ -1855,6 +1855,9 @@ struct TierPage: View {
                                 return true
                             })
                             .accessibilityLabel("Bin: drop a thing here to take it out")
+                            // (in the column of the circles over it, 16 from the screen's edge where the page's words
+                            // keep 24: it stood 8 to their left, 11 Dec)
+                            .padding(.trailing, -8)
                     }
                 }
                 // EDGE TO EDGE, FULL COLOUR: each tier's whole row is its colour, from one side of the screen to the
