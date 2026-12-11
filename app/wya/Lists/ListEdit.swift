@@ -12,6 +12,8 @@ struct ListAddRow: View {
     @State private var text = ""
     /// it has the keys (a KeptField: Return adds and they stay)
     @State private var typing = false
+    /// counted up when a place tapped under it went in: the field empties (Design/KeptField)
+    @State private var clears = 0
 
     struct Found: Hashable {
         let name: String; let cc: String; let line: String; var ref: String? = nil
@@ -40,7 +42,7 @@ struct ListAddRow: View {
                 .onTapGesture { typing = true }
                 .accessibilityHidden(true)
                 // (Return adds and the keys stay for the next: Design/KeptField)
-                KeptField(text: $text, typing: $typing, prompt: "Add", onReturn: submit)
+                KeptField(text: $text, typing: $typing, prompt: "Add", clears: clears, onReturn: submit)
                     .keysLiftField("listadd", typing: typing)
                     // (what it finds comes under it: the page lifts again so they stand over the keys)
                     .onChange(of: text) { if typing { NotificationCenter.default.post(name: KeysLift.again, object: nil) } }
@@ -50,7 +52,7 @@ struct ListAddRow: View {
                 ListFoundRow(f: f)
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
-                .onTapGesture { add(f) }
+                .onTapGesture { add(f); if text.isEmpty { clears += 1 } }
                 .accessibilityAddTraits(.isButton)
                 // (gone at once when one is picked, the page then moving on its own: they faded where they stood and
                 // Add went down through their words, even at 0.08 s, 11 Dec)
@@ -202,15 +204,17 @@ struct ListAddRow: View {
         put(ListItem(n: f.name, cc: f.cc))
     }
 
-    private func submit() {
+    /// Return: true when what was typed went in (the field then empties)
+    private func submit() -> Bool {
         let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { typing = false; return }  // (Done on nothing typed: the keys go)
+        guard !t.isEmpty else { typing = false; return false }  // (Done on nothing typed: the keys go)
         // the place of exactly that name when there is one, else the words as they are
-        if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return }
+        if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return text.isEmpty }
         // (the wishlist holds places only: words that are no country stay typed)
-        if wish { if let f = found.first { add(f) } else { Feel.refuse() }; return }
+        if wish { if let f = found.first { add(f) } else { Feel.refuse() }; return text.isEmpty }
         Feel.tap()
         put(t.lowercased().hasPrefix("http") ? ListItem.thing(t, link: t) : ListItem.thing(t))
+        return true
     }
 
     private func put(_ item: ListItem) {

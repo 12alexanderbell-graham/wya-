@@ -1174,11 +1174,11 @@ struct ListsWater: View {
                             .padding(.horizontal, 16).frame(height: 44)
                             .glassEffect(Glass.see, in: .capsule)
                     }
-                    .dropDestination(for: String.self) { ids, _ in
+                    .onDrop(of: [.plainText], delegate: MoveDrop { ids in
                         guard editable, let id = ids.first, id != t.id else { return false }
                         moveThing(id, to: t.id)
                         return true
-                    }
+                    })
                     // (no hold menu: holding lifts the row to move it; taking out is the swipe, with Undo)
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Take out") { if editable { removeThing(t.id) } }
@@ -1783,6 +1783,8 @@ struct TierPage: View {
 
     /// its Add has the keys; the page's scroll, to bring it up over them
     @State private var addTyping = false
+    /// counted up when a place tapped under Add went in: Add empties (Design/KeptField)
+    @State private var addClears = 0
     @State private var pos = ScrollPosition(edge: .top)
     var body: some View {
         ScrollView {
@@ -1814,12 +1816,15 @@ struct TierPage: View {
                             .frame(width: 44, height: 44)
                             .background { Circle().fill(overBin ? Palette.red : .clear) }
                             .animation(Motion.quick, value: overBin)
-                            .dropDestination(for: String.self) { names, _ in
+                            // (its whole circle takes the drop: only the icon's strokes did, and a thing let go on the
+                            // bin fell through to the page and stayed, 11 Dec)
+                            .contentShape(Circle())
+                            .onDrop(of: [.plainText], delegate: MoveDrop(targeted: { on in if on != overBin { overBin = on; if on { Feel.tick() } } }) { names in
                                 guard let n = names.first else { return false }
                                 Feel.lift()
                                 withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } }
                                 return true
-                            } isTargeted: { on in if on != overBin { overBin = on; if on { Feel.tick() } } }
+                            })
                             .accessibilityLabel("Bin: drop a thing here to take it out")
                     }
                 }
@@ -1850,19 +1855,21 @@ struct TierPage: View {
                                 .accessibilityHint("Its name and colour")
                             // (a full tier wraps to more lines, every place in it seen: one line scrolled sideways cut
                             // its second place in half at the screen's edge, 25 Nov)
-                            FlowLayout(spacing: 6) { ForEach(r.items, id: \.self) { chip($0) } }
-                                .padding(.horizontal, 6).padding(.vertical, r.items.isEmpty ? 0 : 8)
+                            WrapRows(items: r.items, width: w - labelW - 12, measure: chipWidth) { chip($0) }
+                                // (4 over and under: a tier holding one row is as tall as an empty one, its places centred on
+                                // its letter; at 8 the band grew as its first place landed and the place sat under the letter)
+                                .padding(.horizontal, 6).padding(.vertical, r.items.isEmpty ? 0 : 4)
                                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                         }
                         .padding(.horizontal, m)
                         .background(tierOpen == i ? (tierLive?.color ?? Self.colour(t.colour(i))) : Self.colour(t.colour(i)))
                         .padding(.horizontal, -m)
-                        .dropDestination(for: String.self) { names, _ in
+                        .onDrop(of: [.plainText], delegate: MoveDrop { names in
                             guard let n = names.first else { return false }
                             Feel.tap()
                             withAnimation(Motion.quick) { change { _ = $0.move(n, to: .row(i)) } }
                             return true
-                        }
+                        })
                         // A TIER'S OWN STRIP OPENS AS A DRAWER under its band (26 Nov: nothing fades): it slides down out
                         // from under the band, cut at the band's foot (only top and bottom, so the bands still reach the
                         // screen's sides), and back up under it
@@ -1903,26 +1910,25 @@ struct TierPage: View {
                 // (none: no room kept for them, 2 Dec: an empty 68 pt band stood between "Add a tier" and Add; a thing
                 // dragged off its tier can be let go anywhere on the page off the tiers, the whole page takes it)
                 // (a thing added comes in once the page has moved up for its row: at once it faded in under Add, 11 Dec)
-                FlowRow(items: t.pool) {
-                    chip($0).transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)), removal: .opacity))
-                }
+                WrapRows(items: t.pool, width: w, measure: chipWidth) { chip($0) }
                     .frame(minHeight: t.pool.isEmpty ? 0 : 52, alignment: .topLeading)
                     .padding(.top, t.pool.isEmpty ? 0 : 16)
                     .contentShape(Rectangle())
-                    .dropDestination(for: String.self) { names, _ in
+                    .onDrop(of: [.plainText], delegate: MoveDrop { names in
                         guard let n = names.first else { return false }
                         withAnimation(Motion.quick) { change { _ = $0.move(n, to: .pool) } }
                         return true
-                    }
+                    })
                 // (Return adds and the keys stay for the next one, as a list's Add: they went down after each, and given
                 // back at once they dipped and came back on every add, 11 Dec; Design/KeptField. Place names as typed:
                 // Maroubra went in as "Marubra")
-                KeptField(text: $adding, typing: $addTyping, prompt: "Add") {
+                KeptField(text: $adding, typing: $addTyping, prompt: "Add", clears: addClears) {
                     let n = adding.trimmingCharacters(in: .whitespaces)
-                    guard !n.isEmpty else { return }
+                    guard !n.isEmpty else { return false }
                     // the place of exactly that name when there is one (its flag comes with it), else the words
                     let f = tierFound.first { $0.name.caseInsensitiveCompare(n) == .orderedSame }
                     tierAdd(f?.name ?? n, cc: f?.cc)
+                    return true
                 }
                     .keysLiftField("tieradd", typing: addTyping)
                     // (what it finds comes under it: the page lifts again so they stand over the keys)
@@ -1940,7 +1946,7 @@ struct TierPage: View {
                 ForEach(tierFound, id: \.self) { f in
                     ListFoundRow(f: f)
                         .contentShape(Rectangle())
-                        .onTapGesture { tierAdd(f.name, cc: f.cc) }
+                        .onTapGesture { tierAdd(f.name, cc: f.cc); addClears += 1 }
                         .accessibilityAddTraits(.isButton)
                         .transition(.identity)
                 }
@@ -1950,11 +1956,11 @@ struct TierPage: View {
         }
         // (let go off the tiers, anywhere on the page: back with the things not ranked; the page itself takes it, so it
         // never has to be taller than what is on it)
-        .dropDestination(for: String.self) { names, _ in
+        .onDrop(of: [.plainText], delegate: MoveDrop { names in
             guard let n = names.first else { return false }
             withAnimation(Motion.quick) { change { _ = $0.move(n, to: .pool) } }
             return true
-        }
+        })
         .scrollPosition($pos)
         // (typing in Add, the page grows upward: a new row of things moves what is above it up and Add stays over the
         // keys; it went down behind them for a moment and came back, 11 Dec)
@@ -1975,8 +1981,8 @@ struct TierPage: View {
             .map { ($0 as NSString).size(withAttributes: [.font: f]).width }.max() ?? 0
         return min(112, max(52, (widest + 12).rounded(.up)))
     }
-    /// its ranked things that are countries, with their tier's colour: a thing's own country where it has one, else a
-    /// country of exactly its name
+    /// its ranked things that are countries, with their tier's colour: a country of exactly its name (11 Dec: a town's
+    /// own country counted too, and a tier list of Sydney's beaches put all Australia on the map in its D tier's red)
     private func mapPlaces() -> [Int: SIMD4<Float>] {
         guard let w = AIContext.map?.world else { return [:] }
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
@@ -1985,7 +1991,7 @@ struct TierPage: View {
             let v = ListColours.srgb(t.colour(i))
             let c = SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), 1)
             for n in r.items {
-                let cc = t.cc[n]?.lowercased() ?? CountryEntity.all.first { fold($0.name) == fold(n) }?.id.lowercased()
+                let cc = CountryEntity.all.first { fold($0.name) == fold(n) }?.id.lowercased()
                 if let cc, let pi = w.placeIndex[cc], out[pi] == nil { out[pi] = c }
             }
         }
@@ -2057,6 +2063,12 @@ struct TierPage: View {
         }
     }
 
+    /// a chip's width as chip() draws it: its words at the subheadline size, its flag, its padding
+    private func chipWidth(_ n: String) -> CGFloat {
+        let tw = (n as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .subheadline)]).width
+        return ceil(tw) + 20 + (t.cc[n].flatMap { Flags.square($0.lowercased()) } != nil ? 26 : 0)
+    }
+
     private func chip(_ n: String) -> some View {
         HStack(spacing: 6) {
             // (a place keeps its flag in the tier list)
@@ -2079,12 +2091,39 @@ struct TierPage: View {
     }
 }
 
-/// things laid out in rows that wrap, left to right
-struct FlowRow<Content: View>: View {
+/// THINGS IN ROWS THAT WRAP, EACH KNOWING ITS ROW (11 Dec: a thing taken out of the middle slid every one after it
+/// diagonally from row to row, their words passing over each other): one that keeps its row slides along it; one that
+/// changes row goes from where it was and fades in where it goes, once the others have moved
+struct WrapRows<Content: View>: View {
     let items: [String]
-    let content: (String) -> Content
+    let width: CGFloat
+    var spacing: CGFloat = 6
+    let measure: (String) -> CGFloat
+    @ViewBuilder let content: (String) -> Content
+    private var rows: [[String]] {
+        var out: [[String]] = [], row: [String] = [], x: CGFloat = 0
+        for n in items {
+            let s = measure(n)
+            // (2 pt to spare: a word measured a hair short never runs past the edge)
+            if !row.isEmpty, x + s + 2 > width { out.append(row); row = []; x = 0 }
+            row.append(n); x += s + spacing
+        }
+        if !row.isEmpty { out.append(row) }
+        return out
+    }
     var body: some View {
-        FlowLayout(spacing: 6) { ForEach(items, id: \.self) { content($0) } }
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, names in
+                HStack(spacing: spacing) {
+                    ForEach(names, id: \.self) { n in
+                        content(n).transition(.asymmetric(
+                            insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
+                            // (gone at once: fading, the one sliding in along the row passed over its words)
+                            removal: .identity))
+                    }
+                }
+            }
+        }
     }
 }
 

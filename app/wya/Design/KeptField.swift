@@ -9,8 +9,11 @@ struct KeptField: UIViewRepresentable {
     /// it has the keys (set by the field as it takes and loses them; set to give or take them)
     @Binding var typing: Bool
     let prompt: String
+    /// counted up by the page when what was typed has gone in by a tap (a place under it): the field empties
+    var clears = 0
     var autocorrect = false
-    let onReturn: () -> Void
+    /// Return on words: true when they went in, and the field empties itself at once
+    let onReturn: () -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -33,21 +36,31 @@ struct KeptField: UIViewRepresentable {
     }
 
     func updateUIView(_ f: UITextField, context: Context) {
-        context.coordinator.parent = self
-        if f.text != text { f.text = text }
+        let c = context.coordinator
+        c.parent = self
+        // WHAT IS TYPED STAYS WHILE IT HAS THE KEYS (typed fast, the page could hand the field a word it had a moment
+        // before, and that stale word went in as a thing): the page empties it by counting `clears`; the
+        // page's text leads only when the field is not being typed in
+        if clears != c.clears { c.clears = clears; if f.text != "" { f.text = "" } }
+        else if !f.isFirstResponder, f.text != text { f.text = text }
         if typing, !f.isFirstResponder { DispatchQueue.main.async { if self.typing { f.becomeFirstResponder() } } }
         if !typing, f.isFirstResponder { DispatchQueue.main.async { if !self.typing { f.resignFirstResponder() } } }
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: KeptField
-        init(_ p: KeptField) { parent = p }
+        var clears: Int
+        init(_ p: KeptField) { parent = p; clears = p.clears }
         @objc func changed(_ f: UITextField) { parent.text = f.text ?? "" }
         func textFieldDidBeginEditing(_ f: UITextField) { if !parent.typing { parent.typing = true } }
         func textFieldDidEndEditing(_ f: UITextField) { if parent.typing { parent.typing = false } }
         func textFieldShouldReturn(_ f: UITextField) -> Bool {
             if (f.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty { parent.typing = false; f.resignFirstResponder() }
-            else { parent.onReturn() }
+            else {
+                // (what was added leaves the field at once: cleared only by the page's next drawing, a word typed
+                // straight after Return was joined onto the last one)
+                if parent.onReturn() { f.text = "" }
+            }
             return false
         }
     }
