@@ -110,6 +110,8 @@ struct ListsThing: Identifiable {
 }
 
 struct ListsWater: View {
+    /// the text size the page is drawn at (the plan's From and To choose one line or two by it)
+    @Environment(\.dynamicTypeSize) private var typeSize
     let water: Water
     let map: MapController
     @Environment(\.displayScale) private var scale
@@ -1352,8 +1354,16 @@ struct ListsWater: View {
     }
 
     @ViewBuilder private func datePills(_ p: Plan, half: CGFloat) -> some View {
-        dateBox(p.start, label: "First day", lead: "From", width: half) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
-        dateBox(p.end, label: "Last day", lead: "To", width: half) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
+        // (one way for the pair: where From and its day are too wide for the half, at the larger text sizes, both put the
+        // word over the day, so the two capsules stay one height; From broke alone and stood taller than To, 12 Dec)
+        let split = [("From", p.start), ("To", p.end)].contains { !$0.1.isEmpty && !Self.oneLine($0.0 + "  " + WhenWords.day($0.1), half - 24, typeSize) }
+        dateBox(p.start, label: "First day", lead: "From", width: half, split: split) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
+        dateBox(p.end, label: "Last day", lead: "To", width: half, split: split) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
+    }
+    /// the words fit on one line in `width` at the body size of the text size the page is drawn at
+    private static func oneLine(_ words: String, _ width: CGFloat, _ size: DynamicTypeSize) -> Bool {
+        let tc = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        return (words as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc)]).width <= width
     }
     @ViewBuilder private func calendarPills(_ p: Plan, half: CGFloat) -> some View {
         if !p.start.isEmpty, p.count > 0, let url = Self.icsFile(p) {
@@ -1429,11 +1439,11 @@ struct ListsWater: View {
                 let half = (w - 12) / 2, third = (w - 24) / 3
                 if !p.start.isEmpty, p.count > 0 {
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 12) { datePills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
+                        HStack(spacing: 12) { datePills(p, half: half); Spacer(minLength: 0) }.padding(.vertical, 6).frame(minHeight: 56)
                         HStack(spacing: 12) { calendarPills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
                     }
                 } else {
-                    HStack(spacing: 12) { datePills(p, half: third); calendarPills(p, half: third) }.frame(minHeight: 56)
+                    HStack(spacing: 12) { datePills(p, half: third); calendarPills(p, half: third) }.padding(.vertical, 6).frame(minHeight: 56)
                 }
                 // A DATED PLAN AS ITS CALENDAR: a plan day tapped opens it hour by hour (and the page goes to it); a day
                 // just outside makes the plan reach to it
@@ -1665,21 +1675,27 @@ struct ListsWater: View {
     }
 
     /// a day picked on Apple's own calendar, its words the day, or the label at 50% when not set
-    private func dateBox(_ v: String, label: String, lead: String? = nil, width: CGFloat? = nil, set: @escaping (String) -> Void) -> some View {
+    private func dateBox(_ v: String, label: String, lead: String? = nil, width: CGFloat? = nil, split: Bool = false,
+                         set: @escaping (String) -> Void) -> some View {
         let shown = v.isEmpty ? Date() : PlanDates.date(v) ?? Date()
         // SET, EACH SAYS WHICH END IT IS (11 Dec: the empty boxes' names went as soon as a day was picked, and a
         // one-day plan stood as the same date twice, side by side, nothing to say which was which): the word in grey
         // before the day, as Details' When has its count in grey after its dates
         let words: AttributedString = {
-            if v.isEmpty { var a = AttributedString(label); a.foregroundColor = Palette.ink.opacity(0.5); return a }
-            var a = AttributedString(WhenWords.day(v)); a.foregroundColor = Palette.ink
+            // (the day and the label never broken inside: a second line breaks after the word, over the day)
+            let nb = { (t: String) in t.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            if v.isEmpty { var a = AttributedString(nb(label)); a.foregroundColor = Palette.ink.opacity(0.5); return a }
+            var a = AttributedString(nb(WhenWords.day(v))); a.foregroundColor = Palette.ink
             guard let lead else { return a }
-            var l = AttributedString(lead + "  "); l.foregroundColor = Palette.ink.opacity(0.5)
+            var l = AttributedString(lead + (split ? "\n" : "  ")); l.foregroundColor = Palette.ink.opacity(0.5)
             return l + a
         }()
+        // (never smaller type: where the half is too narrow for its word and day, at the larger text sizes, the day goes
+        // to a second line and the capsule grows)
         return Text(words).font(.body)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, width == nil ? 16 : 0).frame(width: width, height: 44)
+            .lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, width == nil ? 16 : 12).padding(.vertical, 6)
+            .frame(width: width).frame(minHeight: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
                 DatePicker("", selection: Binding(get: { shown }, set: { d in Feel.tap(); set(PlanDates.key(local: d)) }), displayedComponents: .date)

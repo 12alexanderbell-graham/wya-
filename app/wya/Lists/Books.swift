@@ -780,8 +780,11 @@ struct BookOpenView: View {
     // Rough, shares its row in equal halves)
     private func pill(_ t: String, _ act: @escaping () -> Void) -> some View {
         Button { Feel.tap(); act() } label: {
+            // (never smaller type: one word in a third, up to the largest standard size as the caption is, where it
+            // still fits; past it a word broke between its letters; it was set at 80%, 12 Dec)
             Text(t).font(.body).foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(1)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(maxWidth: .infinity).frame(height: 44)
                 .glassEffect(PageGlass.control.interactive(), in: .capsule)
         }
