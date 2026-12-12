@@ -1199,16 +1199,21 @@ final class MapController {
     /// PLACES BROUGHT INTO SIGHT (12 Dec): when none of them stands in the room above the 25% water, the map turns to
     /// show them all, and is free after; one already in sight, nothing moves. (Upload's found places opened from the
     /// tools: two regions of Japan waiting, the map on Europe, the sheet said 2 found with nothing to be seen)
-    func bringIntoSight(_ places: [Int]) {
+    /// With `every`, the map turns unless all of them are in sight (places just found, each to be seen darkening).
+    func bringIntoSight(_ places: [Int], every: Bool = false) {
         guard let w = world else { return }
         let boxes = places.compactMap { w.frame(of: $0) }
         guard let first = boxes.first else { return }
         let room = layout.room(sheetTop: layout.top(.quarter))
         let a = mapPoint(CGPoint(x: 0, y: room.lowerBound)), b = mapPoint(CGPoint(x: view.width, y: room.upperBound))
-        let seen = boxes.contains { f in Double(f.z) > a.x && Double(f.x) < b.x && Double(f.w) > a.y && Double(f.y) < b.y }
-        guard !seen else { return }
+        let inRoom = { (f: SIMD4<Float>) in Double(f.z) > a.x && Double(f.x) < b.x && Double(f.w) > a.y && Double(f.y) < b.y }
         let all = boxes.dropFirst().reduce(first) { u, f in SIMD4(min(u.x, f.x), min(u.y, f.y), max(u.z, f.z), max(u.w, f.w)) }
-        showFree(all)
+        // (all of them on one screen only where they fit at the least zoom: Peru and Japan together, framed by their
+        // middle, showed neither; then one in sight is enough, and with none, the first is framed)
+        let fw = max(0.02, Double(all.z - all.x)), fh = max(0.02, Double(all.w - all.y))
+        let fits = min((Double(view.width) - 128) / fw, max(80, Double(room.upperBound - room.lowerBound)) / fh) >= worldKMin
+        if every, fits { if !boxes.allSatisfy(inRoom) { showFree(all) }; return }
+        if !boxes.contains(where: inRoom) { showFree(fits ? all : first) }
     }
     /// APPLE'S TILES ASKED FOR AS THE FLIGHT LEAVES (11 Dec): a sight picked from the Landmarks list lands close up,
     /// where Apple's map takes over, but its view is only made on landing and its tiles only asked for then: Liberty

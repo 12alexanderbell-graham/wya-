@@ -631,6 +631,9 @@ struct SheetContent: View {
     private var waterFitsOpen: Bool {
         form.top <= water.layout.capsule.minY - 134 && !water.settings && !water.details
             && !(water.upload && (water.stop != .quarter || uploadRest)) && !water.regions && !water.menuLeaving && !water.pageUp
+            // (never while the upload's own caption is in: a find shown from the review at 50% sent the water down
+            // with World 9 of 263 coming in under World 4 found, the two numbers over each other for 0.4 s, 12 Dec)
+            && !(water.upload && UploadState.shared.captionIn)
     }
     /// the solar system shown or not: out, unless it was on show and the water is only sinking by itself (the upload's
     /// way down to 25%, the Map tab), when it goes down with the edge and under the screen

@@ -558,6 +558,9 @@ final class UploadState {
         if order.isEmpty, gained, !had.isEmpty { ready(me); return }
         if order.isEmpty { say(failed ?? "No places found"); return }
         let per = max(1, Int((Double(order.count) / 20).rounded(.up)))
+        // (every new find in sight as it darkens: Japan and Peru found from a history with the map on Europe darkened
+        // off the screen, 12 Dec)
+        m.bringIntoSight(order, every: true)
         func step(_ k: Int) {
             guard me == job, phase == .finding else { return }
             let upto = min(order.count, k + per)
