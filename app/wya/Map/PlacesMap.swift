@@ -680,7 +680,9 @@ extension MapController {
 /// remembered as stamped only through a town; unstamping the town takes the country back only when it was stamped
 /// through a town and no other stamped town of it holds it. THE REGION CHAIN (Part 6.7's rule, A6.12): the finest
 /// region level the country has, the region holding the town's point, stamped with every parent above it (regions
-/// already stamped left as they are). Unstamping a town leaves its regions stamped.
+/// already stamped left as they are). Unstamping a town gives back the region it stamped, and each parent held only
+/// through that region, by the unstamp rule: a region stamped by hand, or one another stamped town or child still holds,
+/// stays (a town stamped and taken back had left two regions stamped, and the stats and badges counting them)
 enum TownStamps {
     @MainActor
     static func stamp(_ key: PlaceKey, name: String, cc: String, source: MarkSource, place: Int? = nil,
@@ -697,13 +699,13 @@ enum TownStamps {
             await MarkStore.shared.stamp(country, source: source)
             remember(cc)
         }
-        if let place, let point { await stampRegions(cc: cc, place: place, at: point, source: source) }
+        if let place, let point { await stampRegions(cc: cc, place: place, at: point, source: source, town: key) }
     }
 
     /// each country's finest region level, made into a scene once (to find the region holding a point)
     @MainActor private static var finest: [String: RegionScene] = [:]
     @MainActor
-    static func stampRegions(cc: String, place: Int, at p: SIMD2<Float>, source: MarkSource) async {
+    static func stampRegions(cc: String, place: Int, at p: SIMD2<Float>, source: MarkSource, town: PlaceKey? = nil) async {
         guard let row = RegionCatalog.shared.used(cc).last?.row else { return }
         var scene = finest[cc].flatMap { $0.row == row ? $0 : nil }
         if scene == nil {
@@ -713,8 +715,20 @@ enum TownStamps {
             finest = [cc: scene].compactMapValues { $0 }
         }
         guard let scene, let u = scene.unit(at: p) else { return }
-        guard !MarkStore.shared.state(PlaceKey(.region, scene.unitIDs[u])).stamped else { return }
+        let id = scene.unitIDs[u]
+        // (each town's region noted, stamped now or before: a second town in it holds it when the first is taken back)
+        if let town { regionOf[town.id] = [id, RegionNames.english(scene.id, scene.unitNames[u]), scene.unitParents[u] ?? "", String(scene.row)] }
+        guard !MarkStore.shared.state(PlaceKey(.region, id)).stamped else { return }
         await RegionStamps.stamp(u, in: scene, source: source)
+        // (stamped through the town: held only through it, as a parent through its child)
+        if town != nil { RegionStamps.heldThrough(id) }
+    }
+
+    /// the region each town stamped through itself (its id, name, parent and level), given back with the town
+    private static let regionsKey = "wya.towns.regions"
+    @MainActor private static var regionOf: [String: [String]] {
+        get { (UserDefaults.standard.dictionary(forKey: regionsKey) as? [String: [String]]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: regionsKey) }
     }
 
     @MainActor
@@ -724,6 +738,11 @@ enum TownStamps {
     @MainActor
     private static func unstampChain(_ key: PlaceKey, name: String, cc: String) async {
         await MarkStore.shared.unstamp(key, name: name)
+        // the region this town stamped, unless another stamped town of it holds it too
+        if let r = regionOf.removeValue(forKey: key.id), r.count == 4, let row = Int(r[3]) {
+            let held = regionOf.contains { t, o in o.first == r[0] && MarkStore.shared.state(PlaceKey(.town, t)).stamped }
+            if !held { await RegionStamps.release(id: r[0], name: r[1], parent: r[2].isEmpty ? nil : r[2], cc: cc, row: row) }
+        }
         await release(cc)
     }
 
