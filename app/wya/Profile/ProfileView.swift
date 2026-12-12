@@ -483,6 +483,9 @@ struct ProfileWater: View {
     /// sheet's colours came in on the numbers' line while the numbers still rolled out there, faint figures beside
     /// them for three frames, 11 Dec)
     @State private var numbersGone = true
+    /// the sheet in the numbers' place showing: it comes in as the water nears 50% (it was put in whole on one frame
+    /// 24 pt short of the stop, after the water had risen empty for a third of a second, 12 Dec)
+    @State private var sheetIn = false
     /// how far the count up has come, 0...1 (1 once it has run)
     @State private var run: Double = ProfileWater.counted ? 1 : 0
     /// the count up has run since the app started
@@ -582,7 +585,7 @@ struct ProfileWater: View {
         // THE PICTURE'S AND THE NATIONALITIES' SHEETS, in the numbers' place once the water is at 50%
         .overlay(alignment: .topLeading) {
             let w = L.W - 2 * L.sheetInset - 32
-            if let s = edit.sheet, numbersGone || s.page, water.stop == .half || water.stop == .full, form.top <= L.top(.half) + 24 {
+            if let s = edit.sheet, numbersGone || s.page, water.stop == .half || water.stop == .full {
                 Group {
                     switch s {
                     case .picture: ProfilePictureSheet(water: water, width: w, room: sheetRoom(L))
@@ -600,7 +603,15 @@ struct ProfileWater: View {
                 }
                 .offset(x: L.sheetInset + 16, y: s.page ? max(form.top + 16, L.safeTop)
                         : max(form.top + (s == .nationalities || s == .home ? 16 : 24), L.safeTop + 8))
+                // (riding the water's last 60 pt in, as Upload's rows do: the fade is done as the water lands; lower, the
+                // sheet would stand over the tab buttons, so it is not seen there)
+                .opacity(sheetIn ? 1 : 0)
+                .allowsHitTesting(sheetIn)
             }
+        }
+        .onChange(of: edit.sheet != nil && form.top <= L.top(.half) + 60, initial: true) { _, v in
+            if v { withAnimation(Motion.quick) { sheetIn = true } }
+            else { withTransaction(Transaction(animation: nil)) { sheetIn = false } }
         }
         // (the water pulled down from 50%: the sheet is put away with it)
         .onChange(of: water.stop) { _, st in
