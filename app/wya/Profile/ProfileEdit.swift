@@ -763,7 +763,7 @@ struct NationalitiesSheet: View {
         // flags, never circles; the list scrolls freely; typing keeps the water at 50%)
         ScrollView {
             // (made as they scroll in: every country's row and flag was made on the first open, the water and the numbers
-            // standing still for 0.6 s, 12 Dec)
+            // standing still for 0.6 s)
             LazyVStack(spacing: 0) {
                 TextField("", text: Binding(get: { edit.query }, set: { edit.query = $0 }),
                           prompt: Text("Add a passport").foregroundStyle(Palette.ink.opacity(0.5)))

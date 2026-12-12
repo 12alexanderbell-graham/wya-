@@ -484,7 +484,7 @@ struct ProfileWater: View {
     /// them for three frames, 11 Dec)
     @State private var numbersGone = true
     /// the sheet in the numbers' place showing: it comes in as the water nears 50% (it was put in whole on one frame
-    /// 24 pt short of the stop, after the water had risen empty for a third of a second, 12 Dec)
+    /// 24 pt short of the stop, after the water had risen empty for a third of a second)
     @State private var sheetIn = false
     /// how far the count up has come, 0...1 (1 once it has run)
     @State private var run: Double = ProfileWater.counted ? 1 : 0
