@@ -185,6 +185,8 @@ final class TestDriver {
                     NSLog("wya where: mode %d search %d card %@ placeOpen %@ stop %@ page %d continent %@", head?.mode.rawValue ?? -1, head?.searching == true ? 1 : 0,
                           CardState.shared.isOpen ? "up" : "none", map?.placeOpen.map { "\($0)" } ?? "nil", water.map { "\($0.stop)" } ?? "?",
                           PlacePageState.shared.isOpen ? 1 : 0, map?.continent ?? "nil")
+                    NSLog("wya where water: menuShown %d placesPicked %d fitHalf %@ fullAllowed %d", water?.menuShown == true ? 1 : 0,
+                          map?.placesPicked == true ? 1 : 0, water?.fitHalf.map { "\($0)" } ?? "nil", water?.fullAllowed == true ? 1 : 0)
                     // (and the passport: rebuild page 1)
                     let pp = Passport.shared
                     NSLog("wya passport: place %@ id %@ shown %d closing %d browsing %d out %.2f cover %.0f details %d verify %d", pp.place.map { "\($0)" } ?? "nil", pp.id,
@@ -963,7 +965,7 @@ final class TestDriver {
                 // close: Details first, then the card (as taps off do)
                 case "card":
                     // card <id>: as a search pick opens it (the camera on the place, then the card); card off: closed
-                    if a == "off", let m = map { CardState.shared.close(map: m); break }
+                    if a == "off", let m = map { CardState.shared.close(map: m); Passport.shared.close(); break }
                     if let m = map, let w = m.world, let i = w.places.firstIndex(where: { $0.id == a }) {
                         // (the water to 25% as the flight sets off, as the search pick does: left at 50% it stood
                         // through the flight with its solar system, a state no person reaches, critic 9 Dec)

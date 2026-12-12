@@ -556,7 +556,8 @@ final class UploadState {
         NSLog("wya upload found %d places (%d new) from %d rows", all.count, order.count, rows.count)
         // nothing new to darken but new trips joined to kept places: straight back to the review
         if order.isEmpty, gained, !had.isEmpty { ready(me); return }
-        if order.isEmpty { say(failed ?? "No places found"); return }
+        // (what was read says why nothing came: "No places found" alone gave no reason)
+        if order.isEmpty { say(failed ?? (readSource == .photos ? "No locations in these photos" : "No places in this history")); return }
         let per = max(1, Int((Double(order.count) / 20).rounded(.up)))
         // (every new find in sight as it darkens: Japan and Peru found from a history with the map on Europe darkened
         // off the screen, 12 Dec)
@@ -611,7 +612,9 @@ final class UploadState {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { [self] in
             guard me == job else { return }
             phase = .review
-            calendarChanged()
+            // (kept on disk from the first moment, as a drop or a keep already is: the put-away save comes only once
+            // the app is in the background, about 10 s after leaving, and an app ended before then lost the finds)
+            save()
             // the regions inside every found country, worked out now, off the main thread, for the go's second round
             // (joined to the regions of the reads before this one: Add more, or a review kept over a relaunch)
             if let m = map, let w = m.world {
@@ -854,6 +857,7 @@ final class UploadState {
     }
     /// the app put away with a review or a round up: kept as if left (the finds or regions wait), the sheet as it is
     func backgrounded() {
+        NSLog("wya upload put away: phase %@, %d finds, round %d", "\(phase)", order.count, round?.count ?? -1)
         if round != nil { saveRound(); return }
         if phase == .review, !order.isEmpty { save() }
     }
@@ -1498,7 +1502,9 @@ struct UploadSheet: View {
     @ViewBuilder
     private func finding(_ L: Layout) -> some View {
         let y = max(L.headBottom + 12 + 52, form.top + 72)
-        let name = u.round != nil ? "Regions" : u.map?.continent ?? "World"
+        // (what was found, as every caption names what it counts: "World 4 found" said where the map was, not what
+        // came out of the photos)
+        let name = u.round != nil ? "Regions" : "Places"
         if let words = u.message {
             Text(u.captionIn ? words : Caption.blank(words, "\u{2002}"))
                 .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
@@ -1646,11 +1652,7 @@ struct UploadSheet: View {
     /// one find: its flag, its name, its dates
     private func findRow(_ r: UploadState.Row, shown: Bool) -> some View {
         HStack(spacing: 12) {
-            Group {
-                if let f = Flags.row(r.flag.isEmpty ? r.id : r.flag) { f.resizable().interpolation(.high) } else { Color.clear }
-            }
-            .frame(width: 28, height: 21)
-            .frame(width: 28, height: 28)
+            FlagSquare(id: r.flag.isEmpty ? r.id : r.flag, side: 28)
             // a dropped find reads dropped whole, flag with its words (as a dropped trip's ×)
             .opacity(r.dropped ? 0.5 : 1)
             .opacity(shown ? 1 : 0).transaction { $0.disablesAnimations = true; $0.animation = nil }

@@ -391,14 +391,9 @@ struct StampedList: View {
 
     private func row(_ r: Row) -> some View {
         HStack(spacing: 12) {
-            Group {
-                if let f = Flags.square(r.kind == .country ? r.placeID.lowercased() : r.flag.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
-            }
-            // (10 Dec: the app's one row picture, a 44 pt rounded square as Lists' rows, ListsView.rowPicture; the 4:3
-            // flags at 28 pt were the look turned away on 26 Nov)
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .opacity(flagOut.contains(r.id) ? 1 : 0).transaction { $0.disablesAnimations = true; $0.animation = nil }
+            FlagSquare(id: r.kind == .country ? r.placeID : r.flag, side: 44)
+            // (10 Dec: the app's one row picture, a 44 pt rounded square as Lists' rows, ListsView.rowPicture)
+            .opacity(flagOut.contains(r.id) ? 1 : 0).transaction { $0.disablesAnimations = true; $0.animation = nil }  // (just there, never grown from a point, 8 Nov)
             // the words by the text roll (never scaled, never faded): a blank of the same length until they come
             let w = wordsOut.contains(r.id)
             VStack(alignment: .leading, spacing: 1) {

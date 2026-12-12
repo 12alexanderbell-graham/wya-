@@ -55,6 +55,9 @@ struct wyaApp: App {
                 .tint(Palette.ink)
                 // the app put away: a review or round up is kept on disk (iOS may end the app before it is back)
                 .onChange(of: phase) { _, p in
+                    // (kept already as the app stops being active: the background came about 10 s after leaving, and an
+                    // app swiped away from the switcher before it lost the review's finds, 12 Dec)
+                    if p == .inactive { UploadState.shared.backgrounded() }
                     if p == .background { UploadState.shared.backgrounded(); Task { await MarkStore.shared.tryAgain() } }
                     // (the app up: the plan near now on the lock screen, its days counted again)
                     if p == .active { Task { await PlanLive.refresh() } }

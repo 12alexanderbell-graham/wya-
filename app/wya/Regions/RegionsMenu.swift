@@ -141,11 +141,7 @@ struct RegionsMenu: View {
         let place = map.world?.placeIndex[h.place]
         let country = place.flatMap { map.world?.places[$0].n } ?? ""
         return HStack(spacing: 12) {
-            Group {
-                if let f = Flags.row(h.place.lowercased()) { f.resizable().interpolation(.high) } else { Color.clear }
-            }
-            .frame(width: 28, height: 21)
-            .frame(width: 28, height: 28)
+            FlagSquare(id: h.place, side: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(PlacePageState.curled(h.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 Text(PlacePageState.curled(country)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
@@ -176,11 +172,7 @@ struct RegionsMenu: View {
     /// `note` in place of the row's count line (, as search's own rows say it)
     private func row(_ r: RegionsMenuModel.Row, note: String? = nil) -> some View {
         HStack(spacing: 12) {
-            Group {
-                if let f = Flags.row(r.flag) { f.resizable().interpolation(.high) } else { Color.clear }
-            }
-            .frame(width: 28, height: 21)
-            .frame(width: 28, height: 28)
+            FlagSquare(id: r.flag, side: 28)
             // the picked row's flag lifts 4 pt and grows to 1.1 about its centre (A6.7's first frame)
             .scaleEffect(lifted == r.id ? 1.1 : 1)
             .offset(y: lifted == r.id ? -4 : 0)

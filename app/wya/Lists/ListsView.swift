@@ -976,9 +976,8 @@ struct ListsWater: View {
                 Group {
                     if let mark { mark }
                     // (the rounded square the lists' own rows have, never a 4:3 beside them: 26 Nov, two shapes on one page)
-                    else if let cc, let f = Flags.square(cc.lowercased()) {
-                        f.resizable().interpolation(.high).scaledToFill().frame(width: 28, height: 28)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    else if let cc, Flags.square(cc.lowercased()) != nil {
+                        FlagSquare(id: cc, side: 28)
                     } else { Color.clear }
                 }
                 .frame(width: mark == nil ? 28 : 46, height: 28)
@@ -2156,9 +2155,8 @@ struct TierPage: View {
     private func chip(_ n: String) -> some View {
         HStack(spacing: 6) {
             // (a place keeps its flag in the tier list)
-            if let cc = t.cc[n], let f = Flags.square(cc.lowercased()) {
-                f.resizable().interpolation(.high).scaledToFill().frame(width: 20, height: 20)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            if let cc = t.cc[n], Flags.square(cc.lowercased()) != nil {
+                FlagSquare(id: cc, side: 20)
             }
             Text(n).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
         }
@@ -2259,9 +2257,8 @@ struct TierBandsCover: View {
                     let items = tiers.rows.indices.contains(i) ? Array(tiers.rows[i].items.prefix(fits)) : []
                     HStack(spacing: gap) {
                         ForEach(items, id: \.self) { t in
-                            if let cc = tiers.cc[t], let f = Flags.square(cc.lowercased()) {
-                                f.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side)
-                                    .clipShape(RoundedRectangle(cornerRadius: side * 0.25, style: .continuous))
+                            if let cc = tiers.cc[t], Flags.square(cc.lowercased()) != nil {
+                                FlagSquare(id: cc, side: side)
                             } else {
                                 // (its first letter, as its chip on the page is its words: a bare cream square read as empty)
                                 Text(String(t.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())

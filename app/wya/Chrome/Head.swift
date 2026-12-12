@@ -1745,16 +1745,8 @@ struct SearchResults: View {
             pick(i)
         } label: {
             HStack(spacing: 12) {
-                // detailed flags, never rounded (0.8.8), at 4:3
-                Group {
-                    if let f = pl.flatMap({ Flags.row($0.id) }) { f.resizable().interpolation(.high) } else { Color.clear }
-                }
-                .frame(width: 22, height: 16.5)
-                // (a hairline at the flag's own edge, so a flag with white in it keeps its shape on the white box; it
-                // stood on the 22 pt square round the flag, a box with the flag inside it; none round Nepal's pennants)
-                .overlay { if let p = pl, Flags.edged(p.id) { Rectangle().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) } }
-                .frame(width: 22, height: 22)
-                // found by another of its names (: Mexico as United Mexican States): that name says why it is here;
+                FlagSquare(id: pl?.id, side: 22)
+                // found by another of its names (Mexico as United Mexican States): that name says why it is here;
                 // its kind when that does not fit
                 ResultWords(name: pl?.n ?? "", notes: [note ?? map.world.flatMap { Self.otherName($0, i, head.query) } ?? "",
                                                        note ?? pl.map { p in map.world?.positions?.kindName(p.id) ?? Self.kind(p.k) } ?? "",
@@ -2104,25 +2096,12 @@ struct SearchResults: View {
     /// two countries' flags in one flag's place, halved down the middle: each one's hoist half, the first's on the left,
     /// with a hairline of the row's white between (a diagonal cut read as Tanzania's own flag beside Kenya's)
     private func rowFlagPair(_ ids: [String]) -> some View {
-        let a = ids.first.flatMap { Flags.row($0) }, b = ids.count > 1 ? Flags.row(ids[1]) : nil
-        return ZStack {
-            if let a { a.resizable().interpolation(.high).mask(alignment: .leading) { Rectangle().frame(width: 11) } }
-            // (each flag's hoist half, where its emblem is: Nepal's pennant has nothing in its right half)
-            if let b { b.resizable().interpolation(.high).frame(width: 22, height: 16.5).offset(x: 11).mask(alignment: .trailing) { Rectangle().frame(width: 11) } }
-            Rectangle().fill(Palette.white).frame(width: 1)
-        }
-        .frame(width: 22, height: 16.5)
-        .clipped()
-        .overlay { if ids.prefix(2).contains(where: { Flags.edged($0) }) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
-        .frame(width: 22, height: 22)
+        FlagPair(ids: ids, side: 22).frame(width: 22, height: 22)
     }
+    /// (the app's one flag, a rounded square: Flags.FlagSquare)
     private func rowFlag(_ id: String?) -> some View {
-        Group {
-            if let f = id.flatMap({ Flags.row($0.lowercased()) }) { f.resizable().interpolation(.high) } else { Color.clear }
-        }
-        .frame(width: 22, height: 16.5)
-        .overlay { if let id, Flags.row(id.lowercased()) != nil, Flags.edged(id) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
-        .frame(width: 22, height: 22)
+        FlagSquare(id: id, side: 22).frame(width: 22, height: 22)
+        // (14 Nov: at 12% Japan's white flag on the white row read as a bare red dot: the hairline keeps its edge)
     }
     private func regionRow(_ h: RegionSearch.Hit?) -> some View {
         Button { regionAct(h) } label: {

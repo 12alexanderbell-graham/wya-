@@ -218,7 +218,7 @@ struct ContentView: View {
                         if on {
                             // over Regions' list there is no map to draw the journey on: refused, as with no stops
                             if water.regions { Feel.refuse(); head.history = false; return }
-                            if !map.historyOn() { Feel.refuse(); head.history = false; return }
+                            if !map.historyOn() { water.refuse(map.placesMode ? "No dated places yet" : "No dated stamps yet"); head.history = false; return }
                             // the water to history height from wherever it is (13.4)
                             water.historyUp = true
                             water.go(.quarter)

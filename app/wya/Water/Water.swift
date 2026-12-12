@@ -548,6 +548,23 @@ final class Water {
     /// Places with no set picked: its menu is up, which stands at 50% and has nothing for 25% (set once by the screen)
     @ObservationIgnored var placesMenuUp: () -> Bool = { false }
 
+    /// A REFUSAL SAID (12 Dec): a tap the app refuses was only the double tick, so on a phone with haptics off it read as a
+    /// dead button (History with nothing dated). Now the caption's last line rolls to why for 1.8 s and rolls back,
+    /// by the caption's own text roll (as Upload says "No places in this history"); VoiceOver reads it.
+    var refusal: String? = nil
+    @ObservationIgnored private var refusalJob = 0
+    func refuse(_ words: String) {
+        Feel.refuse()
+        UIAccessibility.post(notification: .announcement, argument: words)
+        refusalJob += 1
+        let me = refusalJob
+        refusal = words
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            guard let self, me == self.refusalJob else { return }
+            self.refusal = nil
+        }
+    }
+
     func hint() {
     }
 

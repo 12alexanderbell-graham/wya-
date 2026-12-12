@@ -89,9 +89,10 @@ struct RowWords: View {
         let shown = (inList || !rollIn) && wordsOn
         let ink = band ? Color.white : tint ?? Palette.ink
         HStack(spacing: 8) {
-            if let flag, let img = Flags.row(flag) {
-                // shown with the row's words, rolling with them as the › does
-                img.resizable().frame(width: 28, height: 21).frame(width: 28, height: 28)
+            if let flag, Flags.square(flag.lowercased()) != nil {
+                // shown with the row's words, rolling with them as the › does (21 Nov: in one frame it stood before
+                // its name could be read)
+                FlagSquare(id: flag, side: 28)
                     .blur(radius: shown ? 0 : 3)
                     .offset(y: shown ? 0 : 8)
                     .opacity(shown ? 1 : 0)

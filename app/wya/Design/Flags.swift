@@ -250,3 +250,42 @@ enum Flags {
         return img
     }
 }
+
+/// THE APP'S ONE FLAG: the square flag in a rounded square, its corner the Stamped list's (10 at 44), at every size,
+/// with a hairline at its edge so a flag with white in it keeps its shape on white glass. One shape across
+/// the app: the search, Regions, Upload, map settings and onboarding rows had 4:3 rectangles beside the lists' rounded
+/// squares (four flag looks).
+struct FlagSquare: View {
+    let id: String?
+    var side: CGFloat = 28
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 10 / 44, style: .continuous)
+        Group {
+            if let id, let f = Flags.square(id.lowercased()) { f.resizable().interpolation(.high).scaledToFill() } else { Color.clear }
+        }
+        .frame(width: side, height: side)
+        .clipShape(shape)
+        .overlay { if let id, Flags.square(id.lowercased()) != nil { shape.strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) } }
+        .accessibilityHidden(true)
+    }
+}
+
+/// two countries' flags in one flag's place (a sight on a border): each one's hoist half, the first's on the left, a
+/// hairline of white between, in the one rounded square
+struct FlagPair: View {
+    let ids: [String]
+    var side: CGFloat = 22
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 10 / 44, style: .continuous)
+        let a = ids.first.flatMap { Flags.square($0.lowercased()) }, b = ids.count > 1 ? Flags.square(ids[1].lowercased()) : nil
+        ZStack {
+            if let a { a.resizable().interpolation(.high).frame(width: side, height: side).mask(alignment: .leading) { Rectangle().frame(width: side / 2) } }
+            if let b { b.resizable().interpolation(.high).frame(width: side, height: side).offset(x: side / 2).mask(alignment: .trailing) { Rectangle().frame(width: side / 2) } }
+            Rectangle().fill(Palette.white).frame(width: 1)
+        }
+        .frame(width: side, height: side)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Palette.ink.opacity(0.12), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+    }
+}

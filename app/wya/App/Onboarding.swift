@@ -387,9 +387,7 @@ struct OnboardingView: View {
                             ForEach(Self.viewCountries(map), id: \.key) { c in
                                 let on = shown == c.key
                                 HStack(spacing: 12) {
-                                    if let f = Flags.row(BordersNames.placeId(c.key)) {
-                                        f.resizable().interpolation(.high).frame(width: 28, height: 21)
-                                    }
+                                    FlagSquare(id: BordersNames.placeId(c.key), side: 28)
                                     Text(PlacePageState.curled(c.name)).font(.body).foregroundStyle(on ? Palette.white : Palette.ink).lineLimit(1)
                                     Spacer(minLength: 0)
                                 }

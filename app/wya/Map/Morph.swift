@@ -138,6 +138,28 @@ nonisolated final class MorphIndex: @unchecked Sendable {
         return true
     }
 
+    /// the coarse lake a point lies in: the shortest of the place's rings (or the coarse world's lakes) that holds it,
+    /// when that is not the only ring that holds it (a point inside the outer ring alone is land, not a lake)
+    func lakeAround(_ p: SIMD2<Float>, place: Int) -> Int32? {
+        func holds(_ ri: Int32) -> Bool {
+            let s = ringStart[Int(ri)], n = ringCount[Int(ri)]
+            guard n >= 3 else { return false }
+            var c = false
+            var j = s + n - 1
+            for i in s ..< s + n {
+                let a = pts[i], q = pts[j]
+                if (a.y > p.y) != (q.y > p.y), p.x < (q.x - a.x) * (p.y - a.y) / (q.y - a.y) + a.x { c.toggle() }
+                j = i
+            }
+            return c
+        }
+        let own = (place >= 0 ? ringsOf[Int32(place)] ?? [] : []).filter(holds)
+        let lakes = (ringsOf[-2] ?? []).filter(holds)
+        let all = own + lakes
+        guard all.count >= 2 || !lakes.isEmpty else { return nil }
+        return all.min { ringLen[Int($0)] < ringLen[Int($1)] }
+    }
+
     /// whether the coarse level has anyone's land at a point (not in one of its lakes)
     func anyLand(_ p: SIMD2<Float>) -> Bool {
         for (k, _) in ringsOf where k >= 0 { if land(p, place: Int(k)) { return true } }
@@ -295,7 +317,12 @@ nonisolated final class MorphIndex: @unchecked Sendable {
                     // (anyone's land: where the finer level draws a border the coarser one doesn't have, the land is
                     // there in both, and the ring on the other side of the cut keeps its point there too)
                     if pin[i] || place < 0 || land(points[i], place: place) || anyLand(points[i]) { near[k] = (points[i], -1, 0, 0); continue }
-                    if let h = nearest(points[i], place: place, maxR: 3 * maxR, ring: target) { near[k] = (h.q, -1, 0, h.d) }
+                    // (in a coarse lake: that lake's shore, decided by the point alone, so the tile on the other side of
+                    // the cut lays it on the same shore; the ring's vote went to the mainland in one tile and to the lake
+                    // in the other, and the sea showed through a long wedge between the two places, by the Esla
+                    // reservoir at 6° W)
+                    let ring = lakeAround(points[i], place: place) ?? target
+                    if let h = nearest(points[i], place: place, maxR: 3 * maxR, ring: ring) { near[k] = (h.q, -1, 0, h.d) }
                     else { near[k] = (points[i], -1, 0, 0) }
                 }
                 // ALONG THE COARSE OUTLINE IN ORDER (nearest points alone folded: a fjord's far bank or a lake's far

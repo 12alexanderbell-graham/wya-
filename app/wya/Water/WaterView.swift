@@ -398,7 +398,7 @@ struct SheetContent: View {
                     let vw = map.placesMode || hc != nil ? nil : map.viewing
                     Caption(name: hc?.name ?? vw.map { "Viewing " + $0.name } ?? (map.placesMode ? (placesCaption?.name ?? "") : map.moonHeld ? CosmosView.stops[map.filter] : map.sunPicked ? "Streak" : (map.continent ?? "World")),
                             count: hc?.count ?? vw?.been ?? (map.placesMode ? (placesCaption?.count ?? map.stampedTowns(on: .everywhere)) : map.sunPicked ? map.streakWeeks : count),
-                            tail: hc.map { "\($0.count.formatted()) \($0.tail)" } ?? vw.map { "of \($0.places.count)" } ?? (map.placesMode ? (placesCaption?.tail ?? (map.stampedTowns(on: .everywhere) == 1 ? "place" : "places")) : map.sunPicked ? (map.streakWeeks == 1 ? "week" : "weeks") : "of \(total)"),
+                            tail: water.refusal ?? hc.map { "\($0.count.formatted()) \($0.tail)" } ?? vw.map { "of \($0.places.count)" } ?? (map.placesMode ? (placesCaption?.tail ?? (map.stampedTowns(on: .everywhere) == 1 ? "place" : "places")) : map.sunPicked ? (map.streakWeeks == 1 ? "week" : "weeks") : "of \(total)"),
                             night: map.chromeNight(form.page, water), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
                             // (Places with its swipe: read as the set element's value instead; a page up: not read under it)
                             spoken: !(map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil) && !PlacePageState.shared.isOpen,
@@ -425,10 +425,25 @@ struct SheetContent: View {
                 Color.clear
                     .frame(width: water.layout.W - 2 * water.layout.sheetInset, height: 110)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 20).onEnded { g in
-                        guard abs(g.translation.width) > 50, abs(g.translation.width) > abs(g.translation.height) else { return }
-                        PlacesSheet.step(g.translation.width < 0 ? 1 : -1, map: map)
-                    })
+                    // (sideways is the set; up or down is the water's, handed to it as its own drag does: the swipe
+                    // took every drag over the caption, and at 25%, where the caption is the sheet, Places could not
+                    // be pulled up again, 12 Dec)
+                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                        .onChanged { g in
+                            if captionAxis == nil {
+                                let dx = abs(g.translation.width), dy = abs(g.translation.height)
+                                guard max(dx, dy) > 8 else { return }
+                                captionAxis = dy > dx ? .vertical : .horizontal
+                                if captionAxis == .vertical { water.onTouch?(); water.begin(at: g.startLocation) }
+                            }
+                            if captionAxis == .vertical { water.move(to: g.location) }
+                        }
+                        .onEnded { g in
+                            defer { captionAxis = nil }
+                            if captionAxis == .vertical { water.end(velocity: g.velocity.height); return }
+                            guard abs(g.translation.width) > 50, abs(g.translation.width) > abs(g.translation.height) else { return }
+                            PlacesSheet.step(g.translation.width < 0 ? 1 : -1, map: map)
+                        })
                     .position(x: L.W / 2, y: captionY)
                     .accessibilityElement()
                     .accessibilityLabel("Places set")
@@ -672,6 +687,8 @@ struct SheetContent: View {
     private var uploadRest: Bool { abs(form.top - water.layout.top(.quarter)) < 8 }
     /// the solar system down under the screen (settings or Details over the water at rest at 50%), and still shown
     /// while it goes
+    /// which way a drag over Places' caption went: sideways the sets, up or down the water
+    @State private var captionAxis: Axis?
     @State private var cosmosSunk = false
     @State private var cosmosLeaving = false
     @State private var cosmosJob = 0

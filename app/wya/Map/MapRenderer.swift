@@ -11,6 +11,8 @@ import simd
 /// 6. the polar lights
 @MainActor
 final class MapRenderer: NSObject, MTKViewDelegate {
+    /// a find of Upload's on the map: its own colour at 70%, the warm grey a press uses, deeper
+    static let foundShade = SIMD4<Float>(0.70, 0.69, 0.67, 1)
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let controller: MapController
@@ -1055,8 +1057,10 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         }
         // finds (9.4): darkened as a press darkens, over their own colour (a wished one stays blue under the shade);
         // a stamped place is never a find (its row reads instead)
+        // (a find darker than a press: at 0.8 a found Portugal at night stood a shade off its unmarked neighbours and the
+        // review's four could not be told on the map)
         if !controller.found.isEmpty, !drained {
-            let shade = SIMD4<Float>(0.80, 0.79, 0.77, 1)
+            let shade = MapRenderer.foundShade
             let f = controller.found.subtracting(controller.stamped).filter { $0 != pressed }
             let blue = controller.showsWished ? f.intersection(controller.wished) : []
             group(f.subtracting(blue).sorted(), kind: 2, tint: Palette.whiteV * shade)
@@ -1393,7 +1397,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 // GREY WHILE CHOSEN, as a country's fill is (10 Dec): Liechtenstein stamped with its passport open went a dark olive, the darkened lime the
                 // countries dropped for reading as another mark (filmed 10 Dec 15:29); a find keeps its own colour darkened
                 if i == pressed { c = Palette.whiteV * SIMD4<Float>(0.80, 0.79, 0.77, 1) }
-                else if controller.found.contains(i) && !controller.stamped.contains(i) { c *= SIMD4<Float>(0.80, 0.79, 0.77, 1) }
+                else if controller.found.contains(i) && !controller.stamped.contains(i) { c *= MapRenderer.foundShade }
                 // away from the continent you're on, the diamond shrinks into its own point at its own colour (A1.15:
                 // 0.72 of its size at a quarter of the blend, gone at its end, its place drawn under it), and grows back
                 // from it coming out; never blended into the blue

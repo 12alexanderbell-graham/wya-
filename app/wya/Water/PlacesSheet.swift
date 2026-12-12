@@ -107,6 +107,9 @@ struct PlacesSheet: View {
                         }
                     }
                   }
+                  // (a pull down at the rows' top brings the water down, as every other sheet's rows do: here the rows
+                  // took it and bounced, and Places stood at 50% whatever the finger did, 12 Dec)
+                  .background(WaterHandoff())
                   .coordinateSpace(name: EdgeRows.space)
                   .onPreferenceChange(EdgeRows.self) { v in
                       cuts = Self.steadyCuts(v)
