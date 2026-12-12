@@ -188,7 +188,7 @@ struct ContentView: View {
                 }
                 if side.on { SidewaysMarks(map: map, L: water.layout) }
                 // a badge earned: its moment over everything
-                BadgeMomentView(L: water.layout)
+                BadgeMomentView(L: water.layout) { p in water.lists || water.profile ? Palette.ink : map.plainInk(at: p) }
                 #if DEBUG
                 // the colour picker's test host (Part 15; its real hosts come with Pins)
                 PickerTestHost(L: water.layout)

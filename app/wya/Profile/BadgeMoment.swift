@@ -120,6 +120,9 @@ final class BadgeMoment {
 
 struct BadgeMomentView: View {
     let L: Layout
+    /// its name's ink at a point of the screen: words straight on the map, white where it is in night (black on the
+    /// night sea barely read)
+    var nameInk: (CGPoint) -> Color = { _ in Palette.ink }
     @State private var moment = BadgeMoment.shared
     @Environment(\.dynamicTypeSize) private var type
     /// a tap sends it away into the Profile tab's triangle
@@ -181,7 +184,8 @@ struct BadgeMomentView: View {
                 } else {
                     BadgeLiveView(badge: b, size: size, intro: true, hug: true)
                 }
-                Text(PlacePageState.curled(b.name)).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text(PlacePageState.curled(b.name)).font(.title.weight(.semibold))
+                    .foregroundStyle(nameInk(CGPoint(x: mid.x, y: mid.y + size / 2 + 16 + 18)))
                     .multilineTextAlignment(.center).padding(.top, 16)
                 // (no level word under it: the badge's own look says its level, 10 Oct)
             }

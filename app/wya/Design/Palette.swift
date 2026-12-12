@@ -61,6 +61,22 @@ enum Typeface {
 /// photo of the earth (`MapController.appleDark`), where black would not read
 extension MapController {
     var wordsInk: Color { onPhoto ? Palette.white : Palette.ink }
+    /// PLAIN WORDS STRAIGHT ON OUR MAP (no glass under them) at this point of the screen: white where the map there is
+    /// in night, as on Apple's photo. The night sea is at 44% of its light: black words stood on it at about 2.6 to 1,
+    /// a region's name over the Mediterranean at 2 a.m. barely there; white reads on the night sea and land alike.
+    /// Words on the glass controls keep `wordsInk` (the glass lifts the map under them)
+    func plainInk(at s: CGPoint) -> Color { onPhoto || night(at: s) ? Palette.white : Palette.ink }
+    /// our map is in night at this point of the screen, as its shader draws it: the sun below the point's horizon past
+    /// the middle of its twilight (`sunLight`'s day, smoothstep(-0.21, 0.06, up), under a half). Apple's map at night is
+    /// taken to a mid grey on which black reads, so it is never night here
+    func night(at s: CGPoint) -> Bool {
+        guard apple == nil, UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true else { return false }
+        let g = EqualEarth.unproject(mapPoint(s))
+        let sun = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
+        let r = Double.pi / 180, lat = g.lat * r, lon = g.lon * r
+        let up = sin(lat) * sin(sun.lat) + cos(lat) * cos(sun.lat) * cos(sun.lon - lon)
+        return up < -0.075
+    }
     /// Apple's photo of the earth is under the clear glass (satellite, hybrid): the words on the glass controls over
     /// it are white too (a rule, 11 Dec: white where black would not read; black Stamp, Details
     /// and the sheet's count went under on Agra's photo). Only the words change, never the glass

@@ -115,6 +115,8 @@ struct RegionCard: View {
             let r = min(1, rise / 56)
             let nameTop = base - 2 * (44 + 12) - 8 - nameFrame.height
             let up = min(max(0, rise - 56), max(0, nameTop - L.headBottom - 12))
+            // (its words straight on the map: white where the map under them is in night)
+            let nameInk = map.plainInk(at: CGPoint(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 24 - up))
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
                     button(details.isOpen ? " " : "Details", grey: "region.details", w: half, live: s.stamped || s.wished, words: a > 0.95 && r < 0.01) {
@@ -146,13 +148,13 @@ struct RegionCard: View {
                     // takes more lines at the one size, and a name past a hundred letters its short form, its page
                     // saying it whole)
                     Text(PlacePageState.curled(card.name.count > 100 ? CollectionStore.Item.short(card.name) : card.name))
-                        .font(.title2.weight(.semibold)).foregroundStyle(map.wordsInk)
+                        .font(.title2.weight(.semibold)).foregroundStyle(nameInk)
                         .lineLimit(5)
                     if !card.parents.isEmpty {
                         // (black or white as the name is, a size smaller: a grey line stood lost on the map at night,
                         // grey on grey, 11 Dec; words are black or white)
                         Text(PlacePageState.curled(card.parents)).font(.subheadline)
-                            .foregroundStyle(map.wordsInk).lineLimit(2)
+                            .foregroundStyle(nameInk).lineLimit(2)
                     }
                 }
                 .multilineTextAlignment(.center)
