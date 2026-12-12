@@ -55,7 +55,7 @@ struct WaterView: View {
                             // (clear, 25 Nov evening: the frosted water read as a yellow-grey slab over the map)
                             // The page's own sheet takes the regular frost: its words lie over the page's words.
                             // (the Profile's own sheets stay clear glass when they land, as while they move: frost
-                            // there was taken back, 2 Dec; the Profile's lines under them are the Profile's own work)
+                            // there was taken back; the Profile's lines under them are the Profile's own work)
                             .glassEffect(water.pageSheet || Self.frostTrial(water) || placesRows ? PageGlass.surface : Glass.see, in: shape)
                             .allowsHitTesting(false)
                     }
@@ -232,6 +232,9 @@ struct SheetContent: View {
                 // Upload risen to full (they are the screen there too: the stars stood behind their words as specks)
                 if Perf.shared.off.contains("stars") || water.regions || water.menuLeaving || map.placesMode || map.pinsMode || water.pageSheet
                     || water.details || water.settings || water.upload
+                    // nor behind the Stamped list: its rows over a field of specks, black and white, the frost's whole
+                    // top peppered ; they are the places you have LEFT, and the list is the ones you have been
+                    || water.stampedList
                     // nor on a country's region map (the solar system is the Countries world's; it stood in France's sheet)
                     || map.regionUp {
                     Color.clear
@@ -634,7 +637,7 @@ struct SheetContent: View {
         form.top <= water.layout.capsule.minY - 134 && !water.settings && !water.details
             && !(water.upload && (water.stop != .quarter || uploadRest)) && !water.regions && !water.menuLeaving && !water.pageUp
             // (never while the upload's own caption is in: a find shown from the review at 50% sent the water down
-            // with World 9 of 263 coming in under World 4 found, the two numbers over each other for 0.4 s, 12 Dec)
+            // with World 9 of 263 coming in under World 4 found, the two numbers over each other for 0.4 s)
             && !(water.upload && UploadState.shared.captionIn)
     }
     /// the solar system shown or not: out, unless it was on show and the water is only sinking by itself (the upload's

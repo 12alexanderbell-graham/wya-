@@ -83,7 +83,7 @@ struct PageSheet: View {
         let key = page.key
         // Share: the system share sheet with the page's own link and its name
         if let u = URL(string: "wya://page/\(key.description)") {
-            ShareLink(item: u, subject: Text(page.name), message: Text(page.name)) { actionWords("Share") }
+            ShareLink(item: u, subject: Text(page.name), message: Text(page.name)) { actionWords("Share", icon: "share") }
                 .buttonStyle(.plain)
                 .edgeRow()
         }
@@ -95,7 +95,7 @@ struct PageSheet: View {
                 water.pageSheet = false
                 PlacePageState.shared.closeAll()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { BookState.shared.open(showing: key.id) }
-            } label: { actionWords("Show in passport") }
+            } label: { actionWords("Show in passport", icon: "forward", line: true) }
             .buttonStyle(.plain)
             .edgeRow()
         }
@@ -109,7 +109,10 @@ struct PageSheet: View {
                     Text(l.0).font(.subheadline).foregroundStyle(Palette.ink)
                     Text(l.1).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                // (one gap between every two, whatever their lines: a 44 pt floor gave one-line credits air and set a
+                // wrapped one tight under the row above)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .edgeRow()
             }
         }
@@ -117,16 +120,28 @@ struct PageSheet: View {
         Button {
             Feel.tap()
             reporting = true  // (the form simply replaces the list, no crossfade)
-        } label: { actionWords("Report a mistake") }
+        } label: { actionWords("Report a mistake", icon: "forward") }
         .buttonStyle(.plain)
         .padding(.top, 12)
         .edgeRow()
     }
 
-    private func actionWords(_ s: String) -> some View {
-        Text(s).font(.body).foregroundStyle(Palette.ink)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .contentShape(Rectangle())
+    /// an action row: its word, and at the right what it does, as an iOS menu's rows carry theirs (the share arrow
+    /// for Share, the chevron for one that goes somewhere); `line`, the page's own hairline over it, as between its
+    /// facts
+    /// ("Share" alone at the sheet's top, a bare word, read as the sheet's heading, not a thing to tap)
+    private func actionWords(_ s: String, icon: String, line: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Text(s).font(.body).foregroundStyle(Palette.ink)
+            Spacer(minLength: 0)
+            Icon5(key: icon, ink: Palette.ink, size: icon == "share" ? 20 : 15)
+                .frame(width: 22)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .overlay(alignment: .top) {
+            if line { Rectangle().fill(Palette.ink.opacity(0.5)).frame(height: 0.5) }
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: Report a mistake (16.6): six reasons as chips, two per row, a 300-character note, Send

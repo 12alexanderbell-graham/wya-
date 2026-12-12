@@ -844,7 +844,7 @@ extension PlacePageState.OnePage {
                 }
             }
             // (two rows of one name, the level's word taken off one of them: it keeps its word. Argentina's Buenos Aires
-            // Province and the city of Buenos Aires both read "Buenos Aires", 2 Dec)
+            // Province and the city of Buenos Aires both read "Buenos Aires")
             let counts = Dictionary(rows.map { (fold($0.name), 1) }, uniquingKeysWith: +)
             for i in rows.indices where counts[fold(rows[i].name), default: 0] > 1 {
                 let r = rows[i]
@@ -864,7 +864,7 @@ extension PlacePageState.OnePage {
            let all0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let all = PlacePageState.withoutDistricts(all0)
             // (each city's photo tried once, away from the screen: the long pattern that turns away maps and flags,
-            // tried on every city's pictures twice on the main thread, held France's page still as it opened, 2 Dec)
+            // tried on every city's pictures twice on the main thread, held France's page still as it opened)
             let photos = await Task.detached(priority: .userInitiated) { () -> [String?] in
                 guard let a0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] else { return [] }
                 return PlacePageState.withoutDistricts(a0).map { PlacePageState.photo($0["img"]) }
@@ -946,7 +946,7 @@ extension PlacePageState.OnePage {
             // gives it up too. With none left it takes the best known sight inside it, PlacePageState.sightIn)
             let cityPhotos = Set(out.cities.prefix(PlacePageState.rowsFirst).map(\.photo).filter { !$0.isEmpty })
             // (nor one another region shows: Buenos Aires Province took its capital La Plata's, and the city of Buenos
-            // Aires, its own given to the Cities row, took the first city filed under "Buenos Aires", La Plata again, 2 Dec)
+            // Aires, its own given to the Cities row, took the first city filed under "Buenos Aires", La Plata again)
             var used = Set(out.regions.map(\.photo).filter { !$0.isEmpty && !cityPhotos.contains($0) })
             let borrow = { (r: PlacePageState.Inside) -> String? in
                 let k = r.code ?? r.key.id
@@ -974,7 +974,7 @@ extension PlacePageState.OnePage {
                 return (fold(r.name), shownAbove.contains(f) ? "" : f)
             }) { a, _ in a }
             // (a city with no photo of its own: its region's, shown if no sight is near it either; Sokhumi stood as an
-            // empty space among Georgia's pictured cities, 2 Dec)
+            // empty space among Georgia's pictured cities)
             out.cities = out.cities.map { c in
                 guard c.photo.isEmpty, !c.line.isEmpty, let f = standIn[fold(c.line)], !f.isEmpty else { return c }
                 var c2 = c; c2.near = f; return c2
@@ -1172,7 +1172,7 @@ extension PlacePageState.OnePage {
         if CollectionStore.shared.collection(CollectionStore.capitals)?.items.contains(where: { $0.key == key }) == true,
            case let land = PlacePageState.countryName(cc), !land.isEmpty, land != name { out.rows.append(("Capital of", land)) }
         if let p = t["p"] as? NSNumber, p.intValue > 0 { out.rows.append(("People", PlacePageState.big(p.doubleValue))) }
-        // (the towns' file marks a height it doesn't know as -9999: Tromsø's page said "-9,999 m", 2 Dec; the lowest
+        // (the towns' file marks a height it doesn't know as -9999: Tromsø's page said "-9,999 m"; the lowest
         // town on land stands at about -430 m, by the Dead Sea)
         // (a town's is how high it stands, shown as Elevation so it is not read as a building's
         // height beside a castle's own height)
@@ -1920,7 +1920,7 @@ extension PlacePageState {
     /// and a place of study or a visitors' office twenty
     nonisolated static func settled(_ acts: [Activity]) -> [Activity] {
         // (each row's place worked out once, not again in every comparison of the sort: France's page held the
-        // screen still as it opened, 2 Dec)
+        // screen still as it opened)
         let keys = acts.enumerated().map { $0.offset + push($0.element) }
         return acts.indices.sorted { a, b in keys[a] != keys[b] ? keys[a] < keys[b] : a < b }.map { acts[$0] }
     }
@@ -2950,7 +2950,7 @@ extension PlacePageState {
         // (nor a sight the page already shows in its own rows above: Tbilisi's would have been Sameba Cathedral again)
         let shown = shownSights()
         // (nor the very photo another region shows as its own: Buenos Aires Province took the Congress, whose photo is
-        // the city of Buenos Aires's own, the two rows one picture, 2 Dec)
+        // the city of Buenos Aires's own, the two rows one picture)
         // nor a sight another region of the page took already: the city of Buenos Aires, its own photo given to the
         // Cities row, borrowed the same sight the province round it had)
         let regions = PlacePageState.shared.facts?.regions ?? []
@@ -2969,7 +2969,7 @@ extension PlacePageState {
         return best.isEmpty ? nil : best
     }
     /// the sights the page's own rows show first (its Highlights and Activities before Show more): a row lower down
-    /// never borrows one of their photos (Japan's Osaka stood with Osaka Castle's, the third Activity's, 2 Dec)
+    /// never borrows one of their photos (Japan's Osaka stood with Osaka Castle's, the third Activity's)
     static func shownSights() -> Set<String> {
         let f = PlacePageState.shared.facts
         // (Activities leaves out what Highlights already has, as the page draws it)
@@ -2978,7 +2978,7 @@ extension PlacePageState {
         let ids = acts.prefix(rowsFirst).compactMap(\.wd) + (f?.highlights.prefix(rowsFirst).map(\.id) ?? [])
         return Set(ids.map { $0.hasPrefix("wd:") ? String($0.dropFirst(3)) : $0 })
     }
-    /// those sights' photos (Osaka's own photo is the very file of Osaka Castle, the third Activity, 2 Dec)
+    /// those sights' photos (Osaka's own photo is the very file of Osaka Castle, the third Activity)
     static func shownPhotos(cc: String) -> Set<String> {
         let ids = shownSights()
         let things = ThingStore.shared.things(cc.lowercased())?.filter { ids.contains($0.id) }.map(\.photo) ?? []
@@ -3035,7 +3035,7 @@ extension PlacePageState {
     nonisolated static func photo(_ any: Any?) -> String? {
         let all = (any as? [String]) ?? (any as? String).map { [$0] } ?? []
         // (each answer kept: the page's body asked again for every card on every pass, the pattern run each time, a
-        // tenth of a second of a page's opening, 11 Dec)
+        // tenth of a second of a page's opening)
         let key = all.joined(separator: "\u{1}")
         photoLock.lock(); let seen = photoSeen[key]; photoLock.unlock()
         if let seen { return seen.isEmpty ? nil : seen }
@@ -3225,7 +3225,7 @@ extension PlacePageState {
         return areaWords(a)
     }
     /// an area with its unit in the phone's measures (Settings' Units): "543,940 km²", "17.1 million km²", "2.1 km²";
-    /// "210,026 sq mi" where areas are read in square miles (it was written "km²" by hand for everyone, 2 Dec)
+    /// "210,026 sq mi" where areas are read in square miles (it was written "km²" by hand for everyone)
     static func areaWords(_ km2: Double) -> String {
         let v = Units.us ? km2 * 0.386102 : km2
         return (v < 10 ? String(format: "%.1f", v) : big(v)) + (Units.us ? " sq mi" : " km²")
@@ -3329,7 +3329,7 @@ struct PlacePageView: View {
                 if let b, water.stop == .closed || sheet { water.go(b) }
             }
             // (over Regions' list or the stamped list: the water rises with its rows once the page is back in its row's spot; risen at
-            // once, the rows rode up across the shrinking page, its words and theirs over each other, 2 Dec)
+            // once, the rows rode up across the shrinking page, its words and theirs over each other)
             if water.regions || water.stampedList, !sheet, !Motion.reduce {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !stack.standing { down() } }
             } else { down() }
@@ -3690,7 +3690,7 @@ private struct PageLayer: View {
         .overlay {
             // THE NAME YOU TAPPED, while the page's photo is fetched: drawn where it will stand on the photo's dissolve,
             // so it is there before the photo and the rest arrive round it in one frame (Bretagne's page stood a second
-            // as the turning logo alone, the name gone, 2 Dec)
+            // as the turning logo alone, the name gone)
             if !shown, page.settled || page.headReady, page.facts?.photo != nil, let r = nameAt {
                 VStack(spacing: 12) {
                     Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
@@ -3729,7 +3729,7 @@ private struct PageLayer: View {
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             guard !shown else { return }
             // (its photo already on the phone, or none: the page's words are there from its first frame and grow with
-            // it, never faded in over a blank page once it has opened, 2 Dec)
+            // it, never faded in over a blank page once it has opened)
             let u = page.facts?.photo.flatMap({ Self.commons($0, width: 1400) })
             var t = Transaction(); t.disablesAnimations = true
             // (or its 800 copy, a card's, kept: drawn until its own comes, so a card's page is there without the wait)
@@ -4307,7 +4307,7 @@ struct SourcesRow: View {
             PlacePageState.shared.sheetAsked += 1
         } label: {
             // (a row with Settings' own arrow, as Settings' Sources: in bold alone it read as a heading over a section
-            // that had failed to load, critic 9 Dec)
+            // that had failed to load)
             HStack(spacing: 8) {
                 Text("Sources").font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 12)
@@ -4358,7 +4358,11 @@ struct SourcesRow: View {
         let cc = id.lowercased()
         if kind == .country, ["sm", "li", "ad", "to", "tv", "fm", "gm"].contains(cc) { out.append(("Regions", "geoBoundaries, CC BY 4.0")) }
         if kind == .country, cc == "va" { out.append(("Outline", "geoBoundaries, CC BY 4.0")) }
-        for a in facts.advice { out.append(("Advice", "The \(a.who) government")) }
+        // (who publishes it, by its own name, as every other line names its source: "The Canada government" is not
+        // how anyone says it)
+        let by = ["Canada": "Global Affairs Canada", "United States": "U.S. Department of State",
+                  "United Kingdom": "Foreign, Commonwealth & Development Office"]
+        for a in facts.advice { out.append(("Advice", by[a.who] ?? "Government of \(a.who)")) }
         return out
     }
 
@@ -4403,7 +4407,7 @@ struct SourcesRow: View {
     /// AN AUTHOR AS A NAME: many Commons authors wrote a note in the field, not a name ("This Photo was taken by Wolfgang
     /// Moroder . Feel free to use my photos ...", "The original uploader was Daniel Case at English Wikipedia .", "No
     /// machine-readable author provided. X assumed ...", "Adam Raoof from London, UK", "Sardaka ( talk ) 09:09, 29 March
-    /// 2009 (UTC)", a Flickr address; 1,221 of the server's 14,968 credits, 2 Dec): the name the note gives
+    /// 2009 (UTC)", a Flickr address; 1,221 of the server's 14,968 credits): the name the note gives
     static func author(_ s: String) -> String {
         var a = s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "\n", with: " ")
         let re = { (p: String, w: String) in a = a.replacingOccurrences(of: p, with: w, options: .regularExpression) }
@@ -4495,7 +4499,7 @@ private struct ActivitiesList: View {
         let parts = line.components(separatedBy: " \u{00B7} ")
         var head = parts[0].trimmingCharacters(in: .whitespaces)
         // (the guide's article for the town, its bracket only telling the guide's same-named towns apart: France's
-        // Basilique de Saint-Denis read "Saint-Denis (Île-de-France)", 2 Dec; the page is already the country's)
+        // Basilique de Saint-Denis read "Saint-Denis (Île-de-France)"; the page is already the country's)
         if head.hasSuffix(")"), let r = head.range(of: "\\s+\\([^()]+\\)$", options: .regularExpression), r.lowerBound > head.startIndex {
             head.removeSubrange(r)
         }
@@ -4543,7 +4547,7 @@ private struct ActivitiesList: View {
                     if pictured { SetPlaceThumb(own: "", thing: a.wd ?? "", cc: country, flag: false, letter: a.name) }
                     VStack(alignment: .leading, spacing: 2) {
                         // (a row's name semibold over its grey line, as Highlights, Regions, Pins and Places, 25 Nov; a long
-                        // name takes a second row, never cut short with an ellipsis, 2 Dec)
+                        // name takes a second row, never cut short with an ellipsis)
                 Text(PlacePageState.curled(a.name)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if case let at = Self.where_(a.line), !at.isEmpty {
                             Text(PlacePageState.curled(at)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)

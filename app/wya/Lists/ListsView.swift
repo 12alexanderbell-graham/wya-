@@ -159,18 +159,18 @@ struct ListsWater: View {
         let top = L.safeTop
         // the next trip's line, under the square on the shelves (NextTripLine)
         // (the shelf itself showing: a list's own page or the archive opened over the shelf took it away too, and the line
-        // stood on over the page, across its name, 11 Dec)
+        // stood on over the page, across its name)
         let onShelf = s.open == nil && infoFor == nil && editingItem == nil && !archiveOpen
         let trip = onShelf && !s.searching ? NextTripLine.current() : nil
         // (the shelf's own: kept while a list is opened, so the shelf goes out left as it stood, its line with it; the
-        // tiles jumped up 18 pt as the line went in one frame and only then went, 11 Dec)
+        // tiles jumped up 18 pt as the line went in one frame and only then went)
         let shelfTrip = !s.searching ? NextTripLine.current() : nil
         // (24 pt under the row of circles, as a place page's words start 24 under the head; it was 8, the shelf's tiles
         // and a list's map pressed up against the circles, 25 Nov)
         let gap: CGFloat = 24
         // (pushed by the whole screen's width: moved by their own column's width, edge to edge, a leaving page stopped
         // with its first letters and tiles still in at the right edge for half a second, then went in one frame, and
-        // a coming one started already showing there, 2 Dec)
+        // a coming one started already showing there)
         let fromRight = AnyTransition.offset(x: L.W), fromLeft = AnyTransition.offset(x: -L.W)
         ZStack(alignment: .topLeading) {
             // THE GROUND: the living gradient, the app's own (never the map: the Lists tab is not the map)
@@ -183,7 +183,7 @@ struct ListsWater: View {
                 ZStack(alignment: .top) {
                     // A LIST'S PAGE STAYS UNDER A PAGE PUSHED OVER IT (a thing of a plan, the list's own page), moved off
                     // to the left, as a stack of pages does: taken down and made again on the way back, it came in late,
-                    // off the screen for the first frames of its slide and then nearly in place in one (11 Dec); kept,
+                    // off the screen for the first frames of its slide and then nearly in place in one ; kept,
                     // it is also where it was scrolled to (back from a thing made at 14:00 the plan stood at its top)
                     if let id = s.open {
                         let over = editingItem != nil || infoFor != nil
@@ -236,7 +236,7 @@ struct ListsWater: View {
                 .safeAreaPadding(.horizontal, L.sheetInset + 16)
                 .frame(width: L.W, height: L.H, alignment: .top)
                 // (the shelf's room for the trip's line, taken from the line only while the shelf is showing: the line's
-                // book made and opened, the line went, and the leaving shelf jumped up 48 pt as it went, 11 Dec)
+                // book made and opened, the line went, and the leaving shelf jumped up 48 pt as it went)
                 .onChange(of: shelfTrip?.1.id, initial: true) { _, v in if s.open == nil { shelfLine = v != nil } }
                 .onChange(of: s.open == nil) { _, shelf in if shelf { shelfLine = shelfTrip != nil } }
             }
@@ -259,7 +259,7 @@ struct ListsWater: View {
                 .offset(x: L.sheetInset + 16, y: top)
             // THE NEXT TRIP'S LINE, OVER THE PAGE, out of the square (NextTripLine)
             // (kept while a list is open, off the left edge with the shelf: taken away, its glass went in one frame
-            // while the shelf was still there, 11 Dec; gone at once for search, as before)
+            // while the shelf was still there; gone at once for search, as before)
             if let (t, p) = shelfTrip {
                 NextTripLine(trip: t, plan: p)
                     .frame(width: w, height: 40)
@@ -370,7 +370,7 @@ struct ListsWater: View {
         } else {
             Group {
                 // (a town of ours with no photo, Coogee, Palm Beach: its country's flag, as it showed when it was picked;
-                // it stood as its first letter, like a dish, 11 Dec)
+                // it stood as its first letter, like a dish)
                 if isCountry || ListTicks.town(t.name, cc) != nil, let f = Flags.square(cc) {
                     f.resizable().interpolation(.high).scaledToFill()
                 } else {
@@ -399,7 +399,7 @@ struct ListsWater: View {
     private func closeItem() {
         guard let r = editingItem else { return }
         // (a thing left with no words taken out once its page has gone: taken out at once, the page going out had nothing
-        // left to show and went blank in one frame, 11 Dec)
+        // left to show and went blank in one frame)
         ListsPush.back({ editingItem = nil }) {
             withAnimation(Motion.quick) {
                 changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll { $0.what.trimmingCharacters(in: .whitespaces).isEmpty } } }
@@ -449,7 +449,8 @@ struct ListsWater: View {
                 Animated(p: searchP) { p in
                     ZStack(alignment: .leading) {
                         if p > 0.001 || (s.searching && !shut) {
-                            TextField("", text: $s.query, prompt: Text("Search").foregroundStyle(Palette.ink.opacity(0.5)))
+                            // (the shelf it searches named: a search here looks through this kind only)
+                            TextField("", text: $s.query, prompt: Text("Search \(ListsState.words[min(3, max(0, s.kind))])").foregroundStyle(Palette.ink.opacity(0.5)))
                                 .font(.body).foregroundStyle(Palette.ink)
                                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                 .autocorrectionDisabled()
@@ -607,7 +608,7 @@ struct ListsWater: View {
                 }
                 .frame(width: w, alignment: .leading)
                 // (the last row rests clear of the soft edge over the tabs: scrolled to the end, its names stood in that
-                // edge's blur, half there, 11 Dec)
+                // edge's blur, half there)
                 .padding(.bottom, 24)
                 .id(s.kind)
                 // (the side read while it moves: a shelf leaving kept the side of the turn that brought it, and went out
@@ -650,7 +651,7 @@ struct ListsWater: View {
             let pages = [("Wishlist", wishThings)] + store.book.lists.filter { !$0.arch && !$0.hid && !$0.wish }.map { ($0.name, things($0)) }
             for (title, th) in pages {
                 let (ccs, spots) = Self.pageCover(title: title, things: th)
-                // (a list of no places too: its world, the slowest cover to draw, came six seconds after its page, 11 Dec;
+                // (a list of no places too: its world, the slowest cover to draw, came six seconds after its page;
                 // every such list shares the one)
                 _ = await ListMapCovers.image(ccs, spots: spots, world: map.world, size: CGSize(width: w, height: 180), scale: scale)
             }
@@ -768,7 +769,9 @@ struct ListsWater: View {
     /// a search that found nothing says so, as the map's search does
     private var noResults: some View {
         // (no results: said in black)
-        Text("No results").font(.body).foregroundStyle(Palette.ink)
+        // (and where: it looks through the shelf it was opened on only; a bare "No results" for "fr" on Lists left
+        // open whether France was searched for at all)
+        Text("No results in \(ListsState.words[min(3, max(0, s.kind))])").font(.body).foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: 120)
     }
     /// what was typed matches nothing on this shelf: the nearest name on it (the map search's own measure: a third of
@@ -870,7 +873,7 @@ struct ListsWater: View {
     static func namedTown(_ name: String) -> TownIndex.Hit? {
         TownIndex.shared.load()
         guard TownIndex.shared.ready else { return nil }
-        // (each plan's answer kept: asked again for every plan each time a page loaded its country's sights, 2 Dec)
+        // (each plan's answer kept: asked again for every plan each time a page loaded its country's sights)
         if let m = townKept[name] { return m }
         let r = findTown(name)
         townKept[name] = .some(r)
@@ -918,8 +921,10 @@ struct ListsWater: View {
                 .glassEffect(Glass.see, in: shape)
                 .padding(.bottom, 6)
             // (a list's name may take two lines, never cut mid-word, 14 Oct)
+            // (an unnamed one's "New list" in full ink, as Freeform's "Untitled" and Notes' "New Note" stand on their
+            // shelves: in 50% it read as switched off; dim stays for the page's own name field)
             Text(name).font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink.opacity(dim ? 0.5 : 1)).lineLimit(2)
+                .foregroundStyle(Palette.ink).lineLimit(2)
             // (what is in it says as much as fits: two names and how many more, else one, so the count is never cut off
             // at a big type size, "Ramen, Seoul and..." at XXXL, 25 Nov)
             if !sub.isEmpty {
@@ -1026,7 +1031,7 @@ struct ListsWater: View {
         let own = list.flatMap { listOwnCover($0) }
         // (one of yours always has its cover, as its tile on the shelf: with no places yet, the world around you; the
         // page had none, and its first place brought the cover in and pushed everything down, the new row coming in
-        // through Add as it went, 11 Dec)
+        // through Add as it went)
         let hasCover = own != nil || !ccs.isEmpty || list != nil
         // (its towns are counted and turned green from the towns' index: read here, the page is drawn again once it has
         // loaded; opened right after launch, "3 of 5 been" was missing and Seattle's row stayed plain)
@@ -1135,7 +1140,7 @@ struct ListsWater: View {
                             }
                         }
                         // (4 pt above and below at least: at the larger text sizes a place and its country fill more
-                        // than 56 pt and rows ran into each other, 3 Dec; inside the row, so been bars still join)
+                        // than 56 pt and rows ran into each other; inside the row, so been bars still join)
                         .padding(.vertical, s.noted == t.id ? 8 : 4)
                         Spacer(minLength: 0)
                     }
@@ -1179,7 +1184,7 @@ struct ListsWater: View {
                         }
                     }
                     // (sideways only, never the page's scroll: as a drag on the row, a finger on the rows moved the page
-                    // neither up nor down, 11 Dec; Design/SidewaysPan)
+                    // neither up nor down; Design/SidewaysPan)
                     .gesture(SidewaysPan(on: editable || !t.note.isEmpty, changed: { x in
                         swiping = (t.id, x)
                     }, ended: { x in
@@ -1202,7 +1207,7 @@ struct ListsWater: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Take out") { if editable { removeThing(t.id) } }
                     // (a new one shows once Add has gone down out of its place: it came in at once where Add still
-                    // stood, the two names over each other as Add went down through it, 11 Dec)
+                    // stood, the two names over each other as Add went down through it)
                     .transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
                                             removal: .opacity))
                 }
@@ -1215,7 +1220,7 @@ struct ListsWater: View {
                 }
             }
             // (the wishlist's rows come and go with the map's marks, outside any change of ours: a place wished from its
-            // Add row stood there in one frame and the rows under it jumped, 11 Dec)
+            // Add row stood there in one frame and the rows under it jumped)
             .animation(Motion.reduce ? nil : Motion.quick, value: things.map(\.id))
             // (its rows found by their ids: a note typed in is brought up over the keys)
             .scrollTargetLayout()
@@ -1355,7 +1360,7 @@ struct ListsWater: View {
 
     @ViewBuilder private func datePills(_ p: Plan, half: CGFloat) -> some View {
         // (one way for the pair: where From and its day are too wide for the half, at the larger text sizes, both put the
-        // word over the day, so the two capsules stay one height; From broke alone and stood taller than To, 12 Dec)
+        // word over the day, so the two capsules stay one height; From broke alone and stood taller than To)
         let split = [("From", p.start), ("To", p.end)].contains { !$0.1.isEmpty && !Self.oneLine($0.0 + "  " + WhenWords.day($0.1), half - 24, typeSize) }
         dateBox(p.start, label: "First day", lead: "From", width: half, split: split) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
         dateBox(p.end, label: "Last day", lead: "To", width: half, split: split) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
@@ -1375,7 +1380,7 @@ struct ListsWater: View {
             .buttonStyle(.plain)
         }
         // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
-        // under the pills pushed the whole page down, 2 Dec)
+        // under the pills pushed the whole page down)
         // (named for what it takes in, a calendar's file, as its neighbour says where it gives one: a bare "Import" said
         // nothing of what)
         Button { Feel.tap(); importingICS = true } label: {
@@ -1708,7 +1713,7 @@ struct ListsWater: View {
                     .clipShape(Capsule())
             }
             // (for VoiceOver the box is one thing, by its name, a day swiped up or down: Apple's picker over it took no
-            // name of ours, read today's date for a day not set, and was not hidden by hiding it, 9 Dec)
+            // name of ours, read today's date for a day not set, and was not hidden by hiding it)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(v.isEmpty ? "Not set" : WhenWords.day(v))
@@ -1844,7 +1849,7 @@ struct TierPage: View {
                     .submitLabel(.done)
                     .onSubmit { s.naming = false }
                     // (being named, so its first letter keeps the field: an unnamed tier list opened from the shelf
-                    // swapped the field for the title at the first letter and the rest went nowhere, "Sydne", 11 Dec)
+                    // swapped the field for the title at the first letter and the rest went nowhere, "Sydne")
                     .onAppear { s.naming = true; naming.wrappedValue = true }
                     .onChange(of: naming.wrappedValue) { _, f in if !f { s.naming = false } }
                     .frame(minHeight: 44)
@@ -1864,7 +1869,7 @@ struct TierPage: View {
                             .background { Circle().fill(overBin ? Palette.red : .clear) }
                             .animation(Motion.quick, value: overBin)
                             // (its whole circle takes the drop: only the icon's strokes did, and a thing let go on the
-                            // bin fell through to the page and stayed, 11 Dec)
+                            // bin fell through to the page and stayed)
                             .contentShape(Circle())
                             .onDrop(of: [.plainText], delegate: MoveDrop(targeted: { on in if on != overBin { overBin = on; if on { Feel.tick() } } }) { names in
                                 guard let n = names.first else { return false }
@@ -1874,13 +1879,13 @@ struct TierPage: View {
                             })
                             .accessibilityLabel("Bin: drop a thing here to take it out")
                             // (in the column of the circles over it, 16 from the screen's edge where the page's words
-                            // keep 24: it stood 8 to their left, 11 Dec)
+                            // keep 24: it stood 8 to their left)
                             .padding(.trailing, -8)
                     }
                 }
                 // EDGE TO EDGE, FULL COLOUR: each tier's whole row is its colour, from one side of the screen to the
                 // other; its letter in line with the title
-                // (12 under the title, as a list's title over its rows: the S band sat on the name's descenders, 11 Dec)
+                // (12 under the title, as a list's title over its rows: the S band sat on the name's descenders)
                 Color.clear.frame(height: 12)
                 let m = max(0, (Screen.width - w) / 2)
                 // (the letters' column, one width for every tier: 52, or as wide as the longest word of a longer name
@@ -1930,7 +1935,7 @@ struct TierPage: View {
                         // screen's sides), and back up under it
                         // (drawn whole at once and where it stays, its drawer's height opening from nothing over it and
                         // closing back: moved in, its wheel came squashed onto its bar, the marker outside the wheel, the
-                        // name last; and closing, it went at once and the bands rose over nothing, 11 Dec)
+                        // name last; and closing, it went at once and the bands rose over nothing)
                         VStack(spacing: 0) {
                             if stripShown == i { tierStrip(i, r).transaction { $0.animation = nil } }
                         }
@@ -1970,7 +1975,7 @@ struct TierPage: View {
                 // the things not ranked yet
                 // (none: no room kept for them, 2 Dec: an empty 68 pt band stood between "Add a tier" and Add; a thing
                 // dragged off its tier can be let go anywhere on the page off the tiers, the whole page takes it)
-                // (a thing added comes in once the page has moved up for its row: at once it faded in under Add, 11 Dec)
+                // (a thing added comes in once the page has moved up for its row: at once it faded in under Add)
                 // (named, as a plan's day is, in the page's heading weight: places sat under "See on the map" with
                 // nothing saying they were waiting for a tier)
                 if !t.pool.isEmpty {
@@ -1991,7 +1996,7 @@ struct TierPage: View {
                         return true
                     })
                 // (Return adds and the keys stay for the next one, as a list's Add: they went down after each, and given
-                // back at once they dipped and came back on every add, 11 Dec; Design/KeptField. Place names as typed:
+                // back at once they dipped and came back on every add; Design/KeptField. Place names as typed:
                 // Maroubra went in as "Marubra")
                 KeptField(text: $adding, typing: $addTyping, prompt: "Add", clears: addClears) {
                     let n = adding.trimmingCharacters(in: .whitespaces)
@@ -2007,11 +2012,11 @@ struct TierPage: View {
                     .onAppear {
                         TownIndex.shared.load(); RegionIndex.shared.load(); ThingIndex.shared.load(); CollectionStore.shared.load()
                         // (the first tier's strip made, closed, with the page: made on the first tap, its making took the
-                        // drawer's first tenth of a second and it jumped open, 11 Dec)
+                        // drawer's first tenth of a second and it jumped open)
                         if stripShown == nil, !t.rows.isEmpty { stripShown = 0 }
                     }
                     // (a new row of things pushes Add down: brought up over the keys again once the row has its place;
-                    // lifted at once it was lifted for the old page and went half under the keys, 11 Dec)
+                    // lifted at once it was lifted for the old page and went half under the keys)
                     .onChange(of: t.pool.count) {
                         guard addTyping else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { NotificationCenter.default.post(name: KeysLift.again, object: nil) }
@@ -2039,7 +2044,7 @@ struct TierPage: View {
         })
         .scrollPosition($pos)
         // (typing in Add, the page grows upward: a new row of things moves what is above it up and Add stays over the
-        // keys; it went down behind them for a moment and came back, 11 Dec)
+        // keys; it went down behind them for a moment and came back)
         .defaultScrollAnchor(addTyping ? .bottom : nil, for: .sizeChanges)
         // its Add typed in: brought up over the keys (Design/KeysLift)
         .keysLiftRoom(kept: kept) { _ in pos.scrollTo(edge: .bottom) }
@@ -2097,7 +2102,7 @@ struct TierPage: View {
             // finger moves, kept when it lifts
             ColourPicker(colour: Binding(get: { tierLive ?? ListColours.start(t.colour(i)) }, set: { tierLive = $0 }),
                          // (its own first colour offered, the way back to it: with no colours of yours yet the row under
-                         // the bar stood empty, a 48 pt hole above Remove tier, 11 Dec)
+                         // the bar stood empty, a 48 pt hole above Remove tier)
                          suggested: ListColours.start(TierList.automatic(i)), width: w) { c in
                 tierLive = nil
                 ColourStore.shared.add(c)
@@ -2489,7 +2494,7 @@ struct ListCover: View {
                 if let shown = img ?? ListMapCovers.cached(ccs, spots: spots, size: g.size) ?? ListMapCovers.similar(ccs, spots: spots, size: g.size) {
                     Image(uiImage: shown).resizable().scaledToFill()
                         // (a place added or taken out: the old cover stays until the new one is drawn and the new one
-                        // fades in over it; the cover stood blank for half a second and then popped in, 11 Dec)
+                        // fades in over it; the cover stood blank for half a second and then popped in)
                         .id(ObjectIdentifier(shown))
                         .transition(.opacity)
                 } else { Color.clear }
@@ -2563,7 +2568,7 @@ nonisolated enum ListOwnMap {
             }
         }
         // (close up, a country's own finer heights where it has them: from the world's alone a city's cover was a
-        // soft coast on flat grey land, 2 Dec)
+        // soft coast on flat grey land)
         for d in details {
             d.bytes.withUnsafeBytes { b in
                 for j in 0 ..< H {
@@ -2678,7 +2683,7 @@ enum ListMapCovers {
     static func cached(_ ccs: [String], spots: [String] = [], size: CGSize) -> UIImage? {
         if let c = cache[key(ccs, spots, size)] { return c }
         // (a cover finished in an earlier run, from the phone's caches: after every launch the covers were drawn again,
-        // and one with places across the world stood a blank pale square for seconds before its map came, 12 Dec)
+        // and one with places across the world stood a blank pale square for seconds before its map came)
         let b = base(ccs, spots, size)
         if let c = cache[b] { return c }
         // (looked for once a run: the tiles ask in every drawing of the shelf)
@@ -2802,7 +2807,7 @@ enum ListMapCovers {
         }
         // room round them, and the cover's own shape (never stretched)
         let aspect = size.width / size.height
-        // (a sixtieth of the world at the least was some 8° across: one place inland was a blank square with a dot, 11 Dec;
+        // (a sixtieth of the world at the least was some 8° across: one place inland was a blank square with a dot;
         // a twenty-fourth holds a coast or a neighbour round it)
         var w = max(rect.size.width, MKMapSize.world.width / 24) * 1.4, h = max(rect.size.height, MKMapSize.world.height / 24) * 1.4
         if w / h < aspect { w = h * aspect } else { h = w / aspect }
@@ -2860,7 +2865,7 @@ enum ListMapCovers {
                 r = MKMapRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
             }
             // (at least two fifths of its places' own country round them: one place in Siberia was 8 degrees of white
-            // relief and a dot, nothing on it to say where, 11 Dec; Paris in a list still shows France, not Europe)
+            // relief and a dot, nothing on it to say where; Paris in a list still shows France, not Europe)
             let own = all.compactMap { frames[$0] }
             let cw = own.map(\.size.width).max() ?? 0, ch = own.map(\.size.height).max() ?? 0
             var ow = max(r.size.width, MKMapSize.world.width / 60, cw * 0.4) * 1.4, oh = max(r.size.height, MKMapSize.world.height / 60, ch * 0.4) * 1.4
@@ -2959,12 +2964,12 @@ struct ShelfSlide: ViewModifier {
 /// A PAGE OVER A LIST TAKEN AWAY
 @MainActor enum ListsPush {
     /// the keys go down with it (they stood over the list for two thirds of a second after the page had gone, then went
-    /// in one frame, 11 Dec)
+    /// in one frame)
     static func back(_ change: @escaping () -> Void, then done: (() -> Void)? = nil) {
         let resigned = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let go = { withAnimation(Motion.quick, completionCriteria: .removed) { change() } completion: { done?() } }
         // (with the keys up, the page's slide waits for the keys' first frame, which is slow to draw: started at once,
-        // the page stood still for five frames and then crossed the screen in two, 11 Dec)
+        // the page stood still for five frames and then crossed the screen in two)
         if resigned { DispatchQueue.main.async(execute: go) } else { go() }
     }
 }
