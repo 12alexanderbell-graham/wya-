@@ -62,7 +62,15 @@ struct PlanMonths: View {
                 Feel.tap()
                 withAnimation(Motion.quick) { if opened.contains(first) { opened.remove(first) } else { opened.insert(first) } }
             } label: {
-                Text(f.string(from: d)).font(.body.weight(.semibold))
+                // (a folded month's name carries the app's chevron, as a date picker's month does, turning down as it
+                // opens: its bare name read as a heading with its days lost)
+                HStack(spacing: 6) {
+                    Text(f.string(from: d)).font(.body.weight(.semibold))
+                    if outside {
+                        Icon5(key: "forward", ink: Palette.ink.opacity(0.5), size: 13)
+                            .rotationEffect(.degrees(shown ? 90 : 0))
+                    }
+                }
                     .foregroundStyle(outside ? Palette.ink.opacity(0.5) : Palette.ink)
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())

@@ -150,22 +150,7 @@ struct AppSettingsList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Saves your stamps, lists, pins and profile as one file")
-                // ABOUT: Sources (the type's credit is there with the rest), the version (2 Dec: the type's own line and
-                // its explanation taken out)
-                heading("About")
-                ForEach(["privacy", "terms", "sources"], id: \.self) { k in
-                    Button {
-                        Feel.tap()
-                        withAnimation(Motion.chrome) { edit.settingsPage = k }
-                    } label: {
-                        RowWords(name: Self.pages[k] ?? k, value: "", chevron: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                RowWords(name: "Version", value: Self.version)
-                    .accessibilityElement(children: .combine)
-                // DELETE ACCOUNT, alone at the foot as Apple puts it: a tap opens what it does and the two answers in
-                // place (no alert); the black bar is the one that deletes
+                // DELETE, under Your data beside Export, what it acts on (alone at the foot it read as About's)
                 // DELETE ACCOUNT, asked once the one way the app asks: a menu of
                 // its own, what goes and that it can't be undone, the one word in red
                 Menu {
@@ -179,12 +164,26 @@ struct AppSettingsList: View {
                         }
                     }
                 } label: {
-                    // (no account without Apple's sign-in: then it is your data it deletes, critic 9 Dec)
-                    RowWords(name: account.signedIn ? "Delete account" : "Delete your data", value: "", tint: Palette.red)
+                    // (no account without Apple's sign-in: then it is your data it deletes; under Your
+                    // data, the one word, as Export beside it)
+                    RowWords(name: account.signedIn ? "Delete account" : "Delete", value: "", tint: Palette.red)
                 }
                 .simultaneousGesture(TapGesture().onEnded { Feel.tap() })
-                .padding(.top, 28)
                 .accessibilityHint("Export first to keep a copy")
+                // ABOUT: Sources (the type's credit is there with the rest), the version (the type's own line and
+                // its explanation taken out)
+                heading("About")
+                ForEach(["privacy", "terms", "sources"], id: \.self) { k in
+                    Button {
+                        Feel.tap()
+                        withAnimation(Motion.chrome) { edit.settingsPage = k }
+                    } label: {
+                        RowWords(name: Self.pages[k] ?? k, value: "", chevron: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                RowWords(name: "Version", value: Self.version)
+                    .accessibilityElement(children: .combine)
             }
             .padding(.top, 8)
         }

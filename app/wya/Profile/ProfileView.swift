@@ -281,10 +281,12 @@ struct ProfileView: View {
     }
 
     /// your nationalities' flags in a row, the passport's first; none yet, the word at 50%
+    /// (the empty lines in the app's one form, "Add a bio", "Add a passport", "Add a home town", as Lists' "Add a tier"
+    /// and Details' "Add a visit"; "your" made two of them sentences)
     private var nationalitiesLine: some View {
         Group {
             if edit.nationalities.isEmpty {
-                Text("Add your passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                Text("Add a passport").font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
             } else {
                 HStack(spacing: 8) {
                     ForEach(edit.nationalities.prefix(ProfileEdit.passportCap(water.layout)), id: \.self) { FlagRect(cc: $0, width: 26) }
@@ -307,7 +309,7 @@ struct ProfileView: View {
             if edit.field == .home {
                 VStack(spacing: 2) {
                     TextField("", text: Binding(get: { homeDraft }, set: { homeDraft = $0 }),
-                              prompt: Text(me.home?.name ?? "Your town").foregroundStyle(Palette.ink.opacity(0.5)))
+                              prompt: Text(me.home?.name ?? "Home town").foregroundStyle(Palette.ink.opacity(0.5)))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .textInputAutocapitalization(.words)
@@ -333,7 +335,7 @@ struct ProfileView: View {
                 }
                 .padding(.top, -12)
             } else {
-                Text(me.home?.name ?? "Add your home town")
+                Text(me.home?.name ?? "Add a home town")
                     .font(.subheadline)
                     .foregroundStyle(me.home == nil ? Palette.ink.opacity(0.5) : Palette.ink)
                     .lineLimit(1)
@@ -343,7 +345,7 @@ struct ProfileView: View {
                     .padding(.top, -12)
                     .onTapGesture { Feel.tap(); edit.field = .home }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Add your home town")
+                    .accessibilityLabel(me.home.map { "Home, " + $0.name } ?? "Add a home town")
                     .accessibilityAddTraits(.isButton)
             }
         }

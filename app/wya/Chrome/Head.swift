@@ -1375,7 +1375,7 @@ struct SearchResults: View {
             : citySights.isEmpty ? mapKeys0
             : Array(([mapKeys0[0]] + citySights.map { ResultKey.thing($0.key) } + mapKeys0.dropFirst()).filter { keySeen.insert($0).inserted }.prefix(8))
         // A MOUNTAIN TYPED BY ITS NAME LEADS, as on Apple's Maps (kilimanjaro gave the region, the park, then the
-        // mountain, critic 11 Dec): Mount, Mt, Mont or Monte and the word typed whole; a country typed whole stays first
+        // mountain): Mount, Mt, Mont or Monte and the word typed whole; a country typed whole stays first
         let typedWhole = typedFold.trimmingCharacters(in: .whitespaces)
         // (from the peaks' set or the sights: Mount Kilimanjaro is the set's)
         let mountName = { (n: String) in ["mount ", "mt ", "mt. ", "mont ", "monte "].contains { n.townFolded == $0 + typedWhole } }
@@ -1561,7 +1561,7 @@ struct SearchResults: View {
                                 // (the empty field's reason said once, on the first row of its run: the same word on all
                                 // five rows read as filler; the rows under it are the same kind)
                                 // (each suggestion says why it is there, on its own line under its name, as every row
-                                // has one: said once, the four rows under "Germany Recent" said nothing, critic 9 Dec)
+                                // has one: said once, the four rows under "Germany Recent" said nothing)
                                 case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? nil
                                                         : Self.why(map: map, i))
                                 case .miss: missRow()
@@ -2104,7 +2104,7 @@ struct SearchResults: View {
     /// two countries' flags in one flag's place, halved down the middle: each one's hoist half, the first's on the left,
     /// with a hairline of the row's white between (a diagonal cut read as Tanzania's own flag beside Kenya's)
     private func rowFlagPair(_ ids: [String]) -> some View {
-        let a = Flags.row(ids[0]), b = Flags.row(ids[1])
+        let a = ids.first.flatMap { Flags.row($0) }, b = ids.count > 1 ? Flags.row(ids[1]) : nil
         return ZStack {
             if let a { a.resizable().interpolation(.high).mask(alignment: .leading) { Rectangle().frame(width: 11) } }
             // (each flag's hoist half, where its emblem is: Nepal's pennant has nothing in its right half)
@@ -2113,7 +2113,7 @@ struct SearchResults: View {
         }
         .frame(width: 22, height: 16.5)
         .clipped()
-        .overlay { if Flags.edged(ids[0]) || Flags.edged(ids[1]) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
+        .overlay { if ids.prefix(2).contains(where: { Flags.edged($0) }) { Rectangle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 0.75) } }
         .frame(width: 22, height: 22)
     }
     private func rowFlag(_ id: String?) -> some View {
@@ -2519,7 +2519,13 @@ struct SearchResults: View {
             HStack(spacing: 12) {
                 // its country's flag in the flag's place: every row's name starts on one line (a town under a country
                 // started 34 pt further left)
-                rowFlag(many.count >= 2 ? nil : file)
+                // (on two countries and more: the first two flags halved, as a set's place's row; Mount Everest found
+                // as a sight stood flagless among flagged rows)
+                if many.count >= 2 {
+                    rowFlagPair(shared.map { $0.lowercased() }.filter { named($0) != nil }.sorted { (named($0) ?? $0) < (named($1) ?? $1) })
+                } else {
+                    rowFlag(file)
+                }
                 // (in its own country opened, its region, as a town's row says: a search for Yellowstone in the United
                 // States gave West Yellowstone Montana and the lake, the falls and the park nothing)
                 ResultWords(name: h?.name ?? "", notes: many.count < 2 && file == map.placeOpenID
@@ -2758,8 +2764,10 @@ struct SearchResults: View {
     /// they were your wishes): searched before, on your wishlist, or next to your country
     static func why(map: MapController, _ i: Int) -> String? {
         guard let w = map.world, i < w.places.count else { return nil }
-        if recent.contains(where: { w.placeIndex[$0] == i }) { return "Recent" }
+        // (your wish before your search: wished Russia, searched once, read "Recent", what you did, over what it is to
+        // you)
         if map.wished.contains(i) { return "Wishlist" }
+        if recent.contains(where: { w.placeIndex[$0] == i }) { return "Recent" }
         let phone = Locale.current.region.flatMap { w.placeIndex[$0.identifier.lowercased()] }
         let nats = (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).compactMap { w.placeIndex[$0] }
         let homes = nats.isEmpty ? (phone.map { [$0] } ?? []) : nats

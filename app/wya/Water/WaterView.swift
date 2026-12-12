@@ -610,7 +610,9 @@ struct SheetContent: View {
         if let a = map.placesArea ?? map.continent.flatMap({ MapController.continents.contains($0) ? $0 : nil }) {
             return (cities, map.placesArea == nil ? map.stampedTowns(on: .continent(a)) : n, "in " + a)
         }
-        return (cities, n, "")
+        // (the world's cities: where, as a continent's say it; an empty third line left the caption two lines where
+        // every other has three)
+        return (cities, n, "in the world")
     }
 
     /// a count as people read it

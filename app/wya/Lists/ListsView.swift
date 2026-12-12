@@ -1376,8 +1376,10 @@ struct ListsWater: View {
         }
         // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
         // under the pills pushed the whole page down, 2 Dec)
+        // (named for what it takes in, a calendar's file, as its neighbour says where it gives one: a bare "Import" said
+        // nothing of what)
         Button { Feel.tap(); importingICS = true } label: {
-            Text(icsWords ?? "Import").font(.body).foregroundStyle(Palette.ink)
+            Text(icsWords ?? "Import Calendar").font(.body).foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .contentTransition(.numericText())
                 .frame(width: half, height: 44)
@@ -1969,9 +1971,19 @@ struct TierPage: View {
                 // (none: no room kept for them, 2 Dec: an empty 68 pt band stood between "Add a tier" and Add; a thing
                 // dragged off its tier can be let go anywhere on the page off the tiers, the whole page takes it)
                 // (a thing added comes in once the page has moved up for its row: at once it faded in under Add, 11 Dec)
+                // (named, as a plan's day is, in the page's heading weight: places sat under "See on the map" with
+                // nothing saying they were waiting for a tier)
+                if !t.pool.isEmpty {
+                    Text("Not ranked").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .padding(.top, 16)
+                        .accessibilityAddTraits(.isHeader)
+                        // (gone at once with its last place: faded where it stood, Add slid up through it)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
                 WrapRows(items: t.pool, width: w, measure: chipWidth) { chip($0) }
                     .frame(minHeight: t.pool.isEmpty ? 0 : 52, alignment: .topLeading)
-                    .padding(.top, t.pool.isEmpty ? 0 : 16)
+                    .padding(.top, t.pool.isEmpty ? 0 : 4)
                     .contentShape(Rectangle())
                     .onDrop(of: [.plainText], delegate: MoveDrop { names in
                         guard let n = names.first else { return false }
@@ -2264,41 +2276,92 @@ struct TierBandsCover: View {
     }
 }
 
-/// A PLAN'S COVER while it has no places: its days as a little calendar, seven across, a day with something planned
-/// filled black, the rest faint (a someday plan, one empty week)
+/// A PLAN'S COVER while it has no places: its first month as its page draws it, small, as a calendar's month widget
+/// is: the month's name, the week's letters, the days' numbers (50% ink), the plan's days under one black shape with
+/// white numbers, a day with something planned in semibold. A trip running on past the month runs off the cover's
+/// edge, as on the page. A someday plan: its own days only, numbered from 1, no weekdays (it has none yet), its name
+/// where a month's stands.
+/// (a row of pale squares with one black one read as a loading bar, not a plan)
 struct PlanCalendarCover: View {
     let plan: Plan
-    /// where its first day falls in its week (a dated plan: its days on their weekdays, Monday first as the plan's
-    /// own months (PlanMonths); 11 Dec: a one-day plan on a Thursday was a black Monday and six days it did not have)
-    private var lead: Int {
-        guard !plan.start.isEmpty, let d = PlanDates.date(plan.start) else { return 0 }
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
-        return (cal.component(.weekday, from: d) + 5) % 7
-    }
+    private static let utc: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }()
     var body: some View {
-        let days = Array(plan.days.prefix(28))
-        let lead = self.lead
-        let shown = max(7, Int(ceil(Double(lead + days.count) / 7)) * 7)
-        let rows = Int(ceil(Double(shown) / 7))
+        let cal = Self.utc
+        let dated = !plan.start.isEmpty && PlanDates.date(plan.start) != nil
+        // the month shown: the one the plan starts in (first-of-month key), or none for a someday plan
+        let first: String? = dated ? PlanDates.date(plan.start).map { d in
+            var c = cal.dateComponents([.year, .month], from: d); c.day = 1
+            return PlanDates.key(cal.date(from: c) ?? d) } : nil
+        let firstDate = first.flatMap { PlanDates.date($0) }
+        let n = firstDate.flatMap { cal.range(of: .day, in: .month, for: $0)?.count } ?? max(1, min(28, plan.days.count))
+        let lead = firstDate.map { (cal.component(.weekday, from: $0) + 5) % 7 } ?? 0
+        let rows = Int(ceil(Double(lead + n) / 7))
+        let f = DateFormatter()
+        let _ = { f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "LLLL" }()
+        // a cell's day: in the plan, and planned
+        let inPlan: (Int) -> Bool = { i in
+            guard let first else { return i < plan.days.count }
+            let k = PlanDates.key(first, i)
+            return k >= plan.start && k <= plan.end
+        }
+        let planned: (Int) -> Bool = { i in
+            let j = first.map { PlanDates.length(plan.start, PlanDates.key($0, i)) - 1 } ?? i
+            return inPlan(i) && plan.days.indices.contains(j) && !plan.days[j].items.isEmpty
+        }
         GeometryReader { g in
-            let gap: CGFloat = 4
-            let side = min((g.size.width - 32 - gap * 6) / 7, (g.size.height - 32 - gap * CGFloat(rows - 1)) / CGFloat(rows))
-            VStack(alignment: .leading, spacing: gap) {
-                ForEach(0 ..< rows, id: \.self) { r in
-                    HStack(spacing: gap) {
-                        ForEach(0 ..< 7, id: \.self) { c in
-                            // (a day of the plan: black with something planned, else faint; the week's other days
-                            // fainter still, only the calendar it sits in; a someday plan: one week of its own)
-                            let i = r * 7 + c - lead
-                            let mine = i >= 0 && i < days.count
-                            RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                                .fill(Palette.ink.opacity(mine && !days[i].items.isEmpty ? 1 : mine || plan.start.isEmpty ? 0.12 : 0.04))
-                                .frame(width: side, height: side)
+            let w = g.size.width, pad = (w * 0.1).rounded()
+            let cw = (w - 2 * pad) / 7
+            let head = (w * 0.085).rounded(), letters = (w * 0.055).rounded(), num = (w * 0.06).rounded()
+            let rh = min(cw * 0.92, (g.size.height - 2 * pad - head * 1.5 - letters * 1.8) / CGFloat(rows))
+            let gridH = rh * CGFloat(rows)
+            // (placed as a five-week month is, so every cover's name stands at one height on the shelf)
+            let total = head * 1.5 + letters * 1.8 + rh * CGFloat(max(rows, 5))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(first == nil ? "Someday" : f.string(from: firstDate ?? Date()))
+                    .font(.system(size: head, weight: .semibold)).foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .frame(height: head * 1.5, alignment: .top)
+                HStack(spacing: 0) {
+                    ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, l in
+                        Text(l).font(.system(size: letters)).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: cw)
+                    }
+                }
+                .opacity(first == nil ? 0 : 1)
+                .frame(height: letters * 1.8, alignment: .top)
+                ZStack(alignment: .topLeading) {
+                    // THE PLAN'S DAYS AS ONE SHAPE, as its page draws them (PlanMonths): a rectangle a week, melted
+                    let rects: [CGRect] = (0 ..< rows).compactMap { r in
+                        let cells = (0 ..< 7).map { c -> Int? in let i = r * 7 + c - lead; return i >= 0 && i < n ? i : nil }
+                        let on = cells.map { $0.map(inPlan) ?? false }
+                        guard let lo = on.firstIndex(of: true), let hi = on.lastIndex(of: true) else { return nil }
+                        let openL = first != nil && cells[..<lo].allSatisfy { $0 == nil } && (cells[lo].map { PlanDates.key(first!, $0) > plan.start } ?? false)
+                        let openR = first != nil && cells[(hi + 1)...].allSatisfy { $0 == nil } && (cells[hi].map { PlanDates.key(first!, $0) < plan.end } ?? false)
+                        let x0 = openL ? -pad - 8 : CGFloat(lo) * cw + 1
+                        let x1 = openR ? w - pad + 8 : CGFloat(hi + 1) * cw - 1
+                        return CGRect(x: x0, y: CGFloat(r) * rh + 1, width: x1 - x0, height: rh - 2)
+                    }
+                    DayGoo(rects: rects, soft: 1.2, corner: (rh - 2) / 2, ink: Palette.ink)
+                    VStack(spacing: 0) {
+                        ForEach(0 ..< rows, id: \.self) { r in
+                            HStack(spacing: 0) {
+                                ForEach(0 ..< 7, id: \.self) { c in
+                                    let i = r * 7 + c - lead
+                                    if i >= 0 && i < n {
+                                        Text("\(i + 1)").font(.system(size: num, weight: planned(i) ? .semibold : .regular).monospacedDigit())
+                                            .foregroundStyle(inPlan(i) ? Palette.white : Palette.ink.opacity(0.5))
+                                            .frame(width: cw, height: rh)
+                                    } else { Color.clear.frame(width: cw, height: rh) }
+                                }
+                            }
                         }
                     }
                 }
+                .frame(width: cw * 7, height: gridH, alignment: .topLeading)
             }
-            .frame(width: g.size.width, height: g.size.height)
+            .padding(.horizontal, pad)
+            .padding(.top, max(pad, (g.size.height - total) / 2))
+            .frame(width: w, height: g.size.height, alignment: .topLeading)
+            .clipped()
         }
         .accessibilityHidden(true)
     }
