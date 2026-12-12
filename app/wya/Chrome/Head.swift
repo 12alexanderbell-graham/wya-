@@ -289,7 +289,7 @@ struct HeadView: View {
             // a hold that turns it into the gear is never lost halfway)
             let morphing = head.pull > 0.01 || head.pullStop > 0 || head.gear > 0.001
                 || (head.settingsOpen && (!head.searching || gearLeaving))
-            ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland)
+            ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked)
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
                 // (gone into the island for search: VoiceOver read the dial under the field)
@@ -612,6 +612,9 @@ struct HeadView: View {
         let names = [pins ? "Quick route" : "Quick stamping", "Your passport", "Your history", "Upload"]
         let on = (i == 0 && !pins && head.quickStamp) || (i == 0 && pins && DrawTool.shared.on) || (i == 1 && Passport.shared.isOpen) || (i == 2 && head.history)
         let act = { runTool(i) }
+        // (Pins: the quick route on a locked map, which draws nothing until it is unlocked)
+        let dead = pins ? (i == 0 && !DrawTool.shared.on && map.locked)
+                        : ((i == 0 && head.filtersMenu) || (i == 2 && water.regions))
         // the one row of its hold menu (11.4: the tool's name over a row that does what a tap does, named by it)
         let row = [pins ? "Quick route" : head.quickStamp ? "Quick stamping off" : "Quick stamping on",
                    Passport.shared.isOpen ? "Put the passport away" : "Passport",
@@ -623,6 +626,11 @@ struct HeadView: View {
         let face = ZStack {
             Circle().fill(ink).frame(width: 30 * 8 / 9, height: 30 * 8 / 9).opacity(on ? 1 : 0)
             Icon5(key: key, ink: on ? (ink == Palette.white ? Palette.ink : Palette.white) : ink, size: 17)
+                // A TOOL THAT CANNOT ACT HERE IS DIMMED (12 Dec, as iOS draws a disabled button): quick stamping over
+                // Regions' list with no country, history over that list; a tap still says no with the tick. Only the
+                // icon, never the glass under it. (Where the caption shows, the refusal says why instead, Water.refuse.)
+                .opacity(dead ? 0.3 : 1)
+                .animation(Motion.quick, value: dead)
         }
         .frame(width: slot, height: 44)
         .contentShape(Rectangle())
@@ -792,6 +800,8 @@ struct ModeWheel: View {
     var toolsP: CGFloat = 0
     /// the dot is being drawn by the AI / gear morph (TopPull's DotMorph) in its place
     var hideDot = false
+    /// the map locked (the quick route then draws nothing: its tool dimmed)
+    var locked = false
 
     @State private var at: CGFloat = 0
     /// the hold that turns the dot into the gear: started a moment after the finger goes down, if it stays still
@@ -809,7 +819,10 @@ struct ModeWheel: View {
         ZStack {
             WheelFace(at: at + head.turnHint, reveal: max(reveal, min(1, head.turnHint * 3)), ink: ink, cover: toolsP, hideTop: hideDot)
                 .allowsHitTesting(false)
-            FirstTool(p: toolsP, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, key: head.mode == .pins ? "route" : "quick")
+            FirstTool(p: toolsP, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, key: head.mode == .pins ? "route" : "quick",
+                      // (dimmed where it cannot act, as the other tools: the quick route on a locked map, quick
+                      // stamping over Regions' list)
+                      dead: head.mode == .pins ? (!DrawTool.shared.on && locked) : head.filtersMenu)
                 .allowsHitTesting(false)
             // A PAGE OPEN: the dot carries a white cross and a tap on it closes the page
             if PlacePageState.shared.isOpen && !tools && !hideDot {
@@ -974,6 +987,8 @@ private struct FirstTool: View, Animatable {
     var ink: Color
     /// its icon: quick stamping's stamp, or in Pins the quick route's
     var key = "quick"
+    /// it cannot act here: its icon at 30%, as the other tools
+    var dead = false
 
     /// the capsule's end reaches the dot over the last quarter of its way out: the dot changes over exactly that
     static let start: CGFloat = 0.75
@@ -993,7 +1008,8 @@ private struct FirstTool: View, Animatable {
             ZStack {
                 Circle().fill(ink).frame(width: dot, height: dot).opacity(Double(max(1 - t, lit)))
                 Icon5(key: key, ink: lit > 0.5 ? (ink == Palette.white ? Palette.ink : Palette.white) : ink, size: 17)
-                    .opacity(Double(t))
+                    .opacity(Double(t) * (dead ? 0.3 : 1))
+                    .animation(Motion.quick, value: dead)
             }
         } else if lit > 0.5 {
             // quick stamping left on with the tools away: its stamp stays on the dot in white, so a tap on the map is
