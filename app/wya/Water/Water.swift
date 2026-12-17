@@ -565,6 +565,14 @@ final class Water {
         }
     }
 
+    /// a wait said the same way, held until it is over (nil): "Finding you" while Around you waits for a fix, which
+    /// the first time can take seconds with nothing else moving
+    func waiting(_ words: String?) {
+        refusalJob += 1
+        if let w = words { UIAccessibility.post(notification: .announcement, argument: w) }
+        refusal = words
+    }
+
     func hint() {
     }
 
