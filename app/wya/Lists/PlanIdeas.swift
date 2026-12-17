@@ -28,8 +28,8 @@ struct PlanIdeasSection: View {
     private func idea(_ it: PlanItem) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(it.what).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
-                if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
+                Text(it.title).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
+                if !it.place.isEmpty, it.place.lowercased() != it.title.lowercased() {
                     Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         .contentShape(Rectangle())
                         .onTapFrame { PlanPlaces.open(it.place, cc: it.cc, from: $0) }

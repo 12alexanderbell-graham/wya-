@@ -75,8 +75,8 @@ enum PlanLive {
         }.map(\.element)
         let things = ordered.compactMap { it -> String? in
             guard !it.what.isEmpty else { return nil }
-            guard let m = PlanItem.minutes(it.at) else { return it.what }
-            return "\(m / 60):" + String(format: "%02d", m % 60) + " " + it.what
+            guard let m = PlanItem.minutes(it.at) else { return it.title }
+            return "\(m / 60):" + String(format: "%02d", m % 60) + " " + it.title
         }
         let len = max(p.days.count, PlanDates.length(p.start, p.end.isEmpty ? p.start : p.end))
         return .init(big: place, dates: "Day \(i + 1) of \(len)", line: things.joined(separator: ", "), short: "Day \(i + 1)")

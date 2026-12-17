@@ -44,7 +44,7 @@ struct PlanDayHours: View {
                     let h = max(30, CGFloat(b - a) / 60 * Self.hour - 2)
                     let fill = it.c.isEmpty ? Palette.white.opacity(0.7) : PlanItemSheet.colour(it.c).opacity(0.85)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(it.what).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(h > 44 ? 2 : 1)
+                        Text(it.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(h > 44 ? 2 : 1)
                         if h > 50, !it.place.isEmpty {
                             Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                         }

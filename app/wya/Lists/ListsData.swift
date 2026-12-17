@@ -227,6 +227,20 @@ nonisolated struct PlanItem: Codable, Equatable, Sendable, Identifiable {
         go = try k.decodeIfPresent(Journey.self, forKey: .go)
     }
 
+    /// what its row is called: its words, or with none its place, its note's first line, or "Untitled" (a thing kept
+    /// with no title stood as an empty line over its place)
+    var title: String {
+        let w = what.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !w.isEmpty { return w }
+        if !place.isEmpty { return place }
+        let n = note.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        return n.isEmpty ? "Untitled" : n
+    }
+    /// nothing in it at all: no words, place, link, note, time or journey (a thing added and left as it came)
+    var blank: Bool {
+        [what, place, link, note].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            && at == nil && until == nil && go == nil
+    }
     var startMinutes: Int { PlanItem.minutes(at) ?? -1 }
     static func minutes(_ t: String?) -> Int? {
         guard let t else { return nil }

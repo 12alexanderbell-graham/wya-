@@ -402,7 +402,9 @@ struct ListsWater: View {
         // left to show and went blank in one frame)
         ListsPush.back({ editingItem = nil }) {
             withAnimation(Motion.quick) {
-                changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll { $0.what.trimmingCharacters(in: .whitespaces).isEmpty } } }
+                // (only a thing with nothing in it at all: one with no title but a place, a note, a link or a time kept
+                // them and was taken out with them, data loss 2)
+                changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll(where: \.blank) } }
             }
         }
     }
@@ -1521,8 +1523,8 @@ struct ListsWater: View {
                                     .lineLimit(1).fixedSize()
                                     .frame(width: 52, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(it.what).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                                    if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
+                                    Text(it.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                                    if !it.place.isEmpty, it.place.lowercased() != it.title.lowercased() {
                                         Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                                     }
                                 }
@@ -1563,9 +1565,9 @@ struct ListsWater: View {
                                     .frame(width: 58, alignment: .leading)
                             }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(it.what).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
+                                Text(it.title).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
                                 // its place, at 50%: a tap opens it on the Map (PlanPlaces)
-                                if !it.place.isEmpty, it.place.lowercased() != it.what.lowercased() {
+                                if !it.place.isEmpty, it.place.lowercased() != it.title.lowercased() {
                                     Text(it.place).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
                                         .contentShape(Rectangle())
                                         .onTapFrame { PlanPlaces.open(it.place, cc: it.cc, from: $0) }

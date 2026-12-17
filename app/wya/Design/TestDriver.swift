@@ -1434,12 +1434,14 @@ final class TestDriver {
                 case "planseed":
                     let wine = PlanItem(at: nil, what: "Qvevri wine at a family cellar", place: "Telavi", cc: "ge")
                     let bus = PlanItem(at: "09:00", what: "Marshrutka up to the towers", place: "Mestia", c: "blue", cc: "ge")
-                    let first = PlanDay(items: [wine, bus])
+                    // (planseed <when> spread: the bus on the third day, for a shortened plan's things)
+                    let spread = p.contains("spread")
+                    let first = PlanDay(items: spread ? [wine] : [wine, bus])
                     // (soon: three days from today, for the next trip's line; during: began yesterday)
                     let today = PlanDates.key(local: Date())
                     let start: String = a == "dated" ? "2026-12-09" : a == "soon" ? PlanDates.key(today, 3)
                         : a == "during" ? PlanDates.key(today, -1) : a == "after" ? PlanDates.key(today, -6) : ""
-                    let pl = Plan(name: "Test places", start: start, days: [first, PlanDay(), PlanDay(), PlanDay()])
+                    let pl = Plan(name: "Test places", start: start, days: [first, PlanDay(), PlanDay(items: spread ? [bus] : []), PlanDay()])
                     ListsStore.shared.change { $0.plans.append(pl) }
                     ListsState.shared.kind = 1; ListsState.shared.open = p.count > 2 && p[2] == "home" ? nil : pl.id
                     NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 1)
@@ -1505,6 +1507,13 @@ final class TestDriver {
                     if a == "shift", p.count > 2 { UserDefaults.standard.set((Double(p[2]) ?? 0) * 3600, forKey: "wya.sunShift") }
                     else { UserDefaults.standard.set(a == "on", forKey: "wya.sunLight") }
                     map?.needsFrame = true
+                // planlast <yyyy-mm-dd>: the open plan's last day picked, as its To box picks it
+                case "planlast":
+                    if let id = ListsState.shared.open {
+                        ListsStore.shared.change { b in
+                            if let i = b.plans.firstIndex(where: { $0.id == id }) { var e = false; _ = b.plans[i].pickLast(a, endFirst: &e, force: true) }
+                        }
+                    }
                 case "plandrop": ListsStore.shared.change { $0.plans.removeAll { $0.name == p.dropFirst().joined(separator: " ") } }
                 // bookdrop <name>: a test's photo book taken out again
                 case "bookdrop": ListsStore.shared.change { $0.books.removeAll { $0.name == p.dropFirst().joined(separator: " ") } }

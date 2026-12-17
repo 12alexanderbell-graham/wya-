@@ -61,7 +61,7 @@ nonisolated extension Plan {
         if cut > 0 && !force { return .cuts(cut) }
         start = ""; end = ""
         while days.count < n { days.append(PlanDay()) }
-        if days.count > n { days.removeLast(days.count - n) }
+        cutDays(to: n)
         return .set
     }
 
@@ -69,7 +69,17 @@ nonisolated extension Plan {
         guard !start.isEmpty, !end.isEmpty else { return }
         let n = max(1, PlanDates.length(start, end))
         while days.count < n { days.append(PlanDay()) }
-        if days.count > n { days.removeLast(days.count - n) }
+        cutDays(to: n)
+    }
+
+    /// A SHORTER PLAN LOSES NOTHING (critic 17 Dec, data loss 1: the days past the new last day went with all their
+    /// things, no word, no undo): what was on them becomes the plan's ideas, in day order, each kept whole (its place,
+    /// note and link), to put back on a day from its row or let go one by one
+    private mutating func cutDays(to n: Int) {
+        guard days.count > n else { return }
+        let gone = days[n...].flatMap(\.items)
+        days.removeLast(days.count - n)
+        ideas.append(contentsOf: gone.filter { g in !ideas.contains { $0.id == g.id } })
     }
 
     mutating func pickFirst(_ v: String, endFirst: inout Bool) {
