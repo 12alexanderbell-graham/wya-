@@ -114,7 +114,10 @@ struct PinsDock: View {
         // (the rows' own inset: 16 pt inside the water, as every row of the app)
         let w = L.W - 2 * (L.sheetInset + 16)
         VStack(spacing: Self.gap) {
-            ToolSwitch(names: Self.names, chosen: dock.chosen, width: w) { select($0) }
+            // (Pin, Route and Draw change the map: dimmed while it is locked, as the zoom column's limits are; a tap on one
+            // was a tick alone and read as a dead word)
+            ToolSwitch(names: Self.names, chosen: dock.chosen, width: w,
+                       dimmed: PinsMapState.shared.map?.locked == true ? [0, 1, 2] : []) { select($0) }
             // THE TOOL'S OWN ROW slides down out from under the tools and back up under them, cut at their foot
             // (nothing fades, 26 Nov); another tool's row takes its place the same way
             ZStack {
@@ -268,6 +271,8 @@ struct ToolSwitch: View {
     let names: [String]
     let chosen: Int?
     let width: CGFloat
+    /// the tools that cannot act now: their words at the zoom column's dim ink (50%)
+    var dimmed: Set<Int> = []
     let pick: (Int?) -> Void
     /// the pill's middle while a finger carries it
     @State private var finger: CGFloat?
@@ -317,6 +322,7 @@ struct ToolSwitch: View {
                 ForEach(names.indices, id: \.self) { i in
                     Button(names[i]) { pick(i == chosen ? nil : i) }
                         .accessibilityAddTraits(i == chosen ? .isSelected : [])
+                        .disabled(dimmed.contains(i))
                 }
             }
         }
@@ -325,10 +331,12 @@ struct ToolSwitch: View {
     private func words(_ ink: Color, _ part: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(names.indices, id: \.self) { i in
-                Text(names[i]).foregroundStyle(ink).lineLimit(1).fixedSize()
+                Text(names[i]).foregroundStyle(dimmed.contains(i) ? ink.opacity(0.5) : ink).lineLimit(1).fixedSize()
                     .frame(width: part, height: PinsDock.rowH)
             }
         }
+        // (dimmed and back over the quick curve, as the first tool's dim: never a jump)
+        .animation(Motion.quick, value: dimmed)
     }
 }
 
