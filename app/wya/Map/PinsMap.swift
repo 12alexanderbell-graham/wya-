@@ -2042,6 +2042,7 @@ struct PinsList: View {
     /// the water is standing at 50%
     var rest = true
     var store = PinStore.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// (the test driver's: the drawings brought up to the top of the list)
     @State private var pos = ScrollPosition(idType: UUID.self)
     /// the map whose name is being typed, and the words so far
@@ -2052,6 +2053,13 @@ struct PinsList: View {
     @FocusState private var typing: Bool
 
     static let rowH: CGFloat = 72
+    /// a pin's row at this type size: its name and its line, 6 pt above and below, never under 56
+    static func pinStride(_ t: DynamicTypeSize) -> CGFloat {
+        let tc = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(t))
+        let a = UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc).lineHeight
+        let b = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: tc).lineHeight
+        return max(56, ceil(a + b + 1 + 12))
+    }
 
     var body: some View {
         let L = water.layout
@@ -2062,7 +2070,12 @@ struct PinsList: View {
         // of them, so at rest no row is cut and a row scrolled past it goes out softly)
         let restTop = self.top == nil ? rowsTop : PinsDock.bottom(max(L.top(.half), L.headBottom + 8))
         let n = max(0, Int(floor((L.capsule.minY - 16 - restTop) / Self.rowH)))
-        let fade = restTop + CGFloat(n) * Self.rowH + 12
+        let fade0 = restTop + CGFloat(n) * Self.rowH + 12
+        // (pins straight from the top, with no maps of your own: the soft edge on whole pin rows, which are 56 at the
+        // default type but taller at big type, where a fifth stood half through the edge at rest, 12 Dec)
+        let pinRows = PinMaps.shared.all.isEmpty && !store.pins.isEmpty
+        let s = Self.pinStride(typeSize)
+        let fade = pinRows ? restTop + 8 + floor((fade0 - 12 - restTop - 8) / s) * s + 12 : fade0
         // THE WATER MOVING: the rows are always there and ride with the water's top, shown only in the band between
         // the tools and the soft edge above the tabs, so they rise out of it with the water and sink back into it (as
         // Places' maps do), never popping in at the end
@@ -2342,6 +2355,8 @@ struct PinsList: View {
             }
             Spacer(minLength: 0)
         }
+        // (room above and below its lines at big type, as a pin's row, 12 Dec)
+        .padding(.vertical, 6)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -2392,6 +2407,8 @@ struct PinsList: View {
             }
             Spacer(minLength: 0)
         }
+        // (room above and below its lines at big type, as a pin's row, 12 Dec)
+        .padding(.vertical, 6)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -2427,6 +2444,9 @@ struct PinsList: View {
             }
             Spacer(minLength: 0)
         }
+        // (room above and below its two lines: at the largest type they filled the 56 and one row's last line stood
+        // on the next one's name, 12 Dec; at the default the 56 still holds, the lines being 42)
+        .padding(.vertical, 6)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .onTapGesture {

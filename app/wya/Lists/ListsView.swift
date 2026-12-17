@@ -931,7 +931,9 @@ struct ListsWater: View {
             ViewThatFits(in: .horizontal) {
                 Text(sub)
                 if !places, !names.isEmpty, words == nil, names.count > 1 { Text(Self.whatsIn(names, show: 1)) }
-                Text(sub).lineLimit(1)
+                // (nothing shorter: two lines rather than cut, a plan's "26 Dec to 3 Jan 2027" read "26 Dec 2026 to 3..."
+                // at XXXL, 12 Dec)
+                Text(sub).lineLimit(2)
             }
             .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
             }
@@ -1327,6 +1329,11 @@ struct ListsWater: View {
 
     /// a plan's dates short enough for its tile:,, the year only when it is not this one, or
     static func shortWhen(_ p: Plan) -> String {
+        // each date held together (a line wrapped at XXXL broke "3 | Jan 2027"): it may break only at "to"
+        whenWords(p).components(separatedBy: " to ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: " to ")
+    }
+    private static func whenWords(_ p: Plan) -> String {
         guard !p.start.isEmpty, let a = PlanDates.date(p.start), let b = PlanDates.date(p.end.isEmpty ? p.start : p.end) else { return "Someday" }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC")
@@ -1335,6 +1342,8 @@ struct ListsWater: View {
         func day(_ d: Date) -> String { "\(cal.component(.day, from: d))" }
         f.dateFormat = "MMM"
         if ya != yb {
+            // over New Year from this year: the year once, at its end ("26 Dec to 3 Jan 2027"), as a range is said
+            if ya == thisYear { f.dateFormat = "d MMM"; let x = f.string(from: a); f.dateFormat = "d MMM yyyy"; return "\(x) to \(f.string(from: b))" }
             f.dateFormat = "d MMM yyyy"; let x = f.string(from: a), y = f.string(from: b); return "\(x) to \(y)"
         }
         let yr = ya == thisYear ? "" : " \(ya)"

@@ -219,6 +219,7 @@ struct SheetContent: View {
     let water: Water
     let map: MapController
     let form: Water.Form
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let L = water.layout
@@ -307,7 +308,9 @@ struct SheetContent: View {
             let captionY = max(L.headBottom + 12 + 52, form.top + 72)
             // (settings take the water over it; the list is there again when they close)
             if (water.stampedList || water.listLeaving) && !water.details && !water.pageSheet && !water.settings {
-                StampedList(water: water, map: map, form: form, top: captionY + 56).transition(.identity)
+                // (its first row as far under "of 263" at every type size: at the largest it stood 10 pt under it, 21 at the
+                // default, 12 Dec)
+                StampedList(water: water, map: map, form: form, top: captionY + 56 + Caption.footGrowth(typeSize)).transition(.identity)
             }
 
             // the name and number: at full they stay under the head THE REGION MAP'S LINE fills the 25% water from

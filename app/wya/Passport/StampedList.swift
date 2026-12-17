@@ -41,6 +41,8 @@ struct StampedList: View {
     @State private var scrolled = false
     /// closing: where the list stood when it closed, kept while its rows drop out (it no longer rides the water down)
     @State private var pinnedY0: CGFloat?
+    /// closing: the water's top when it began to go down (the rows' way out is measured on the water's own way)
+    @State private var leaveFrom: CGFloat?
     /// the continent the list was opened on (nil: the world)
     @State private var scope: String?
 
@@ -207,6 +209,17 @@ struct StampedList: View {
     var body: some View {
         let L = water.layout
         let y0 = pinnedY0 ?? top + 12
+        // LEAVING WITH THE WATER (as Regions' rows, 11 Dec): the rows go by the water's own way, never by a clock of
+        // their own: at least as far as the caption above them has come (`top` follows the water's top), and all of them
+        // through the foot by three fifths of the water's way. (Their own 0.26 s drop fell behind the water's first
+        // frames: its edge cut Algeria through its flag and "World 9 of 263" came down among the rows, 12 Dec film)
+        let follow: CGFloat = {
+            guard let y = pinnedY0, let a = leaveFrom else { return 0 }
+            let end = L.top(water.stop)
+            guard end - a > 20 else { return 0 }
+            let p = max(0, min(1, (form.top - a) / (0.6 * (end - a))))
+            return max(max(0, top + 12 - y), p * (L.capsule.minY - y))
+        }()
         let bottom = L.capsule.minY - 24
         let h = max(60, bottom - y0)
         // whole rows only (0.7: nothing sits cut off at rest): the height ends between two rows, the soft edge lies
@@ -269,7 +282,7 @@ struct StampedList: View {
         // A4.21: the rows drop as one block down through the bottom edge (first tried row by row with a stagger:
         // List's own cell layout moved the rows over each other on the way)
         .compositingGroup()
-        .offset(y: listDrop)
+        .offset(y: listDrop + follow)
         // the list's bottom soft edge (P3): rows scrolling and leaving go out through it, never cut by a hard line;
         // and once scrolled its top under the caption the same, as Details and Places have it (a row part way up was
         // sliced straight through its flag and name there, or left a thin strip of a flag)
@@ -307,7 +320,7 @@ struct StampedList: View {
             if open {
                 // (back from a close still dropping: in place again at once, nothing dropped)
                 var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { listDrop = 0; pinnedY0 = nil }
+                withTransaction(t) { listDrop = 0; pinnedY0 = nil; leaveFrom = nil }
                 startTop = form.top; openedAt = Date(); arrived = false
             } else { leave() }
         }
@@ -373,7 +386,10 @@ struct StampedList: View {
         for id in ids where !onScreen.contains(id) { flagOut.remove(id); wordsOut.remove(id) }
         arrived = false
         pinnedY0 = top + 12
-        withAnimation(Motion.quick) { listDrop = listHeight + 8 }
+        // going down with the water: the rows ride its way (`follow`); a close that leaves the water where it is (a
+        // pull let go there) drops them on their own
+        if water.layout.top(water.stop) - form.top > 20 { leaveFrom = form.top }
+        else { withAnimation(Motion.quick) { listDrop = listHeight + 8 } }
         // the solar system comes back as soon as the last row has gone (Water's own timer is the cap)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaving(shown.count)) {
             guard !water.stampedList else { return }
@@ -382,6 +398,7 @@ struct StampedList: View {
                 for id in ids { wordsOut.remove(id); flagOut.remove(id) }
                 listDrop = 0
                 pinnedY0 = nil
+                leaveFrom = nil
             }
             water.listLeaving = false
         }

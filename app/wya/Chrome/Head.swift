@@ -2103,8 +2103,15 @@ struct SearchResults: View {
         let all = n >= 4 ? names.prefix(2).joined(separator: ", ") + " and \(n - 2) more" : names.joined(separator: ", ")
         return [all] + (n >= 3 ? [names[0] + " and \(n - 1) more"] : []) + ["\(n) countries"]
     }
-    /// a result row's height: two lines, the name and what and where (Apple's Maps' rows)
-    static let rowH: CGFloat = 56
+    /// a result row's height: two lines, the name and what and where (Apple's Maps' rows), 6 pt above and below them;
+    /// 56 at the default type (at the largest its lines filled a fixed 56 and each row's "City · Chile" stood on the
+    /// next one's name, 12 Dec). The rows' type stops at the largest standard size, so this does too
+    static var rowH: CGFloat {
+        let tc = UITraitCollection(preferredContentSizeCategory: min(UIApplication.shared.preferredContentSizeCategory, .extraExtraExtraLarge))
+        let a = UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc).lineHeight
+        let b = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: tc).lineHeight
+        return max(56, ceil(a + b + 1 + 12))
+    }
     static let shortCountry: [String: String] = [
         "us": "USA", "gb": "UK", "ae": "UAE", "cd": "DR Congo", "ba": "Bosnia", "va": "Vatican",
     ]
