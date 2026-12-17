@@ -1539,6 +1539,20 @@ struct SearchResults: View {
         // drew one of them blank
         var seen = Set<ResultKey>()
         let keys = found.filter { seen.insert($0).inserted }
+        // each row's name (folded), for knowing the same place found again under another key
+        let keyNames: [ResultKey: String] = Dictionary(keys.compactMap { k -> (ResultKey, String)? in
+            let n: String?
+            switch k {
+            case .place(let i): n = map.world.flatMap { i < $0.places.count ? $0.places[i].n : nil }
+            case .town(let r): n = (townHits.first { $0.key == r } ?? countryCities.first { $0.key == r })?.name
+            case .thing(let r): n = (thingHits.first { $0.key == r } ?? ThingIndex.shared.hit(String(r.dropFirst(5))))?.name
+            case .anyRegion(let r): n = anyRegionHits.first { $0.key == r }?.name
+            case .region(let r): n = regionHits.first { $0.key == r }?.name
+            case .item(let r): n = itemHits.first { $0.key == r }?.item.name
+            default: n = nil
+            }
+            return n.map { (k, $0.townFolded) }
+        }, uniquingKeysWith: { a, _ in a })
         // (Places' and Pins' lists logged too, as the map's are, in test builds)
         let _ = placesSearch && typed ? Self.logKeys(keys, townHits) : ()
         let w = width > 0 ? width : fullWidth
@@ -1557,15 +1571,40 @@ struct SearchResults: View {
                         case .setting(let id): return settingHits.contains { $0.id == id }
                         case .region(let r): return regionHits.contains { $0.key == r }
                         case .thing(let r): return thingHits.contains { $0.key == r } || ThingIndex.shared.hit(String(r.dropFirst(5))) != nil
-                        case .item(let r): return itemHits.contains { $0.key == r }
+                        // (a row on its way out keeps the words it was found with: a town from its index, an item or a
+                        // region as last found; shut at once, Shanghai's row left a whole row's jump as "s" became "sa")
+                        case .item(let r): return itemHits.contains { $0.key == r } || keptItems[r] != nil
                         case .town(let r): return townHits.contains { $0.key == r } || townGuess?.key == r || countryCities.contains { $0.key == r }
-                        case .anyRegion(let r): return anyRegionHits.contains { $0.key == r }
+                            || TownIndex.shared.hit(String(r.dropFirst(2))) != nil
+                        case .anyRegion(let r): return anyRegionHits.contains { $0.key == r } || keptRegions[r] != nil
                         case .pin(let id): return PinStore.shared.pin(id) != nil
                         case .set: return true
                         }
                     }
                     let open = shown.map { has($0) ? CGFloat(min(1, max(0, slots[$0]?.at(t).x ?? 1))) : 0 }
                     let full = SearchResults.rowH * open.reduce(0, +) + 8
+                    // ROWS THAT COME OR GO TOGETHER MOVE AS ONE BLOCK: a run of neighbours on their way in (or out) is
+                    // uncovered (or covered) from its bottom edge like one tall row, each row at its full height inside
+                    // it, so only the last one showing is ever cut. (Each in its own slot, four regions found at once
+                    // showed four top halves of names stacked a few points apart, 12 Dec film)
+                    let (rowY, rowVis): ([CGFloat], [CGFloat]) = {
+                        let H = SearchResults.rowH
+                        var ys = [CGFloat](repeating: 0, count: open.count), vs = ys
+                        var y: CGFloat = 0, n = 0
+                        let goal = { (i: Int) -> Double? in
+                            guard has(shown[i]), let s = slots[shown[i]] else { return nil }
+                            return abs(Double(open[i]) - s.to) > 0.001 ? s.to : nil
+                        }
+                        while n < open.count {
+                            guard let g = goal(n) else { ys[n] = y; vs[n] = H * open[n]; y += vs[n]; n += 1; continue }
+                            var m = n
+                            while m < open.count, goal(m) == g { m += 1 }
+                            let runH = H * open[n..<m].reduce(0, +)
+                            for j in n..<m { ys[j] = y + H * CGFloat(j - n); vs[j] = max(0, min(H, runH - H * CGFloat(j - n))) }
+                            y += runH; n = m
+                        }
+                        return (ys, vs)
+                    }()
                     // from the circle (44 by 44, in the circle's place) to the full box
                     let h = 44 + (max(44, full + gap) - 44) * reveal - gap * reveal
                     // a row coming or going opens or closes its own slot from its bottom edge (uncovered or covered,
@@ -1584,13 +1623,14 @@ struct SearchResults: View {
                                 case .setting(let id): settingRow(settingHits.first { $0.id == id })
                                 case .region(let k): regionRow(regionHits.first { $0.key == k })
                                 case .thing(let k): thingRow(thingHits.first { $0.key == k } ?? ThingIndex.shared.hit(String(k.dropFirst(5))), twin: Self.twin(thing: k, in: thingHits))
-                                case .item(let k): itemRow(itemHits.first { $0.key == k })
+                                case .item(let k): itemRow(itemHits.first { $0.key == k } ?? keptItems[k])
                                 case .town(let k): townRow(townHits.first { $0.key == k } ?? (townGuess?.key == k ? townGuess : nil)
-                                                           ?? countryCities.first { $0.key == k },
+                                                           ?? countryCities.first { $0.key == k }
+                                                           ?? TownIndex.shared.hit(String(k.dropFirst(2))),
                                                            note: townGuess?.key == k ? "Did you mean?" : nil,
                                                            twin: Self.twin(town: k, in: townHits))
                                 case .anyRegion(let k):
-                                    let hit = anyRegionHits.first { $0.key == k }
+                                    let hit = anyRegionHits.first { $0.key == k } ?? keptRegions[k]
                                     anyRegionRow(hit, twin: Self.twin(k, in: anyRegionHits),
                                                  // (the region that is a city of its name, the finest of its name there)
                                                  // (and only one that is the city itself: the Lisbon District is no city, 3 Dec)
@@ -1620,9 +1660,9 @@ struct SearchResults: View {
                                 case .set(let p): setRow(p)
                                 }
                             }
-                            .frame(height: SearchResults.rowH * open[n], alignment: .top)
+                            .frame(height: rowVis[n], alignment: .top)
                             .clipped()
-                            .padding(.top, SearchResults.rowH * open[..<n].reduce(0, +))
+                            .padding(.top, rowY[n])
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1641,8 +1681,8 @@ struct SearchResults: View {
         }
         // (the rows stay as they were while search closes: a sight picked turns the map to Places, whose search found
         // more, and the closing list grew new rows on its way out; it opens again on what is found then)
-        .onChange(of: keys, initial: true) { old, new in if head.searching || old == new { update(to: new, first: old == new) } }
-        .onChange(of: head.searching) { _, on in if on { update(to: keys, first: true) } }
+        .onChange(of: keys, initial: true) { old, new in if head.searching || old == new { update(to: new, first: old == new, names: keyNames, items: itemHits, regions: anyRegionHits) } }
+        .onChange(of: head.searching) { _, on in if on { update(to: keys, first: true, names: keyNames, items: itemHits, regions: anyRegionHits) } }
         // THE KEYBOARD'S SEARCH KEY: what the first row shown would do (its own rules had it open a town over the
         // country leading the list, a country with settings open, and nothing for a region or a)
         .onChange(of: head.submitAsked) { _, _ in
@@ -1690,18 +1730,36 @@ struct SearchResults: View {
     @State private var slots: [ResultKey: ResultSlot] = [:]
     @State private var until: Double = 0
     @State private var run = 0
-    private func update(to new: [ResultKey], first: Bool) {
+    /// each shown row's name, kept from when it was found (a row on its way out may no longer be among the hits)
+    @State private var named: [ResultKey: String] = [:]
+    /// the items and regions of the rows shown, as last found (a row closing after its hit left the list keeps its words)
+    @State private var keptItems: [String: CollectionStore.Found] = [:]
+    @State private var keptRegions: [String: RegionIndex.Hit] = [:]
+    private func update(to new: [ResultKey], first: Bool, names: [ResultKey: String],
+                        items: [CollectionStore.Found], regions: [RegionIndex.Hit]) {
         let t = Date().timeIntervalSinceReferenceDate
+        if first || shown.isEmpty { named = names; keptItems = [:]; keptRegions = [:] }
+        for h in items where new.contains(.item(h.key)) { keptItems[h.key] = h }
+        for h in regions where new.contains(.anyRegion(h.key)) { keptRegions[h.key] = h }
         // the first list (search opening) is there at once: the box itself opens over it
         if first || shown.isEmpty {
             shown = new
             slots = Dictionary(uniqueKeysWithValues: new.map { ($0, ResultSlot(x0: 1, v0: 0, t0: t, to: 1)) })
             return
         }
+        for k in new where named[k] == nil { if let n = names[k] { named[k] = n } }
         // shut rows go first, so the list never grows while letters come fast
-        let live = shown.filter { k in
+        var live = shown.filter { k in
             guard let s = slots[k], s.to == 0 else { return true }
             return s.at(t).x > 0.002
+        }
+        // THE SAME PLACE FOUND AGAIN under another key (as the later hits land): the new key takes the old row's slot,
+        // its words changing in place. (Santorini found first one way and then another went out of its slot while a
+        // second Santorini opened two rows lower, the two read as one row doubled for three frames, 12 Dec film)
+        for (i, k) in live.enumerated() where !new.contains(k) {
+            guard let n = named[k], let c = new.first(where: { named[$0] == n && !live.contains($0) }) else { continue }
+            live[i] = c
+            slots[c] = slots[k]
         }
         var merged: [ResultKey] = [], next = 0
         for k in live {
@@ -1724,6 +1782,8 @@ struct SearchResults: View {
         }
         shown = merged
         slots = s2
+        keptItems = keptItems.filter { merged.contains(.item($0.key)) }
+        keptRegions = keptRegions.filter { merged.contains(.anyRegion($0.key)) }
         until = t + 0.6
         run += 1
         let me = run
