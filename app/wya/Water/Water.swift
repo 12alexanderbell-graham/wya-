@@ -553,9 +553,13 @@ final class Water {
     /// by the caption's own text roll (as Upload says "No places in this history"); VoiceOver reads it.
     var refusal: String? = nil
     @ObservationIgnored private var refusalJob = 0
-    func refuse(_ words: String) {
+    func refuse(_ words: String, act: (() -> Void)? = nil) {
         Feel.refuse()
         UIAccessibility.post(notification: .announcement, argument: words)
+        // (where the caption is not drawn, Pins, a region map, a menu, its words went nowhere and the refusal was a buzz
+        // alone, critic 18 Dec: the undo drop says them there; and a refusal that has a way out, Settings, is the drop
+        // whatever is drawn, its tap the way out, as Apple puts a Settings button by "Location is off")
+        if act != nil || !captionDrawn() { ask(words, act: act); return }
         refusalJob += 1
         let me = refusalJob
         refusal = words
@@ -568,6 +572,7 @@ final class Water {
     /// a wait said the same way, held until it is over (nil): "Finding you" while Around you waits for a fix, which
     /// the first time can take seconds with nothing else moving
     func waiting(_ words: String?) {
+        if !captionDrawn() { ask(words ?? "", act: nil, stays: words != nil); return }
         refusalJob += 1
         if let w = words { UIAccessibility.post(notification: .announcement, argument: w) }
         refusal = words ?? standing
@@ -576,6 +581,30 @@ final class Water {
     /// words that stay until the trouble is over ("Can’t open your stamps"): a refusal said over them rolls back to
     /// them, not to nothing (critic 18 Dec: the first refused tap's timer wiped the line meant to stay)
     @ObservationIgnored private var standing: String? = nil
+    /// the caption is on screen now (set once by the screen, with the caption's own rule)
+    @ObservationIgnored var captionDrawn: () -> Bool = { true }
+    /// WORDS FOR THE DROP: the undo drop rises with them (no undo in it; a tap does `act` if there is one, else only
+    /// sinks it); "" sinks a drop that holds such words
+    @ObservationIgnored private(set) var dropWords: (words: String, act: (() -> Void)?, stays: Bool) = ("", nil, false)
+    private(set) var dropAsks = 0
+    /// SAID IN THE DROP in every mode: a wait (up till its answer) or a refusal (a buzz, its own 8 s; `act` its way
+    /// out). Around you's words: in the caption's tail they read as the count's ("World 47 Finding you", critic 18 Dec),
+    /// and Pins draws no caption at all
+    func dropSay(_ words: String, refused: Bool, act: (() -> Void)? = nil) {
+        if refused { Feel.refuse() }
+        UIAccessibility.post(notification: .announcement, argument: words)
+        ask(words, act: act, stays: !refused)
+    }
+    /// a wait over: its words taken back wherever they were said (the caption's tail or the drop)
+    func endWaiting(_ words: String) {
+        if refusal == words { waiting(nil) }
+        if dropWords.words == words { ask("", act: nil) }
+    }
+    /// (`stays`: a wait's words, up until the wait is over, never sunk by the drop's own timer)
+    private func ask(_ words: String, act: (() -> Void)?, stays: Bool = false) {
+        dropWords = (words, act, stays)
+        dropAsks &+= 1
+    }
     func stand(_ words: String?) {
         standing = words
         waiting(words)

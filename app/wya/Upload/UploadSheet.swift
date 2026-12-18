@@ -1767,7 +1767,9 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
     static let shared = OneFix()
     enum Result { case fix(CLLocation), refused, none }
     private let m = CLLocationManager()
-    private var waiting: CheckedContinuation<Result, Never>?
+    /// every press waiting on the one fix being asked for (critic 18 Dec: a second press while the first was finding
+    /// took its place, so the first never ended, its "Finding you" left up, its timer cutting the second short)
+    private var waiting: [CheckedContinuation<Result, Never>] = []
     private var timer: DispatchWorkItem?
 
     func get() async -> Result {
@@ -1779,7 +1781,9 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
         }
         if let l = m.location, -l.timestamp.timeIntervalSinceNow < 3600 { return .fix(l) }
         return await withCheckedContinuation { c in
-            waiting = c
+            waiting.append(c)
+            // (a fix already asked for: this press has the same answer)
+            guard waiting.count == 1 else { return }
             if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { m.requestLocation() }
             let t = DispatchWorkItem { [weak self] in self?.finish(.none) }
             timer = t
@@ -1788,12 +1792,13 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
     }
     private func finish(_ r: Result) {
         timer?.cancel(); timer = nil
-        waiting?.resume(returning: r); waiting = nil
+        let w = waiting; waiting = []
+        for c in w { c.resume(returning: r) }
     }
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let s = manager.authorizationStatus
         Task { @MainActor in
-            guard self.waiting != nil else { return }
+            guard !self.waiting.isEmpty else { return }
             switch s {
             case .denied, .restricted: self.finish(.refused)
             case .authorizedWhenInUse, .authorizedAlways: self.m.requestLocation()

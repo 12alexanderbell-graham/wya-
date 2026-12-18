@@ -96,6 +96,13 @@ nonisolated extension Plan {
     mutating func pickLast(_ v: String, endFirst: inout Bool, force: Bool = false) -> PlanLastDay {
         guard !v.isEmpty else { return .set }
         if !start.isEmpty && v < start && !endFirst { return .before }
+        // A PLAN WITH NO DATES GIVEN ITS LAST DAY KEEPS ITS DAYS (critic 18 Dec: To on a three-day plan with no dates
+        // made it one day, the other two days' things put in Ideas): it ends on that day and starts as many days before
+        if start.isEmpty && !endFirst {
+            start = PlanDates.key(v, -(max(1, days.count) - 1)); end = v
+            fitDays()
+            return .set
+        }
         if start.isEmpty || endFirst { start = v; endFirst = true }
         let n = PlanDates.length(start, v)
         let cut = days.dropFirst(max(0, n)).reduce(0) { $0 + $1.items.count }

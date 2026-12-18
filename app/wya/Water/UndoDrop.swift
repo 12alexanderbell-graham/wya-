@@ -17,6 +17,11 @@ struct UndoDrop: View {
     @State private var hide: DispatchWorkItem?
     /// the drop carrying Not kept (a write the store refused): no undo in it; a tap tries the write again
     @State private var notice = false
+    /// the drop carrying the water's own words (a refusal where the caption isn't drawn): a tap does its act or sinks it
+    @State private var plain = false
+    /// the words' opacity while they change in a drop that is up
+    @State private var wordsIn: Double = 1
+    @State private var act: (() -> Void)?
 
     var body: some View {
         let L = water.layout
@@ -32,6 +37,13 @@ struct UndoDrop: View {
             // Not kept: a tap tries the write again (when there is one to try; else it only sinks)
             // (it stays up while the write is tried: kept, its words become the change's with the undo; refused again,
             // Not kept again. Sinking first left an empty pill for two frames before the answer, 10 Dec film 65)
+            if plain {
+                sink()
+                // (its way out once it is back in the water: opened at the tap, the system's turn to Settings drew a
+                // frame of the drop still up after it had begun to sink, 18 Dec film)
+                if let act { Feel.tap(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) { act() } }
+                return
+            }
             if notice {
                 if marks.canTryAgain { Feel.tap(); Task { await MarkStore.shared.tryAgain() } } else { sink() }
                 return
@@ -53,6 +65,7 @@ struct UndoDrop: View {
                 Text(words)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
+                    .opacity(wordsIn)
                     .lineLimit(1)
                     // (8 Nov: nothing held it to the capsule, so a long town's words ran off both edges) cut in the
                     // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
@@ -94,6 +107,7 @@ struct UndoDrop: View {
         .opacity(atFull || water.pageUp ? 0 : 1)
         .allowsHitTesting(up && !atFull && !water.pageUp)
         .accessibilityLabel(notice ? words : "Undo \(words)")
+        .accessibilityHint(plain && act != nil ? "Opens Settings" : "")
         .accessibilityHidden(!up)
         // with a stamping card up the drop waits and rises as the card closes (4.2.3), so it never sits on the card's Details | Verify?
         // (a region's, town's or thing's card the same: its Details | Verify? row is where the drop rises)
@@ -108,6 +122,11 @@ struct UndoDrop: View {
         }
         // (14 Nov: a Pins map's drop stayed up over Countries after a switch, a tap there undoing a Pins step
         // from another map) a change of map or tab sinks it; the step stays, for a shake
+        .onChange(of: water.dropAsks) { _, _ in
+            let w = water.dropWords
+            if w.words.isEmpty { if plain && up { sink() }; return }
+            rise(notice: w.words, plain: true, act: w.act, stays: w.stays)
+        }
         .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }
@@ -129,9 +148,22 @@ struct UndoDrop: View {
         return ceil((s as NSString).size(withAttributes: [.font: font]).width) + 2
     }
 
-    private func rise(notice say: String? = nil) {
+    private func rise(notice say: String? = nil, plain isPlain: Bool = false, act a: (() -> Void)? = nil, stays: Bool = false) {
+        plain = isPlain
+        act = a
         notice = say != nil
-        words = say ?? marks.lastWords ?? ""
+        let said = say ?? marks.lastWords ?? ""
+        // (a wait answered while its drop is up, "Finding you" to "Can't find you": the pill grows to its new words
+        // with the drop's own motion, not in one frame)
+        // (10 Dec-style middle frames, 18 Dec: the new words drawn at once were cut by the still-narrow pill for ten
+        // frames; now the old words fade, the pill grows, the new words come in as it lands)
+        if isPlain && up && said != words {
+            withAnimation(.easeOut(duration: 0.1)) { wordsIn = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(Motion.chrome) { words = said }
+                withAnimation(.easeIn(duration: 0.16).delay(0.2)) { wordsIn = 1 }
+            }
+        } else { words = said; wordsIn = 1 }
         // (the water takes touches only inside its outline, and the drop stands 30 pt above it: every tap on it went
         // nowhere, filmed 10 Dec 02:31; the water's touch shape now holds the pill too, while it is up)
         UndoDropSpot.shared.width = (notice ? 0 : 15 + 8) + min(Self.width(words), Self.most(water.layout) - 28 - 23) + 28
@@ -141,6 +173,8 @@ struct UndoDrop: View {
             withAnimation(Motion.chrome) { up = true }
         }
         hide?.cancel()
+        // (a wait's words stay till its answer: "Finding you" sank at 8 s while the fix went on to 15 s, 18 Dec film)
+        if stays { hide = nil; return }
         let w = DispatchWorkItem { sink() }
         hide = w
         // (Not kept is read and decided on: 8 s; an undo, 4 s. 10 Dec: a tap at 4.5 s found it gone)

@@ -75,6 +75,14 @@ enum HistoryCheck {
         let days = Set(pd.map { $0.day.description })
         check("D shape", rd?.shape == .iphone, "shape \(rd?.shape.rawValue ?? "none")")
         check("D path offsets", days == ["2024-12-31", "2025-01-01"] && pd.allSatisfy { $0.place == "ch" }, show(pd))
+        // D written in UTC ("Z"): 22:30 UTC on 1 Jul is 07:30 on 2 Jul in Tokyo; "Z" is how the time is written, not
+        // where you were, so the place's zone gives the day (it was taken as offset 0 and gave 1 Jul, critic 18 Dec)
+        let dz = """
+        [{"startTime":"2024-07-01T22:30:00.000Z","endTime":"2024-07-01T23:00:00.000Z",
+          "visit":{"topCandidate":{"placeLocation":"geo:35.676200,139.650300"}}}]
+        """
+        let (_, pz) = rows(dz)
+        check("D Z is not your offset", show(pz).hasPrefix("2024-07-02 jp"), show(pz))
 
         // the streaming scanner gives exactly what the parser gives (a nested activity's own timestamp ignored, a
         // string holding a brace, accuracy drops), then a 60 MB file: scanned, timed

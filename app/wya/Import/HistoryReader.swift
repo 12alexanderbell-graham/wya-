@@ -435,10 +435,12 @@ nonisolated enum HistoryReader {
         return Date(timeIntervalSince1970: Double(days * 86400 + h * 3600 + mi * 60 + se - off * 60) + ms / 1000)
     }
 
-    /// the offset an ISO time carries, in minutes ("...+05:45" 345, "...Z" 0); nil when there is none
+    /// the offset an ISO time carries, in minutes ("...+05:45" 345); nil when there is none. "Z" is none: it says how
+    /// the instant is written, not where you were (critic 18 Dec: taken as your offset, a Tokyo morning before 09:00
+    /// written in UTC fell on the day before; the place's own zone now decides it)
     static func offsetOf(_ v: Any?) -> Int? {
         guard let s = v as? String, s.count > 10 else { return nil }
-        if s.hasSuffix("Z") { return 0 }
+        if s.hasSuffix("Z") || s.hasSuffix("z") { return nil }
         let tail = s.suffix(6)
         guard let sign = tail.first, sign == "+" || sign == "-", tail.dropFirst(3).first == ":",
               let h = Int(tail.dropFirst().prefix(2)), let m = Int(tail.suffix(2)) else { return nil }

@@ -39,7 +39,44 @@ final class Sideways {
         if let t = testTurn { return 90 * dir * t }
         #endif
         if let t = turnAt { return 90 * dir * t }
+        if let f = flipAt { return 90 * (dir + (flipTo - dir) * f) }
         return turned ? 90 * dir : 0
+    }
+    /// TURNED OVER (critic 18 Dec: which way the map lay was guessed once, from the phone at the tap, which is upright, so
+    /// it always lay north-left; held the other way it was upside down and stayed so): the phone turned to the other
+    /// landscape while sideways turns the map over to match, as Photos and Maps do; the marks go out and come back on
+    /// the new bottom edge
+    private(set) var flipAt: Double?
+    @ObservationIgnored private var flipTo: Double = -1
+    func flip(to d: Double) {
+        guard atRest, d != dir, turnAt == nil, flipAt == nil else { return }
+        job += 1
+        let me = job
+        flipTo = d
+        withAnimation(Motion.quick) { marks = [false, false, false, false] }
+        square = true
+        flipAt = 0
+        // (the camera held as the entrance turn holds it: through the upright middle of the turn the world's top and
+        // bottom edges showed, 18 Dec film; zoomed in just enough at each angle, back where it was at the end)
+        let m = map, L = water?.layout
+        let at = m.map { (c: $0.c, k: $0.k) }
+        let from = dir
+        runTurn(step: { [weak self] p in
+            self?.flipAt = p
+            if let m, let at, let L {
+                m.turnCamera(from: at, to: at, p: p, deg: 90 * (from + (d - from) * p), screen: CGSize(width: L.W, height: L.H))
+            }
+        }, end: { [weak self] in
+            guard let self, me == self.job else { return }
+            self.dir = d; self.flipAt = nil; self.square = false
+            Feel.land(speed: 0)
+            for k in 0 ..< 4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
+                    guard me == self.job else { return }
+                    withAnimation(Motion.chrome) { self.marks[k] = true }
+                }
+            }
+        })
     }
     /// the turn now (0 upright, 1 sideways) while it runs, driven frame by frame with the camera
     private(set) var turnAt: Double?
@@ -204,7 +241,9 @@ final class Sideways {
                                                           queue: .main) { _ in
             MainActor.assumeIsolated {
                 let s = Sideways.shared
-                if s.atRest, UIDevice.current.orientation == .portrait { s.leave() }
+                let o = UIDevice.current.orientation
+                if s.atRest, o == .portrait { s.leave() }
+                else if o == .landscapeLeft || o == .landscapeRight { s.flip(to: o == .landscapeLeft ? 1 : -1) }
             }
         }
     }

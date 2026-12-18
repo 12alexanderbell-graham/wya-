@@ -393,6 +393,10 @@ struct SheetContent: View {
                 .clipShape(WaterShape(form: form))
                 .animation(Motion.quick, value: kind)
             }
+            let _ = { water.captionDrawn = { [weak map, weak water] in
+                guard let map, let water else { return false }
+                return (!map.regionUp || (water.historyUp && map.historyInfo != nil)) && !water.pageSheet && !map.pinsMode && !water.menuShown
+            } }()
             if !Perf.shared.off.contains("caption"), !map.regionUp || (water.historyUp && map.historyInfo != nil), !water.pageSheet, !map.pinsMode, !water.menuShown {
                     // 7.4: the Places caption: Everywhere's (every town you marked anywhere, no "of N"), or the open
                     // country's (its towns you marked, of its towns)

@@ -137,6 +137,9 @@ struct ListsWater: View {
     /// a row being swiped out (its id, how far), and the last thing taken out, for Undo
     @State private var swiping: (id: String, x: CGFloat)?
     @State private var removed: (list: String, item: ListItem, at: Int)?
+    /// a plan made shorter with things on its last days: the plan as it was, and how many things went to its Ideas,
+    /// said with an Undo for 8 s (critic 18 Dec: they went to Ideas, below the page's fold, with no word)
+    @State private var shortened: (plan: Plan, moved: Int)?
     /// the list whose own sheet is up (name, cover, who can see it, archive, hide, delete)
     @State private var infoFor: String?
     /// how far a list's page is pulled down past its top: its cover grows up into it and springs back with the scroll
@@ -1378,7 +1381,21 @@ struct ListsWater: View {
         // word over the day, so the two capsules stay one height; From broke alone and stood taller than To)
         let split = [("From", p.start), ("To", p.end)].contains { !$0.1.isEmpty && !Self.oneLine($0.0 + "  " + WhenWords.day($0.1), half - 24, typeSize) }
         dateBox(p.start, label: "First day", lead: "From", width: half, split: split) { v in var e = false; changePlan(p.id) { $0.pickFirst(v, endFirst: &e) } }
-        dateBox(p.end, label: "Last day", lead: "To", width: half, split: split) { v in var e = false; changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) } }
+        dateBox(p.end, label: "Last day", lead: "To", width: half, split: split) { v in
+            var e = false
+            let before = store.book.plans.first { $0.id == p.id }
+            changePlan(p.id) { _ = $0.pickLast(v, endFirst: &e, force: true) }
+            guard let before, let after = store.book.plans.first(where: { $0.id == p.id }) else { return }
+            let moved = after.ideas.count - before.ideas.count
+            guard moved > 0 else { return }
+            withAnimation(Motion.quick) { shortened = (before, moved) }
+            let at = after.end
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                if shortened?.plan.id == p.id, store.book.plans.first(where: { $0.id == p.id })?.end == at {
+                    withAnimation(Motion.quick) { shortened = nil }
+                }
+            }
+        }
     }
     /// the words fit on one line in `width` at the body size of the text size the page is drawn at
     private static func oneLine(_ words: String, _ width: CGFloat, _ size: DynamicTypeSize) -> Bool {
@@ -1680,7 +1697,34 @@ struct ListsWater: View {
             said(res.added > 0 ? "\(res.added) added" : res.outside > 0 ? "Not on its days" : "Nothing in it")
         }
         .onChange(of: p.id) { _, _ in icsWords = nil }
+        .overlay(alignment: .bottom) { shortenedBar(p) }
         // (a thing made by tapping an hour and left without words is not kept)
+    }
+    /// A SHORTER PLAN: what went to Ideas said, with Undo (the plan whole as it was, its dates too), where the list
+    /// page's Undo stands
+    @ViewBuilder private func shortenedBar(_ p: Plan) -> some View {
+        if let c = shortened, c.plan.id == p.id {
+            Button {
+                Feel.tap()
+                withAnimation(Motion.quick) {
+                    ListsStore.shared.change { b in if let i = b.plans.firstIndex(where: { $0.id == c.plan.id }) { b.plans[i] = c.plan } }
+                    shortened = nil
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Text(c.moved == 1 ? "1 thing to Ideas" : "\(c.moved) things to Ideas").foregroundStyle(Palette.ink)
+                    Text("Undo").fontWeight(.semibold).foregroundStyle(Palette.ink)
+                }
+                .font(.body)
+                .lineLimit(1)
+                .padding(.horizontal, 24).frame(height: 44)
+                .glassEffect(Glass.see.interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(c.moved == 1 ? "1 thing moved to Ideas. Undo" : "\(c.moved) things moved to Ideas. Undo")
+            .padding(.bottom, 12)
+            .transition(.identity)
+        }
     }
     /// the Import button says what happened, then its own name again after 3 s
     private func said(_ w: String) {

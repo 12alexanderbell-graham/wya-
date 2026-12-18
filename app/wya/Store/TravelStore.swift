@@ -361,6 +361,17 @@ actor TravelStore {
         let old = state(r0, visits: v)
         let r = r0 ?? { let n = StampRecord(account: account, key: key); modelContext.insert(n); return n }()
         if r.wished { r.came = r.at }
+        // WHAT YOU WROTE ABOUT IT AS A WISH KEPT (critic 17 Dec 13:23: stamping a wished place deleted its notes and
+        // activities with no word): its activities and notes go on into the stamp's Notes, under any already there; its
+        // priority and its "when" were the wish's own and go with it (the undo step holds them all)
+        let wd = WishDetails(json: r.wishDetails)
+        let kept = [wd.why, wd.note].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !kept.isEmpty {
+            var d = StampDetails(json: r.details)
+            let had = d.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            d.note = ((had.isEmpty ? [] : [had]) + kept).joined(separator: "\n\n")
+            r.details = d.json
+        }
         r.wished = false; r.want = 0; r.wishWhen = nil; r.wishDetails = nil
         r.stamped = true
         r.at = at

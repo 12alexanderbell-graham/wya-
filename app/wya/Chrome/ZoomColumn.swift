@@ -121,16 +121,20 @@ struct ZoomColumn: View {
             // asks for your location at the press (only then), as Apple Maps' own button does
             Button("Around you") {
                 Task {
-                    // (refused, the caption says why, in Upload's words for the same two cases: a tick alone read as
-                    // a dead menu item)
+                    // (refused, the drop says why, in Upload's words for the same two cases: a tick alone read as a
+                    // dead menu item; Allow Location's drop opens Settings)
                     // (the first fix can take seconds: said meanwhile, never a tap that seems to do nothing)
-                    let slow = DispatchWorkItem { water.waiting("Finding you") }
+                    let slow = DispatchWorkItem { water.dropSay("Finding you", refused: false) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: slow)
                     let r = await OneFix.shared.get()
                     slow.cancel()
-                    if water.refusal == "Finding you" { water.waiting(nil) }
+                    water.endWaiting("Finding you")
                     guard case .fix(let l) = r else {
-                        if case .refused = r { water.refuse("Allow Location in Settings") } else { water.refuse("Can’t find you") }
+                        if case .refused = r {
+                            water.dropSay("Allow Location in Settings", refused: true) {
+                                if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                            }
+                        } else { water.dropSay("Can’t find you", refused: true) }
                         return
                     }
                     if map.onApple { PinsMapState.shared.around(l.coordinate) }
