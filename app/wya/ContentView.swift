@@ -97,6 +97,11 @@ struct ContentView: View {
                     let q = columnFlip.map { min(1, max(0, tl.date.timeIntervalSince($0) / 0.38)) } ?? 1
                     let qe = q * q * (3 - 2 * q)
                     let off = columnFrom + ((columnOff ? 1 : 0) - columnFrom) * qe
+                    // GONE, NOT ONLY OFF THE EDGE, while full screen is at rest (18 Dec film: the system's glass leaves a
+                    // flat grey copy of its shape in the map behind it, which shows once that map is turned; the column
+                    // parked past the right edge lay across the turned map as a grey bar). It is out of sight by then,
+                    // and back, still past the edge, as the way out begins
+                    if !side.landscape {
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
                                away: columnOff || water.regions || side.chromeOut || pageStack.isOpen)
                         .offset(x: side.chromeOut ? 90 : 0)
@@ -112,6 +117,7 @@ struct ContentView: View {
                         .allowsHitTesting(!columnOff)
                         .transaction { $0.animation = nil }
                     }
+                    }
                 }
 
                 // under the water: the space's shaders set up once, unseen (Prewarm.swift)
@@ -121,6 +127,8 @@ struct ContentView: View {
                 // What's here? (A11.4): over the map, under the cards, the water and the head
                 WhatsHereView(layout: water.layout)
                 // the tutorial's box (Part 5): under the head, once, after the first open
+                // (gone while full screen is at rest: its glass, though put away, left a grey copy across the turned map)
+                if !side.landscape {
                 TutorialBox(layout: water.layout,
                             on: tab == 0 && onboarding.done && !head.searching && !head.settingsOpen && water.stop != .full
                                 && !pageStack.isOpen && !water.upload
@@ -128,6 +136,10 @@ struct ContentView: View {
                                 && !water.menuShown,
                             regionMap: map.regionScene != nil,
                             tapOpens: head.mode == .countries || head.mode == .regions)
+                    // (full screen is the map alone: the box goes up past the top edge with the head, in the same move;
+                    // folded back under a head that was itself leaving, its rim stayed as a white line, 18 Dec film)
+                    .offset(y: side.chromeOut ? -(water.layout.headBottom + 24 + 60) : 0)
+                }
                 // the stamping card: over the map, under the sheet's glass and the head (Part 4.2)
                 StampCard(map: map, water: water)
                     // (its words up to the size its 44 pt buttons still hold on one line)

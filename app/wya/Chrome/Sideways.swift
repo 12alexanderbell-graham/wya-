@@ -38,7 +38,7 @@ final class Sideways {
         #if DEBUG
         if let t = testTurn { return 90 * dir * t }
         #endif
-        if let t = turnAt { return 90 * dir * t }
+        if let t = turnAt { return turnFrom + (90 * dir - turnFrom) * t }
         if let f = flipAt { return 90 * (dir + (flipTo - dir) * f) }
         return turned ? 90 * dir : 0
     }
@@ -69,7 +69,9 @@ final class Sideways {
         }, end: { [weak self] in
             guard let self, me == self.job else { return }
             self.dir = d; self.flipAt = nil; self.square = false
-            Feel.land(speed: 0)
+            // (no feel: nobody tapped, the phone was turned, critic 18 Dec)
+            // (turned back while it turned over: that event was refused, so the phone is read again now)
+            if self.followPhone() { return }
             for k in 0 ..< 4 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
                     guard me == self.job else { return }
@@ -78,8 +80,40 @@ final class Sideways {
             }
         })
     }
+    /// the phone's own landscape side now, where it differs from the map's: the map turned over to it (true if so)
+    private func followPhone() -> Bool {
+        let o = UIDevice.current.orientation
+        guard o == .landscapeLeft || o == .landscapeRight else { return false }
+        let d: Double = o == .landscapeLeft ? 1 : -1
+        guard d != dir else { return false }
+        flip(to: d)
+        return true
+    }
     /// the turn now (0 upright, 1 sideways) while it runs, driven frame by frame with the camera
     private(set) var turnAt: Double?
+    /// where the entrance turn set off from, in degrees (0, or the angle it was at when the phone was turned the other way)
+    @ObservationIgnored private var turnFrom: Double = 0
+    /// the entrance turn's camera goal and its end, kept so it can be steered while it runs
+    @ObservationIgnored private var enterTo: (c: SIMD2<Double>, k: Double)?
+    @ObservationIgnored private var enterEnd: (() -> Void)?
+    /// THE PHONE TURNED DURING THE ENTRANCE (critic 18 Dec: tap, then turn the phone the other way, the usual order: the
+    /// map turned a quarter the wrong way and then over by a half): the turn heads for the phone's side from the angle
+    /// it is at, the camera going on to the same framing; before the turn has begun, it simply sets off that way
+    func steer(to d: Double) {
+        guard on, !turned, !landscape, d != dir else { return }
+        guard let t = turnAt else { if flipAt == nil { dir = d }; return }
+        guard let m = map, let w = water, let to = enterTo, let end = enterEnd else { return }
+        let a = turnFrom + (90 * dir - turnFrom) * t
+        turnFrom = a; dir = d
+        let L = w.layout
+        let portrait = CGSize(width: L.W, height: L.H)
+        let from = (c: m.c, k: m.k)
+        turnAt = 0
+        runTurn(step: { [weak self] p in
+            self?.turnAt = p
+            m.turnCamera(from: from, to: to, p: p, deg: a + (90 * d - a) * p, screen: portrait)
+        }, end: end)
+    }
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var linkTarget: TurnTick?
     @ObservationIgnored private var turnStart: CFTimeInterval = 0
@@ -147,16 +181,19 @@ final class Sideways {
             let from = (c: m.c, k: m.k)
             let to = m.target(for: CGSize(width: L.H, height: L.W)) { m.frameSideways() } ?? from
             square = true
+            turnFrom = 0
             turnAt = 0
-            runTurn(step: { [self] p in
-                turnAt = p
-                m.turnCamera(from: from, to: to, p: p, deg: 90 * p, screen: portrait)
-            }, end: { [self] in
+            enterTo = to
+            let end = { [self] in
                 guard me == job else { return }
                 // the same picture at landscape size; nothing reloads
+                enterTo = nil; enterEnd = nil; turnFrom = 0
                 turned = true; turnAt = nil
                 square = false; landscape = true
                 Feel.land(speed: 0)
+                // THE PHONE TURNED WHILE THE MAP TURNED (critic 18 Dec: the usual way, tap then turn the phone, landed
+                // inside the entrance turn, was refused, and no second event came: upside down as before): read now
+                if followPhone() { return }
                 for k in 0 ..< 4 {
                     // the one nearest the corner first
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
@@ -164,7 +201,12 @@ final class Sideways {
                         withAnimation(Motion.chrome) { marks[k] = true }
                     }
                 }
-            })
+            }
+            enterEnd = end
+            runTurn(step: { [self] p in
+                turnAt = p
+                m.turnCamera(from: from, to: to, p: p, deg: 90 * dir * p, screen: portrait)
+            }, end: end)
         }
         watch()
     }
@@ -176,6 +218,7 @@ final class Sideways {
         job += 1
         let me = job
         stopWatching()
+        enterTo = nil; enterEnd = nil
         // the marks go as the turn starts: no still moment before it (critic 3 Dec)
         withAnimation(Motion.quick) { marks = [false, false, false, false] }
         do {
@@ -252,7 +295,10 @@ final class Sideways {
                 let s = Sideways.shared
                 let o = UIDevice.current.orientation
                 if s.atRest, o == .portrait { s.leave() }
-                else if o == .landscapeLeft || o == .landscapeRight { s.flip(to: o == .landscapeLeft ? 1 : -1) }
+                else if o == .landscapeLeft || o == .landscapeRight {
+                    let d: Double = o == .landscapeLeft ? 1 : -1
+                    if s.atRest { s.flip(to: d) } else { s.steer(to: d) }
+                }
             }
         }
     }
