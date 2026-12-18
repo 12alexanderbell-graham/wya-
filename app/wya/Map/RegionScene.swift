@@ -195,6 +195,18 @@ nonisolated final class RegionScene: @unchecked Sendable {
     /// EACH REGION'S PARENT BY WHERE IT LIES (a file that names none): four points inside the region's biggest ring
     /// (its middle, and three points a little in from its edge toward the middle) are looked up in the coarser level's
     /// regions; the one holding most of them is the parent (its number from 1; 0: none)
+    /// each region's parent worked out from the shapes, by id, for a level whose file names none (the unstamp rule on a
+    /// level not drawn: which department of France holds a region, critic 18 Dec)
+    static func shapeParents(of f: RegionFile, in above: RegionFile) -> [String: String] {
+        var ids: [String] = [], index: [String: Int] = [:]
+        for u in f.units where index[u.id] == nil { index[u.id] = ids.count; ids.append(u.id) }
+        var aboveIDs: [String] = [], seen = Set<String>()
+        for u in above.units where seen.insert(u.id).inserted { aboveIDs.append(u.id) }
+        let p = parents(of: f, in: above, index: index, count: ids.count)
+        var out: [String: String] = [:]
+        for (i, n) in p.enumerated() where n > 0 && Int(n) <= aboveIDs.count { out[ids[i]] = aboveIDs[Int(n) - 1] }
+        return out
+    }
     private static func parents(of f: RegionFile, in above: RegionFile, index: [String: Int], count: Int) -> [Int32] {
         func area(_ r: [SIMD2<Double>]) -> Double {
             var a = 0.0

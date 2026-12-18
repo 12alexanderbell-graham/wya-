@@ -646,6 +646,9 @@ struct HeadView: View {
                 if pins {
                     Section {
                         Button("Import pins") { head.toolsOpen = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { PinsDockState.shared.importing = true } }
+                            // (a locked map takes no new pins, as Pin, Route and Draw dim: Import still brought them in,
+                            // critic 18 Dec)
+                            .disabled(PinsMapState.shared.map?.locked == true)
                         Button("Export pins") { head.toolsOpen = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { PinFiles.export() } }
                     }
                 }

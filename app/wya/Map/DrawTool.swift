@@ -60,7 +60,9 @@ final class DrawTool {
         strokes = 0
         self.toGeo = toGeo; self.toScreen = toScreen
         self.finish = finish; self.cancelled = cancel
-        points = []; marks = []; live = []
+        // (the shape last measured goes too: switched from Area to Distance it stayed drawn with a blank number beside
+        // it, critic 18 Dec; Area's next shape holds its own again after this)
+        points = []; marks = []; live = []; held = []
         on = true
     }
 
@@ -201,10 +203,13 @@ final class DrawTool {
         var stack = [(0, g.count - 1)]
         while let (a, b) = stack.popLast() {
             guard b > a + 1 else { continue }
-            let dx = xs[b] - xs[a], dy = ys[b] - ys[a], len = hypot(dx, dy)
+            let dx = xs[b] - xs[a], dy = ys[b] - ys[a], l2 = dx * dx + dy * dy
             var far = a, fd = 0.0
             for i in a + 1 ..< b {
-                let d = len > 0 ? abs(dy * (xs[i] - xs[a]) - dx * (ys[i] - ys[a])) / len : hypot(xs[i] - xs[a], ys[i] - ys[a])
+                // (to the segment between the two ends, not the line through them: a straight walk out along a pier and
+                // back ends near its start, every point lay near that line and it thinned to a 4 m stub, critic 18 Dec)
+                let t = l2 > 0 ? min(1, max(0, ((xs[i] - xs[a]) * dx + (ys[i] - ys[a]) * dy) / l2)) : 0
+                let d = hypot(xs[i] - xs[a] - t * dx, ys[i] - ys[a] - t * dy)
                 if d > fd { fd = d; far = i }
             }
             if fd > metres { keep[far] = true; stack.append((a, far)); stack.append((far, b)) }

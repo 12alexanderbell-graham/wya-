@@ -137,14 +137,15 @@ struct UndoDrop: View {
         .onReceive(NotificationCenter.default.publisher(for: .wyaShake)) { _ in
             // (the tab you are on: a shake on Lists offers the Lists' last change, never a map stamp from another tab;
             // the Profile has nothing to undo, restudy 18 Dec)
+            // (nothing to undo: nothing happens, as iOS's own shake; it buzzed, critic 18 Dec)
             if water.lists {
-                guard let u = lists.undo, lists.book == u.after else { Feel.refuse(); return }
+                guard let u = lists.undo, lists.book == u.after else { return }
                 UIAccessibility.post(notification: .announcement, argument: "Undo \(u.words)?")
                 rise(undo: u.words)
                 return
             }
-            guard !water.profile else { Feel.refuse(); return }
-            guard marks.canUndo else { Feel.refuse(); return }
+            guard !water.profile else { return }
+            guard marks.canUndo else { return }
             guard form.page <= 0.5 else { return }
             if card.isOpen || regionCard.isOpen || passport.shown { Feel.tap(); pending = true; return }
             UIAccessibility.post(notification: .announcement, argument: "Undo \(marks.lastWords ?? "the last change")?")
@@ -203,7 +204,9 @@ struct UndoDrop: View {
         UndoDropSpot.shared.width = (notice ? 0 : 15 + 8) + min(Self.width(words), Self.most(water.layout) - 28 - 23) + 28
         UndoDropSpot.shared.up = true
         if !up {
-            Feel.pour()
+            // (a refusal has buzzed already and a wait is no event: the pour after it made two haptics for one thing,
+            // critic 18 Dec; the pour is a change's, the step you can undo)
+            if !plain { Feel.pour() }
             withAnimation(Motion.chrome) { up = true }
         }
         hide?.cancel()

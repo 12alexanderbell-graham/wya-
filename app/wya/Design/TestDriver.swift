@@ -1056,6 +1056,8 @@ final class TestDriver {
                     if a == "off" { Sideways.shared.leave() }
                     // sideways frame 0.5: the turn held at that point (sideways frame none: let go)
                     else if a == "frame" { Sideways.shared.testTurn = p.count > 2 ? Double(p[2]) : nil }
+                    // sideways flip: the phone turned to the other landscape (the map turned over)
+                    else if a == "flip" { Sideways.shared.flip(to: -Sideways.shared.dir) }
                     else if let water, let head, let map { Sideways.shared.enter(water: water, head: head, map: map) { CardState.shared.close(map: map) } }
                 // detailsthing: Details of the first stamped thing (a mountain, a museum, a circuit), to see the form a
                 // thing gets; nothing is written unless a field is changed

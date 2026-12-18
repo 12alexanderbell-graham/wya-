@@ -91,8 +91,15 @@ enum RegionStamps {
                 childRow = row
                 continue
             }
+            // (a level not drawn now has its parents worked out from the shapes too: "any other of the level stamped
+            // keeps it" kept Centre-Val de Loire for a stamped Finistère, critic 18 Dec; that guess is left only for a
+            // level whose shapes cannot be read)
+            var shaped = childRow == startRow ? known : [:]
+            if !named, shaped.isEmpty, let up = await RegionCatalog.shared.fetch(cc, row: row) {
+                shaped = RegionScene.shapeParents(of: f, in: up)
+            }
             let held = named ? f.units.contains { $0.parent == pid && on($0.id) }
-                : childRow == startRow && !known.isEmpty ? f.units.contains { known[$0.id] == pid && on($0.id) }
+                : !shaped.isEmpty ? f.units.contains { shaped[$0.id] == pid && on($0.id) }
                 : f.units.contains { $0.id != id && on($0.id) }
             if held { break }
             await MarkStore.shared.unstamp(PlaceKey(.region, pid), name: name)

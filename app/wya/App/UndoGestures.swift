@@ -99,8 +99,8 @@ struct ShakeToUndo: ViewModifier {
                 let words = m.lastWords
                 Feel.tap()
                 Task {
-                    await m.undo()
-                    Self.say(words.map { "Undone: \($0)" } ?? "Undone")
+                    // (said only when it was undone: "Undone: X" came though the step back failed, critic 18 Dec)
+                    if await m.undo() { Self.say(words.map { "Undone: \($0)" } ?? "Undone") } else { Feel.refuse() }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .wyaRedo)) { _ in
@@ -109,8 +109,7 @@ struct ShakeToUndo: ViewModifier {
                 guard m.canRedo else { Feel.refuse(); return }
                 Feel.tap()
                 Task {
-                    await m.redo()
-                    Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone")
+                    if await m.redo() { Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone") } else { Feel.refuse() }
                 }
             }
             .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install() } }

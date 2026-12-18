@@ -1293,6 +1293,9 @@ struct PinsMapView: UIViewRepresentable {
             closedThisTouch = map.touchClosedAt != before
         }
         @objc func tapped(_ g: UITapGestureRecognizer) {
+            // A TAP OFF A NAME BEING TYPED puts the keys away and keeps the name, as Files and Notes do; nothing else
+            // (a map or layer named in the list stayed in its field until Return, 18 Dec)
+            if g.view?.window?.endEditing(true) == true { return }
             // a tap that takes What's here? away, or stops the map, does only that
             if WhatsHere.shared.isOpen { WhatsHere.shared.close(); return }
             if closedThisTouch { return }
@@ -2150,6 +2153,9 @@ struct PinsList: View {
     /// the map whose name is being typed, and the words so far
     @State private var naming: UUID?
     @State private var name = ""
+    /// the name as it was when naming began: a name emptied goes back to it once the field is left (critic 18 Dec: kept
+    /// as typed, an emptied "Map 3" stayed "M", its last letter, since an empty name is never kept)
+    @State private var nameWas = ""
     /// the layer whose name is being typed
     @State private var namingLayer: UUID?
     @FocusState private var typing: Bool
@@ -2310,12 +2316,15 @@ struct PinsList: View {
                     TextField("", text: $name)
                         .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                         .submitLabel(.done)
-                        .onSubmit { maps.rename(m.id, to: name); naming = nil }
+                        .onAppear { nameWas = name }
+                        .onSubmit { maps.rename(m.id, to: name.isBlank ? nameWas : name); naming = nil }
                         // (kept as it is typed, as Notes and Files keep a name, whatever the field is left by: only
                         // Return kept it, and a tap on the map left "Japan 2025" as "Map 3", critic 17 Dec; empty, the
                         // name it had stays)
                         .onChange(of: name) { _, n in if naming == m.id { maps.rename(m.id, to: n) } }
-                        .onChange(of: typing) { _, on in if !on, naming == m.id { naming = nil } }
+                        .onChange(of: typing) { _, on in
+                            if !on, naming == m.id { if name.isBlank { maps.rename(m.id, to: nameWas) }; naming = nil }
+                        }
                 } else {
                     Text(m?.name ?? "All pins").font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(1)
                 }
@@ -2383,9 +2392,12 @@ struct PinsList: View {
                 TextField("", text: $name)
                     .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                     .submitLabel(.done)
-                    .onSubmit { maps.renameLayer(l.id, in: m.id, to: name); namingLayer = nil }
+                    .onAppear { nameWas = name }
+                    .onSubmit { maps.renameLayer(l.id, in: m.id, to: name.isBlank ? nameWas : name); namingLayer = nil }
                     .onChange(of: name) { _, n in if namingLayer == l.id { maps.renameLayer(l.id, in: m.id, to: n) } }
-                    .onChange(of: typing) { _, on in if !on, namingLayer == l.id { namingLayer = nil } }
+                    .onChange(of: typing) { _, on in
+                        if !on, namingLayer == l.id { if name.isBlank { maps.renameLayer(l.id, in: m.id, to: nameWas) }; namingLayer = nil }
+                    }
             } else {
                 Text(l.name).font(.body.weight(.semibold)).foregroundStyle(ink.opacity(l.hidden ? 0.5 : 1)).lineLimit(2)
             }
@@ -3119,4 +3131,9 @@ final class RouteGrow: NSObject {
             Self.running.removeAll { $0 === self }
         }
     }
+}
+
+fileprivate extension String {
+    /// nothing but spaces
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }

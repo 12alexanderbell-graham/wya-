@@ -167,12 +167,15 @@ final class DetailsState {
     static func keepDraft() async {
         guard let u = draftURL, let data = try? Data(contentsOf: u),
               let dr = try? JSONDecoder().decode(Draft.self, from: data) else { return }
-        forgetDraft()
+        // (the draft goes only once its write is kept: it went first, so a store not open or a failed save left the
+        // words in memory only, and ending the app lost them, critic 18 Dec)
+        var ok = true
         if let w = dr.wd, let k = dr.want {
-            _ = await MarkStore.shared.setWishDetails(dr.key, name: dr.name, details: w, want: k)
+            ok = await MarkStore.shared.setWishDetails(dr.key, name: dr.name, details: w, want: k)
         } else if let d = dr.d, let t = dr.times, let l = dr.lived {
-            _ = await MarkStore.shared.setDetails(dr.key, name: dr.name, details: d, times: t, lived: l)
+            ok = await MarkStore.shared.setDetails(dr.key, name: dr.name, details: d, times: t, lived: l)
         }
+        if ok { forgetDraft() }
     }
 
     /// closed (pulled down, a tap off): kept, written once; nothing changed, nothing written (no undo drop)

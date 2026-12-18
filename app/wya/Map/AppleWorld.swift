@@ -611,6 +611,11 @@ struct AppleWorldView: UIViewRepresentable {
                 }
                 framedPlace = sc.place
                 map.regionFound = nil
+            } else if map.regionFound == sc.place {
+                // (a region found on the level already shown brings no new map, so the mark was never let go and the
+                // next time this country's region map opened it skipped its frame, critic 18 Dec; another level of the
+                // same country is held by framedPlace)
+                map.regionFound = nil
             }
             let key = "r\(sc.id)|\(sc.row)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|"
                 + wished.sorted().map(String.init).joined(separator: ",") + "|" + look

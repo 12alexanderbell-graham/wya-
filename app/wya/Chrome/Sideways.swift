@@ -190,6 +190,15 @@ final class Sideways {
                     m.sheetMoved(top: w.form().top)
                 }
             }
+            // LEFT DURING A TURN-OVER (critic 18 Dec: the flip's own end was skipped, so flipAt stayed set, the map stood
+            // at its angle in portrait and never flipped again until relaunch): the way back starts from the angle it is at
+            var from1 = 1.0
+            if let f = flipAt {
+                let a = 90 * (dir + (flipTo - dir) * f)
+                dir = a >= 0 ? 1 : -1
+                from1 = abs(a) / 90
+                flipAt = nil
+            }
             landscape = false
             // left before the turn began (a link right after entering): nothing to turn back, so it ends now
             guard turned, let m = map, let w = water else {
@@ -216,11 +225,11 @@ final class Sideways {
             } ?? from
             square = true
             turned = false
-            turnAt = 1
+            turnAt = from1
             var chromeBack = false
             runTurn(step: { [self] p in
-                turnAt = 1 - p
-                m.turnCamera(from: from, to: to, p: p, deg: 90 * (1 - p), screen: portrait)
+                turnAt = from1 * (1 - p)
+                m.turnCamera(from: from, to: to, p: p, deg: 90 * from1 * (1 - p), screen: portrait)
                 // the head, the column and the sheet (its words in it) come back with the turn, landing as it lands:
                 // one move, never the map first and the chrome after
                 if p >= 0.15, !chromeBack {

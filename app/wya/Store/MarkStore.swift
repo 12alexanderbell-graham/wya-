@@ -404,8 +404,10 @@ final class MarkStore {
     @ObservationIgnored private(set) var undoSerial = 0
 
     /// UNDO the last write (the drop, a shake, a three-finger swipe left; Part 3.10)
-    func undo() async {
-        guard let store, let last = undoStack.popLast() else { return }
+    /// false when nothing was undone (the step back failed to write: nothing is said as undone, critic 18 Dec)
+    @discardableResult
+    func undo() async -> Bool {
+        guard let store, let last = undoStack.popLast() else { return false }
         undoSerial &+= 1
         if let run = last.run {
             run()
@@ -415,35 +417,39 @@ final class MarkStore {
                 if redoStack.count > 20 { redoStack.removeFirst(redoStack.count - 20) }
             }
             lastWords = undoStack.last?.words
-            return
+            return true
         }
         let acc = account
-        guard let r = try? await store.restore(last.snaps, account: acc) else { return }
+        // (a step that would not write stays on the stack, to be tried again)
+        guard let r = try? await store.restore(last.snaps, account: acc) else { undoStack.append(last); return false }
         take(r)
         redoStack.append((r.undo, last.words, nil, nil))
         if redoStack.count > 20 { redoStack.removeFirst(redoStack.count - 20) }
         lastWords = undoStack.last?.words
         emit(MarksChanged(changed: r.changed, origin: nil, who: .undo))
+        return true
     }
 
     var canRedo: Bool { !redoStack.isEmpty }
 
     /// REDO the last undone write (a three-finger swipe right; Part 3.10, proposal)
-    func redo() async {
-        guard let store, let last = redoStack.popLast() else { return }
+    @discardableResult
+    func redo() async -> Bool {
+        guard let store, let last = redoStack.popLast() else { return false }
         undoSerial &+= 1
         if let run = last.run {
             run()
             undoStack.append(([], last.words, last.back, run))
             lastWords = last.words
-            return
+            return true
         }
         let acc = account
-        guard let r = try? await store.restore(last.snaps, account: acc) else { return }
+        guard let r = try? await store.restore(last.snaps, account: acc) else { redoStack.append(last); return false }
         take(r)
         undoStack.append((r.undo, last.words, nil, nil))
         lastWords = last.words
         emit(MarksChanged(changed: r.changed, origin: nil, who: .undo))
+        return true
     }
 
     /// SIGN OUT (Part 19.3): everything of this account goes, and the map is plain

@@ -324,6 +324,9 @@ struct ToolSwitch: View {
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
                 guard finger != nil || abs(v.translation.width) > 8 else { return }
+                // (a drag begun on a dimmed tool takes nothing: it was held to the live ones, so the pill stood on Measure in
+                // one frame and lifting picked it, critic 18 Dec)
+                if finger == nil, dimmed.contains(min(names.count - 1, max(0, Int(v.startLocation.x / part)))) { return }
                 // (only over the tools that can act: the pill ran onto a dimmed tool, ticked and sprang back, critic
                 // 18 Dec; a disabled control in Apple's apps does not take the finger)
                 let live = names.indices.filter { !dimmed.contains($0) }
@@ -336,6 +339,9 @@ struct ToolSwitch: View {
             .onEnded { v in
                 defer { over = nil }
                 guard let x = finger else {
+                    // (a finger that went up or down off the row is no tap: a swipe up from the row, to raise the water,
+                    // picked the tool under it, 18 Dec; as a button lets go once the finger leaves it)
+                    guard abs(v.translation.height) < 24 else { return }
                     // a tap: that tool, or the one out put away
                     let k = min(names.count - 1, max(0, Int(v.location.x / part)))
                     // (a dimmed tool: nothing, its 50% words already say it can't act now; it was a double buzz)

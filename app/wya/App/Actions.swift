@@ -165,7 +165,7 @@ final class Actions {
             map.locked = arg.map { $0 == "on" } ?? !map.locked; return true
         })
         register(.init(id: "marks.undo", name: "Undo", role: .normal, available: { marks.canUndo }) { _, _ in
-            await marks.undo(); return true
+            return await marks.undo()
         })
     }
 }
