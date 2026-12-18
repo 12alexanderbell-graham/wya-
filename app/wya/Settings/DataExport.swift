@@ -32,7 +32,7 @@ enum DataExport {
     /// the folder of copies, zipped by the system (a folder read "for uploading" comes back as a zip of it)
     nonisolated static func make(group: URL?, places: String = "") -> URL? {
         let fm = FileManager.default
-        let day = Date().formatted(.dateTime.day().month(.abbreviated).year())
+        let day = Date().formatted(.dateTime.day().month(.abbreviated).year().locale(Dates.locale))
         let name = "wya " + day
         let work = fm.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
         try? fm.removeItem(at: work)

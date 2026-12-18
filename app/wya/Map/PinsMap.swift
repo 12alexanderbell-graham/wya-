@@ -65,7 +65,7 @@ struct Pin: Codable, Identifiable, Hashable {
     var shownTitle: String { name.isEmpty && place.isEmpty && Pin.naming.contains(id) ? "" : title }
     /// under its title: where it is, when it has your name; its day
     var line: String {
-        let day = made.formatted(.dateTime.day().month(.abbreviated).year())
+        let day = Dates.day(made, utc: false)
         let rest = name.isEmpty ? "" : region
         return rest.isEmpty ? day : "\(rest) · \(day)"
     }
@@ -711,8 +711,8 @@ final class PinsMapState {
         caps.update(v, line: pts, words: (Self.capWords(a), Self.capWords(b)), progress: progress, L: w.layout, sheetTop: w.form().top)
     }
     private static func capWords(_ p: Pin) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "MMM yyyy"
-        return p.shownTitle.isEmpty ? f.string(from: p.made) : "\(p.shownTitle) · \(f.string(from: p.made))"
+        let m = Dates.month(p.made, utc: false)
+        return p.shownTitle.isEmpty ? m : "\(p.shownTitle) · \(m)"
     }
     /// the line again when the pins changed under it
     func historyNeedsRedraw(_ pins: [Pin]) -> Bool {

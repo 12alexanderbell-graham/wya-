@@ -519,24 +519,13 @@ final class HistoryLineView: UIView {
     }
     /// (13.4): the two stops' arrival days, the month and year said once where shared
     static func legWords(_ a: HistoryTrack.Stop, _ b: HistoryTrack.Stop) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB")
-        let mon = { (m: Int) in f.shortMonthSymbols[max(0, min(11, m - 1))] }
-        let A = a.from, B = b.from
-        let span: String
-        if A.y == B.y && A.m == B.m {
-            span = A.d == B.d ? "\(A.d) \(mon(A.m)) \(A.y)" : "\(A.d)–\(B.d) \(mon(A.m)) \(A.y)"
-        } else if A.y == B.y {
-            span = "\(A.d) \(mon(A.m)) – \(B.d) \(mon(B.m)) \(A.y)"
-        } else {
-            span = "\(A.d) \(mon(A.m)) \(A.y) – \(B.d) \(mon(B.m)) \(B.y)"
-        }
+        // (as the phone's region says a run of days, Dates)
+        let span = Dates.range(a.from.date, b.from.date)
         return "\(a.name) → \(b.name) · \(span)"
     }
 
     static func words(_ s: HistoryTrack.Stop) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "MMM yyyy"
-        var c = DateComponents(); c.year = s.from.y; c.month = s.from.m; c.day = s.from.d
-        let d = Calendar(identifier: .gregorian).date(from: c).map { f.string(from: $0) } ?? ""
+        let d = Dates.month(s.from.date)
         return "\(s.name) · \(d)"
     }
 }
@@ -769,9 +758,7 @@ struct HistoryInfo: Equatable {
     static func day(_ n: Int) -> LocalDay { LocalDay(Date(timeIntervalSince1970: Double(n) * 86400 + 3600), in: TimeZone(identifier: "UTC")!) }
     func text(_ n: Int) -> String {
         let d = Self.day(n)
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "MMM yyyy"
-        var c = DateComponents(); c.year = d.y; c.month = d.m; c.day = d.d
-        return Calendar(identifier: .gregorian).date(from: c).map { f.string(from: $0) } ?? ""
+        return Dates.month(d.date)
     }
     /// the caption's three lines (13.4):, 14,
     var caption: (name: String, count: Int, tail: String) {

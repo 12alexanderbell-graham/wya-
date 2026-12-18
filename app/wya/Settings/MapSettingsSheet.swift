@@ -124,6 +124,12 @@ struct RowWords: View {
         // the current choice: the black band, the water's width; it just appears
         .background { (band && shown ? Palette.ink : Color.clear).transaction { $0.disablesAnimations = true; $0.animation = nil } }
         .contentShape(Rectangle())
+        // (read by its own words, never the blanks it holds while rolled out: a row half under the sheet's edge was
+        // read "       ,         ", 18 Dec)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(value)
+        .accessibilityAddTraits(band ? .isSelected : [])
         // words only while the whole row is inside the list: they roll out before an edge could cut them
         .onScrollVisibilityChange(threshold: 0.99) { v in
             withAnimation(v ? Motion.quick : .smooth(duration: 0.15)) { inList = v }

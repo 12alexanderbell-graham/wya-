@@ -895,6 +895,7 @@ final class UploadState {
     /// nothing waits any more (go, ×): the file goes too
     private func forget() {
         order = []; dropped = []; finds = []; droppedTrips = [:]; opened = []; datesIn = []; kept = nil
+        calendarKept = nil
         roundAhead = nil; regionsSoFar = []; aheadJob += 1
         if let url = Self.waitingURL { try? FileManager.default.removeItem(at: url) }
         calendarChanged()
@@ -1039,9 +1040,14 @@ final class UploadState {
         let shown = Set(e.days.values)
         return order.filter { !dropped.contains($0) && !shown.contains(w.places[$0].id) }.count
     }
+    /// THE CALENDAR AS YOU LEFT IT: its × put it away and every edit with it, unasked (critic 17 Dec). Now its edits
+    /// wait while it is away; open again, it is as you left it. A change at the review (a place or trip dropped or
+    /// kept) gives it new days, so it starts again from them; Stamp and the upload's end let it go.
+    private(set) var calendarKept: CalendarEdit?
     func openCalendar() {
-        guard phase == .review, !busy, round == nil else { return }
+        guard phase == .review, !busy, round == nil, let fresh = calendarEdit() else { return }
         Feel.tap()
+        if calendarKept?.startsAs(fresh) != true { calendarKept = fresh }
         calendarOpen = true
     }
     /// ADD N on the calendar: each place kept with the days left to it (runs of days its trips), the places with none
@@ -1080,6 +1086,7 @@ final class UploadState {
         }
         count = order.count - dropped.count
         calendarOpen = false
+        calendarKept = nil
         save()
         go()
     }
@@ -1518,7 +1525,7 @@ struct UploadSheet: View {
         }
         .accessibilityAction(named: "Back") { u.back() }
         .fullScreenCover(isPresented: $u.calendarOpen) {
-            if let e = u.calendarEdit() {
+            if let e = u.calendarKept {
                 UploadCalendar(edit: e, close: { u.calendarOpen = false }, add: { u.addFromCalendar($0) }, also: u.calendarAlso(e))
             }
         }

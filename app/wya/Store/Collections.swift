@@ -380,7 +380,7 @@ final class CollectionStore {
 
     static func line(_ i: Item) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "yyyy-MM-dd"
-        let day = f.date(from: i.date).map { $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? ""
+        let day = f.date(from: i.date).map { $0.formatted(.dateTime.day().month(.abbreviated).year().locale(Dates.locale)) } ?? ""
         return [day, i.label].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

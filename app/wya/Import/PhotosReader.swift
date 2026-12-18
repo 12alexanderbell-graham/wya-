@@ -93,8 +93,19 @@ nonisolated enum PhotosReader {
                 if made == nil { made = try? await it.load(.stringValue) }
             }
         }
-        guard let loc, let made, let (lat, lon) = iso6709(loc), let at = HistoryReader.date(made) else { return nil }
-        return (lat, lon, at, HistoryReader.offsetOf(made) ?? 0)
+        guard let loc, let raw = made, let (lat, lon) = iso6709(loc) else { return nil }
+        let when = colonOffset(raw)
+        guard let at = HistoryReader.date(when) else { return nil }
+        return (lat, lon, at, HistoryReader.offsetOf(when) ?? 0)
+    }
+    /// an iPhone video writes its date "2024-06-01T14:32:10+0200", its offset without the colon the readers want
+    /// (critic 17 Dec: such a video gave no place): "+0200" becomes "+02:00"; any other form is left as it is
+    static func colonOffset(_ s: String) -> String {
+        let c = Array(s)
+        let digit: (Character) -> Bool = { $0.isASCII && $0.isNumber }
+        guard c.count >= 24, let sign = c.dropLast(4).last, sign == "+" || sign == "-",
+              c.suffix(4).allSatisfy(digit), digit(c[c.count - 6]) else { return s }
+        return String(c.dropLast(2)) + ":" + String(c.suffix(2))
     }
     /// "+37.5665+126.9780+012.000/" to (37.5665, 126.978)
     static func iso6709(_ s: String) -> (Double, Double)? {

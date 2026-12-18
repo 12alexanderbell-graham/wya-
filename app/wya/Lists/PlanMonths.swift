@@ -47,7 +47,7 @@ struct PlanMonths: View {
         let n = cal.range(of: .day, in: .month, for: d)?.count ?? 30
         // (the phone's first day of the week first: Week)
         let lead = Week.column(cal.component(.weekday, from: d))
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "LLLL yyyy"
+        let f = Dates.f("LLLLyyyy")
         let last = PlanDates.key(first, n - 1)
         let outside = last < plan.start || first > plan.end
         let shown = !outside || opened.contains(first)

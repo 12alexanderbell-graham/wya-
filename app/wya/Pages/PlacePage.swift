@@ -636,7 +636,7 @@ extension PlacePageState.OnePage {
         // (every set it is in: Lake Baikal's World Heritage record has no area, its lakes record has)
         let its = CollectionStore.shared.all.compactMap { c in c.items.first { $0.key == key } }
         let height = its.map(\.height).max() ?? 0, area = its.map(\.area).max() ?? 0
-        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
+        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Dates.locale
         var rows: [(String, String)] = []
         // (not what the line under its name says already: over)
         // (in the phone's own units, Units)
@@ -1214,7 +1214,7 @@ extension PlacePageState.OnePage {
         if let c = t["climate"] as? [String: Any], let hi = c["hi"] as? [NSNumber], let lo = c["lo"] as? [NSNumber], hi.count == 12, lo.count == 12 {
             let h = hi.map(\.doubleValue), l = lo.map(\.doubleValue)
             let hm = h.indices.max { h[$0] < h[$1] } ?? 6, lm = l.indices.min { l[$0] < l[$1] } ?? 0
-            let mf = DateFormatter(); mf.locale = Locale(identifier: "en_GB")
+            let mf = DateFormatter(); mf.locale = Dates.locale
             let mon = mf.monthSymbols ?? []
             if mon.count == 12 {
                 // (a true minus, 3 Dec: Annecy's January read "-4°" with a hyphen)
@@ -1352,7 +1352,7 @@ extension PlacePageState.OnePage {
         // a city's list could otherwise be mostly office towers)
         .towersLast
         .prefix(8)
-        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
+        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Dates.locale
         var seen = Set(picks.map(\.id))
         // (in no thing of this country's: the Matterhorn and Mont Blanc are Italy's things, and Zermatt's and Chamonix's
         // pages left them out as some country's)
@@ -1583,7 +1583,7 @@ extension PlacePageState.OnePage {
                 // (Wikidata's line starts small,: a capital, as a sentence under a name)
                 return PlacePageState.Highlight(id: o.id, name: PlacePageState.upFirst(o.name), line: PlacePageState.cardLine(o), photo: PlacePageState.photo(o.photo))
             }
-            let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "en_GB")
+            let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Dates.locale
             var seen = Set(all.map(\.id))
             let extra = ["parks", "peaks", "famouslakes", "famousislands", "landmarks"].flatMap { id in
                 (CollectionStore.shared.collection(id)?.items ?? []).filter { i in
@@ -2266,7 +2266,7 @@ extension PlacePageState {
         for f in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "EEE, dd MMM yyyy"] {
             let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = f
             if let d = df.date(from: String(s.prefix(f.count + 2)).trimmingCharacters(in: .whitespaces)) ?? df.date(from: s) {
-                return d.formatted(.dateTime.day().month(.abbreviated).year())
+                return d.formatted(.dateTime.day().month(.abbreviated).year().locale(Dates.locale))
             }
         }
         return s

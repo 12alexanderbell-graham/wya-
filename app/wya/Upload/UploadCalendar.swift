@@ -49,6 +49,8 @@ final class CalendarEdit {
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !ahead.isEmpty }
     var changed: Bool { days != found.0 || crossed != found.1 }
+    /// made from the same days as `o` (the review unchanged since): its edits still hold
+    func startsAs(_ o: CalendarEdit) -> Bool { found.0 == o.found.0 && found.1 == o.found.1 }
 
     /// the places that still have a day, and their days
     var kept: [String: [LocalDay]] {
@@ -211,7 +213,8 @@ struct UploadCalendar: View {
     private var bar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 14) {
-                circle("cross", "Cancel", dim: false) { close() }
+                // (puts the calendar away, its edits kept for when it opens again: Close, not Cancel)
+                circle("cross", "Close", dim: false) { close() }
                 Spacer()
                 circle("undo", "Undo", dim: !edit.canUndo) { edit.undo() }
                     .contextMenu {

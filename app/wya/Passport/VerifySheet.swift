@@ -552,7 +552,7 @@ struct VerifySheet: View {
     static func dayWords(_ d: LocalDay) -> String {
         var c = DateComponents(); c.year = d.y; c.month = d.m; c.day = d.d
         guard let date = Calendar(identifier: .gregorian).date(from: c) else { return "" }
-        return date.formatted(.dateTime.day().month(.abbreviated).year())
+        return date.formatted(.dateTime.day().month(.abbreviated).year().locale(Dates.locale))
     }
     private func tapWay(_ id: String) {
         // ONE AFTER THE OTHER (film 233): with a line open, another way swapped it in place in one frame (Send to

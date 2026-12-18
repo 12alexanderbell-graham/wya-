@@ -647,7 +647,7 @@ struct SheetContent: View {
 
     /// a count as people read it
     static func number(_ n: Int) -> String {
-        let nf = NumberFormatter(); nf.numberStyle = .decimal; nf.locale = Locale(identifier: "en_GB")
+        let nf = NumberFormatter(); nf.numberStyle = .decimal; nf.locale = Dates.locale
         return nf.string(from: NSNumber(value: n)) ?? "\(n)"
     }
 

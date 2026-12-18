@@ -179,11 +179,8 @@ nonisolated enum CoverColours {
 
 nonisolated enum WhenWords {
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    static func day(_ d: String) -> String {
-        let p = d.split(separator: "-").compactMap { Int($0) }
-        guard p.count == 3, (1...12).contains(p[1]) else { return d }
-        return "\(p[2]) \(months[p[1] - 1]) \(p[0])"
-    }
+    /// (said as the phone's region says a day, Dates: "13 Oct 2026", "Oct 13, 2026")
+    static func day(_ d: String) -> String { Dates.day(d) }
     static func exact(from: String?, to: String?) -> String? {
         let f = from.flatMap { $0.isEmpty ? nil : $0 }, t = to.flatMap { $0.isEmpty ? nil : $0 }
         if let f, let t, t < f { return nil }
@@ -208,16 +205,10 @@ nonisolated enum WhenWords {
     /// 20 Oct" on the plan, "12–18 Aug 2024" on Upload): "13 Oct", "13–20 Oct", "28 Oct – 3 Nov", "26 Dec – 3 Jan 2027",
     /// as Apple's Calendar says them; the year at the end unless it is `omit` (a plan of this year), both years when the
     /// first is not; each date held together, so a line breaks only at the dash
+    /// (in the phone's region's order and form, Dates, 18 Dec: it was British by hand on every phone)
     static func range(_ a: Day, _ b: Day, omit: Int? = nil) -> String {
-        let n = "\u{00A0}"
-        func dm(_ x: Day) -> String { "\(x.d)\(n)\(months[x.m - 1])" }
-        if a.y != b.y {
-            return a.y == omit ? "\(dm(a)) – \(dm(b))\(n)\(b.y)" : "\(dm(a))\(n)\(a.y) – \(dm(b))\(n)\(b.y)"
-        }
-        let yr = a.y == omit ? "" : "\(n)\(a.y)"
-        if a.m == b.m, a.d == b.d { return dm(a) + yr }
-        if a.m == b.m { return "\(a.d)–\(b.d)\(n)\(months[a.m - 1])" + yr }
-        return "\(dm(a)) – \(dm(b))" + yr
+        guard let x = Dates.date(y: a.y, m: a.m, d: a.d), let y = Dates.date(y: b.y, m: b.m, d: b.d) else { return "" }
+        return Dates.range(x, y, omit: omit)
     }
 }
 

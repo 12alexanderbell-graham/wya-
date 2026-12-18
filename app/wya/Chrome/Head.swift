@@ -2318,7 +2318,7 @@ struct SearchResults: View {
                 // (a pin named by its place,, says its country once: "Paris" and)
                 let country = p.map { $0.place.components(separatedBy: ", ").last ?? "" } ?? ""
                 let title = p?.title ?? ""
-                let day = p.map { $0.made.formatted(.dateTime.day().month(.abbreviated).hour().minute()) } ?? ""
+                let day = p.map { $0.made.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dates.locale)) } ?? ""
                 ResultWords(name: !country.isEmpty && title.hasSuffix(", " + country) ? String(title.dropLast(country.count + 2)) : title,
                             notes: twin && !day.isEmpty ? [country.isEmpty ? day : day + " · " + country, day] : [country])
             }

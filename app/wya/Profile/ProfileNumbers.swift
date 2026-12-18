@@ -236,11 +236,10 @@ final class ProfileNumbers {
             let w = went(id)
             let raw = [r.firstVisit, r.from, r.when].first { padded($0) == w } ?? w
             let parts = raw.split(separator: "-").compactMap { Int($0) }
-            var cal = Calendar(identifier: .gregorian); cal.locale = Locale(identifier: "en_GB")
-            let months = cal.shortMonthSymbols
+            // (as the phone's region says a day or a month, Dates)
             switch parts.count {
-            case 3...: return "\(parts[2]) \(months[max(0, min(11, parts[1] - 1))]) \(parts[0])"
-            case 2: return "\(months[max(0, min(11, parts[1] - 1))]) \(parts[0])"
+            case 3...: return Dates.date(y: parts[0], m: max(1, min(12, parts[1])), d: max(1, parts[2])).map { Dates.day($0) } ?? String(w.prefix(4))
+            case 2: return Dates.date(y: parts[0], m: max(1, min(12, parts[1])), d: 1).map { Dates.month($0) } ?? String(w.prefix(4))
             default: return String(w.prefix(4))
             }
         }
@@ -250,8 +249,7 @@ final class ProfileNumbers {
         var latest: (Date, String)?
         for id in ids { let a = rows[id]!.at; if latest == nil || a > latest!.0 { latest = (a, name(id)) } }
         for r in regions + towns where !r.name.isEmpty && (latest == nil || r.at > latest!.0) { latest = (r.at, r.name) }
-        let dmy = DateFormatter(); dmy.locale = Locale(identifier: "en_GB"); dmy.dateFormat = "d MMM yyyy"
-        add("Places", "Latest stamp", latest.map { "\($0.1), \(dmy.string(from: $0.0))" })
+        add("Places", "Latest stamp", latest.map { "\($0.1), \(Dates.day($0.0, utc: false))" })
         // the country with the most stamps: itself, and its regions and towns
         var most: [String: Int] = [:]
         for id in ids { most[id] = 1 }

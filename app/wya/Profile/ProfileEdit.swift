@@ -500,7 +500,7 @@ struct ProfileBadgesList: View {
                 Text(PlacePageState.curled(b.name)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center).padding(.top, 20)
                 // its level, and the day it was reached where the app saw it
-                Text(Badges.levelName[min(b.level, 5)] + (BadgeMoment.day(b.id, b.level).map { " on " + $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? ""))
+                Text(Badges.levelName[min(b.level, 5)] + (BadgeMoment.day(b.id, b.level).map { " on " + $0.formatted(.dateTime.day().month(.abbreviated).year().locale(Dates.locale)) } ?? ""))
                     .font(.body).foregroundStyle(Palette.ink.opacity(0.5)).padding(.top, 4)
                 // what you have, and the next level's number at 50%
                 (Text(Self.value(b, b.have)).font(.system(size: haveBig, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)

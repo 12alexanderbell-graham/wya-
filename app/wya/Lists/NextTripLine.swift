@@ -59,7 +59,7 @@ struct NextTripLine: View {
             let name = !plan.name.trimmingCharacters(in: .whitespaces).isEmpty ? plan.name
                 : !place.isEmpty ? place : "Trip" + (PlanDates.date(plan.start).map { d in
                     // (the day as kept, in UTC: in the phone's zone it was a day early west of UTC)
-                    let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "d MMM"
+                    let f = Dates.f("dMMM")
                     return ", " + f.string(from: d)
                 } ?? "")
             // (the shelf keeps the room this line had while it goes out: ListsView's shelfLine)

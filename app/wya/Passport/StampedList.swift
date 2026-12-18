@@ -131,7 +131,7 @@ struct StampedList: View {
     /// is the day it starts; a tap flies to that stop and history stays on
     private func journeyRows(_ w: World) -> [Row] {
         guard let t = map.historyTrack else { return [] }
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM yyyy"
+        let f = Dates.f("dMMMyyyy", utc: false)
         var seen: [String: Int] = [:]
         return t.stops.map { s in
             var c = DateComponents(); c.year = s.from.y; c.month = s.from.m; c.day = s.from.d

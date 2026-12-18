@@ -215,7 +215,7 @@ struct ProfileView: View {
                 }
             } else {
                 // (twice in 14 days: a tap while it is shut says from when, in the handle's place, for 2 s)
-                Text(edit.handleLockedNote ? store.handleFreeFrom.map { "Again from " + $0.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "en_GB"))) } ?? store.handleShown : store.handleShown)
+                Text(edit.handleLockedNote ? store.handleFreeFrom.map { "Again from " + $0.formatted(.dateTime.day().month(.abbreviated).locale(Dates.locale)) } ?? store.handleShown : store.handleShown)
                     .lineLimit(1)
                     // (words change at once, as everywhere: the note was cross-faded into the handle and back)
                     .contentTransition(.identity)

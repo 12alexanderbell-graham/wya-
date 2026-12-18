@@ -1330,11 +1330,10 @@ struct ListsWater: View {
     private func changePlan(_ id: String, _ f: (inout Plan) -> Void) {
         ListsStore.shared.change { b in if let i = b.plans.firstIndex(where: { $0.id == id }) { f(&b.plans[i]) } }
     }
-    /// a day's name: its date, or its number while the plan has no dates
+    /// a day's name: its date ("Fri 9 Oct", "Fri, Oct 9": Dates), or its number while the plan has no dates
     private func dayName(_ p: Plan, _ i: Int) -> String {
         guard !p.start.isEmpty, let d = PlanDates.date(PlanDates.key(p.start, i)) else { return "Day \(i + 1)" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "EEE d MMM"
-        return f.string(from: d)
+        return Dates.f("EEEdMMM").string(from: d)
     }
 
     @ViewBuilder private func datePills(_ p: Plan, half: CGFloat) -> some View {
@@ -2378,8 +2377,7 @@ struct PlanCalendarCover: View {
         let n = firstDate.flatMap { cal.range(of: .day, in: .month, for: $0)?.count } ?? max(1, min(28, plan.days.count))
         let lead = firstDate.map { Week.column(cal.component(.weekday, from: $0)) } ?? 0
         let rows = Int(ceil(Double(lead + n) / 7))
-        let f = DateFormatter()
-        let _ = { f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "LLLL" }()
+        let f = Dates.f("LLLL")
         // a cell's day: in the plan, and planned
         let inPlan: (Int) -> Bool = { i in
             guard let first else { return i < plan.days.count }
