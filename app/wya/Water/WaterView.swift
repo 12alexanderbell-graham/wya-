@@ -89,7 +89,7 @@ struct WaterView: View {
 
             // the OpenStreetMap credit, on the map just above the water (outside the water's own outline)
             // (not over Apple's map in Pins: Apple's own credit is on it)
-            if !map.pinsMode, !water.profile, !water.lists { StartCredit(water: water, form: f) }
+            if !map.pinsMode, !water.profile, !water.lists { StartCredit(water: water, map: map, form: f) }
 
             // the tabs sit on the water itself, one glass with the sheet, on every tab and at every height: never a
             // capsule of glass of their own laid over the water (that was glass on glass)
@@ -957,6 +957,7 @@ struct Caption: View {
 /// while the water is low enough for its caption.
 struct StartCredit: View {
     let water: Water
+    let map: MapController
     let form: Water.Form
     @State private var shown = false
     var body: some View {
@@ -968,7 +969,8 @@ struct StartCredit: View {
             // (a credit, not reading matter: at the largest text sizes it grew to some 60 pt across the World
             // capsule, 10 Dec 06:13)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .foregroundStyle(Palette.ink.opacity(0.5))
+            // (plain words on the map: white over its night, as every plain word on it, critic 17 Dec)
+            .foregroundStyle(map.plainInk(at: CGPoint(x: L.sheetInset + 70, y: form.top - 12)).opacity(0.5))
             .contentTransition(.identity)
             .fixedSize()
             .padding(.leading, L.sheetInset + 16)

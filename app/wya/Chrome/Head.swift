@@ -290,7 +290,10 @@ struct HeadView: View {
             // a hold that turns it into the gear is never lost halfway)
             let morphing = head.pull > 0.01 || head.pullStop > 0 || head.gear > 0.001
                 || (head.settingsOpen && (!head.searching || gearLeaving))
-            ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked,
+            // (the mode's name under the wheel is plain words on the map, 38 pt under the head's middle: white over the
+            // map's night there, as every plain word on it; the head's ink is the glass controls', critic 17 Dec)
+            let nameInk: Color = ink == Palette.white ? ink : map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY + 38))
+            ModeWheel(head: head, ink: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked,
                       quickRoute: { runTool(0) })
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
@@ -817,6 +820,8 @@ private struct ToolsCapsule<Tool: View, Plus: View>: View, Animatable {
 struct ModeWheel: View {
     @Bindable var head: HeadState
     var ink: Color
+    /// the mode's name's ink (plain words on the map, white over its night)
+    var nameInk: Color = Palette.ink
     /// the plus's tools are out: the dot is the mode's first tool (quick stamping in Countries)
     var tools = false
     /// how far the tools capsule is out: the dot becomes the first tool as the capsule's end reaches it
@@ -865,7 +870,7 @@ struct ModeWheel: View {
                 Color.clear.frame(width: 1, height: 100 + 28)
                 Text(dragging ? name : String(repeating: "\u{2002}", count: name.count))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink)
+                    .foregroundStyle(nameInk)
                     .fixedSize()
                     // in rises, out goes down, a pass rolls the way the wheel turns
                     .contentTransition(.numericText(value: dragging ? Double(i + 1) : 0))

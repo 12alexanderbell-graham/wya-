@@ -66,6 +66,18 @@ extension MapController {
     /// a region's name over the Mediterranean at 2 a.m. barely there; white reads on the night sea and land alike.
     /// Words on the glass controls keep `wordsInk` (the glass lifts the map under them)
     func plainInk(at s: CGPoint) -> Color { onPhoto || night(at: s) ? Palette.white : Palette.ink }
+    /// the same, for a point of the upright screen while the map is turned in full screen (its view landscape-sized and
+    /// turned about the screen's middle): the point turned back into the map view's own frame first. The full-screen
+    /// marks stand on the screen, not on the turned map; read as the map's own points they looked at the wrong place,
+    /// and three stood black on the night sea
+    func plainInk(screen s: CGPoint) -> Color {
+        let side = Sideways.shared
+        guard side.on else { return plainInk(at: s) }
+        let r = side.angle * .pi / 180
+        let vx = Double(s.x - layout.W / 2), vy = Double(s.y - layout.H / 2)
+        let u = CGPoint(x: vx * cos(r) + vy * sin(r) + Double(view.width) / 2, y: -vx * sin(r) + vy * cos(r) + Double(view.height) / 2)
+        return plainInk(at: u)
+    }
     /// our map is in night at this point of the screen, as its shader draws it: the sun below the point's horizon past
     /// the middle of its twilight (`sunLight`'s day, smoothstep(-0.21, 0.06, up), under a half). Apple's map at night is
     /// taken to a mid grey on which black reads, so it is never night here

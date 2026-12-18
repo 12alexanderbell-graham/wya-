@@ -324,27 +324,33 @@ struct SidewaysMarks: View {
         // is to the left)
         let ys: [CGFloat] = [66, 22, -22, -66].map { L.H / 2 + (d < 0 ? $0 : -$0) }
         ZStack(alignment: .topLeading) {
-            mark(0, "plus", "Zoom in", dim: map.atMax) { map.zoomIn() }.position(x: x, y: ys[0])
-            mark(1, "minus", "Zoom out", dim: map.atHome) { map.zoomOut() }.position(x: x, y: ys[1])
+            mark(0, "plus", "Zoom in", dim: map.atMax, at: CGPoint(x: x, y: ys[0])) { map.zoomIn() }.position(x: x, y: ys[0])
+            mark(1, "minus", "Zoom out", dim: map.atHome, at: CGPoint(x: x, y: ys[1])) { map.zoomOut() }.position(x: x, y: ys[1])
             // (Pins: Apple's map has its own camera, so Reset is always there for it, as in the column)
             mark(2, "reset", map.regionScene != nil ? "Back to the country" : "Back to the world",
-                 dim: map.regionScene == nil && map.atRest && !map.onApple) {
+                 dim: map.regionScene == nil && map.atRest && !map.onApple, at: CGPoint(x: x, y: ys[2])) {
                 if map.onApple {
                     if let sc = map.regionScene { PinsMapState.shared.show(place: sc.place, world: map.world) } else { map.appleHome() }
                 }
                 else if map.regionScene != nil { map.frameSideways() } else { map.closePlace(); map.goHome() }
             }.position(x: x, y: ys[2])
-            mark(3, "unfullscreen", "Out of full screen", dim: false) { side.leave(feel: false) }.position(x: x, y: ys[3])
+            mark(3, "unfullscreen", "Out of full screen", dim: false, at: CGPoint(x: x, y: ys[3])) { side.leave(feel: false) }.position(x: x, y: ys[3])
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
     }
 
-    private func mark(_ k: Int, _ key: String, _ label: String, dim: Bool, _ act: @escaping () -> Void) -> some View {
+    private func mark(_ k: Int, _ key: String, _ label: String, dim: Bool, at p: CGPoint, _ act: @escaping () -> Void) -> some View {
         Button {
             if dim { Feel.refuse(); return }
             Feel.tap(); act()
         } label: {
-            LimitIcon(key: key, ink: Palette.ink, dim: dim)
+            // (plain marks straight on the map: white where the map under them is in night, as every plain word on it;
+            // black stood at about 2.6 to 1 on the night sea, the way out of full screen nearly gone, critic 17 Dec)
+            // (read again twice a second: the camera is not observed, it moves every frame, so a pan or a fly left them
+            // in the ink of where the map had been)
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                LimitIcon(key: key, ink: map.plainInk(screen: p), dim: dim)
+            }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
                 .rotationEffect(.degrees(90 * side.dir))
