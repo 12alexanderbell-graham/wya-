@@ -4656,7 +4656,7 @@ private struct ActivitiesList: View {
         // (a row with no page of its own answers with a refusal, not silence: it looked like the others and did nothing,
         // critic 17 Dec; the country's sights asked for first, so a row whose sight was still coming opens next time)
         ThingStore.shared.load(country)
-        guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { Feel.refuse(); return }
+        guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { Water.refuse("No page for it yet"); return }
         let q = wd.hasPrefix("wd:") ? String(wd.dropFirst(3)) : wd
         PlacePageState.shared.push(PlaceKey(.thing, "wd:" + q), name: a.name, what: t.cardLine(""), country: country,
                                    from: frames.at[a.name] ?? .zero, photo: PlacePageState.photo(t.photo))

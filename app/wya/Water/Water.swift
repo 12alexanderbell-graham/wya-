@@ -564,6 +564,10 @@ final class Water {
     /// by the caption's own text roll (as Upload says "No places in this history"); VoiceOver reads it.
     var refusal: String? = nil
     @ObservationIgnored private var refusalJob = 0
+    /// a refusal said in words from a view that holds no water of its own (a list's editor, a page's rows)
+    static func refuse(_ words: String) {
+        if let w = AIContext.head?.water { w.refuse(words) } else { Feel.refuse() }
+    }
     func refuse(_ words: String, act: (() -> Void)? = nil) {
         Feel.refuse()
         UIAccessibility.post(notification: .announcement, argument: words)

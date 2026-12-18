@@ -712,7 +712,7 @@ struct DetailsSheet: View {
                     a.font = .body; a.foregroundColor = ink
                     if let n, !gone {
                         var b = AttributedString("  " + n)
-                        b.font = .subheadline; b.foregroundColor = ink.opacity(0.6)
+                        b.font = .subheadline; b.foregroundColor = ink.opacity(0.5)  // (the one grey: it was 60%, 18 Dec)
                         a += b
                     }
                     return a
@@ -1895,7 +1895,7 @@ struct DetailsSheet: View {
     private func circle(_ g: String, blank: Bool = false, dim: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Icon5Still(key: g, progress: 0, ink: Palette.ink, size: 15)
-                .opacity(blank ? 0 : dim ? 0.3 : 1)
+                .opacity(blank ? 0 : dim ? 0.5 : 1)
                 .animation(nil, value: dim)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

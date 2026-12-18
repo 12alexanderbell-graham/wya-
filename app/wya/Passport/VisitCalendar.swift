@@ -127,9 +127,9 @@ struct VisitCalendar: View {
     private func arrow(_ key: String, dim: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: { Feel.tap(); act() }) {
             // (10 Dec: clear glass, Details' one control look; a black disc and a grey one before. The month after
-            // today: its glyph at 30%, as the steppers' minus at its floor)
+            // today: its glyph at the app's one dim, 50%, as the steppers' minus at its floor; it was 30%, 18 Dec)
             Icon5Still(key: key, progress: 0, ink: Palette.ink, size: 15)
-                .opacity(dim ? 0.3 : 1)
+                .opacity(dim ? 0.5 : 1)
                 .frame(width: 36, height: 36).glassEffect(Glass.see, in: .circle)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }

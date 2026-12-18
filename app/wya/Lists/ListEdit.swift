@@ -16,7 +16,9 @@ struct ListAddRow: View {
     @State private var clears = 0
 
     struct Found: Hashable {
-        let name: String; let cc: String; let line: String; var ref: String? = nil
+        let name: String; let cc: String; var line: String; var ref: String? = nil
+        /// (the wishlist's: a country already stamped, shown dim and refused)
+        var stamped = false
         /// A READY-MADE SET (17 Sep spec: all of a continent, all regions of a place): "cont:Europe" or
         /// "regions:it", every place of it going in at once; its picture is its count on glass
         var set: String? = nil
@@ -65,7 +67,14 @@ struct ListAddRow: View {
     /// what is typed, found: countries first (the start of their name), then regions, then towns
     private var found: [Found] {
         let all = Self.find(text, listID: listID)
-        return wish ? all.filter { $0.set == nil && $0.ref == nil && $0.line == "Country" } : all
+        guard wish else { return all }
+        // (a country you have been is never wished: it says so under its name and stands at the one dim, as a button
+        // that cannot act; it looked like the others and a tap was a buzz, 18 Dec)
+        return all.filter { $0.set == nil && $0.ref == nil && $0.line == "Country" }.map { f in
+            var f = f
+            if MarkStore.shared.state(.country(f.cc)).stamped { f.stamped = true; f.line = "Stamped" }
+            return f
+        }
     }
     static func find(_ text: String, listID: String) -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
@@ -172,7 +181,8 @@ struct ListAddRow: View {
         if wish {
             let key = PlaceKey.country(f.cc), st = MarkStore.shared.state(key)
             // (a place you have been is never wished, as on the passport; one wished already stays)
-            if st.stamped { Feel.refuse(); return }
+            // (said: a buzz alone read as a dead Return, 18 Dec)
+            if st.stamped { Water.refuse("\(f.name) is stamped"); return }
             Feel.tap()
             if !st.wished { Task { await MarkStore.shared.wish(key, name: f.name) } }
             text = ""
@@ -217,7 +227,7 @@ struct ListAddRow: View {
         // the place of exactly that name when there is one, else the words as they are
         if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return text.isEmpty }
         // (the wishlist holds places only: words that are no country stay typed)
-        if wish { if let f = found.first { add(f) } else { Feel.refuse() }; return text.isEmpty }
+        if wish { if let f = found.first { add(f) } else { Water.refuse("Not a country") }; return text.isEmpty }
         Feel.tap()
         put(t.lowercased().hasPrefix("http") ? ListItem.thing(t, link: t) : ListItem.thing(t))
         return true
@@ -260,7 +270,8 @@ struct ListFoundRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(f.name).font(.body).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                // (a stamped country in the wishlist: its name at the one dim, its line saying why)
+                Text(f.name).font(.body).foregroundStyle(Palette.ink.opacity(f.stamped ? 0.5 : 1)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(f.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 0)

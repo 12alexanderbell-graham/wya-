@@ -332,7 +332,8 @@ struct VerifySheet: View {
                     .onChange(of: reviewText) { _, v in if v.count > 400 { reviewText = String(v.prefix(400)); Feel.refuse() } }
                 Button { send(id) } label: {
                     Icon5Still(key: "send", progress: 0, ink: Palette.ink, size: 22)
-                        .opacity(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1)
+                        // (the app's one dim, 50%, as the zoom column's: it was 30%, 18 Dec)
+                        .opacity(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
