@@ -413,9 +413,26 @@ struct HeadView: View {
                         head.submitAsked += 1
                     }
                     .padding(.leading, 44)
-                    .padding(.trailing, 14)
+                    .padding(.trailing, head.searching && !head.query.isEmpty ? 44 : 14)
                     .frame(width: fieldW, height: 44, alignment: .leading)
                     .allowsHitTesting(head.searching)
+            }
+            // THE CLEAR BUTTON (critic 17 Dec: the only cross closed search, and a long name was backspaced letter by
+            // letter; every Apple search field has one): the app's cross in the one grey, at the field's end while it
+            // holds words, there at once as Apple's is (no fade)
+            if head.searching, !head.query.isEmpty {
+                Button {
+                    Feel.tap()
+                    head.query = ""
+                } label: {
+                    Icon5(key: "cross", ink: ink.opacity(0.5), size: 15)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear text")
+                .frame(width: fieldW, height: 44, alignment: .trailing)
+                .transition(.identity)
             }
             Button {
                 putAIBack()
@@ -1080,7 +1097,7 @@ extension Comparable {
     func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(self, lo), hi) }
 }
 
-nonisolated enum ResultKey: Hashable { case place(Int), miss, setting(String), region(String), town(String), anyRegion(String), thing(String), pin(UUID), set(MapController.PlacesPick), item(String) }
+nonisolated enum ResultKey: Hashable { case place(Int), miss, setting(String), region(String), town(String), anyRegion(String), thing(String), pin(UUID), set(MapController.PlacesPick), item(String), continent(String) }
 
 /// a search result's slot: how open it is (0 shut, 1 the row's full 44 pt) on the quick curve, moved by our own clock
 /// so the rows are always laid out from where every slot is at that moment: a row's top is the sum of the slots above
@@ -1560,10 +1577,17 @@ struct SearchResults: View {
             : !placesSearch ? (townGuess.map { [.town($0.key)] + mapKeys.filter { $0 != .miss } } ?? mapKeys)
             : !typed ? []
             : typed ? spots() : baseKeys
-        // each result once: a region or a thing found by two of its names is one key, and a key twice in the rows
-        // drew one of them blank
+        // A CONTINENT BY ITS NAME (critic 17 Dec: "europe" found nothing while the caption says Europe; Apple's Maps finds
+        // it): on the Countries map, first, from three letters; its tap opens it as the caption's menu does
+        let contFold: String = head.query.trimmingCharacters(in: .whitespaces).townFolded
+        let contOn: Bool = onCountries && typed && contFold.count >= 3 && !map.appleChosen
+        let contNames: [String] = contOn ? Self.continentNames.filter { (c: String) -> Bool in c.townFolded.hasPrefix(contFold) && map.world?.contViews[c] != nil } : []
+        let continents: [ResultKey] = contNames.map { ResultKey.continent($0) }
+        let found2: [ResultKey] = continents.isEmpty ? found : continents + found.filter { $0 != .miss }
+        // each result once: a region or a thing found by two of its names is one key, and a key twice in the rows drew
+        // one of them blank (8 Nov)
         var seen = Set<ResultKey>()
-        let keys = found.filter { seen.insert($0).inserted }
+        let keys = found2.filter { seen.insert($0).inserted }
         // each row's name (folded) and its country, for knowing the same place found again under another key (the
         // name alone let a "Victoria · Australia" row turn into "Victoria · Seychelles" in place, 18 Dec critic)
         let keyNames: [ResultKey: String] = Dictionary(keys.compactMap { k -> (ResultKey, String)? in
@@ -1596,7 +1620,7 @@ struct SearchResults: View {
                     // things came in) has nothing to show: its slot is shut at once, never a blank row
                     let has = { (k: ResultKey) -> Bool in
                         switch k {
-                        case .place, .miss: return true
+                        case .place, .miss, .continent: return true
                         case .setting(let id): return settingHits.contains { $0.id == id }
                         case .region(let r): return regionHits.contains { $0.key == r }
                         case .thing(let r): return thingHits.contains { $0.key == r } || ThingIndex.shared.hit(String(r.dropFirst(5))) != nil
@@ -1673,6 +1697,7 @@ struct SearchResults: View {
                                                         : Self.why(map: map, i))
                                 case .miss: missRow()
                                 case .setting(let id): settingRow(settingHits.first { $0.id == id })
+                                case .continent(let c): continentRow(c)
                                 case .region(let k): regionRow(regionHits.first { $0.key == k })
                                 case .thing(let k): thingRow(thingHits.first { $0.key == k } ?? ThingIndex.shared.hit(String(k.dropFirst(5))), twin: Self.twin(thing: k, in: thingHits))
                                 case .item(let k): itemRow(itemHits.first { $0.key == k } ?? keptItems[k])
@@ -1760,6 +1785,7 @@ struct SearchResults: View {
             switch keys.first {
             case .place(let i): pick(i)
             case .setting(let id): settingAct(settingHits.first { $0.id == id })
+            case .continent(let c): continentAct(c)
             case .region(let k): regionAct(regionHits.first { $0.key == k })
             case .thing(let k): thingAct(thingHits.first { $0.key == k } ?? ThingIndex.shared.hit(String(k.dropFirst(5))))
             case .item(let k): itemAct(itemHits.first { $0.key == k })
@@ -1868,6 +1894,29 @@ struct SearchResults: View {
     }
 
     /// a setting found (settings open): its name and where it is or what matched; a tap opens it in the sheet
+    /// the continents by name, as the caption's menu lists them
+    static let continentNames = ["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America"]
+    private func continentAct(_ c: String) {
+        Feel.tap()
+        head.searching = false
+        map.pick(continent: c)
+    }
+    private func continentRow(_ c: String) -> some View {
+        Button { continentAct(c) } label: {
+            HStack(spacing: 12) {
+                // (the flag's place kept, so its name starts where every row's does; empty, as no glyph of the set means a
+                // continent: the Countries map's half disc read as a moon beside "Europe")
+                Color.clear.frame(width: 22, height: 22)
+                ResultWords(name: c, notes: ["Continent"])
+            }
+            .padding(.horizontal, 16)
+            .frame(height: SearchResults.rowH)
+            .contentShape(Rectangle())
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(c), continent")
+    }
     private func settingAct(_ h: SettingsSearch.Hit?) {
         Feel.tap()
         if let h { SettingsSearch.go(h.id) }

@@ -625,7 +625,7 @@ struct VerifySheet: View {
         Task {
             defer { busy.remove("ticket") }
             let text = await Task.detached(priority: .userInitiated) { TicketReader.text(u) }.value
-            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("Can't read this ticket"); return }
+            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("Can’t read this ticket"); return }
             var names = [name]
             if let cc, let towns = await TownStore.shared.towns(cc) {
                 names += towns.filter { $0.people >= 20_000 }.map(\.name)

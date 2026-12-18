@@ -264,7 +264,7 @@ final class MarkStore {
         guard let store, let book = try? OldBook(json: data) else { return 0 }
         let acc = account
         guard let r = try? await store.importOld(book, account: acc) else { return 0 }
-        apply(r, words: "\(r.changed.count) places from the old app", origin: nil, who: who)
+        apply(r, words: r.changed.count == 1 ? "1 place from the old app" : "\(r.changed.count) places from the old app", origin: nil, who: who)
         markDates = ((try? await store.markDates(account: acc)) ?? markDates) + Self.actDays(acc)
         return r.changed.count
     }
