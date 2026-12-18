@@ -287,7 +287,9 @@ struct PassportOverMap: View {
             // STAMPED TAKES THE STAMP OFF AT ONCE, with its undo (a menu asking first, made 18 Dec for stamps holding
             // Details, was taken back the same day). Nothing is lost: such a stamp stamped again comes back whole
             // (MarkStore, recently unstamped)
-            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: stamped ? Palette.lime : nil, ink: Palette.ink, out: k) {
+            // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against his rule that what fills
+            // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
+            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : Palette.ink, out: k, filled: stamped) {
                 if stamped { pp.lift() } else { pp.stamp() }
             }
             .accessibilityAddTraits(stamped ? .isSelected : [])

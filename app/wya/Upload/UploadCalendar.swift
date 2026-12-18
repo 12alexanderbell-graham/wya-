@@ -267,11 +267,13 @@ struct UploadCalendar: View {
         } label: {
             Text("Stamp \(n)")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink.opacity(n == 0 ? 0.5 : 1))
+                .foregroundStyle(n == 0 ? Palette.ink.opacity(0.5) : Palette.white)
                 .contentTransition(.numericText(value: Double(n)))
                 .padding(.horizontal, 28)
                 .frame(height: 44)
-                .glassEffect((n > 0 ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
+                // (black with white words, the app's fill: lime here went against the black rule)
+                .animation(nil) { $0.background { Capsule().fill(n > 0 ? Palette.ink : .clear) } }
+                .glassEffect(Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         .animation(Motion.quick, value: n)

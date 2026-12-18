@@ -274,11 +274,14 @@ struct RegionCard: View {
             Text(words ? (s.stamped ? "Stamped" : "Stamp") : " ")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
-                .foregroundStyle(s.stamped ? Palette.ink : map.wordsInk)
+                .foregroundStyle(s.stamped ? Palette.white : map.wordsInk)
                 .contentTransition(.identity)
                 .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                .glassEffect((s.stamped ? Glass.see.tint(Palette.lime) : Glass.see).interactive(), in: .capsule)
+                // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against his rule that what fills
+                // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
+                .animation(nil) { $0.background { Capsule().fill(s.stamped ? Palette.ink : .clear) } }
+                .glassEffect(Glass.see.interactive(), in: .capsule)
                 .greysMap("region.stamp", on: !s.stamped && card.settled, quick: true)
         }
         .buttonStyle(.plain)
