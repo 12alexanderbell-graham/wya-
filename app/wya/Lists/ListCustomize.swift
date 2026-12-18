@@ -247,7 +247,7 @@ struct ListInfoSheet: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 12) {
                         ForEach(flags, id: \.self) { cc in
-                            choice(on: l.cov == "flag:" + cc, label: "Flag", side: side) { ListFlagCover(cc: cc) } pick: { $0.cov = "flag:" + cc }
+                            choice(on: l.cov == "flag:" + cc, label: PlacePageState.countryName(cc) + " flag", side: side) { ListFlagCover(cc: cc) } pick: { $0.cov = "flag:" + cc }
                         }
                         ForEach(sights, id: \.id) { s in
                             choice(on: l.cov == "sight:" + s.id, label: s.name, side: side) { ListSightCover(file: s.file) } pick: { $0.cov = "sight:" + s.id }

@@ -325,7 +325,7 @@ struct VerifySheet: View {
         } else if s.consent == id, id == "other" {
             // REVIEW: your words, then the send glyph (nothing to send until there are some)
             HStack(spacing: 12) {
-                TextField("How you were there", text: $reviewText, axis: .vertical)
+                TextField("Describe", text: $reviewText, axis: .vertical)
                     .font(.body).foregroundStyle(Palette.ink)
                     .lineLimit(1 ... 4)
                     .focused($reviewTyping)

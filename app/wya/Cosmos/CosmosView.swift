@@ -26,6 +26,8 @@ struct CosmosView: View {
     @State private var trail = TrailFollower()
     /// each planet's night as drawn, easing to its share (it sweeps in, never jumps)
     @State private var sweep = NightSweep()
+    /// counted up when the timeline finds that something stopped (or started) moving by itself: the pace is chosen again
+    @State private var recheck = 0
     /// how far the moon's ring and label are out (0 in the moon, 1 out), frame by frame inside the timeline
     @State private var heldTween = Tween(0)
     @State private var moonStop = 0
@@ -145,17 +147,30 @@ struct CosmosView: View {
         return orbitFrozen[i]
     }
 
+    /// anything moving at `now`: the timeline runs at full speed while it is
+    private func busyAt(_ now: Date) -> Bool {
+        water.held || moonHeld || trail.moving(moonAngle) || heldTween.moving(now) || map.flying > 0
+            || sweep.moving(Self.shares(map, now: now))
+            || (form.page > 0.001 && form.page < 0.999) || now.timeIntervalSince(ringStart) < 1
+    }
+
     // MARK: drawing
     var body: some View {
         let L = water.layout
         let r = room()
         let hidden = form.top > L.top(.quarter) - 20
-        let busy = water.held || moonHeld || trail.moving(moonAngle) || heldTween.moving(Date()) || map.flying > 0
-            || sweep.moving(Self.shares(map))
-            || (form.page > 0.001 && form.page < 0.999) || Date().timeIntervalSince(ringStart) < 1
+        let _ = recheck
+        let busy = busyAt(Date())
         // full speed while anything moves; at rest the slow things (the spin, the sun's plasma) at 15 a second
-        TimelineView(.animation(minimumInterval: busy || fullSince != nil ? 1.0 / 60 : 1.0 / 15, paused: hidden)) { ctx in
+        // (Reduce Motion: at rest nothing turns, neither the chosen planet nor the sun's plasma; it moves only while you
+        // move it, as Apple's own apps do)
+        let still = Motion.reduce && !busy && fullSince == nil
+        TimelineView(.animation(minimumInterval: busy || fullSince != nil ? 1.0 / 60 : 1.0 / 15, paused: hidden || still)) { ctx in
             let now = ctx.date
+            // (the pace is chosen outside the timeline, so a sweep, a tween or the ring's first second that ended on
+            // its own left it at 60 a second for good, and Reduce Motion never stilled it: looked at again here, frame
+            // by frame, the outside is asked again the moment it changes, 18 Dec)
+            let _ = { if busyAt(now) != busy { DispatchQueue.main.async { recheck &+= 1 } } }()
             // a planet's night grows by a stamp's share only once that stamp's star has landed in it (A2.20) or the
             // system has been seen at 50% since; it sweeps across to its new width (about 0.8 s), never a jump
             let shares = sweep.step(Self.shares(map, now: now), now: now)
@@ -319,8 +334,9 @@ struct CosmosView: View {
             // the menu's lift: drawn by its shader outside the system it lifts as a black square
             .allowsHitTesting(false)
             .overlay {
+                // (44 pt at least, Apple's smallest target: Mercury's was about 21)
                 Color.clear
-                    .frame(width: it.size + 12, height: it.size + 12)
+                    .frame(width: max(44, it.size + 12), height: max(44, it.size + 12))
                     // the Earth's place told to the launch while its screen is up and the system shows (the logo's
                     // sphere lands on it)
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { r in

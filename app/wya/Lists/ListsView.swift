@@ -1362,8 +1362,10 @@ struct ListsWater: View {
         return (words as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc)]).width <= width
     }
     @ViewBuilder private func calendarPills(_ p: Plan, half: CGFloat) -> some View {
-        if !p.start.isEmpty, p.count > 0, let url = Self.icsFile(p) {
-            ShareLink(item: url) {
+        // (the file is written only when it is shared: it was written at every redraw of the plan's page, each keystroke
+        // of its name included, critic 17 Dec)
+        if !p.start.isEmpty, p.count > 0 {
+            ShareLink(item: PlanCalendarFile(plan: p), preview: SharePreview(Self.icsName(p))) {
                 Text("Add to Calendar").font(.body).foregroundStyle(Palette.ink)
                     .frame(width: half, height: 44)
                     .glassEffect(PageGlass.control, in: .capsule)
@@ -1695,10 +1697,12 @@ struct ListsWater: View {
     }
 
     /// the plan as a calendar file, written where the share sheet can hand it on
-    static func icsFile(_ p: Plan) -> URL? {
+    nonisolated static func icsName(_ p: Plan) -> String {
         let name = p.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Plan" : p.name
-        let safe = name.components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>")).joined(separator: " ")
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(safe).ics")
+        return name.components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>")).joined(separator: " ")
+    }
+    nonisolated static func icsFile(_ p: Plan) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(icsName(p)).ics")
         guard (try? PlanICS.write(p, now: Date()).data(using: .utf8)?.write(to: url, options: .atomic)) != nil else { return nil }
         return url
     }
@@ -1917,7 +1921,9 @@ struct TierPage: View {
                                 withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } }
                                 return true
                             })
-                            .accessibilityLabel("Bin: drop a thing here to take it out")
+                            // (named for what it is, as Apple names its controls: it was read as an instruction, critic
+                            // 17 Dec; with VoiceOver a thing is taken out by its own Remove action)
+                            .accessibilityLabel("Bin")
                             // (in the column of the circles over it, 16 from the screen's edge where the page's words
                             // keep 24: it stood 8 to their left)
                             .padding(.trailing, -8)
@@ -2211,13 +2217,39 @@ struct TierPage: View {
             .onTapFrame { f in if let cc = t.cc[n] { Feel.tap(); PlanPlaces.open(n, cc: cc, from: f) } }
             .draggable(n)
             .contextMenu {
-                Button("Remove", role: .destructive) {
-                    Feel.lift()
-                    let before = ListsStore.shared.book
-                    withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } }
-                    ListsStore.shared.offerUndo(ListsStore.removedWords(n), before: before)
-                }
+                Button("Remove", role: .destructive) { removeChip(n) }
             }
+            // RANKED WITHOUT DRAGGING (critic 17 Dec: drag only, so a tier list could not be ranked with VoiceOver): the
+            // thing says its tier, and offers each other tier, Not ranked, and Remove as its actions
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(n)
+            .accessibilityValue(tierWords(n))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityActions {
+                ForEach(Array(t.rows.enumerated()), id: \.offset) { k, r in
+                    if t.slot(of: n) != .row(k) {
+                        Button("Move to tier " + (r.t.isEmpty ? "\(k + 1)" : r.t)) { moveChip(n, to: .row(k)) }
+                    }
+                }
+                if t.slot(of: n) != .pool { Button("Not ranked") { moveChip(n, to: .pool) } }
+                Button("Remove") { removeChip(n) }
+            }
+    }
+    private func tierWords(_ n: String) -> String {
+        guard case .row(let k)? = t.slot(of: n), t.rows.indices.contains(k) else { return "Not ranked" }
+        // (as its tier's own heading is read: "Tier S")
+        return "Tier " + (t.rows[k].t.isEmpty ? "\(k + 1)" : t.rows[k].t)
+    }
+    private func moveChip(_ n: String, to slot: TierList.Slot) {
+        Feel.tap()
+        withAnimation(Motion.quick) { change { _ = $0.move(n, to: slot) } }
+        UIAccessibility.post(notification: .announcement, argument: n + ", " + tierWords(n))
+    }
+    private func removeChip(_ n: String) {
+        Feel.lift()
+        let before = ListsStore.shared.book
+        withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } }
+        ListsStore.shared.offerUndo(ListsStore.removedWords(n), before: before)
     }
 }
 
@@ -3016,5 +3048,16 @@ struct ShelfSlide: ViewModifier {
         // (with the keys up, the page's slide waits for the keys' first frame, which is slow to draw: started at once,
         // the page stood still for five frames and then crossed the screen in two)
         if resigned { DispatchQueue.main.async(execute: go) } else { go() }
+    }
+}
+
+/// A PLAN TO SHARE AS A CALENDAR FILE: the .ics is made only when the share sheet asks for it
+struct PlanCalendarFile: Transferable {
+    let plan: Plan
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: UTType(filenameExtension: "ics") ?? .calendarEvent) { f in
+            guard let url = ListsWater.icsFile(f.plan) else { throw CocoaError(.fileWriteUnknown) }
+            return SentTransferredFile(url)
+        }
     }
 }

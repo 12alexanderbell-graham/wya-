@@ -477,7 +477,12 @@ final class UploadState {
             speakCount(me)
             // after Add more the number rolls on from the finds kept
             count = order.count - dropped.count
-            withAnimation(Motion.quick) { captionIn = true }
+            // (after the map's caption has rolled out, its letters one after another: rolled in at once, "Places" and "World" stood over each
+            // other in the same place for a tenth of a second, the two numbers too, 18 Dec film upmark)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [self] in
+                guard me == job else { return }
+                withAnimation(Motion.quick) { captionIn = true }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [self] in
                 guard me == job else { return }
                 withAnimation(Motion.quick) { markIn = true; xIn = true }
@@ -1550,8 +1555,10 @@ struct UploadSheet: View {
                 .frame(width: run, alignment: .leading)
                 .position(x: L.W / 2, y: form.top + 3)
         }
+        // (there in one frame and gone in one: it faded with the sheet's quick change, critic 17 Dec)
         WorkingMark(size: 20, running: u.markIn)
             .opacity(u.markIn ? 1 : 0)
+            .animation(nil, value: u.markIn)
             .position(x: L.sheetInset + 36, y: y)
         // the review's other view: the same finds a day at a time, the capsule mirroring Stamp all's at the right
         if u.goIn, u.round == nil {
@@ -1581,6 +1588,7 @@ struct UploadSheet: View {
                 Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 22)
                     .frame(width: 44, height: 44)
                     .opacity(u.xIn ? 1 : 0)
+                    .animation(nil, value: u.xIn)
                     .transition(.identity)
             }
         }
@@ -1747,7 +1755,7 @@ struct UploadSheet: View {
                 // Here waiting, or Pick's or All's photos being read: the small working mark is there in the icon's
                 // place
                 if (u.step == 2 && side == 1) || u.step == 1 {
-                    WorkingMark(size: 20, running: busy).opacity(busy ? 1 : 0)
+                    WorkingMark(size: 20, running: busy).opacity(busy ? 1 : 0).animation(nil, value: busy)
                 }
             }
             .frame(width: 22, height: 22)

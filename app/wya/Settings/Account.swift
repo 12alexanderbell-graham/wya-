@@ -134,15 +134,17 @@ struct LegalPage: View {
 
     private typealias Part = (String?, String)
 
-    private static let privacy: [Part] = [
-        (nil, "Last changed 9 December 2026."),
-        ("Your things stay on your phone", "Your stamps, wishes, visits, lists, plans, pins, routes, drawings, photos and profile are kept on this phone only. We have no server that holds them, and we never see them."),
+    /// (only what is true of this build: the data server named only once the app asks one, and the phone's own backups
+    /// named, restudy 17 Dec)
+    private static var privacy: [Part] { [
+        (nil, "Last changed 18 December 2026."),
+        ("Your things stay on your phone", "Your stamps, wishes, visits, lists, plans, pins, routes, drawings, photos and profile are kept on this phone, and in the phone’s own backups if you have them on (iCloud or your computer, which are yours). We have no server that holds them, and we never see them."),
         ("Signing in with Apple", "Apple gives the app your name, which becomes the name on your profile, and an id that stays on this phone so the app knows you signed in. We keep no account. You can sign out, or stop using Apple’s sign-in for wya in your phone’s Apple Account settings."),
         ("Your location", "Used on the phone to show where you are on the map and, if you turn on Pins’ tracking, to drop pins where you go. It is never sent to us."),
-        ("What the app asks other services for", "Pictures of places come from Wikimedia Commons; facts and short descriptions from Wikidata and Wikipedia; the Apple map and place search from Apple; and place data the app does not carry from wya’s own data server, run on Cloudflare, which keeps no record of who asked. Your phone asks them as any browser would, so they see the request and your phone’s internet address, never your stamps or anything you made. Their own privacy policies apply."),
+        ("What the app asks other services for", "Pictures of places come from Wikimedia Commons; facts and short descriptions from Wikidata and Wikipedia; the Apple map and place search from Apple\(DevDataClient.hosted == nil ? "" : "; and place data the app does not carry from wya’s own data server, run on Cloudflare, which keeps no record of who asked"). Your phone asks them as any browser would, so they see the request and your phone’s internet address, never your stamps or anything you made. Their own privacy policies apply."),
         ("No ads, no tracking", "There are no ads, no analytics and nothing that follows you between apps."),
-        ("Keeping a copy, deleting it all", "Settings, Export saves everything you made as one file wherever you choose. Settings, Delete account (Delete your data when you are not signed in) deletes all of it from this phone. It cannot be undone."),
-    ]
+        ("Keeping a copy, deleting it all", "Settings, Export saves everything you made as one file wherever you choose. Settings, Delete account (Delete, when you are not signed in) deletes all of it from this phone. It cannot be undone."),
+    ] }
 
     private static let terms: [Part] = [
         (nil, "Last changed 9 December 2026."),

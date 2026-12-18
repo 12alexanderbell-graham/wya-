@@ -380,8 +380,8 @@ struct DetailsSheet: View {
                         // ONE NOTES FIELD (10 Dec): what you did, anything else and links are all notes; the three already
                         // written were joined into this one as Details opened
                         section("Notes", blank: out, box: true) {
-                            if out { fieldWords("Anything to remember", s.d.note, gone: out) }
-                            else { field("Anything to remember", name: "Notes", id: "note", max: 2000, lines: true, \.note) }
+                            if out { fieldWords("Add a note", s.d.note, gone: out) }
+                            else { field("Add a note", name: "Notes", id: "note", max: 2000, lines: true, \.note) }
                         }
                         // THE STARS ACROSS THE WHOLE ROW, large, with no label (10 Dec: they were small and hard to see)
                         stars.opacity(out ? 0 : 1).transaction { $0.disablesAnimations = true; $0.animation = nil }
@@ -389,8 +389,8 @@ struct DetailsSheet: View {
                         // WITH AS ONE FIELD THE ROWS' WIDTH, as Places' (10 Dec: it was a word at the left and a Names capsule
                         // at the far right)
                         section("With", blank: out, box: true) {
-                            if out { fieldWords("Who was there with you", s.d.with, gone: out) }
-                            else { field("Who was there with you", name: "With", id: "with", max: 120, \.with) }
+                            if out { fieldWords("Names", s.d.with, gone: out) }
+                            else { field("Names", name: "With", id: "with", max: 120, \.with) }
                         }
                         // THE COUNTRY'S REGIONS LAST (18 Dec: Russia's 83 federal subjects stood above Places, Notes,
                         // the stars, Photos and With, three long swipes down; what you wrote comes first, the long list
@@ -549,7 +549,7 @@ struct DetailsSheet: View {
             }
             .padding(.bottom, -4)
             section("Notes", box: true) {
-                wishField("Anything to remember", id: "wishNote", max: 2000, lines: true, \.note)
+                wishField("Add a note", id: "wishNote", max: 2000, lines: true, \.note)
             }
         }
     }
@@ -1434,7 +1434,9 @@ struct DetailsSheet: View {
                         .frame(minHeight: 44).contentShape(Rectangle()).edgeRow()
                         .onTapGesture { addPlace() }
                         .accessibilityAddTraits(.isButton)
-                        .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
+                        // (grows out of its own middle as the place row's x does, A4.14; it faded and grew from 85%
+                        // at its end, the only fade in Details, restudy 18 Dec)
+                        .transition(.scale(scale: 0.001, anchor: .center))
                 }
             }
             .frame(minHeight: 52).edgeRow()

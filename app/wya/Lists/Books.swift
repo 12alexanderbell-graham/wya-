@@ -620,7 +620,7 @@ struct BookOpenView: View {
                             let pid = b.pages[at].id
                             TextField("", text: Binding(get: { book?.pages.first { $0.id == pid }?.text ?? "" }, set: { v in
                                 change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].text = String(v.prefix(300)) } }
-                            }), prompt: Text("Words on this page").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                            }), prompt: Text("Words").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
                                 .font(.body).foregroundStyle(Palette.ink)
                                 .lineLimit(1 ... 4)
                                 .frame(minHeight: 44)
