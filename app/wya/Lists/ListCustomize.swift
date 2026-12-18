@@ -126,9 +126,10 @@ struct ListInfoSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
                             // (as long as two rows of the list's page title, the page's own width)
-                            // (the Wishlist's name is the map's own word, as its page says it: not a field)
+                            // (the Wishlist's name is the map's own word, as its page says it: not a field, and no title in
+                            // its place either, a sheet needs none, restudy 18 Dec)
                             if l.wish {
-                                Text("Wishlist").font(.title2.weight(.bold)).foregroundStyle(Palette.ink)
+                                EmptyView()
                             } else {
                             ListNameField(name: l.name, width: rowW) { v in change { $0.name = v } }
                                 .font(.title2.weight(.bold)).foregroundStyle(Palette.ink)

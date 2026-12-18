@@ -308,14 +308,15 @@ struct ToolSwitch: View {
         ZStack(alignment: .leading) {
             words(Palette.ink, part)
             if let x = at {
-                // (the pill and its white words come and go together where the tool is, over the quick curve: a tool
-                // put away, by Done or the lock, took the pill off in one frame while its row slid up, 18 Dec film)
+                // (the pill and its white words come and go together, in one frame: a filled thing changes in one
+                // frame, never a fade and never a growing, as this struct's header says; an 18 Dec fade and shrink
+                // broke that and was taken back, restudy 18 Dec)
                 ZStack(alignment: .leading) {
                     pill.foregroundStyle(Palette.ink).offset(x: x - pillW / 2)
                     words(Palette.white, part)
                         .mask(alignment: .leading) { pill.offset(x: x - pillW / 2) }
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: UnitPoint(x: x / max(1, width), y: 0.5))))
+                .transition(.identity)
             }
         }
         .frame(width: width, height: PinsDock.rowH)

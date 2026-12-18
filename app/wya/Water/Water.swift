@@ -95,9 +95,9 @@ final class Water {
     /// settings or the upload sheet are up over it the water goes where they need it, and back to the menu after.
     var regions = false
     /// THE PROFILE TAB is the screen: the water holds its three numbers and rests at 25% or in the capsule, no higher
-    var profile = false
+    var profile = false { didSet { UndoTab.profile = profile } }
     /// THE LISTS TAB is the screen: its page under the water, the water in the capsule; a drag scrolls its rows, never moves it
-    var lists = false
+    var lists = false { didSet { UndoTab.lists = lists } }
     /// when the tab last changed: what a tab swaps in and out of the water is simply there (no roll)
     @ObservationIgnored var tabSwitchedAt: CFTimeInterval = 0
     /// THE TAB BUTTON TAPPED with Settings' Tabs on Start over (a tab you come back to resets by default, or

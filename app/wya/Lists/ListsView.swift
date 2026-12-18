@@ -1372,14 +1372,15 @@ struct ListsWater: View {
         } else {
             // NOT YET (18 Dec: with no dates the three shared a row a third each, too narrow for "Import Calendar",
             // whose words touched both ends, and the row became two the moment a day was picked): there, dimmed, as the
-            // map's tools are where they cannot act; a tap says why in its own words for a moment, as Import does
+            // map's tools are where they cannot act (the one dim, 50%; it was 35%, restudy 18 Dec); a tap says why in its own words for a moment, as Import does
             Button {
                 Feel.refuse()
                 let w = p.start.isEmpty ? "Pick its days" : "Nothing on it"
                 withAnimation(Motion.quick) { addWords = w }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if addWords == w { withAnimation(Motion.quick) { addWords = nil } } }
+                // (4 s, the drop's and Import's time: one length for what the app says)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if addWords == w { withAnimation(Motion.quick) { addWords = nil } } }
             } label: {
-                Text(addWords ?? "Add to Calendar").font(.body).foregroundStyle(Palette.ink.opacity(addWords == nil ? 0.35 : 1))
+                Text(addWords ?? "Add to Calendar").font(.body).foregroundStyle(Palette.ink.opacity(addWords == nil ? 0.5 : 1))
                     .lineLimit(1)
                     .contentTransition(.numericText())
                     .frame(width: half, height: 44)
@@ -1703,8 +1704,8 @@ struct ListsWater: View {
     }
 
     /// a day picked on Apple's own calendar, its words the day, or the label at 50% when not set
-    /// the From and To pop-up's calendar: the phone's, its weeks from Monday
-    private static var pickerCal: Calendar { var c = Calendar.current; c.firstWeekday = 2; return c }
+    /// the From and To pop-up's calendar: the phone's, its weeks from the phone's first day (Week)
+    private static var pickerCal: Calendar { var c = Calendar.current; c.firstWeekday = Week.first; return c }
     /// a plan day ("2026-12-25") as that date at midday in the phone's own zone
     private static func localDay(_ k: String) -> Date? {
         let p = k.split(separator: "-").compactMap { Int($0) }
@@ -1736,7 +1737,7 @@ struct ListsWater: View {
             .frame(width: width).frame(minHeight: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
-                // (its weeks begin on Monday, as the plan's own calendar under it does: it began on Sunday, 18 Dec)
+                // (its weeks begin where the plan's own calendar under it does, the phone's first day: Week)
                 DatePicker("", selection: Binding(get: { shown }, set: { d in Feel.tap(); set(PlanDates.key(local: d)) }), displayedComponents: .date)
                     .labelsHidden()
                     .environment(\.calendar, Self.pickerCal)
@@ -2343,7 +2344,7 @@ struct PlanCalendarCover: View {
             return PlanDates.key(cal.date(from: c) ?? d) } : nil
         let firstDate = first.flatMap { PlanDates.date($0) }
         let n = firstDate.flatMap { cal.range(of: .day, in: .month, for: $0)?.count } ?? max(1, min(28, plan.days.count))
-        let lead = firstDate.map { (cal.component(.weekday, from: $0) + 5) % 7 } ?? 0
+        let lead = firstDate.map { Week.column(cal.component(.weekday, from: $0)) } ?? 0
         let rows = Int(ceil(Double(lead + n) / 7))
         let f = DateFormatter()
         let _ = { f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "LLLL" }()
@@ -2371,7 +2372,7 @@ struct PlanCalendarCover: View {
                     .lineLimit(1)
                     .frame(height: head * 1.5, alignment: .top)
                 HStack(spacing: 0) {
-                    ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, l in
+                    ForEach(Array(Week.letters.enumerated()), id: \.offset) { _, l in
                         Text(l).font(.system(size: letters)).foregroundStyle(Palette.ink.opacity(0.5)).frame(width: cw)
                     }
                 }

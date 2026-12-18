@@ -70,12 +70,30 @@ enum ThreeFingerSwipes {
     }
 }
 
+/// WHICH TAB THE UNDO GESTURES ACT ON (restudy 18 Dec: a three-finger swipe on Lists undid a map stamp from another
+/// tab): mirrored from the water's own flags
+@MainActor
+enum UndoTab {
+    static var lists = false
+    static var profile = false
+}
+
 /// the gestures handled once for the whole app
 struct ShakeToUndo: ViewModifier {
     func body(content: Content) -> some View {
         content
             // (a shake is the drop's to answer: Water/UndoDrop.swift)
             .onReceive(NotificationCenter.default.publisher(for: .wyaUndoNow)) { _ in
+                // (on Lists: the Lists' last change; on the Profile: nothing to undo)
+                if UndoTab.lists {
+                    let l = ListsStore.shared
+                    guard let u = l.undo, l.book == u.after else { Feel.refuse(); return }
+                    Feel.tap()
+                    l.undoLast()
+                    Self.say("Undone: \(u.words)")
+                    return
+                }
+                guard !UndoTab.profile else { Feel.refuse(); return }
                 let m = MarkStore.shared
                 guard m.canUndo else { Feel.refuse(); return }
                 let words = m.lastWords
@@ -86,6 +104,7 @@ struct ShakeToUndo: ViewModifier {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .wyaRedo)) { _ in
+                guard !UndoTab.lists, !UndoTab.profile else { Feel.refuse(); return }
                 let m = MarkStore.shared
                 guard m.canRedo else { Feel.refuse(); return }
                 Feel.tap()

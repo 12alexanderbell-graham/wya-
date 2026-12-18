@@ -630,7 +630,8 @@ struct HeadView: View {
                 // A TOOL THAT CANNOT ACT HERE IS DIMMED (12 Dec, as iOS draws a disabled button): quick stamping over
                 // Regions' list with no country, history over that list; a tap still says no with the tick. Only the
                 // icon, never the glass under it. (Where the caption shows, the refusal says why instead, Water.refuse.)
-                .opacity(dead ? 0.3 : 1)
+                // (at the app's one dim, 50%: it was 30%, a grey of its own, restudy 18 Dec)
+                .opacity(dead ? 0.5 : 1)
                 .animation(Motion.quick, value: dead)
         }
         .frame(width: slot, height: 44)

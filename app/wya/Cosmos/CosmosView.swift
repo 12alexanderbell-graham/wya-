@@ -330,6 +330,8 @@ struct CosmosView: View {
                     .contentShape(Circle())
                     .contentShape(.contextMenuPreview, Circle())
                     .onTapGesture { select(it.i) }
+                    // (no menu where it would only repeat the tap: Earth on Apple's map held one item, "World", restudy
+                    // 18 Dec: less over more, never a useless button; an empty menu is not shown)
                     .contextMenu { planetMenu(it.i) }
             }
             .position(it.pos)
@@ -370,7 +372,7 @@ struct CosmosView: View {
         // (on Apple's map Earth is alone and has no continents: its menu is the world alone; it listed the
         // continents, each turning the ring off Earth and opening nothing, 18 Dec critic)
         if Self.planets[i].k == "World", map.appleChosen {
-            Button("World") { select(i) }
+            EmptyView()
         } else if Self.planets[i].k == "World" {
             Section {
                 ForEach(Self.planets.indices.filter { Self.planets[$0].k != "World" }.sorted { Self.planets[$0].k < Self.planets[$1].k },

@@ -63,8 +63,40 @@ final class ListsStore {
         let plansChanged = b.plans != book.plans
         book = b
         if plansChanged { PlanLive.changed() }
-        guard let u = Self.url else { return }
-        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(b) { try? d.write(to: u, options: .atomic) }
+        write(b)
     }
+
+    // MARK: writing
+
+    /// A WRITE THAT FAILED IS SAID (restudy 18 Dec: lists.json was written with try?, so a full phone lost every change
+    /// in silence, now that Undo and Ideas lean on it): counted here, said in the drop ("Not kept, try again") on the
+    /// Lists tab, a tap writing the book again. Written off the main thread, the latest book only, one write at a time
+    /// (critic 17 Dec: the whole file was written on the main thread at every keystroke of a name)
+    private(set) var notKept = 0
+    @ObservationIgnored private var pending: Data?
+    @ObservationIgnored private var writing = false
+    private func write(_ b: ListsBook) {
+        guard Self.url != nil else { return }
+        guard let d = try? JSONEncoder().encode(b) else { notKept += 1; return }
+        pending = d
+        if !writing { flush() }
+    }
+    private func flush() {
+        guard let u = Self.url, let d = pending else { writing = false; return }
+        pending = nil
+        writing = true
+        Task.detached(priority: .utility) {
+            var ok = true
+            do {
+                try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try d.write(to: u, options: .atomic)
+            } catch { ok = false }
+            await MainActor.run {
+                if !ok { ListsStore.shared.notKept += 1 }
+                ListsStore.shared.flush()
+            }
+        }
+    }
+    /// the drop's Try again: the book as it is now, written again
+    func tryAgain() { write(book) }
 }

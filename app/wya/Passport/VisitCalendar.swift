@@ -145,10 +145,10 @@ struct VisitCalendar: View {
         while mm > 12 { mm -= 12; y += 1 }
         return LocalDay(y: y, m: mm, d: 1)
     }
-    /// the month's days in Monday-first weeks, nil for the blanks before the first and after the last
+    /// the month's days in weeks from the phone's first day, nil for the blanks before the first and after the last
     static func cells(_ m: LocalDay) -> [LocalDay?] {
         let last = CalendarEdit.monthEnd(m).d
-        let lead = CalendarEdit.weekday(m)   // 0 Monday … 6 Sunday
+        let lead = CalendarEdit.weekday(m)   // 0 … 6 from the phone's first day
         var out: [LocalDay?] = Array(repeating: nil, count: lead)
         out += (1 ... last).map { LocalDay(y: m.y, m: m.m, d: $0) }
         while out.count % 7 != 0 { out.append(nil) }
@@ -186,13 +186,13 @@ struct VisitCalendar: View {
     }
 }
 
-/// THE WEEK'S LETTERS, Monday first, as every calendar in the app shows them (a visit's days in Details and the
+/// THE WEEK'S LETTERS, from the phone's first day (Week), as every calendar in the app shows them (a visit's days in Details and the
 /// upload's found days are one calendar: the same letters, month names, day numbers and spoken dates)
 struct WeekLetters: View {
     var spacing: CGFloat = 0
     var body: some View {
         HStack(spacing: spacing) {
-            ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, w in
+            ForEach(Array(Week.letters.enumerated()), id: \.offset) { _, w in
                 Text(w).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(maxWidth: .infinity)
             }
         }

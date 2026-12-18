@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A DATED PLAN AS ITS CALENDAR:
-/// the plan's months, a week to a row from Monday, each day its number; the plan's days under one black shape, its weeks
+/// the plan's months, a week to a row from the phone's first day, each day its number; the plan's days under one black shape, its weeks
 /// melted together, their numbers white, a day with something planned in semibold. A plan day tapped opens that day hour by hour; a day
 /// before or after the plan tapped makes the plan reach to it. The month before and after the plan are there by name, a
 /// tap opening them, so there is always a day to reach to.
@@ -45,8 +45,8 @@ struct PlanMonths: View {
         let cal = PlanDates.cal
         let d = PlanDates.date(first) ?? Date()
         let n = cal.range(of: .day, in: .month, for: d)?.count ?? 30
-        // Monday first
-        let lead = (cal.component(.weekday, from: d) + 5) % 7
+        // (the phone's first day of the week first: Week)
+        let lead = Week.column(cal.component(.weekday, from: d))
         let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "LLLL yyyy"
         let last = PlanDates.key(first, n - 1)
         let outside = last < plan.start || first > plan.end

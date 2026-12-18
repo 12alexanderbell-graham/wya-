@@ -111,12 +111,12 @@ final class CalendarEdit {
         let next = d.m == 12 ? LocalDay(y: d.y + 1, m: 1, d: 1) : LocalDay(y: d.y, m: d.m + 1, d: 1)
         return next.plus(-1)
     }
-    /// 0 for Monday … 6 for Sunday
+    /// its column, 0 … 6 from the phone's first day of the week (Week; it was Monday first by hand)
     static func weekday(_ d: LocalDay) -> Int {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let date = cal.date(from: DateComponents(year: d.y, month: d.m, day: d.d)) ?? .now
-        return (cal.component(.weekday, from: date) + 5) % 7
+        return Week.column(cal.component(.weekday, from: date))
     }
 }
 

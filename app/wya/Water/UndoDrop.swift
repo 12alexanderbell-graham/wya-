@@ -135,6 +135,15 @@ struct UndoDrop: View {
         // up it waits for the card as a change's drop does. At full there is no edge to rise from, and the shake is not
         // taken there
         .onReceive(NotificationCenter.default.publisher(for: .wyaShake)) { _ in
+            // (the tab you are on: a shake on Lists offers the Lists' last change, never a map stamp from another tab;
+            // the Profile has nothing to undo, restudy 18 Dec)
+            if water.lists {
+                guard let u = lists.undo, lists.book == u.after else { Feel.refuse(); return }
+                UIAccessibility.post(notification: .announcement, argument: "Undo \(u.words)?")
+                rise(undo: u.words)
+                return
+            }
+            guard !water.profile else { Feel.refuse(); return }
             guard marks.canUndo else { Feel.refuse(); return }
             guard form.page <= 0.5 else { return }
             if card.isOpen || regionCard.isOpen || passport.shown { Feel.tap(); pending = true; return }
@@ -152,6 +161,10 @@ struct UndoDrop: View {
             else if id == nil, owned, up { sink() }
         }
         .onChange(of: water.lists) { _, _ in if owned, up { sink() } }
+        // (the Lists' write refused: said in the drop, a tap writes again)
+        .onChange(of: lists.notKept) { _, _ in
+            if water.lists { rise(notice: "Not kept, try again", plain: true, act: { ListsStore.shared.tryAgain() }) }
+        }
         .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }

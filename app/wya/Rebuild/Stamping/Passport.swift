@@ -475,13 +475,6 @@ final class Passport {
                     top?.present(vc, animated: true)
                 }
             },
-            StampMenuItem(title: "All stamps") { [weak self] in
-                guard let self, let water = self.water else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) { [weak self] in
-                    self?.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { water.openList() }
-                }
-            },
             // (once the menu is gone, as the others: taken off under it, the menu's lifted stamp had nothing to go back
             // to and slid off to the page's corner while the stamp itself was already half gone, film pp-unst3)
             StampMenuItem(title: "Unstamp", destructive: true) {

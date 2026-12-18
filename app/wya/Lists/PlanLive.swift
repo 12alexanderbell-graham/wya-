@@ -9,8 +9,9 @@ import UIKit
 /// when your plans change; gone when no plan is near.
 @MainActor
 enum PlanLive {
-    /// how many days before a plan starts it comes onto the lock screen
-    static let ahead = 7
+    /// how many days before a plan starts it comes onto the lock screen: none, it is there on the trip's days only,
+    /// while the plan is active
+    static let ahead = 0
 
     /// what the lock screen should show now: the plan, how many days to its start (negative: days into it)
     static func pick(_ plans: [Plan], today: String) -> (plan: Plan, toStart: Int)? {

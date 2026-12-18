@@ -221,6 +221,21 @@ nonisolated enum WhenWords {
     }
 }
 
+/// THE WEEK AS THE PHONE STARTS IT (restudy 18 Dec: every calendar in the app was Monday first by hand, the From/To
+/// picker forced to it too; the first day of the week is the phone's Language & Region setting, Sunday in the US):
+/// every month grid, its letters and the date picker start where the phone does
+nonisolated enum Week {
+    /// the first day, as Calendar counts days (1 Sunday … 7 Saturday)
+    static var first: Int { Calendar.current.firstWeekday }
+    /// a day's column, 0 … 6 from the phone's first day, for Calendar's weekday (1 Sunday … 7 Saturday)
+    static func column(_ weekday: Int) -> Int { (weekday - first + 7) % 7 }
+    /// the columns' letters, from the phone's first day
+    static var letters: [String] {
+        let all = ["S", "M", "T", "W", "T", "F", "S"]
+        return (0 ..< 7).map { all[(first - 1 + $0) % 7] }
+    }
+}
+
 /// TIMES AS THE PHONE SAYS THEM (critic 17 Dec: always "14:00", even on a 12-hour phone): kept as "14:00", said "14:00"
 /// or "2:00 PM" by the phone's own setting
 nonisolated enum TimeWords {
