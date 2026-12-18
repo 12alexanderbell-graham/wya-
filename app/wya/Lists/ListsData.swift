@@ -189,10 +189,52 @@ nonisolated enum WhenWords {
         if let f, let t, t < f { return nil }
         switch (f, t) {
         case (nil, nil): return ""
-        case let (f?, t?) where t != f: return day(f) + " to " + day(t)
+        case let (f?, t?) where t != f:
+            guard let a = parts(f), let b = parts(t) else { return day(f) + " – " + day(t) }
+            return range(a, b)
         case let (f?, _): return day(f)
         case let (nil, t?): return day(t)
         }
+    }
+
+    typealias Day = (y: Int, m: Int, d: Int)
+    /// "2026-10-13" as its year, month and day
+    static func parts(_ k: String) -> Day? {
+        let p = k.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3, (1...12).contains(p[1]) else { return nil }
+        return (p[0], p[1], p[2])
+    }
+    /// ONE VOICE FOR A RUN OF DAYS, wherever the app says one (critic 17 Dec: "13–20.10" on the Live Activity, "13 to
+    /// 20 Oct" on the plan, "12–18 Aug 2024" on Upload): "13 Oct", "13–20 Oct", "28 Oct – 3 Nov", "26 Dec – 3 Jan 2027",
+    /// as Apple's Calendar says them; the year at the end unless it is `omit` (a plan of this year), both years when the
+    /// first is not; each date held together, so a line breaks only at the dash
+    static func range(_ a: Day, _ b: Day, omit: Int? = nil) -> String {
+        let n = "\u{00A0}"
+        func dm(_ x: Day) -> String { "\(x.d)\(n)\(months[x.m - 1])" }
+        if a.y != b.y {
+            return a.y == omit ? "\(dm(a)) – \(dm(b))\(n)\(b.y)" : "\(dm(a))\(n)\(a.y) – \(dm(b))\(n)\(b.y)"
+        }
+        let yr = a.y == omit ? "" : "\(n)\(a.y)"
+        if a.m == b.m, a.d == b.d { return dm(a) + yr }
+        if a.m == b.m { return "\(a.d)–\(b.d)\(n)\(months[a.m - 1])" + yr }
+        return "\(dm(a)) – \(dm(b))" + yr
+    }
+}
+
+/// TIMES AS THE PHONE SAYS THEM (critic 17 Dec: always "14:00", even on a 12-hour phone): kept as "14:00", said "14:00"
+/// or "2:00 PM" by the phone's own setting
+nonisolated enum TimeWords {
+    static var twelve: Bool { (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a") }
+    static func words(_ t: String) -> String { PlanItem.minutes(t).map(words) ?? t }
+    static func words(_ m: Int) -> String {
+        let h = m / 60, mm = String(format: "%02d", m % 60)
+        guard twelve else { return String(format: "%02d", h) + ":" + mm }
+        return "\(h % 12 == 0 ? 12 : h % 12):\(mm)\u{00A0}" + (h < 12 ? Calendar.current.amSymbol : Calendar.current.pmSymbol)
+    }
+    /// an hour's mark: "14:00", or "2 PM"
+    static func hour(_ h: Int) -> String {
+        guard twelve else { return String(format: "%02d:00", h) }
+        return "\(h % 12 == 0 ? 12 : h % 12)\u{00A0}" + (h < 12 ? Calendar.current.amSymbol : Calendar.current.pmSymbol)
     }
 }
 

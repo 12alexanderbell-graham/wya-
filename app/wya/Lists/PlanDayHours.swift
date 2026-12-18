@@ -43,7 +43,7 @@ struct PlanDayHours: View {
             VStack(spacing: 0) {
                 ForEach(hours, id: \.self) { h in
                     HStack(alignment: .top, spacing: 0) {
-                        Text(String(format: "%02d:00", h)).font(.subheadline.monospacedDigit())
+                        Text(TimeWords.hour(h)).font(.subheadline.monospacedDigit())
                             .foregroundStyle(Palette.ink.opacity(0.5))
                             .frame(width: labelW, alignment: .leading)
                             .offset(y: -8)
@@ -54,7 +54,7 @@ struct PlanDayHours: View {
                     .contentShape(Rectangle())
                     .onTapGesture { Feel.tap(); add(h * 60) }
                     .accessibilityElement()
-                    .accessibilityLabel(String(format: "%02d:00, add", h))
+                    .accessibilityLabel(TimeWords.hour(h) + ", add")
                     .accessibilityAddTraits(.isButton)
                 }
             }

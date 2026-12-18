@@ -137,13 +137,13 @@ struct ListInfoSheet: View {
                                 // (a new list: its name first, the keyboard up for it)
                                 .onAppear { if l.name.isEmpty { naming = true } }
                             }
-                            TextField("", text: text(\.what, limit: 140), prompt: Text("What it’s for").foregroundStyle(Palette.ink.opacity(0.5)),
+                            TextField("", text: text(\.what, limit: 140), prompt: Text("Description").foregroundStyle(Palette.ink.opacity(0.5)),
                                       axis: .vertical)
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
                         }
                     }
                     section("Note") {
-                        TextField("", text: text(\.note, limit: 1000), prompt: Text("Anything about this list").foregroundStyle(Palette.ink.opacity(0.5)),
+                        TextField("", text: text(\.note, limit: 1000), prompt: Text("Add a note").foregroundStyle(Palette.ink.opacity(0.5)),
                                   axis: .vertical)
                             .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 6)
                             .frame(minHeight: 44)
@@ -187,7 +187,8 @@ struct ListInfoSheet: View {
                             // lists that hold it)
                             Menu {
                                 Section("This can\u{2019}t be undone.") {
-                                    Button("Delete \u{201C}\(l.name)\u{201D}", role: .destructive) {
+                                    // (a list with no name is "this list", never Delete "", critic 17 Dec)
+                                    Button(l.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Delete this list" : "Delete \u{201C}\(l.name)\u{201D}", role: .destructive) {
                                         Feel.lift()
                                         ListsStore.shared.change { $0.delete(id) }
                                         if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
@@ -369,7 +370,8 @@ struct ListArchiveSheet: View {
                                 }
                             }
                         } label: {
-                            Text("Back on the shelf").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                            // (the thing it does, as Apple's own word: "Back on the shelf" was a phrase, critic 17 Dec)
+                            Text("Restore").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                                 .padding(.horizontal, 16).frame(height: 44)
                                 .glassEffect(PageGlass.control.interactive(), in: .capsule)
                         }

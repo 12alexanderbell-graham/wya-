@@ -19,9 +19,10 @@ struct UndoDrop: View {
     @State private var notice = false
     /// the drop carrying the water's own words (a refusal where the caption isn't drawn): a tap does its act or sinks it
     @State private var plain = false
-    /// the words' opacity while they change in a drop that is up
-    @State private var wordsIn: Double = 1
     @State private var act: (() -> Void)?
+    /// the drop carrying the Lists' undo (ListsStore.undo): its words and the undo mark, a tap undoes there
+    @State private var owned = false
+    @State private var lists = ListsStore.shared
 
     var body: some View {
         let L = water.layout
@@ -37,6 +38,8 @@ struct UndoDrop: View {
             // Not kept: a tap tries the write again (when there is one to try; else it only sinks)
             // (it stays up while the write is tried: kept, its words become the change's with the undo; refused again,
             // Not kept again. Sinking first left an empty pill for two frames before the answer, 10 Dec film 65)
+            // (the Lists' undo: its own, never the stamps')
+            if owned { Feel.tap(); sink(); lists.undoLast(); return }
             if plain {
                 sink()
                 // (its way out once it is back in the water: opened at the tap, the system's turn to Settings drew a
@@ -65,12 +68,13 @@ struct UndoDrop: View {
                 Text(words)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                    .opacity(wordsIn)
                     .lineLimit(1)
                     // (8 Nov: nothing held it to the capsule, so a long town's words ran off both edges) cut in the
                     // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
                     .truncationMode(.middle)
-                    .contentTransition(.identity)
+                    // (new words in a drop that is up roll in, as the app's changing words do; they faded out and in,
+                    // and nothing in the app fades away, 18 Dec)
+                    .contentTransition(.numericText())
                     .frame(width: text)
             }
             // the words and the icon are cut at the water's edge: they come up out of the water with the drop and go
@@ -142,6 +146,12 @@ struct UndoDrop: View {
             guard let w = n.object as? String, form.page <= 0.5, !(card.isOpen || regionCard.isOpen || passport.shown) else { return }
             rise(notice: w, plain: true)
         }
+        // THE LISTS' UNDO (a thing taken out, a bulk add, a shorter plan): the same drop, out of the tab capsule
+        .onChange(of: lists.undo?.id) { _, id in
+            if id != nil, let u = lists.undo, water.lists { rise(undo: u.words) }
+            else if id == nil, owned, up { sink() }
+        }
+        .onChange(of: water.lists) { _, _ in if owned, up { sink() } }
         .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }
@@ -163,22 +173,18 @@ struct UndoDrop: View {
         return ceil((s as NSString).size(withAttributes: [.font: font]).width) + 2
     }
 
-    private func rise(notice say: String? = nil, plain isPlain: Bool = false, act a: (() -> Void)? = nil, stays: Bool = false) {
+    private func rise(notice say: String? = nil, plain isPlain: Bool = false, act a: (() -> Void)? = nil, stays: Bool = false,
+                      undo own: String? = nil) {
         plain = isPlain
         act = a
+        owned = own != nil
         notice = say != nil
-        let said = say ?? marks.lastWords ?? ""
-        // (a wait answered while its drop is up, "Finding you" to "Can't find you": the pill grows to its new words
-        // with the drop's own motion, not in one frame)
+        let said = own ?? say ?? marks.lastWords ?? ""
+        // (a drop that is up given new words, "Finding you" to "Can't find you", "Louvre removed" to "Uffizi removed":
+        // the pill grows to them with the drop's own motion and the words roll over, never a cut)
         // (10 Dec-style middle frames, 18 Dec: the new words drawn at once were cut by the still-narrow pill for ten
-        // frames; now the old words fade, the pill grows, the new words come in as it lands)
-        if isPlain && up && said != words {
-            withAnimation(.easeOut(duration: 0.1)) { wordsIn = 0 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                withAnimation(Motion.chrome) { words = said }
-                withAnimation(.easeIn(duration: 0.16).delay(0.2)) { wordsIn = 1 }
-            }
-        } else { words = said; wordsIn = 1 }
+        // frames; then they faded out and in, which the design rules forbid outside lists, 18 Dec)
+        if up && said != words { withAnimation(Motion.chrome) { words = said } } else { words = said }
         // (the water takes touches only inside its outline, and the drop stands 30 pt above it: every tap on it went
         // nowhere, filmed 10 Dec 02:31; the water's touch shape now holds the pill too, while it is up)
         UndoDropSpot.shared.width = (notice ? 0 : 15 + 8) + min(Self.width(words), Self.most(water.layout) - 28 - 23) + 28

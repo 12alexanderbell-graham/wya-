@@ -35,14 +35,12 @@ enum PlanLive {
         }
     }
 
-    /// the dates in numbers: "13–20.10", across a month "28.10–3.11", one day "13.10"
+    /// the dates as the app says them everywhere: "13–20 Oct", "28 Oct – 3 Nov", one day "13 Oct" (they were "13–20.10"
+    /// here alone, critic 17 Dec)
     static func dates(_ p: Plan) -> String {
-        guard let s = PlanDates.date(p.start) else { return "" }
-        let e = PlanDates.date(p.end.isEmpty ? p.start : p.end) ?? s
-        let a = PlanDates.cal.dateComponents([.day, .month], from: s), b = PlanDates.cal.dateComponents([.day, .month], from: e)
-        let (ad, am, bd, bm) = (a.day ?? 1, a.month ?? 1, b.day ?? 1, b.month ?? 1)
-        if s == e { return "\(ad).\(am)" }
-        return am == bm ? "\(ad)–\(bd).\(bm)" : "\(ad).\(am)–\(bd).\(bm)"
+        guard let a = WhenWords.parts(p.start) else { return "" }
+        let b = WhenWords.parts(p.end.isEmpty ? p.start : p.end) ?? a
+        return WhenWords.range(a, b, omit: Calendar.current.component(.year, from: Date()))
     }
 
     static func state(_ p: Plan, toStart: Int) -> PlanLiveAttributes.ContentState {
@@ -53,11 +51,13 @@ enum PlanLive {
             ?? ListsWater.namedCountry(p.name).flatMap { cc in AIContext.map?.world.flatMap { w in w.placeIndex[cc].map { w.places[$0].n } } }) : nil
         let first = all.first ?? named
         if toStart > 0 {
-            let days = toStart == 1 ? "1 day" : "\(toStart) days"
+            // (the Lists line's words: "3 days till Bangkok", "Bangkok tomorrow"; they were "3 days to Bangkok" here)
             guard let first else {
-                return .init(big: "\(days) to go", dates: dates(p), line: p.name, short: "\(toStart)d")
+                let big = toStart == 1 ? "Your trip is tomorrow" : "\(toStart) days till your trip"
+                return .init(big: big, dates: dates(p), line: p.name, short: "\(toStart)d")
             }
-            return .init(big: "\(days) to \(first)", dates: dates(p), line: all.dropFirst().joined(separator: ", "), short: "\(toStart)d")
+            let big = toStart == 1 ? "\(first) tomorrow" : "\(toStart) days till \(first)"
+            return .init(big: big, dates: dates(p), line: all.dropFirst().joined(separator: ", "), short: "\(toStart)d")
         }
         // on the trip: the day it is, its place and its things
         let i = min(max(0, -toStart), max(0, p.days.count - 1))
@@ -77,7 +77,7 @@ enum PlanLive {
             // (a thing kept with no title by its place, note or "Untitled", as the day's row reads it: left off before)
             guard !it.blank else { return nil }
             guard let m = PlanItem.minutes(it.at) else { return it.title }
-            return "\(m / 60):" + String(format: "%02d", m % 60) + " " + it.title
+            return TimeWords.words(m) + " " + it.title
         }
         let len = max(p.days.count, PlanDates.length(p.start, p.end.isEmpty ? p.start : p.end))
         return .init(big: place, dates: "Day \(i + 1) of \(len)", line: things.joined(separator: ", "), short: "Day \(i + 1)")

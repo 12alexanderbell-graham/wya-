@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// YOUR LISTS, PLANS, TIER LISTS AND BOOKS, kept on the phone (Application Support, lists.json), written once per
 /// change. The wishlist list is always there and always first; nothing is ever made up (an empty book is empty).
@@ -27,11 +27,38 @@ final class ListsStore {
         }
     }
 
+    /// THE LAST THING TAKEN OUT OR ADDED IN BULK, for Undo: what is said, the book before it and after it. One for
+    /// every such act on every page (critic 17 Dec: only a list's rows had Undo; a plan's thing, an idea, a tier's
+    /// thing, a book's page went with one tap, and "All of Europe" put 44 rows in with none). Offered in the app's one
+    /// undo, the drop out of the water (UndoDrop, out of the tab capsule here), for the drop's own 4 s; gone at the next
+    /// change of anything (restudy 18 Dec: a second undo look, a capsule at the page's foot for 8 s, was made first)
+    struct Undo { let id = UUID(); let words: String; let before: ListsBook; let after: ListsBook }
+    private(set) var undo: Undo?
+    /// after a change made from `before`
+    func offerUndo(_ words: String, before: ListsBook) {
+        guard book != before else { return }
+        undo = Undo(words: words, before: before, after: book)
+        UIAccessibility.post(notification: .announcement, argument: words)
+    }
+    /// what an Undo says of one thing taken out: its name, "Louvre removed" (a long name kept short)
+    static func removedWords(_ name: String) -> String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if n.isEmpty { return "Removed" }
+        return (n.count > 22 ? String(n.prefix(21)) + "\u{2026}" : n) + " removed"
+    }
+    func undoLast() {
+        guard let u = undo else { return }
+        undo = nil
+        guard book == u.after else { Feel.refuse(); return }
+        withAnimation(Motion.quick) { change { $0 = u.before } }
+    }
+
     /// a change to the book, written when it changed anything
     func change(_ f: (inout ListsBook) -> Void) {
         var b = book
         f(&b)
         guard b != book else { return }
+        if let u = undo, b != u.after, b != u.before { undo = nil }
         // (a plan changed: the lock screen's plan worked out again, PlanLive)
         let plansChanged = b.plans != book.plans
         book = b

@@ -12,21 +12,21 @@ actor TravelStore {
         do { try modelContext.save() } catch { modelContext.rollback(); throw error }
     }
     /// the stored values of one place's record, so a change can be undone exactly (nil: there was no record)
-    struct Snapshot: Sendable {
+    struct Snapshot: Sendable, Codable {
         let key: PlaceKey
         let values: Values?
         /// the place's visits as they were, when the write removed them (an unstamp)
         var visits: [Visit]? = nil
         /// visits the write added (an import's found trips): undoing it takes them away again
         var added: [UUID]? = nil
-        struct Visit: Sendable {
+        struct Visit: Sendable, Codable {
             var id: UUID
             var arrived, left, rough: String?
             var lived, transit: Bool
             var planId: String?
             var source: String
         }
-        struct Values: Sendable {
+        struct Values: Sendable, Codable {
             var stamped, wished: Bool
             var want: Int
             var wishWhen: String?

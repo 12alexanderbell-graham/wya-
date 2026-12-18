@@ -190,13 +190,19 @@ struct ListAddRow: View {
                 let cc = String(set.dropFirst(8))
                 items = RegionIndex.shared.firstLevel(cc).map { ListItem(n: $0.name, cc: cc) }
             }
+            // (many in one tap, so Undo takes them all out again, critic 17 Dec: "All of Europe" put 44 rows in with none)
+            let before = ListsStore.shared.book
+            var added = 0
             withAnimation(Motion.quick) {
                 ListsStore.shared.change { b in
                     guard let i = b.lists.firstIndex(where: { $0.id == listID }) else { return }
                     let have = Set(b.lists[i].items.map { $0.n.lowercased() + "|" + ($0.cc ?? "") })
-                    b.lists[i].items += items.filter { !have.contains($0.n.lowercased() + "|" + ($0.cc ?? "")) }
+                    let new = items.filter { !have.contains($0.n.lowercased() + "|" + ($0.cc ?? "")) }
+                    added = new.count
+                    b.lists[i].items += new
                 }
             }
+            if added > 1 { ListsStore.shared.offerUndo("\(added) added", before: before) }
             text = ""
             typing = true
             return

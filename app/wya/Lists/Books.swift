@@ -525,10 +525,12 @@ struct BookOpenView: View {
                                 .contextMenu {
                                     if i > 0 { Button("Move earlier") { move(pg.id, by: -1) } }
                                     if i < b.pages.count - 1 { Button("Move later") { move(pg.id, by: 1) } }
-                                    Button("Take out page", role: .destructive) {
+                                    Button("Remove page", role: .destructive) {
                                         Feel.lift()
+                                        let before = ListsStore.shared.book
                                         withAnimation(Motion.quick) { change { $0.pages.removeAll { $0.id == pg.id } } }
                                         at = max(0, min(at, b.pages.count - 2))
+                                        ListsStore.shared.offerUndo("Page removed", before: before)
                                     }
                                 }
                             }
@@ -577,11 +579,13 @@ struct BookOpenView: View {
                                                         change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].place = nil } }
                                                     }
                                                 }
-                                                Button("Take out page", role: .destructive) {
+                                                Button("Remove page", role: .destructive) {
                                                     Feel.lift()
                                                     let n = book?.pages.count ?? 1
+                                                    let before = ListsStore.shared.book
                                                     withAnimation(Motion.quick) { change { $0.pages.removeAll { $0.id == pid } } }
                                                     at = max(0, min(at, n - 2))
+                                                    ListsStore.shared.offerUndo("Page removed", before: before)
                                                 }
                                             }
                                     }

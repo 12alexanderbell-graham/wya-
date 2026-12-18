@@ -154,16 +154,65 @@ final class MarkStore {
             let p = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
             cc = TownIndex.shared.country(of: t.id, lat: p.lat, lon: p.lon, file: cc)
         }
+        // (stamped again by hand after an unstamp that took something with it: it comes back whole, RECENTLY UNSTAMPED)
+        if source == .hand, day == nil, let snaps = takeUnstamped(key),
+           let r = try? await store.restore(snaps, account: acc), r.changed[key]?.new.stamped == true {
+            apply(r, words: "\(both(r, key, name)) stamped", origin: origin, who: who)
+            return
+        }
         guard let r = try? await store.stamp(key, account: acc, source: source, name: name, cc: cc, level: level, day: day) else { refused(); return }
         apply(r, words: "\(both(r, key, name)) stamped", origin: origin, who: who)
     }
 
+    // MARK: recently unstamped
+
+    /// RECENTLY UNSTAMPED (18 Dec: Stamped takes a stamp off at one tap, acting at once with undo; but the undo was gone
+    /// after the drop's 4 s or a relaunch, and with it every note, star, photo, visit and proof): a stamp that held
+    /// anything, unstamped, is kept on the phone for 30 days, and stamped again by hand it comes back whole, its first
+    /// day too. A slip is never a loss, and nothing asks first
+    private struct Unstamped: Codable { var at: Date; var snaps: [TravelStore.Snapshot] }
+    private static var unstampedURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appending(path: "unstamped.json")
+    }
+    private static let unstampedDays: TimeInterval = 30 * 86_400
+    private func readUnstamped() -> [String: Unstamped] {
+        guard let u = Self.unstampedURL, let d = try? Data(contentsOf: u),
+              let all = try? JSONDecoder().decode([String: Unstamped].self, from: d) else { return [:] }
+        return all.filter { Date().timeIntervalSince($0.value.at) < Self.unstampedDays }
+    }
+    private func writeUnstamped(_ all: [String: Unstamped]) {
+        guard let u = Self.unstampedURL else { return }
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if all.isEmpty { try? FileManager.default.removeItem(at: u); return }
+        try? JSONEncoder().encode(all).write(to: u, options: .atomic)
+    }
+    /// did the stamp hold anything beyond being stamped (words, stars, photos, places, visits, more times, a lived stay,
+    /// proof): a bare stamp stamps fresh
+    private static func held(_ s: TravelStore.Snapshot) -> Bool {
+        guard let v = s.values, v.stamped else { return false }
+        return !(s.visits ?? []).isEmpty || v.times > 1 || v.lived || v.verification != nil
+            || !v.note.isEmpty || !(v.how ?? "").isEmpty || StampDetails(json: v.details) != StampDetails(json: nil)
+    }
+    private func keepUnstamped(_ key: PlaceKey, _ snaps: [TravelStore.Snapshot]) {
+        guard let s = snaps.first(where: { $0.key == key }), Self.held(s) else { return }
+        var all = readUnstamped()
+        all["\(account)|\(key)"] = Unstamped(at: Date(), snaps: snaps)
+        writeUnstamped(all)
+    }
+    private func takeUnstamped(_ key: PlaceKey) -> [TravelStore.Snapshot]? {
+        var all = readUnstamped()
+        guard let u = all.removeValue(forKey: "\(account)|\(key)") else { return nil }
+        writeUnstamped(all)
+        return u.snaps
+    }
+
     func unstamp(_ key: PlaceKey, name: String = "", who: Who = .you, origin: CGPoint? = nil) async {
-        // a country unstamped any way is no longer (7.4's unstamp rule)
+        // a country unstamped any way is no longer "stamped only through a town" (7.4's unstamp rule)
         if key.kind == .country { TownStamps.forget(key.id) }
         guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.unstamp(key, account: acc) else { refused(); return }
+        keepUnstamped(key, r.undo)
         apply(r, words: "\(both(r, key, name)) unstamped", origin: origin, who: who)
     }
 
@@ -378,6 +427,7 @@ final class MarkStore {
         UploadState.shared.signedOut()
         let acc = account
         try? await store.empty(account: acc)
+        writeUnstamped(readUnstamped().filter { !$0.key.hasPrefix("\(acc)|") })
         UserDefaults.standard.removeObject(forKey: Self.actKey(acc))
         markDates = []
         let old = marks

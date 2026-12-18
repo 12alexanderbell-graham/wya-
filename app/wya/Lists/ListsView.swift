@@ -136,10 +136,8 @@ struct ListsWater: View {
     @State private var icsWords: String?
     /// a row being swiped out (its id, how far), and the last thing taken out, for Undo
     @State private var swiping: (id: String, x: CGFloat)?
-    @State private var removed: (list: String, item: ListItem, at: Int)?
     /// a plan made shorter with things on its last days: the plan as it was, and how many things went to its Ideas,
     /// said with an Undo for 8 s (critic 18 Dec: they went to Ideas, below the page's fold, with no word)
-    @State private var shortened: (plan: Plan, moved: Int)?
     /// why Add to Calendar can't act yet, said in it for a moment
     @State private var addWords: String?
     /// the list whose own sheet is up (name, cover, who can see it, archive, hide, delete)
@@ -386,6 +384,8 @@ struct ListsWater: View {
                         .font(.body.weight(.semibold)).foregroundStyle((been ? Palette.white : Palette.ink).opacity(0.5))
                         .frame(width: side, height: side)
                         .glassEffect(Glass.see, in: .rect(cornerRadius: corner))
+                        // (a picture, not words: VoiceOver read the row "T, Tamarama", 18 Dec)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(width: side, height: side)
@@ -1256,29 +1256,7 @@ struct ListsWater: View {
             if id.hasPrefix("note|") { pagePos.scrollTo(id: String(id.dropFirst(5)), anchor: UnitPoint(x: 0.5, y: 0.4)) }
             else { pagePos.scrollTo(edge: .bottom) }
         }
-        // UNDO, for a few seconds after something is taken out
-        .overlay(alignment: .bottom) {
-            if let r = removed, r.list == s.open {
-                Button {
-                    Feel.tap()
-                    withAnimation(Motion.quick) {
-                        ListsStore.shared.change { b in
-                            if let i = b.lists.firstIndex(where: { $0.id == r.list }) {
-                                b.lists[i].items.insert(r.item, at: min(r.at, b.lists[i].items.count))
-                            }
-                        }
-                        removed = nil
-                    }
-                } label: {
-                    Text("Undo").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 24).frame(height: 44)
-                        .glassEffect(Glass.see.interactive(), in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 12)
-                .transition(.identity)
-            }
-        }
+        // UNDO, for a few seconds after something is taken out (the store's, one for every page)
     }
 
     /// the open list, when it has places that are on the map (the wishlist is the map's own already)
@@ -1312,16 +1290,15 @@ struct ListsWater: View {
               let at = l.items.firstIndex(where: { $0.id == id }) else { return }
         Feel.lift()
         let item = l.items[at]
+        let before = ListsStore.shared.book
         withAnimation(Motion.quick) {
             ListsStore.shared.change { b in
                 if let i = b.lists.firstIndex(where: { $0.id == lid }) { b.lists[i].items.removeAll { $0.id == id } }
             }
-            removed = (lid, item, at)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-            if removed?.item.id == id { withAnimation(Motion.quick) { removed = nil } }
+            ListsStore.shared.offerUndo(ListsStore.removedWords(item.n), before: before)
         }
     }
+
     /// a thing moved into another's place in the open list
     private func moveThing(_ id: String, to target: String) {
         guard let lid = s.open else { return }
@@ -1341,30 +1318,12 @@ struct ListsWater: View {
 
     /// a plan's dates short enough for its tile:,, the year only when it is not this one, or
     static func shortWhen(_ p: Plan) -> String {
-        // each date held together (a line wrapped at XXXL broke "3 | Jan 2027"): it may break only at "to"
-        whenWords(p).components(separatedBy: " to ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
-            .joined(separator: " to ")
+        // (each date held together, a line wrapped at XXXL broke "3 | Jan 2027": WhenWords.range breaks only at the dash;
+        // the year only when it is not this one, over New Year once at its end)
+        guard let a = WhenWords.parts(p.start), let b = WhenWords.parts(p.end.isEmpty ? p.start : p.end) else { return "Someday" }
+        return WhenWords.range(a, b, omit: Calendar.current.component(.year, from: Date()))
     }
-    private static func whenWords(_ p: Plan) -> String {
-        guard !p.start.isEmpty, let a = PlanDates.date(p.start), let b = PlanDates.date(p.end.isEmpty ? p.start : p.end) else { return "Someday" }
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC")
-        let ya = cal.component(.year, from: a), yb = cal.component(.year, from: b)
-        let thisYear = Calendar.current.component(.year, from: Date())
-        func day(_ d: Date) -> String { "\(cal.component(.day, from: d))" }
-        f.dateFormat = "MMM"
-        if ya != yb {
-            // over New Year from this year: the year once, at its end ("26 Dec to 3 Jan 2027"), as a range is said
-            if ya == thisYear { f.dateFormat = "d MMM"; let x = f.string(from: a); f.dateFormat = "d MMM yyyy"; return "\(x) to \(f.string(from: b))" }
-            f.dateFormat = "d MMM yyyy"; let x = f.string(from: a), y = f.string(from: b); return "\(x) to \(y)"
-        }
-        let yr = ya == thisYear ? "" : " \(ya)"
-        if p.start == p.end || p.end.isEmpty { f.dateFormat = "d MMM"; return f.string(from: a) + yr }
-        if cal.component(.month, from: a) == cal.component(.month, from: b) { return "\(day(a)) to \(day(b)) \(f.string(from: b))" + yr }
-        f.dateFormat = "d MMM"
-        return "\(f.string(from: a)) to \(f.string(from: b))" + yr
-    }
-    /// a plan's dates as you'd say them:, or
+    /// a plan's dates as you'd say them: "9 Oct 2026 to 12 Oct 2026", or "Someday"
     static func when(_ p: Plan) -> String {
         p.start.isEmpty ? "Someday" : WhenWords.exact(from: p.start, to: p.end) ?? ""
     }
@@ -1390,13 +1349,11 @@ struct ListsWater: View {
             guard let before, let after = store.book.plans.first(where: { $0.id == p.id }) else { return }
             let moved = after.ideas.count - before.ideas.count
             guard moved > 0 else { return }
-            withAnimation(Motion.quick) { shortened = (before, moved) }
-            let at = after.end
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-                if shortened?.plan.id == p.id, store.book.plans.first(where: { $0.id == p.id })?.end == at {
-                    withAnimation(Motion.quick) { shortened = nil }
-                }
-            }
+            // A SHORTER PLAN: what went to Ideas said, with Undo (the plan whole as it was, its dates too), in the
+            // app's one undo, the drop
+            var was = store.book
+            if let i = was.plans.firstIndex(where: { $0.id == p.id }) { was.plans[i] = before }
+            store.offerUndo(moved == 1 ? "1 thing to Ideas" : "\(moved) things to Ideas", before: was)
         }
     }
     /// the words fit on one line in `width` at the body size of the text size the page is drawn at
@@ -1600,12 +1557,13 @@ struct ListsWater: View {
                             }
                             if timed {
                                 // (a thing with no time on a day with times says so, as Apple's calendar does, never a gap)
-                                Text(it.at ?? "All day").font(it.at == nil ? .subheadline : .body.monospacedDigit())
+                                Text(it.at.map(TimeWords.words) ?? "All day").font(it.at == nil ? .subheadline : .body.monospacedDigit())
                                     .foregroundStyle(Palette.ink.opacity(0.5))
-                                    // (never smaller type: "14:30" and "All day" fit the 58 pt column as they are)
+                                    // (never smaller type: "14:30" and "All day" fit the 58 pt column as they are;
+                                    // "12:30 PM" on a 12-hour phone takes 84)
                                     .lineLimit(1)
                                     .fixedSize()
-                                    .frame(width: 58, alignment: .leading)
+                                    .frame(width: TimeWords.twelve ? 84 : 58, alignment: .leading)
                             }
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(it.title).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
@@ -1637,14 +1595,21 @@ struct ListsWater: View {
                         // TAKING IT OUT IS IN ITS HOLD MENU (and its page), never a black cross on every row (25 Nov; as a
                         // list's rows)
                         .contextMenu {
-                            Button("Take out", role: .destructive) {
+                            Button("Remove", role: .destructive) {
                                 Feel.lift()
+                                let before = ListsStore.shared.book
                                 withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
+                                ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
                             }
                         }
-                        .accessibilityAction(named: "Take out") {
+                        .accessibilityAction(named: "Remove") {
+                            let before = ListsStore.shared.book
                             withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
+                            ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
                         }
+                        // (gone in one frame, and back in one with Undo: faded, its words stood under the Add row
+                        // sliding up through them, filmed 18 Dec)
+                        .transition(.identity)
                         // MADE BY THE AI, NOT KEPT YET: each thing on lime glass until Keep
                         .padding(.leading, p.ai ? 14 : 0)
                         .glassEffect(p.ai ? Glass.see.tint(Palette.lime.opacity(0.55)) : .identity,
@@ -1717,39 +1682,13 @@ struct ListsWater: View {
                  : res.outside > 0 ? "None on this plan’s days" : "No events in this file")
         }
         .onChange(of: p.id) { _, _ in icsWords = nil }
-        .overlay(alignment: .bottom) { shortenedBar(p) }
         // (a thing made by tapping an hour and left without words is not kept)
     }
-    /// A SHORTER PLAN: what went to Ideas said, with Undo (the plan whole as it was, its dates too), where the list
-    /// page's Undo stands
-    @ViewBuilder private func shortenedBar(_ p: Plan) -> some View {
-        if let c = shortened, c.plan.id == p.id {
-            Button {
-                Feel.tap()
-                withAnimation(Motion.quick) {
-                    ListsStore.shared.change { b in if let i = b.plans.firstIndex(where: { $0.id == c.plan.id }) { b.plans[i] = c.plan } }
-                    shortened = nil
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    Text(c.moved == 1 ? "1 thing to Ideas" : "\(c.moved) things to Ideas").foregroundStyle(Palette.ink)
-                    Text("Undo").fontWeight(.semibold).foregroundStyle(Palette.ink)
-                }
-                .font(.body)
-                .lineLimit(1)
-                .padding(.horizontal, 24).frame(height: 44)
-                .glassEffect(Glass.see.interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(c.moved == 1 ? "1 thing moved to Ideas. Undo" : "\(c.moved) things moved to Ideas. Undo")
-            .padding(.bottom, 12)
-            .transition(.identity)
-        }
-    }
-    /// the Import button says what happened, then its own name again after 3 s
+    /// the Import button says what happened, then its own name again after 4 s (the drop's own time: one length for
+    /// what the app says, restudy 18 Dec)
     private func said(_ w: String) {
         withAnimation(Motion.quick) { icsWords = w }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if icsWords == w { withAnimation(Motion.quick) { icsWords = nil } }
         }
     }
@@ -2212,6 +2151,8 @@ struct TierPage: View {
             if t.rows.count > 2 {
                 Button {
                     Feel.lift()
+                    let before = ListsStore.shared.book
+                    defer { ListsStore.shared.offerUndo("Tier removed", before: before) }
                     withAnimation(Motion.quick) {
                         tierOpen = nil
                         stripShown = nil
@@ -2269,7 +2210,12 @@ struct TierPage: View {
             .onTapFrame { f in if let cc = t.cc[n] { Feel.tap(); PlanPlaces.open(n, cc: cc, from: f) } }
             .draggable(n)
             .contextMenu {
-                Button("Take out", role: .destructive) { Feel.lift(); withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } } }
+                Button("Remove", role: .destructive) {
+                    Feel.lift()
+                    let before = ListsStore.shared.book
+                    withAnimation(Motion.quick) { change { _ = $0.move(n, to: nil) } }
+                    ListsStore.shared.offerUndo(ListsStore.removedWords(n), before: before)
+                }
             }
     }
 }
@@ -3071,4 +3017,3 @@ struct ShelfSlide: ViewModifier {
         if resigned { DispatchQueue.main.async(execute: go) } else { go() }
     }
 }
-

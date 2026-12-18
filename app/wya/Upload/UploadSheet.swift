@@ -703,13 +703,9 @@ final class UploadState {
         return range(f.visits[0])
     }
     /// one trip's dates, arrived to left:,,
+    /// (the app's one voice for a run of days, WhenWords.range; a past trip always with its year)
     static func range(_ v: Finds.Visit) -> String {
-        let a = v.from, b = v.to
-        let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        if a == b { return "\(a.d) \(mon[a.m - 1]) \(a.y)" }
-        if a.y == b.y && a.m == b.m { return "\(a.d)–\(b.d) \(mon[a.m - 1]) \(a.y)" }
-        if a.y == b.y { return "\(a.d) \(mon[a.m - 1]) – \(b.d) \(mon[b.m - 1]) \(a.y)" }
-        return "\(a.d) \(mon[a.m - 1]) \(a.y) – \(b.d) \(mon[b.m - 1]) \(b.y)"
+        WhenWords.range((v.from.y, v.from.m, v.from.d), (v.to.y, v.to.m, v.to.d))
     }
 
     // MARK: waiting finds (9.6)

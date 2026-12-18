@@ -363,7 +363,9 @@ struct UploadCalendar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Nothing found in these months. Opens them")
+        // (what it is, then what it does: it was one run-on sentence, critic 17 Dec)
+        .accessibilityValue("Nothing found")
+        .accessibilityHint("Opens these months")
     }
 
     /// (month names and spoken days as Details' calendar has them: one calendar)

@@ -26,21 +26,25 @@ struct NextTripLine: View {
     }
 
     static func words(_ t: NextTrip, _ p: Plan, today: String) -> String {
+        // (A PLAN WITH NO NAME AND NO PLACES says "your trip": it read "5 days till ", "Day 2 of 4 in ", critic 17 Dec)
+        let place = t.place.trimmingCharacters(in: .whitespaces)
         switch t.phase {
         case .before(let n):
-            return n <= 1 ? "\(t.place) tomorrow" : "\(n) days till \(t.place)"
+            if place.isEmpty { return n <= 1 ? "Your trip is tomorrow" : "\(n) days till your trip" }
+            return n <= 1 ? "\(place) tomorrow" : "\(n) days till \(place)"
         case .during(let d, let all):
             let head = "Day \(d) of \(all)"
-            guard d >= 1, d <= p.days.count else { return head + " in \(t.place)" }
+            let inPlace = place.isEmpty ? "" : " in \(place)"
+            guard d >= 1, d <= p.days.count else { return head + inPlace }
             // today's first thing still to come (one with no time counts as the day's)
             let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
             let mins = (now.hour ?? 0) * 60 + (now.minute ?? 0)
             let items = p.days[d - 1].items.sorted { $0.startMinutes < $1.startMinutes }
             let next = items.first { $0.at == nil || $0.startMinutes >= mins } ?? items.last
-            guard let it = next, !it.what.trimmingCharacters(in: .whitespaces).isEmpty else { return head + " in \(t.place)" }
+            guard let it = next, !it.what.trimmingCharacters(in: .whitespaces).isEmpty else { return head + inPlace }
             return head + " · " + it.what
         case .after:
-            return "Make the \(t.place) book"
+            return place.isEmpty ? "Make your trip's book" : "Make the \(place) book"
         }
     }
 
@@ -50,7 +54,14 @@ struct NextTripLine: View {
         if trip.phase == .after {
             // the book, named as the plan is, made and opened at once, to be made (11 Dec: it was only put on the
             // Books shelf as an empty white tile, the line gone, and nothing said where it went)
-            let name = plan.name.trimmingCharacters(in: .whitespaces).isEmpty ? trip.place : plan.name
+            // (and a plan with no name and no places: "Trip, 10 Dec", never a book with no name)
+            let place = trip.place.trimmingCharacters(in: .whitespaces)
+            let name = !plan.name.trimmingCharacters(in: .whitespaces).isEmpty ? plan.name
+                : !place.isEmpty ? place : "Trip" + (PlanDates.date(plan.start).map { d in
+                    // (the day as kept, in UTC: in the phone's zone it was a day early west of UTC)
+                    let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "d MMM"
+                    return ", " + f.string(from: d)
+                } ?? "")
             // (the shelf keeps the room this line had while it goes out: ListsView's shelfLine)
             let had = ListsStore.shared.book.books.first(where: { $0.name == name })
             let made = had ?? PhotoBook(name: name)

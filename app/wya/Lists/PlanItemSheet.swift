@@ -92,13 +92,16 @@ struct PlanItemSheet: View {
                     // out of the plan (the hour view has no × of its own)
                     Button {
                         Feel.lift()
+                        let before = ListsStore.shared.book
+                        let name = before.plans.first { $0.id == planID }.flatMap { p in p.days.indices.contains(day) ? p.days[day].items.first { $0.id == itemID }?.what : nil } ?? ""
                         ListsStore.shared.change { b in
                             guard let pi = b.plans.firstIndex(where: { $0.id == planID }), b.plans[pi].days.indices.contains(day) else { return }
                             b.plans[pi].days[day].items.removeAll { $0.id == itemID }
                         }
                         close()
+                        ListsStore.shared.offerUndo(ListsStore.removedWords(name), before: before)
                     } label: {
-                        Text("Take out").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
+                        Text("Remove").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -161,7 +164,7 @@ struct PlanItemSheet: View {
         let day = { (m: Int) in cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date() }
         let d = day(m)
         let range = day(min(23 * 60 + 59, (after ?? -1) + 1)) ... day(23 * 60 + 59)
-        return Text(t).font(.body.monospacedDigit()).foregroundStyle(Palette.ink)
+        return Text(TimeWords.words(t)).font(.body.monospacedDigit()).foregroundStyle(Palette.ink)
             .padding(.horizontal, 16).frame(height: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
