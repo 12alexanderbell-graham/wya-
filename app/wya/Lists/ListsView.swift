@@ -140,6 +140,8 @@ struct ListsWater: View {
     /// a plan made shorter with things on its last days: the plan as it was, and how many things went to its Ideas,
     /// said with an Undo for 8 s (critic 18 Dec: they went to Ideas, below the page's fold, with no word)
     @State private var shortened: (plan: Plan, moved: Int)?
+    /// why Add to Calendar can't act yet, said in it for a moment
+    @State private var addWords: String?
     /// the list whose own sheet is up (name, cover, who can see it, archive, hide, delete)
     @State private var infoFor: String?
     /// how far a list's page is pulled down past its top: its cover grows up into it and springs back with the scroll
@@ -1410,6 +1412,25 @@ struct ListsWater: View {
                     .glassEffect(PageGlass.control, in: .capsule)
             }
             .buttonStyle(.plain)
+        } else {
+            // NOT YET (18 Dec: with no dates the three shared a row a third each, too narrow for "Import Calendar",
+            // whose words touched both ends, and the row became two the moment a day was picked): there, dimmed, as the
+            // map's tools are where they cannot act; a tap says why in its own words for a moment, as Import does
+            Button {
+                Feel.refuse()
+                let w = p.start.isEmpty ? "Pick its days" : "Nothing on it"
+                withAnimation(Motion.quick) { addWords = w }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if addWords == w { withAnimation(Motion.quick) { addWords = nil } } }
+            } label: {
+                Text(addWords ?? "Add to Calendar").font(.body).foregroundStyle(Palette.ink.opacity(addWords == nil ? 0.35 : 1))
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                    .frame(width: half, height: 44)
+                    .glassEffect(PageGlass.control, in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add to Calendar, dimmed")
+            .accessibilityHint(p.start.isEmpty ? "Pick the plan’s days first" : "Put something on the plan first")
         }
         // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
         // under the pills pushed the whole page down)
@@ -1475,14 +1496,11 @@ struct ListsWater: View {
                 // wide as their words)
                 // (an undated plan has no Add to Calendar: its Import went alone on a second row at half width, 26 Nov;
                 // then the three share one row, a third each)
-                let half = (w - 12) / 2, third = (w - 24) / 3
-                if !p.start.isEmpty, p.count > 0 {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 12) { datePills(p, half: half); Spacer(minLength: 0) }.padding(.vertical, 6).frame(minHeight: 56)
-                        HStack(spacing: 12) { calendarPills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
-                    }
-                } else {
-                    HStack(spacing: 12) { datePills(p, half: third); calendarPills(p, half: third) }.padding(.vertical, 6).frame(minHeight: 56)
+                // (one grid in every state, two by two: Add to Calendar dimmed until it can act)
+                let half = (w - 12) / 2
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) { datePills(p, half: half); Spacer(minLength: 0) }.padding(.vertical, 6).frame(minHeight: 56)
+                    HStack(spacing: 12) { calendarPills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
                 }
                 // A DATED PLAN AS ITS CALENDAR: a plan day tapped opens it hour by hour (and the page goes to it); a day
                 // just outside makes the plan reach to it
@@ -1744,9 +1762,19 @@ struct ListsWater: View {
     }
 
     /// a day picked on Apple's own calendar, its words the day, or the label at 50% when not set
+    /// the From and To pop-up's calendar: the phone's, its weeks from Monday
+    private static var pickerCal: Calendar { var c = Calendar.current; c.firstWeekday = 2; return c }
+    /// a plan day ("2026-12-25") as that date at midday in the phone's own zone
+    private static func localDay(_ k: String) -> Date? {
+        let p = k.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12))
+    }
     private func dateBox(_ v: String, label: String, lead: String? = nil, width: CGFloat? = nil, split: Bool = false,
                          set: @escaping (String) -> Void) -> some View {
-        let shown = v.isEmpty ? Date() : PlanDates.date(v) ?? Date()
+        // (the plan's day as that date in the phone's own zone: its UTC midnight, shown in the phone's zone, was the day
+        // before west of UTC, 18 Dec; the picker's today is then the phone's today too)
+        let shown = v.isEmpty ? Date() : Self.localDay(v) ?? Date()
         // SET, EACH SAYS WHICH END IT IS (11 Dec: the empty boxes' names went as soon as a day was picked, and a
         // one-day plan stood as the same date twice, side by side, nothing to say which was which): the word in grey
         // before the day, as Details' When has its count in grey after its dates
@@ -1767,8 +1795,10 @@ struct ListsWater: View {
             .frame(width: width).frame(minHeight: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
+                // (its weeks begin on Monday, as the plan's own calendar under it does: it began on Sunday, 18 Dec)
                 DatePicker("", selection: Binding(get: { shown }, set: { d in Feel.tap(); set(PlanDates.key(local: d)) }), displayedComponents: .date)
                     .labelsHidden()
+                    .environment(\.calendar, Self.pickerCal)
                     .colorMultiply(.clear)
                     .accessibilityHidden(true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1781,7 +1811,10 @@ struct ListsWater: View {
             .accessibilityValue(v.isEmpty ? "Not set" : WhenWords.day(v))
             .accessibilityHint("Swipe up or down to change the day")
             .accessibilityAdjustableAction { dir in
-                let d = v.isEmpty ? Date() : Calendar.current.date(byAdding: .day, value: dir == .increment ? 1 : -1, to: shown) ?? shown
+                // (from the plan's day in the phone's zone: from its UTC midnight, west of UTC a swipe up landed on the
+                // same day, 18 Dec)
+                guard !v.isEmpty else { Feel.tap(); set(PlanDates.key(local: Date())); return }
+                let d = Calendar.current.date(byAdding: .day, value: dir == .increment ? 1 : -1, to: shown) ?? shown
                 Feel.tap(); set(PlanDates.key(local: d))
             }
             .fixedSize()

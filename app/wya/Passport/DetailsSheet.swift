@@ -376,9 +376,6 @@ struct DetailsSheet: View {
                             shutter(!blockClosed && !livedShown) { visitsBlock }
                             if !aThing { shutter(!blockClosed && livedShown) { livedBlock } }
                         }
-                        // (a drawer: read late, the Provinces open down from the rows above, the rows under them
-                        // moving with its edge; they stood whole in one frame over Places, film 241)
-                        drawer(!aThing && !regionUnits.isEmpty) { regionsBlock }
                         if !aThing { placesBlock }
                         // ONE NOTES FIELD (10 Dec): what you did, anything else and links are all notes; the three already
                         // written were joined into this one as Details opened
@@ -395,6 +392,11 @@ struct DetailsSheet: View {
                             if out { fieldWords("Who was there with you", s.d.with, gone: out) }
                             else { field("Who was there with you", name: "With", id: "with", max: 120, \.with) }
                         }
+                        // THE COUNTRY'S REGIONS LAST (18 Dec: Russia's 83 federal subjects stood above Places, Notes,
+                        // the stars, Photos and With, three long swipes down; what you wrote comes first, the long list
+                        // of chips after it). A drawer: read late, it opens down at the foot, the rows above it still
+                        // (above Places it pushed them down as it opened, film 241)
+                        drawer(!aThing && !regionUnits.isEmpty) { regionsBlock }
                     }
                 }
                 // (a tap on the water between rows puts the keyboard away, 10 Dec 06:50: a month's number pad has no

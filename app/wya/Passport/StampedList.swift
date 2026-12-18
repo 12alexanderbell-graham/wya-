@@ -239,7 +239,9 @@ struct StampedList: View {
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         Button { details(r) } label: { Text("Details") }.tint(Palette.ink)
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    // (no full swipe for Unstamp, 18 Dec: one long swipe took a stamp's whole Details with it; a swipe
+                    // shows the red button, a tap on it unstamps, with its undo)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         // not the destructive role: that slides the row away at once; the row leaves by A4.20 (the
                         // same red as the destructive button)
                         Button { unstamp(r) } label: { Text("Unstamp") }.tint(Palette.red)

@@ -77,6 +77,9 @@ struct PassportOverMap: View {
     /// the name's glass as laid out (44 on one line, taller on two), unscaled
     @State private var nameHeight: CGFloat = 44
     @State private var shake: CGFloat = 0
+    /// the stamp holds what you wrote or kept (notes, stars, photos, links, places, who with, more visits, a lived
+    /// stay, proof): Stamped then asks before it takes it all away
+    @State private var kept = false
     /// a country's controls out (1), or none (0: looked through from the tools, the book alone)
     @State private var country: CGFloat = 1
 
@@ -186,7 +189,9 @@ struct PassportOverMap: View {
                 if v { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if details.isOpen || verify.isOpen { upperIn = true } } }
             }
             .task(id: "\(id)|\(marks.changes)|\(state.stamped)") {
-                proofWord = state.stamped ? (await MarkStore.shared.verification(key))?.word ?? "Verify?" : "Verify?"
+                let proof = state.stamped ? await MarkStore.shared.verification(key) : nil
+                proofWord = proof?.word ?? "Verify?"
+                kept = state.stamped ? await Self.holds(key, proof: proof != nil) : false
             }
         }
     }
@@ -277,10 +282,27 @@ struct PassportOverMap: View {
         // they stood there as two toy pills of 20 pt that a touch could not use, critic 11 Dec)
         let k = min(out, upper)
         return HStack(spacing: 12) {
-            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: stamped ? Palette.lime : nil, ink: Palette.ink, out: k) {
-                if stamped { pp.lift() } else { pp.stamp() }
+            // STAMPED ASKS FIRST WHEN THE STAMP HOLDS SOMETHING (18 Dec, critic: one tap took the notes, stars, photos,
+            // proof and every visit with it, the undo gone after 4 s or a relaunch; delete at once with undo, or ask
+            // first): a bare stamp still lifts at once, with its undo; one with Details opens the
+            // app's one-question menu, as a list's Delete does
+            if stamped && kept {
+                Menu {
+                    Section("Its Details go with it.") {
+                        Button("Unstamp", role: .destructive) { pp.lift() }
+                    }
+                } label: {
+                    capsuleFace("Stamped", w: g.half, tint: Palette.lime, ink: Palette.ink, out: k)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityHint("Asks before unstamping")
+            } else {
+                capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: stamped ? Palette.lime : nil, ink: Palette.ink, out: k) {
+                    if stamped { pp.lift() } else { pp.stamp() }
+                }
+                .accessibilityAddTraits(stamped ? .isSelected : [])
             }
-            .accessibilityAddTraits(stamped ? .isSelected : [])
             capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : Palette.ink, out: k) {
                 pp.wish()
             }
@@ -337,7 +359,20 @@ struct PassportOverMap: View {
     }
 
     private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
-        Button(action: act) {
+        Button(action: act) { capsuleFace(word, w: w, tint: tint, ink: ink, out: out, filled: filled) }
+        .buttonStyle(.plain)
+    }
+    /// does the stamp hold anything beyond being stamped
+    private static func holds(_ key: PlaceKey, proof: Bool) async -> Bool {
+        if proof { return true }
+        guard let r = await MarkStore.shared.details(key) else { return false }
+        let d = r.details
+        let words = [d.note, d.did, d.with, d.links].contains { !($0 ?? "").isEmpty }
+        return r.lived || r.times > 1 || words || (d.stars ?? 0) > 0 || !(d.photos ?? []).isEmpty
+            || !(d.places ?? []).isEmpty || !(d.trips ?? []).isEmpty || !(d.stays ?? []).isEmpty
+    }
+    private func capsuleFace(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false) -> some View {
+        Group {
             // (In process stays words alone: the spec's turning mark to its left needs about 132 pt and the capsule is
             // half the book, 118 on a 6.9 inch phone; the words ran into its end, 10 Dec. An open choice: an uneven pair)
             Text(word)
@@ -357,7 +392,6 @@ struct PassportOverMap: View {
                 // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
                 .glassEffectTransition(Motion.reduce ? .materialize : .identity)
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: the book
