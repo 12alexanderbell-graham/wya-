@@ -9,7 +9,7 @@ import SwiftUI
 ///   there;
 /// - a month's name tapped folds the month away, again opens it;
 /// - × leaves with nothing changed; Undo and Redo step through the changes, and a hold on Undo puts back the days as
-///   they were found (Reset); "Add N" stamps the places that still have a day, with those days as their trips.
+///   they were found (Reset); "Stamp N" stamps the places that still have a day (and those it never showed), with those days as their trips.
 @MainActor @Observable
 final class CalendarEdit {
     /// the place on each day
@@ -124,6 +124,9 @@ struct UploadCalendar: View {
     @State var edit: CalendarEdit
     let close: () -> Void
     let add: ([String: [LocalDay]]) -> Void
+    /// places kept that the calendar does not show (each day is one place's: a day trip inside a longer stay, and home),
+    /// stamped with the rest, so counted on the button
+    var also = 0
     /// where each day's cell is in the calendar's space (the fill finds the day under the finger)
     @State private var cells: [LocalDay: CGRect] = [:]
     @State private var pos = ScrollPosition(edge: .top)
@@ -239,13 +242,15 @@ struct UploadCalendar: View {
     // MARK: Add N
 
     private var addButton: some View {
-        let n = edit.kept.count
+        // (STAMP, as the review's Stamp all: the same act was "Add" here, critic 17 Dec; and every place it stamps
+        // counted, not only the ones drawn)
+        let n = edit.kept.count + also
         return Button {
             guard n > 0 else { Feel.refuse(); return }
             Feel.stamp()
             add(edit.kept)
         } label: {
-            Text("Add \(n)")
+            Text("Stamp \(n)")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink.opacity(n == 0 ? 0.5 : 1))
                 .contentTransition(.numericText(value: Double(n)))
@@ -256,7 +261,7 @@ struct UploadCalendar: View {
         .buttonStyle(.plain)
         .animation(Motion.quick, value: n)
         .padding(.bottom, 12)
-        .accessibilityLabel("Add \(n) \(n == 1 ? "place" : "places")")
+        .accessibilityLabel("Stamp \(n) \(n == 1 ? "place" : "places")")
     }
 
     // MARK: a month

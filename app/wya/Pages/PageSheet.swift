@@ -67,12 +67,18 @@ struct PageSheet: View {
             .onChange(of: stack.reportAsked) { _, r in
                 guard let r else { return }
                 stack.reportAsked = nil
-                reporting = true; reason = r
+                reporting = true; reason = Self.reasons.contains(r) ? r : nil
             }
             .task(id: page.key.description) {
                 reporting = false; reason = nil; note = ""; sent = false
-                if let r = stack.reportAsked { stack.reportAsked = nil; reporting = true; reason = r }
+                if let r = stack.reportAsked { stack.reportAsked = nil; reporting = true; reason = Self.reasons.contains(r) ? r : nil }
                 if let f = page.facts { credits = await SourcesRow.credits(f) }
+            }
+            // (a photo that came after the sheet read the credits is credited too: read again for it)
+            .task(id: SourcesRow.photos(page.facts)) {
+                guard let f = page.facts, SourcesRow.photos(f).contains(where: { credits[$0] == nil }) else { return }
+                let more = await SourcesRow.credits(f)
+                credits.merge(more) { a, _ in a }
             }
         }
     }
@@ -148,8 +154,23 @@ struct PageSheet: View {
 
     @ViewBuilder private func report(_ page: PlacePageState.OnePage, width: CGFloat) -> some View {
         let chipW = (width - 12) / 2
-        Text("Report a mistake").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-            .frame(minHeight: 52, alignment: .leading)
+        // (A WAY BACK to the list, the app's back circle: the form had none, only the water's pull, critic 17 Dec)
+        HStack(spacing: 12) {
+            Button {
+                Feel.tap()
+                noteFocused = false
+                reporting = false; reason = nil; note = ""; sent = false   // (the form simply gives way to the list)
+            } label: {
+                Icon5(key: "back", ink: Palette.ink, size: 22)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(PageGlass.control.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+            Text("Report a mistake").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(minHeight: 52, alignment: .leading)
         VStack(spacing: 12) {
             ForEach(0 ..< 3, id: \.self) { row in
                 HStack(spacing: 12) {
@@ -197,6 +218,8 @@ struct PageSheet: View {
     private func chip(_ r: String, width: CGFloat) -> some View {
         let on = reason == r
         return Button {
+            // (sent, the report is as it was sent: its chips no longer change, critic 17 Dec)
+            guard !sent else { Feel.refuse(); return }
             Feel.tap()
             reason = on ? nil : r
         } label: {

@@ -1707,12 +1707,14 @@ struct ListsWater: View {
             guard case .success(let url) = r else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can’t read it"); Feel.refuse(); return }
+            guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can’t read this file"); Feel.refuse(); return }
             let evs = PlanICS.read(t)
-            var res = (added: 0, outside: 0)
+            var res = (added: 0, outside: 0, already: 0)
             withAnimation(Motion.chrome) { changePlan(p.id) { res = $0.merge(evs) } }
-            Feel.notch()
-            said(res.added > 0 ? "\(res.added) added" : res.outside > 0 ? "Not on its days" : "Nothing in it")
+            // (critic 17 Dec: "Not on its days", "Nothing in it", "Can't read it")
+            if res.added > 0 { Feel.notch() } else { Feel.refuse() }
+            said(res.added > 0 ? "\(res.added) added" : res.already > 0 ? "Already in this plan"
+                 : res.outside > 0 ? "None on this plan’s days" : "No events in this file")
         }
         .onChange(of: p.id) { _, _ in icsWords = nil }
         .overlay(alignment: .bottom) { shortenedBar(p) }

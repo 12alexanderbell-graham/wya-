@@ -57,7 +57,8 @@ nonisolated enum Finds {
         return cal.dateComponents([.day], from: x, to: y).day ?? 0
     }
 
-    /// the place present in more than 40% of the months with evidence, or nil
+    /// the place present in more than 40% of the months with evidence, or nil; only from a year of evidence or more
+    /// (from three months, a long trip in the photos picked for it was taken for home and lost its dates)
     static func homeBase(_ rows: [HistoryReader.Presence]) -> String? {
         var months: [String: Set<String>] = [:]
         var all = Set<String>()
@@ -66,7 +67,7 @@ nonisolated enum Finds {
             all.insert(m)
             months[r.place, default: []].insert(m)
         }
-        guard all.count >= 3 else { return nil }
+        guard all.count >= 12 else { return nil }
         let best = months.max { $0.value.count < $1.value.count }
         guard let best, Double(best.value.count) > 0.4 * Double(all.count) else { return nil }
         return best.key

@@ -167,24 +167,32 @@ nonisolated extension Plan {
         return out
     }
 
+    /// A plan with no dates takes them from the file, as ONE TRIP: from its first day on or after today (or its first
+    /// at all) while the days follow each other within a week, 60 days at most (the file's whole span was taken: a
+    /// year's export or a holidays calendar made hundreds of days, critic 17 Dec). The rest are outside. An event the
+    /// day already has (the same time and words) is not added twice: importing again doubled every one
     @discardableResult
-    mutating func merge(_ evs: [PlanEvent]) -> (added: Int, outside: Int) {
-        guard !evs.isEmpty else { return (0, 0) }
+    mutating func merge(_ evs: [PlanEvent], today: String = PlanDates.key(local: Date())) -> (added: Int, outside: Int, already: Int) {
+        guard !evs.isEmpty else { return (0, 0, 0) }
         if start.isEmpty || end.isEmpty {
-            let ds = evs.map(\.day).sorted()
-            start = ds.first!; end = ds.last!
+            let ds = Array(Set(evs.map(\.day))).sorted()
+            var i = ds.firstIndex { $0 >= today } ?? 0
+            let first = ds[i]
+            while i + 1 < ds.count, PlanDates.length(ds[i], ds[i + 1]) - 1 <= 7, PlanDates.length(first, ds[i + 1]) <= 60 { i += 1 }
+            start = first; end = ds[i]
             fitDays()
         }
-        var added = 0, outside = 0
+        var added = 0, outside = 0, already = 0
         var touched = Set<Int>()
         for e in evs {
             guard let i = dayIndex(e.day) else { outside += 1; continue }
-            days[i].items.append(PlanItem(at: e.at, until: e.until, what: e.what.isEmpty ? "Something" : e.what,
-                                          place: e.place, link: e.link, note: e.note))
+            let what = e.what.isEmpty ? "Something" : e.what
+            if days[i].items.contains(where: { $0.at == e.at && $0.what == what && $0.place == e.place }) { already += 1; continue }
+            days[i].items.append(PlanItem(at: e.at, until: e.until, what: what, place: e.place, link: e.link, note: e.note))
             touched.insert(i); added += 1
         }
         for i in touched { sortDay(i) }
-        return (added, outside)
+        return (added, outside, already)
     }
 }
 
@@ -267,6 +275,20 @@ nonisolated enum PlanICS {
             guard let m = re.firstMatch(in: v, range: NSRange(v.startIndex..., in: v)) else { return nil }
             return (1...7).map { i in Range(m.range(at: i), in: v).map { String(v[$0]) } }
         }
+        /// a timed DTSTART or DTEND as the day and time it is here (a Z time from UTC to the phone's zone)
+        func local(_ p: [String?]) -> (day: String, at: String) {
+            var day = "\(p[0]!)-\(p[1]!)-\(p[2]!)", at = "\(p[3]!):\(p[4]!)"
+            if p[6] != nil {
+                var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
+                if let d = c.date(from: DateComponents(year: Int(p[0]!), month: Int(p[1]!), day: Int(p[2]!), hour: Int(p[3]!), minute: Int(p[4]!))) {
+                    var l = Calendar(identifier: .gregorian); l.timeZone = timeZone
+                    let x = l.dateComponents([.year, .month, .day, .hour, .minute], from: d)
+                    day = String(format: "%04d-%02d-%02d", x.year!, x.month!, x.day!)
+                    at = String(format: "%02d:%02d", x.hour!, x.minute!)
+                }
+            }
+            return (day, at)
+        }
         for e in evs {
             guard let s = e["DTSTART"], let p = parts(s) else { continue }
             let what = e["what"] ?? "", place = e["where"] ?? "", link = e["link"] ?? "", note = e["note"] ?? ""
@@ -279,17 +301,15 @@ nonisolated enum PlanICS {
                 for i in 0..<min(n, 60) { out.append(PlanEvent(day: PlanDates.key(day, i), at: nil, what: what, place: place, link: link, note: note)) }
                 continue
             }
-            var day = "\(p[0]!)-\(p[1]!)-\(p[2]!)", at = "\(p[3]!):\(p[4]!)"
-            if p[6] != nil {
-                var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
-                if let d = c.date(from: DateComponents(year: Int(p[0]!), month: Int(p[1]!), day: Int(p[2]!), hour: Int(p[3]!), minute: Int(p[4]!))) {
-                    var l = Calendar(identifier: .gregorian); l.timeZone = timeZone
-                    let x = l.dateComponents([.year, .month, .day, .hour, .minute], from: d)
-                    day = String(format: "%04d-%02d-%02d", x.year!, x.month!, x.day!)
-                    at = String(format: "%02d:%02d", x.hour!, x.minute!)
-                }
+            let (day, at) = local(p)
+            // ITS END, kept (it was read and dropped, every import an hour long): the same day, after the start; ending on
+            // a later day, it runs to the day's end
+            var until: String?
+            if let ee = e["DTEND"], let q = parts(ee), q[3] != nil {
+                let (d2, t2) = local(q)
+                if d2 == day { until = t2 > at ? t2 : nil } else if d2 > day { until = "23:59" }
             }
-            out.append(PlanEvent(day: day, at: at, what: what, place: place, link: link, note: note))
+            out.append(PlanEvent(day: day, at: at, until: until, what: what, place: place, link: link, note: note))
         }
         return out
     }

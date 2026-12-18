@@ -178,6 +178,26 @@ final class TownIndex {
         return found
     }
     @ObservationIgnored private var namedKept: [String: Hit?] = [:]
+    /// THE INDEX'S OWN TOWN FOR A CITY OF THE CITIES' FILE (which has no ids for the United States): of that name in that
+    /// country, the one at that point (within about 25 km), so a city from a page's list has the same key as from the
+    /// map or the search (Maine's Portland was Oregon's, critic 17 Dec)
+    func at(_ name: String, in cc: String, lat: Double, lon: Double) -> Hit? {
+        let c = cc.lowercased()
+        guard ready, let mine = byCC[c] else { return nil }
+        if byNameIn[c] == nil {
+            var d: [String: [Int]] = [:]
+            for i in mine { d[rows[i].folded, default: []].append(i) }
+            byNameIn[c] = d
+        }
+        let k = cos(lat * .pi / 180)
+        var best: Hit?, bd = 0.05
+        for i in byNameIn[c]?[name.townFolded] ?? [] {
+            let h = rows[i].hit, dy = h.lat - lat, dx = (h.lon - lon) * k
+            if dx * dx + dy * dy < bd { bd = dx * dx + dy * dy; best = h }
+        }
+        return best
+    }
+    @ObservationIgnored private var byNameIn: [String: [String: [Int]]] = [:]
     private func lookUp(_ q: String, _ c: String) -> Hit? {
         guard let mine = byCC[c] else { return nil }
         for i in mine where rows[i].folded == q { return rows[i].hit }

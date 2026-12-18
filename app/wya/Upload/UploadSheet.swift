@@ -542,7 +542,12 @@ final class UploadState {
             world.place(at: EqualEarth.project(lon: lon, lat: lat)).map { world.places[$0].id }
         }
         let rows = HistoryReader.presence(samples, placeAt: placeAt)
-        let all = Finds.finds(rows, source: readSource)
+        // (YOUR HOME FROM PROFILE when you picked one: never passed, a four-month trip in the photos picked was guessed
+        // as home and stamped with no trips, critic 17 Dec)
+        let home = ProfileStore.shared.me.home.flatMap { h in
+            (world.placeIndex[h.cc.lowercased()] ?? world.placeIndex[h.cc.uppercased()]).map { world.places[$0].id }
+        }
+        let all = Finds.finds(rows, source: readSource, home: home)
         let index = Dictionary(world.places.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
         // finds kept by Add more stay; the new ones join them (a place found again gains the new trips)
         let had = self.order
@@ -1027,6 +1032,12 @@ final class UploadState {
         }
         return days.isEmpty ? nil : CalendarEdit(days: days, crossed: crossed)
     }
+    /// the places kept that the calendar never shows (another's days, or home): Stamp N keeps them
+    func calendarAlso(_ e: CalendarEdit) -> Int {
+        guard let w = map?.world else { return 0 }
+        let shown = Set(e.days.values)
+        return order.filter { !dropped.contains($0) && !shown.contains(w.places[$0].id) }.count
+    }
     func openCalendar() {
         guard phase == .review, !busy, round == nil else { return }
         Feel.tap()
@@ -1034,10 +1045,24 @@ final class UploadState {
     }
     /// ADD N on the calendar: each place kept with the days left to it (runs of days its trips), the places with none
     /// dropped, then stamped as the review's go stamps
+    /// (ONLY WHAT THE CALENDAR SHOWED: it shows one place a day, so a place whose days were all another's (a day trip to
+    /// Monaco inside a France stay) and the home country were never on it, and Add dropped them, where the review's
+    /// Stamp all kept both, critic 17 Dec. A place never shown keeps what it had; one shown keeps its days the calendar
+    /// gave to another place)
     func addFromCalendar(_ kept: [String: [LocalDay]]) {
         guard phase == .review, !busy, let m = map, let w = m.world else { return }
+        let shownDays = calendarEdit()?.days ?? [:]
+        let shown = Set(shownDays.values)
         finds = finds.map { f in
-            guard let ds = kept[f.place], !ds.isEmpty else { return f }
+            guard var ds = kept[f.place], !ds.isEmpty else { return f }
+            for v in f.visits {
+                var d = v.from
+                while d <= v.to {
+                    if let o = shownDays[d], o != f.place, !ds.contains(d) { ds.append(d) }
+                    d = d.plus(1)
+                }
+            }
+            ds.sort()
             var visits: [Finds.Visit] = []
             for d in ds {
                 if var v = visits.last, v.to.plus(1) == d { v.to = d; v.count += 1; visits[visits.count - 1] = v }
@@ -1048,7 +1073,9 @@ final class UploadState {
         }
         droppedTrips = [:]
         for i in order {
-            if kept[w.places[i].id]?.isEmpty == false { dropped.remove(i); m.found.insert(i) } else { dropped.insert(i); m.found.remove(i) }
+            let id = w.places[i].id
+            if kept[id]?.isEmpty == false { dropped.remove(i); m.found.insert(i) }
+            else if shown.contains(id) { dropped.insert(i); m.found.remove(i) }
         }
         count = order.count - dropped.count
         calendarOpen = false
@@ -1491,7 +1518,7 @@ struct UploadSheet: View {
         .accessibilityAction(named: "Back") { u.back() }
         .fullScreenCover(isPresented: $u.calendarOpen) {
             if let e = u.calendarEdit() {
-                UploadCalendar(edit: e, close: { u.calendarOpen = false }, add: { u.addFromCalendar($0) })
+                UploadCalendar(edit: e, close: { u.calendarOpen = false }, add: { u.addFromCalendar($0) }, also: u.calendarAlso(e))
             }
         }
     }

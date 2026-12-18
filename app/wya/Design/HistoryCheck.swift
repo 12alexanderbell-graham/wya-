@@ -167,9 +167,16 @@ enum HistoryCheck {
         let fp = Finds.finds(jp, source: .photos), fh = Finds.finds(jp, source: .history)
         check("visits from photos", spans(fp) == "jp: 2024-03-01..2024-03-07 2024-03-13..2024-03-13", spans(fp))
         check("visits from history", spans(fh) == "jp: 2024-03-01..2024-03-02 2024-03-07..2024-03-07 2024-03-13..2024-03-13", spans(fh))
-        let lived = ["2024-01-05", "2024-02-05", "2024-03-05", "2024-04-05", "2024-06-05"].map { row($0, "ch") } + [row("2024-05-10", "it")]
+        let lived = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12].map { row(String(format: "2024-%02d-05", $0), "ch") } + [row("2024-05-10", "it")]
         let fl = Finds.finds(lived, source: .history)
         check("home kept out of the trips", spans(fl) == "it: 2024-05-10..2024-05-10; ch home: ", spans(fl))
+        // (a four-month trip, the photos picked for it: a trip with its dates, never taken for home)
+        let trip = ["2024-03-01", "2024-04-01", "2024-05-01", "2024-06-01"].map { row($0, "jp") } + [row("2024-07-02", "ch")]
+        let ft = Finds.finds(trip, source: .history)
+        check("a long trip is not home", !ft.contains { $0.home }, spans(ft))
+        // (your home from Profile wins over any guess)
+        let fg = Finds.finds(trip, source: .history, home: "ch")
+        check("Profile's home", spans(fg).hasSuffix("ch home: ") && !spans(fg).contains("jp home"), spans(fg))
 
         // Pick's own readers: a JPEG written here with GPS south and west and a +05:45 offset; a video's ISO 6709 place
         let px = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(),

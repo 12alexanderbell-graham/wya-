@@ -96,6 +96,10 @@ final class PlacePageState {
         /// everything it asks for has come (or given up): the page shows only then, so nothing arrives after it and
         /// moves what is already there
         var settled = false
+        /// (a thing's page waits ONCE for the towns' index and its neighbours' sights, then is made once: it was made,
+        /// shown, and made again when they came, its text gone and back, Matterhorn, Niagara, Iguazu, critic 17 Dec)
+        @ObservationIgnored var waitedTowns = false
+        @ObservationIgnored var waitedLands = false
         /// its top (photo, words, facts) is there: the page may show while what is below the first screen comes
         var headReady = false
         /// a photo it came with (a highlight's), for a thing the data has no row for
@@ -300,12 +304,14 @@ extension PlacePageState.OnePage {
         let ll = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
         // where it is in words (the nearest town and its country), the numbers only when no town is near; the towns'
         // index read first if it is not yet (it is read once, in the background)
-        if !TownIndex.shared.ready {
+        if !TownIndex.shared.ready, !waitedTowns {
             TownIndex.shared.load()
             Task { @MainActor in
                 for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
-                if TownIndex.shared.ready, self.key.kind == .thing { self.loadThing() } else { self.settled = true }
+                self.waitedTowns = true
+                if self.key.kind == .thing { self.loadThing() } else { self.settled = true }
             }
+            return
         }
         let land = PlacePageState.countryName(cc)
         var own = Set(CollectionStore.shared.all.compactMap { c in c.items.first { $0.key == key } }.flatMap { $0.ccs.map { $0.lowercased() } })
@@ -397,13 +403,15 @@ extension PlacePageState.OnePage {
         if let f = TownIndex.shared.nearest(lat: ll.lat, lon: ll.lon, km: max(40, reach))?.file { lands.append(f.lowercased()) }
         lands = lands.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         let unread = lands.filter { ThingStore.shared.things($0) == nil }
-        if !unread.isEmpty {
+        if !unread.isEmpty, !waitedLands {
             for u in unread { ThingStore.shared.load(u) }
             let id = key.id
             Task { @MainActor in
                 for _ in 0 ..< 60 where unread.contains(where: { ThingStore.shared.things($0) == nil }) { try? await Task.sleep(for: .milliseconds(100)) }
-                if self.key.id == id, !unread.contains(where: { ThingStore.shared.things($0) == nil }) { self.loadThing() }
+                self.waitedLands = true
+                if self.key.id == id { self.loadThing() }
             }
+            return
         }
         let mine = SIMD2(ll.lat, ll.lon)
         var ownPhotos = Set<String>()
@@ -632,7 +640,7 @@ extension PlacePageState.OnePage {
         var rows: [(String, String)] = []
         // (not what the line under its name says already: over)
         // (in the phone's own units, Units)
-        if height > 0, let n = f.string(from: height as NSNumber), !what.contains(n) { rows.append(("Height", Units.height(m: Double(height)))) }
+        if height > 0, !what.contains(Units.height(m: Double(height))) { rows.append(("Height", Units.height(m: Double(height)))) }
         if area > 0, let n = f.string(from: area as NSNumber), !what.contains(n) { rows.append(("Area", Units.area(wholeKm2: Double(area)))) }
         return rows
     }
@@ -762,8 +770,9 @@ extension PlacePageState.OnePage {
             out.advice.append(("Canada", t, PlacePageState.day(ca["updated"] as? String)))
         }
         if let us = adv["us"] as? [String: Any], let l = us["level"] as? String {
-            out.advice.append(("United States", l.replacingOccurrences(of: #"^Level \d+: "#, with: "", options: .regularExpression),
-                               PlacePageState.day(us["updated"] as? String)))
+            // (in a sentence's case, as Canada's and the UK's: "Exercise Normal Precautions" read as a title among them)
+            let t = l.replacingOccurrences(of: #"^Level \d+: "#, with: "", options: .regularExpression).lowercased()
+            out.advice.append(("United States", t.prefix(1).uppercased() + t.dropFirst(), PlacePageState.day(us["updated"] as? String)))
         }
         if let uk = adv["uk"] as? [String: Any], let a = uk["alert"] as? String, !a.isEmpty {
             let t = a.replacingOccurrences(of: "_", with: " ")
@@ -870,6 +879,7 @@ extension PlacePageState.OnePage {
                 return PlacePageState.withoutDistricts(a0).map { PlacePageState.photo($0["img"]) }
             }.value
             let photoAt = { (i: Int) -> String? in photos.count == all.count ? photos[i] : PlacePageState.photo(all[i]["img"]) }
+            let biggest = PlacePageState.biggest(all0)
             out.cities = all.indices.compactMap { i in
                 let t = all[i]
                 guard let n0 = t["n"] as? String, !PlacePageState.notACity(t) else { return nil }
@@ -886,9 +896,9 @@ extension PlacePageState.OnePage {
                     || r1.localizedCaseInsensitiveContains(n) && r1.count <= n.count + 12 ? "" : r1
                 let ll = t["ll"] as? [NSNumber]
                 if let ll, ll.count == 2 {
-                    cityAsk[PlacePageState.cityKey(cc, t, name: n0)] = (n0, ll[0].doubleValue, ll[1].doubleValue, t["r"] as? String ?? "")
+                    cityAsk[townKey(cc, t, name: n0, biggest: biggest)] = (n0, ll[0].doubleValue, ll[1].doubleValue, t["r"] as? String ?? "")
                 }
-                return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n0), name: n, line: r, code: nil,
+                return PlacePageState.Inside(key: townKey(cc, t, name: n0, biggest: biggest), name: n, line: r, code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
                               photo: photoAt(i) ?? "")
             }
@@ -1156,15 +1166,32 @@ extension PlacePageState.OnePage {
             what = lead + parts.joined(separator: ", ")
         }
     }
+    /// a city of the cities' file as a key: the town index's own where it has the town (the key the map and the search
+    /// give it), else by name (and region, where towns share the name)
+    fileprivate func townKey(_ cc: String, _ t: [String: Any], name: String, biggest: [String: Int]) -> PlaceKey {
+        if t["gid"] == nil, let ll = t["ll"] as? [NSNumber], ll.count == 2,
+           let h = TownIndex.shared.at(name, in: cc, lat: ll[0].doubleValue, lon: ll[1].doubleValue) { return PlaceKey(.town, h.id) }
+        return PlacePageState.cityKey(cc, t, name: name, biggest: biggest)
+    }
     fileprivate func loadTown(_ cc: String, id: String) async {
         await englishRegion(cc, id: id)
         // (a town with no GeoNames id is keyed by its name,: found by it, the most peopled of that name; London's and
         // New York's pages had no facts at all)
         let last = String(id.split(separator: "/", maxSplits: 1).last ?? "")
+        // (a name and its region, "Portland|Maine", where towns share the name: cityKey)
+        let named = last.split(separator: "|", maxSplits: 1).map(String.init)
+        let lastName = named.first ?? last, lastRegion = named.count > 1 ? named[1] : nil
         var all: [[String: Any]] = []
         if case .ok(let d) = await Servers.data.file("cities/\(cc).json") { all = (try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]) ?? [] }
-        guard let t = Int(last).flatMap({ gid in all.first(where: { ($0["gid"] as? NSNumber)?.intValue == gid }) })
-                ?? all.filter({ $0["gid"] == nil && $0["n"] as? String == last })
+        // (a town index id the cities' file has no id for, the United States' towns: its row by name at its point)
+        let indexed: [String: Any]? = Int(last) == nil ? nil : TownIndex.shared.hit(id).flatMap { h in
+            all.filter { $0["gid"] == nil && $0["n"] as? String == h.name }.first { x in
+                guard let ll = x["ll"] as? [NSNumber], ll.count == 2 else { return false }
+                return abs(ll[0].doubleValue - h.lat) < 0.2 && abs(ll[1].doubleValue - h.lon) < 0.2
+            }
+        }
+        guard let t = Int(last).flatMap({ gid in all.first(where: { ($0["gid"] as? NSNumber)?.intValue == gid }) }) ?? indexed
+                ?? all.filter({ $0["gid"] == nil && $0["n"] as? String == lastName && (lastRegion == nil || $0["r"] as? String == lastRegion) })
                       .max(by: { (($0["p"] as? NSNumber)?.intValue ?? 0) < (($1["p"] as? NSNumber)?.intValue ?? 0) }),
               key.id == id else { await loadSmallTown(cc, id: id, near: all); return }
         var out = PlacePageState.Facts()
@@ -1372,7 +1399,7 @@ extension PlacePageState.OnePage {
         }
         .prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
             let name: String = PlacePageState.upFirst(i.name)
-            let high: String = i.height > 0 ? (f.string(from: i.height as NSNumber) ?? "") + " m high" : ""
+            let high: String = i.height > 0 ? Units.height(m: Double(i.height)) + " high" : ""   // (the phone's units, critic 17 Dec)
             return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
         }
         // (after the city's best known sight: Paris opened on the Île de la Cité before the Eiffel Tower)
@@ -1472,11 +1499,12 @@ extension PlacePageState.OnePage {
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
            let cities0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let cities = PlacePageState.withoutDistricts(cities0)
+            let biggest = PlacePageState.biggest(cities0)
             out.cities = cities.compactMap { t in
                 guard let n = t["n"] as? String, let rr = t["r"] as? String, names.contains(fold(rr)), !PlacePageState.notACity(t) else { return nil }
                 let ll = t["ll"] as? [NSNumber]
-                if let ll, ll.count == 2 { cityAsk[PlacePageState.cityKey(cc, t, name: n)] = (n, ll[0].doubleValue, ll[1].doubleValue, rr) }
-                return PlacePageState.Inside(key: PlacePageState.cityKey(cc, t, name: n), name: n, line: "", code: nil,
+                if let ll, ll.count == 2 { cityAsk[townKey(cc, t, name: n, biggest: biggest)] = (n, ll[0].doubleValue, ll[1].doubleValue, rr) }
+                return PlacePageState.Inside(key: townKey(cc, t, name: n, biggest: biggest), name: n, line: "", code: nil,
                               at: ll.flatMap { $0.count == 2 ? EqualEarth.project(lon: $0[1].doubleValue, lat: $0[0].doubleValue) : nil },
                               photo: PlacePageState.photo(t["img"]) ?? "")
             }
@@ -1565,7 +1593,7 @@ extension PlacePageState.OnePage {
                 }
             }.filter { seen.insert($0.id).inserted }.prefix(2).map { (i: CollectionStore.Item) -> PlacePageState.Highlight in
                 let name: String = PlacePageState.upFirst(i.name)
-                let high: String = i.height > 0 ? (f.string(from: i.height as NSNumber) ?? "") + " m high" : ""
+                let high: String = i.height > 0 ? Units.height(m: Double(i.height)) + " high" : ""   // (the phone's units, critic 17 Dec)
                 return PlacePageState.Highlight(id: i.id, name: name, line: high, photo: PlacePageState.photo(i.photo))
             }
             all.insert(contentsOf: extra, at: min(1, all.count))
@@ -2322,9 +2350,24 @@ extension PlacePageState {
     }
 
     /// a city's key: its GeoNames id, else its name
-    nonisolated static func cityKey(_ cc: String, _ t: [String: Any], name: String) -> PlaceKey {
+    /// (ONE KEY EACH FOR TOWNS OF ONE NAME: Maine's Portland was keyed "us/Portland" like Oregon's, showed Oregon's
+    /// people, time and climate, and stamping one stamped the other, critic 17 Dec. The most peopled of a name keeps the
+    /// plain key, so what was stamped before stays; the others carry their region, "us/Portland|Maine")
+    nonisolated static func cityKey(_ cc: String, _ t: [String: Any], name: String, biggest: [String: Int] = [:]) -> PlaceKey {
         if let gid = (t["gid"] as? NSNumber)?.intValue { return PlaceKey(.town, "\(cc)/\(gid)") }
+        if let top = biggest[name], top != ((t["p"] as? NSNumber)?.intValue ?? 0), let r = t["r"] as? String, !r.isEmpty {
+            return PlaceKey(.town, "\(cc)/\(name)|\(r)")
+        }
         return PlaceKey(.town, "\(cc)/\(name)")
+    }
+    /// each name's most peopled count, among the cities with no id (cityKey's)
+    nonisolated static func biggest(_ all: [[String: Any]]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for t in all where t["gid"] == nil {
+            guard let n = t["n"] as? String else { continue }
+            out[n] = max(out[n] ?? 0, (t["p"] as? NSNumber)?.intValue ?? 0)
+        }
+        return out
     }
     /// a fact that is a local time is kept as this and its zone's name
     nonisolated static let zoneMark = "\u{1}tz:"
@@ -2604,7 +2647,23 @@ extension PlacePageState {
             let bc = time.hasPrefix("-")
             let year = time.dropFirst().prefix { $0 != "-" }.drop { $0 == "0" }
             // (a year under a thousand says it is one: the Colosseum's read "82", 26 Nov walk)
-            if !year.isEmpty { out.append((founded ? "Founded" : built ? "Built" : "Established", bc ? "\(year) BC" : year.count < 4 ? "AD \(year)" : String(year))) }
+            // (AS EXACT AS IT IS KNOWN: Wikidata's precision, 9 a year, 8 a decade, 7 a century, 6 a millennium; a castle
+            // dated "13th century" read "Built 1200", critic 17 Dec)
+            let precision = t["precision"] as? Int ?? 9
+            let said: String = {
+                guard let y = Int(year), y > 0 else { return "" }
+                func nth(_ n: Int) -> String {
+                    let tail = (11 ... 13).contains(n % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th"
+                    return "\(n)\(tail)"
+                }
+                switch precision {
+                case ...6: return nth((y + 999) / 1000) + " millennium" + (bc ? " BC" : "")
+                case 7: return nth((y + 99) / 100) + " century" + (bc ? " BC" : "")
+                case 8: return bc ? "\(y / 10 * 10)s BC" : "\(y / 10 * 10)s"
+                default: return bc ? "\(y) BC" : y < 1000 ? "AD \(y)" : String(y)
+                }
+            }()
+            if !said.isEmpty { out.append((founded ? "Founded" : built ? "Built" : "Established", said)) }
         }
         // (visitors: the newest year's count, not the one marked first; 2020 and 2021, the years museums stood shut, only
         // when no other year is given)
@@ -2664,12 +2723,20 @@ extension PlacePageState {
     static func wikipediaIntro(wd: String?, name: String, lat: Double, lon: Double, within: [String] = []) async -> String? {
         let key = (wd ?? "") + "|" + name + "|" + within.joined(separator: "|")
         if let had = wikipedia[key] { return had.isEmpty ? nil : had }
+        // (NOTHING IS REMEMBERED FROM A DEAD NETWORK: a sight opened offline was kept as having no article for the
+        // whole run, its page without words after the wifi came back, critic 17 Dec; only an answer that came is kept)
+        var offline = false
+        func fetch(_ u: URL) async -> Data? {
+            guard let (d, r) = try? await URLSession.shared.data(from: u) else { offline = true; return nil }
+            if let h = r as? HTTPURLResponse, h.statusCode >= 500 || h.statusCode == 429 { offline = true }
+            return d
+        }
         var titles: [(String, Bool)] = []
         if let wd, wd.hasPrefix("Q") {
             var c = URLComponents(string: "https://www.wikidata.org/w/api.php")!
             c.queryItems = [.init(name: "action", value: "wbgetentities"), .init(name: "format", value: "json"), .init(name: "ids", value: wd),
                             .init(name: "props", value: "sitelinks"), .init(name: "sitefilter", value: "enwiki")]
-            if let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u),
+            if let u = c.url, let d = await fetch(u),
                let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                let e = (j["entities"] as? [String: Any])?[wd] as? [String: Any],
                let t = ((e["sitelinks"] as? [String: Any])?["enwiki"] as? [String: Any])?["title"] as? String { titles.append((t, false)) }
@@ -2685,7 +2752,7 @@ extension PlacePageState {
             guard let path = title.replacingOccurrences(of: " ", with: "_").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)?
                     .replacingOccurrences(of: "/", with: "%2F"),
                   let su = URL(string: "https://en.wikipedia.org/api/rest_v1/page/summary/" + path),
-                  let (sd, _) = try? await URLSession.shared.data(from: su),
+                  let sd = await fetch(su),
                   let sj = try? JSONSerialization.jsonObject(with: sd) as? [String: Any],
                   (sj["type"] as? String) == "standard", var x = sj["extract"] as? String, x.count > 60 else { continue }
             // (its lead image's file, for a page with no photo of its own: wikipediaPhoto)
@@ -2716,7 +2783,7 @@ extension PlacePageState {
             wikipediaTitle[key] = title
             return x
         }
-        wikipedia[key] = ""
+        if !offline { wikipedia[key] = "" }
         return nil
     }
     static var wikipediaImage: [String: String] = [:]
@@ -2740,7 +2807,8 @@ extension PlacePageState {
         c.queryItems = [.init(name: "action", value: "parse"), .init(name: "page", value: title), .init(name: "prop", value: "images"),
                         .init(name: "redirects", value: "1"), .init(name: "format", value: "json"), .init(name: "formatversion", value: "2")]
         var got: String?
-        if let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u),
+        var answered = false
+        if let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u), { answered = true; return true }(),
            let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
            let files = (j["parse"] as? [String: Any])?["images"] as? [String] {
             let shown = files.map { $0.replacingOccurrences(of: "_", with: " ") }.filter { f in
@@ -2751,7 +2819,7 @@ extension PlacePageState {
                 got = f; break
             }
         }
-        wikipediaOther[key] = got ?? ""
+        if got != nil || answered { wikipediaOther[key] = got ?? "" }   // (never kept from a dead network)
         return got
     }
     static func listingArticle(_ cc: String, wd: String?) async -> String? {
@@ -3554,6 +3622,7 @@ private struct PageLayer: View {
                 marking(key)
                 if let f = page.facts, !f.prose.isEmpty { PageOpening(text: PlacePageState.curled(f.prose)).id(f.prose) }
                 if let f = page.facts, case let rows = PlacePageState.shownRows(f), !rows.isEmpty { factsGrid(rows) }
+                if let f = page.facts, !f.visa.isEmpty || !f.advice.isEmpty { forYou(f) }
                 // (a card with the page's own top photo goes to the row's end, so the row opens on something new: Japan's
                 // first card was the same Mount Fuji photo as right above it, 26 Nov walk)
                 // (and a card of the sight the top photo is of, another photo of it: a city's top photo of its cathedral
@@ -3605,6 +3674,25 @@ private struct PageLayer: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if MapSettingsStore.shared.value.ai { suggestions() }
                     VStack(alignment: .leading, spacing: 32) {
+                        // (NOTHING CAME: said, with another try; a failed load was a name, Stamp | Wishlist and empty
+                        // ground, critic 17 Dec, where Apple Maps says it is offline and offers again)
+                        if page.settled, page.photo == nil, page.facts.map({ $0.prose.isEmpty && $0.photo == nil && $0.rows.isEmpty
+                            && $0.activities.isEmpty && $0.highlights.isEmpty }) ?? true {
+                            HStack(spacing: 12) {
+                                Text("Can’t load this page").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Button {
+                                    Feel.tap()
+                                    page.settled = false
+                                    page.load()
+                                } label: {
+                                    Text("Try again").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                                        .padding(.horizontal, 20).frame(height: 44)
+                                        .glassEffect(PageGlass.control.interactive(), in: .capsule)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                         if MarkStore.shared.state(key).stamped { record(key) }
                         // (only when the page drew on something: a page whose facts came back empty, offline or
                         // unknown to the server, showed a lone "Sources" over nothing)
@@ -3932,7 +4020,11 @@ private struct PageLayer: View {
         // its page, pushed on top, growing out of the card (16.7)
         let openIt = {
             ThingStore.shared.load(page.country)
-            PlacePageState.shared.push(key, name: h.name, what: h.line, country: page.country,
+            // (WHAT IT IS, its own line: a card's line can be about this page, "1.2 km away" from Nearby or "World
+            // Heritage since 1984", and was the pushed page's subtitle, critic 17 Dec)
+            let own = ThingStore.shared.thing(h.id)?.thing.cardLine("")
+            let about = h.line.hasSuffix(" away") || h.line.hasPrefix("World Heritage")
+            PlacePageState.shared.push(key, name: h.name, what: own ?? (about ? "" : h.line), country: page.country,
                                        from: cardFrames.at[h.id] ?? .zero, photo: h.photo,
                                        fromPhoto: h.photo.flatMap { Self.commons($0, width: 800) })
         }
@@ -3997,6 +4089,36 @@ private struct PageLayer: View {
     /// flag, its name and one line; its plus stamps it; a tap opens its page
     private func insideList(_ title: String, _ all: [PlacePageState.Inside]) -> some View {
         InsideList(title: title, all: all, country: page.country, countryName: page.key.kind == .country ? page.name : (map.world?.placeIndex[page.country].map { map.world!.places[$0].n } ?? ""), map: map)
+    }
+
+    /// FOR YOU (16.4.9): what your passports need here (Profile's nationalities), then each government's advice, who
+    /// says it and when. (Fetched and never shown, while Sources credited the governments and Map settings promised the
+    /// advice, critic 17 Dec.) A row as every page row: its words semibold over a grey line
+    private func forYou(_ f: PlacePageState.Facts) -> some View {
+        var rows: [(String, String)] = []
+        for v in f.visa {
+            let parts = v.components(separatedBy: "\n")
+            let head = parts.first ?? ""
+            rows.append((head.prefix(1).uppercased() + head.dropFirst(), parts.dropFirst().joined(separator: " ")))
+        }
+        for a in f.advice {
+            // (who says it and when: "Canada, 12 Dec 2026")
+            rows.append((a.text, a.when.isEmpty ? a.who : "\(a.who), \(a.when)"))
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("For you").font(.title3.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                .risesWhenSeen()
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(PlacePageState.curled(r.0)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(r.1).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// YOUR RECORD (16.4.10, only when stamped): big numbers in the Profile's style (64 pt rounded over 15 pt
@@ -4093,7 +4215,8 @@ private struct PageLayer: View {
                 Button("Copy") { UIPasteboard.general.string = f.1 }
                 Button("Report a mistake") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        PlacePageState.shared.reportAsked = "Wrong number"
+                        // (Wrong number only for a number: Capital, Languages, Plugs had it picked, critic 17 Dec)
+                        PlacePageState.shared.reportAsked = f.1.contains(where: \.isNumber) ? "Wrong number" : ""
                         PlacePageState.shared.sheetAsked += 1
                     }
                 }
@@ -4320,6 +4443,11 @@ struct SourcesRow: View {
         .onChange(of: PlacePageState.shared.sourcesTest) { _, _ in PlacePageState.shared.sheetAsked += 1 }
     }
 
+    /// every photo the page credits, in order
+    static func photos(_ facts: PlacePageState.Facts?) -> [String] {
+        guard let facts else { return [] }
+        return facts.highlights.compactMap(\.photo) + (facts.photo.map { [$0] } ?? []) + listPhotos(facts).map(\.1)
+    }
     /// THE LISTS' PHOTOS: each as (its place's name, its Commons file)
     static func listPhotos(_ facts: PlacePageState.Facts) -> [(String, String)] {
         var out: [(String, String)] = []
@@ -4346,14 +4474,14 @@ struct SourcesRow: View {
         else if !facts.prose.isEmpty { out.append(("Text", kind == .thing ? "Wikidata, CC0" : "Wikidata")) }
         // (each photo credited once, where it first shows: Japan's top photo is Mount Fuji's too, and stood twice)
         var credited = Set<String>()
-        if let f = facts.photo { credited.insert(f); out.append(("Photo", (credits[f] ?? f) + ", Wikimedia Commons")) }
+        if let f = facts.photo { credited.insert(f); out.append(("Photo", Self.credit(credits[f]))) }
         if !facts.rows.isEmpty { out.append(("Facts", kind == .town ? "GeoNames, CC BY 4.0" : kind == .thing ? "Wikidata, CC0" : "Wikidata")) }
         for h in facts.highlights {
             guard let f = h.photo, credited.insert(f).inserted else { continue }
-            out.append(("Photo of \(h.name)", (credits[f] ?? f) + ", Wikimedia Commons"))
+            out.append(("Photo of \(h.name)", Self.credit(credits[f])))
         }
         if !facts.activities.isEmpty { out.append(("Activities", "Wikivoyage, CC BY-SA")) }
-        for (n, f) in listPhotos(facts) where credited.insert(f).inserted { out.append(("Photo of \(n)", (credits[f] ?? f) + ", Wikimedia Commons")) }
+        for (n, f) in listPhotos(facts) where credited.insert(f).inserted { out.append(("Photo of \(n)", Self.credit(credits[f]))) }
         // (where the page has its regions: the places whose regions, or outline, are geoBoundaries' (gbOpen, CC BY 4.0))
         let cc = id.lowercased()
         if kind == .country, ["sm", "li", "ad", "to", "tv", "fm", "gm"].contains(cc) { out.append(("Regions", "geoBoundaries, CC BY 4.0")) }
@@ -4367,6 +4495,12 @@ struct SourcesRow: View {
     }
 
     /// each photo's author and licence from the server's credits (256 shards by the FNV-1a of the file name)
+    /// a photo's credit line; one not known yet (offline, or a photo that came after the sheet read them) is Wikimedia
+    /// Commons alone, never its raw file name ("Colosseo_2020 (cropped).jpg", critic 17 Dec)
+    static func credit(_ c: String?) -> String {
+        guard let c, !c.isEmpty else { return "Wikimedia Commons" }
+        return c + ", Wikimedia Commons"
+    }
     static func credits(_ facts: PlacePageState.Facts) async -> [String: String] {
         var out: [String: String] = [:]
         var shards: [String: [String: Any]] = [:]
@@ -4519,9 +4653,11 @@ private struct ActivitiesList: View {
     /// A row that is a known sight opens its page, the same way a
     /// Highlights card, a region or a city pushes its own page: pushed on top, growing out of the row
     private func open(_ a: PlacePageState.Activity) {
-        guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { return }
-        let q = wd.hasPrefix("wd:") ? String(wd.dropFirst(3)) : wd
+        // (a row with no page of its own answers with a refusal, not silence: it looked like the others and did nothing,
+        // critic 17 Dec; the country's sights asked for first, so a row whose sight was still coming opens next time)
         ThingStore.shared.load(country)
+        guard let wd = a.wd, let t = ThingStore.shared.thing(wd)?.thing else { Feel.refuse(); return }
+        let q = wd.hasPrefix("wd:") ? String(wd.dropFirst(3)) : wd
         PlacePageState.shared.push(PlaceKey(.thing, "wd:" + q), name: a.name, what: t.cardLine(""), country: country,
                                    from: frames.at[a.name] ?? .zero, photo: PlacePageState.photo(t.photo))
     }
