@@ -586,6 +586,8 @@ struct AppleWorldView: UIViewRepresentable {
         // A REGION MAP ON APPLE'S MAP: the country framed, its regions' lines over Apple's map, yours laid in as countries are
         private weak var scene: RegionScene?
         private var borders: BorderOverlay?
+        /// the country this region map has framed (a level chip keeps the frame where it is)
+        private var framedPlace: Int?
         func regions(_ v: MKMapView, _ sc: RegionScene, stamped: Set<Int>, wished: Set<Int>) {
             if scene !== sc {
                 scene = sc
@@ -601,8 +603,14 @@ struct AppleWorldView: UIViewRepresentable {
                 borders = b
                 v.addOverlay(b, level: .aboveLabels)
                 fillsKey = ""
-                // the country framed between the head and the water (its main land)
-                PinsMapState.shared.show(place: sc.place, world: map.world)
+                // the country framed between the head and the water (its main land), once as its region map opens: not
+                // again for another level of it, nor over a region search has just framed (18 Dec critic: zoomed into
+                // Paris, "Communes" flew out to all of France; "Bavaria" was framed, then replaced by Germany)
+                if framedPlace != sc.place, map.regionFound != sc.place {
+                    PinsMapState.shared.show(place: sc.place, world: map.world)
+                }
+                framedPlace = sc.place
+                map.regionFound = nil
             }
             let key = "r\(sc.id)|\(sc.row)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|"
                 + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
@@ -620,6 +628,7 @@ struct AppleWorldView: UIViewRepresentable {
         func leaveRegions(_ v: MKMapView) {
             guard scene != nil || borders != nil else { return }
             scene = nil
+            framedPlace = nil
             if let b = borders { v.removeOverlay(b) }
             borders = nil
             fillsKey = ""

@@ -564,7 +564,13 @@ final class MapController {
             needsFrame = true; townPressed = nil
             // (the zoom Apple's map comes in at differs between Countries and Places: decided again where the camera is)
             defer { if flight == nil, !touching { checkCloseUp() } }
-            if !placesMode { closePlace(); placesArea = nil; placesCollection = nil; placesType = nil; placesPicked = false; return }
+            if !placesMode {
+                closePlace()
+                // (a world region or collection framed in Places held its zoom floor and pan box on Countries: no zooming
+                // out to the world, the pan kept in Southeast Asia, 17 Dec critic. The camera stays; the limits go)
+                if continent == nil, focusPlace == nil, continentFrame != nil || continentK != nil { offContinent() }
+                placesArea = nil; placesCollection = nil; placesType = nil; placesPicked = false; return
+            }
             CollectionStore.shared.load()
             ThingIndex.shared.load()
             // (the towns too, as Places comes up: a sight stamped here is counted for the country it lies in, and the stamp
@@ -1131,19 +1137,24 @@ final class MapController {
     /// a country opened only to be the frame of a place in it framed at once (Places' set places): on Apple's map the
     /// country's own move is not sent
     @ObservationIgnored var frameQuiet = false
+    /// a region search has framed on Apple's map: its country's region map, arriving, leaves that frame
+    @ObservationIgnored var regionFound: Int?
     /// A REGION FOUND BY SEARCH (1.10's rule on a region map): the camera frames it in the room above the 25% water (never
     /// zoomed out past the country's frame) and it stays darkened 1.2 s
     func showRegion(_ id: String, in sc: RegionScene, card: Bool = false) {
         guard let u = sc.unitIDs.firstIndex(of: id), let b = sc.box(of: u) else { return }
         regionPressed = u
+        if onApple { regionFound = sc.place }
         showBox(b, place: sc.place)
         // (found by search, its card once the map has framed it, 2 Dec: Kyoto framed Lake Biwa's municipalities,
         // darkened one for two seconds and left nothing to say which it was; a found town comes with its card)
         guard card, let w = world, sc.place < w.places.count else { return }
         let cc = w.places[sc.place].id, country = w.places[sc.place].n
         let name = RegionNames.english(cc, sc.unitNames[u])
+        // (once the camera has landed, as a found sight's card waits: after a fixed 850 ms a far flight, 1.4 s, was
+        // still going and the card rose over a moving map, 18 Dec critic)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(850))
+            await self?.untilLanded(after: 400)
             guard let self, self.regionScene === sc, !self.touching else { return }
             self.regionPressed = u
             ContentView.openRegionCard(u, in: sc, key: PlaceKey(.region, id), name: name, country: country, map: self)
@@ -2083,7 +2094,7 @@ final class MapController {
     func untilLanded(after ms: Int) async {
         try? await Task.sleep(for: .milliseconds(ms))
         var waited = 0
-        while flight != nil || afterFlight != nil || PinsMapState.shared.travelling, waited < 3000 {
+        while flight != nil || afterFlight != nil || PinsMapState.shared.travelling || PinsMapState.shared.gliding, waited < 3000 {
             try? await Task.sleep(for: .milliseconds(50))
             waited += 50
         }

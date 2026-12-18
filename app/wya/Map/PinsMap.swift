@@ -874,13 +874,30 @@ final class PinsMapState {
     /// camera animations, was cut the same way; an unseen second map sent ahead to load the tiles did not share them.)
     /// While it travels a card waits (MapController.untilLanded): the map never moves under a rising card.
     private(set) var travelling = false
+    /// Apple's map moving within sight, asked by us (no still): until it comes to rest
+    private(set) var gliding = false
+    private var glide = 0
+    private var glideFrom: CFTimeInterval = 0
     private var trip = 0
     private weak var still: UIView?
     private enum Way { case asking, pan, cut }
     private var way = Way.asking
     private func travel(_ v: MKMapView, to dest: MKMapRect, move: (MKMapView) -> Void) {
         let here = v.visibleMapRect
-        guard dest.width > 0, here.width > 0, !here.intersects(dest) else { move(v); return }
+        guard dest.width > 0, here.width > 0, !here.intersects(dest) else {
+            // (a move within sight: no still, but the camera is moving all the same, and what waits for it to land, a
+            // found region's card, waits for this too; 18 Dec critic: Bavaria's card rose while the map still zoomed)
+            glide += 1
+            let mine = glide
+            glideFrom = CACurrentMediaTime()
+            gliding = true
+            move(v)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, self.glide == mine else { return }
+                self.gliding = false
+            }
+            return
+        }
         trip += 1
         let mine = trip
         still?.removeFromSuperview()
@@ -908,6 +925,8 @@ final class PinsMapState {
     }
     /// Apple's map has come to rest: a pan has landed
     func moveEnds(_ v: MKMapView) {
+        // (a move cut short by the next one ends at once: that is not the landing)
+        if gliding, v === view, CACurrentMediaTime() - glideFrom > 0.15 { gliding = false }
         guard travelling, way == .pan, v === view else { return }
         landed()
     }
