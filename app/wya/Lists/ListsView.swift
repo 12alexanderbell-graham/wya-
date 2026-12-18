@@ -140,6 +140,7 @@ struct ListsWater: View {
     /// said with an Undo for 8 s (critic 18 Dec: they went to Ideas, below the page's fold, with no word)
     /// why Add to Calendar can't act yet, said in it for a moment
     @State private var addWords: String?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// the list whose own sheet is up (name, cover, who can see it, archive, hide, delete)
     @State private var infoFor: String?
     /// how far a list's page is pulled down past its top: its cover grows up into it and springs back with the scroll
@@ -1457,7 +1458,8 @@ struct ListsWater: View {
             // map's tools are where they cannot act (the one dim, 50%; it was 35%, restudy 18 Dec); a tap says why in its own words for a moment, as Import does
             Button {
                 Feel.refuse()
-                let w = p.start.isEmpty ? "Pick its days" : "Nothing on it"
+                // (what to do, not what is missing: "Nothing on it" said neither, critic 18 Dec)
+                let w = p.start.isEmpty ? "Pick its days" : "Add something first"
                 withAnimation(Motion.quick) { addWords = w }
                 // (4 s, the drop's and Import's time: one length for what the app says)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if addWords == w { withAnimation(Motion.quick) { addWords = nil } } }
@@ -1469,7 +1471,10 @@ struct ListsWater: View {
                     .glassEffect(PageGlass.control, in: .capsule)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Add to Calendar, dimmed")
+            // (VoiceOver's own dimmed button, the trait and not the word in its name, its hint saying why; the tap's
+            // words are for the eye, critic 18 Dec)
+            .disabled(voiceOver)
+            .accessibilityLabel("Add to Calendar")
             .accessibilityHint(p.start.isEmpty ? "Pick the plan’s days first" : "Put something on the plan first")
         }
         // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
@@ -1708,9 +1713,12 @@ struct ListsWater: View {
                             withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
                             ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)
                         }
-                        // (gone in one frame, and back in one with Undo: faded, its words stood under the Add row
-                        // sliding up through them, filmed 18 Dec)
-                        .transition(.identity)
+                        // (gone in one frame, the rows under it sliding up into its place, as a shelf tile: faded, its
+                        // words stood under the Add row sliding up through them, filmed 18 Dec, and a quicker fade still
+                        // held them solid three frames. Back with Undo it fades in once the rows have made room, as a
+                        // list's row: it cut back in, critic 18 Dec; filmed pundo)
+                        .transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
+                                                removal: .identity))
                         // MADE BY THE AI, NOT KEPT YET: each thing on lime glass until Keep
                         .padding(.leading, p.ai ? 14 : 0)
                         .glassEffect(p.ai ? Glass.see.tint(Palette.lime.opacity(0.55)) : .identity,

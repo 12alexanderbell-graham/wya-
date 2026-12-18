@@ -2271,8 +2271,10 @@ struct PinsList: View {
             // ANOTHER LIST IN THE SAME PLACE STARTS AT ITS TOP (a map made from New map, at the foot of a long list, kept
             // the long list's place: three rows above it, empty water shown, and the new map's name never got the keys)
             // (a new list, a new scroll: moved to its top it stayed where it was, its place bound to a row now gone)
-            .id("\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")|\(PinMaps.shared.all.count)")
-            .onChange(of: "\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")|\(PinMaps.shared.all.count)") { _, _ in
+            // (not the maps' count: a map deleted at the foot of the list threw the whole list back to its top, a cut,
+            // critic 18 Dec; a new map is shown at once, which is a new list already)
+            .id("\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")")
+            .onChange(of: "\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")") { _, _ in
                 pos = ScrollPosition(idType: UUID.self)
             }
             // 16 pt inside the water, as the Stamped list's rows (the box already starts at the water's edge)
