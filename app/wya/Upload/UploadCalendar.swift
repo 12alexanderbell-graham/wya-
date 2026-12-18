@@ -248,7 +248,19 @@ struct UploadCalendar: View {
         // (STAMP, as the review's Stamp all: the same act was "Add" here, critic 17 Dec; and every place it stamps
         // counted, not only the ones drawn)
         let n = edit.kept.count + also
-        return Button {
+        // (the places it stamps that no day here shows said above it: "Stamp 5" over four places drawn left the fifth
+        // nowhere to be seen, critic 18 Dec; they are the review's, kept there)
+        return VStack(spacing: 8) {
+            if also > 0 {
+                Text(also == 1 ? "And 1 more from the list" : "And \(also) more from the list")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink.opacity(0.5))
+            }
+            stampButton(n)
+        }
+    }
+    private func stampButton(_ n: Int) -> some View {
+        Button {
             guard n > 0 else { Feel.refuse(); return }
             Feel.stamp()
             add(edit.kept)
