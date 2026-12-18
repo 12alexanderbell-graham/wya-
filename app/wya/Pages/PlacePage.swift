@@ -794,6 +794,18 @@ extension PlacePageState.OnePage {
         // its cards and lists, all below the first screen, follow out of sight. The top photo is looked for here
         // (the best known sight's, as below), so the page never shows without it
         if out.photo == nil { out.photo = await PlacePageState.bestSightPhoto(cc) }
+        // the visa lines: for each of your nationalities (Profile), what its passport needs here
+        // (read before the page's top shows: read after, "For you" came in under a page already up and pushed all below
+        // it down, critic 18 Dec; the README's rule, a pushed page holds until its facts are in)
+        let name = (f["name"] as? String) ?? (j["name"] as? String) ?? ""
+        let nats = (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).filter { $0 != cc }
+        for n in nats {
+            guard case .ok(let nd) = await Servers.data.file("country/\(n).json"),
+                  let nj = try? JSONSerialization.jsonObject(with: nd) as? [String: Any],
+                  let v = (nj["visaFromHere"] as? [String: Any])?[PlacePageState.visaName[cc] ?? name] as? String else { continue }
+            let who = ((nj["facts"] as? [String: Any])?["name"] as? String) ?? (nj["name"] as? String) ?? n.uppercased()
+            out.visa.append(PlacePageState.visa(v, to: cc) + "\n" + "With your passport from \(PlacePageState.countryInSentence(who))")
+        }
         if out.photo != nil, key.id.lowercased() == cc { facts = out; headReady = true }
         var regionLooks: ([String: String], [String: Set<String>]) = ([:], [:])
         var regionShown: [String: String] = [:]
@@ -1140,19 +1152,6 @@ extension PlacePageState.OnePage {
         // (a page opened since this one began loading keeps its own facts)
         guard key.id.lowercased() == cc else { return }
         facts = out
-        // the visa lines: for each of your nationalities (Profile), what its passport needs here
-        let name = (f["name"] as? String) ?? (j["name"] as? String) ?? ""
-        let nats = (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).filter { $0 != cc }
-        var visa: [String] = []
-        for n in nats {
-            guard case .ok(let nd) = await Servers.data.file("country/\(n).json"),
-                  let nj = try? JSONSerialization.jsonObject(with: nd) as? [String: Any],
-                  let v = (nj["visaFromHere"] as? [String: Any])?[PlacePageState.visaName[cc] ?? name] as? String else { continue }
-            let who = ((nj["facts"] as? [String: Any])?["name"] as? String) ?? (nj["name"] as? String) ?? n.uppercased()
-            visa.append(PlacePageState.visa(v, to: cc) + "\n" + "With your passport from \(PlacePageState.countryInSentence(who))")
-        }
-        guard key.id.lowercased() == cc else { return }
-        facts?.visa = visa
         settled = true
         // (the cities far down the page: their photos looked for once it is shown)
         await lookCityPhotos(cc, ask: cityAsk)
