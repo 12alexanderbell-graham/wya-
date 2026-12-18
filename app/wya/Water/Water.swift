@@ -624,6 +624,12 @@ final class Water {
         standing = words
         waiting(words)
     }
+    /// the standing words said again in the drop once another drop's words have sunk, where the caption is not drawn
+    /// (Pins, a region map: the next drop replaced "Can't open your stamps" for good, critic 18 Dec)
+    func standAgain() {
+        guard let w = standing, !captionDrawn(), dropWords.words != w else { return }
+        ask(w, act: nil, stays: true)
+    }
 
     func hint() {
     }

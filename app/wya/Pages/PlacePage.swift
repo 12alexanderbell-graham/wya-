@@ -159,7 +159,20 @@ final class PlacePageState {
                 return word + parts.joined(separator: ", ")
             }
             // (a thing's own line from its data starts lower case:)
-            return what.prefix(1).uppercased() + what.dropFirst()
+            let w: String = what.prefix(1).uppercased() + what.dropFirst()
+            return Units.us ? Self.inFeet(w) : w
+        }
+        /// a line's heights in the phone's units: "4,478 m" under a grid in feet read in two systems on a US phone,
+        /// critic 18 Dec (never m², never a word that starts with m)
+        static func inFeet(_ s: String) -> String {
+            guard let re = try? NSRegularExpression(pattern: #"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?m(?![\p{L}\d²³])(?:\s*\(\d[\d,.]*\s?ft\))?"#) else { return s }
+            var out = s
+            for m in re.matches(in: s, range: NSRange(s.startIndex..., in: s)).reversed() {
+                guard let whole = Range(m.range, in: s), let num = Range(m.range(at: 1), in: s),
+                      let v = Double(s[num].replacingOccurrences(of: ",", with: "")) else { continue }
+                out.replaceSubrange(whole, with: Units.height(m: v))
+            }
+            return out
         }
         init(key: PlaceKey, name: String, what: String, country: String, code: String?, origin: CGRect) {
             self.key = key; self.name = name; self.what = Self.trim(what, name, country: country); self.country = country.lowercased(); self.code = code
@@ -909,9 +922,18 @@ extension PlacePageState.OnePage {
         }
         // (each city's name, point and region as its own page reads them, for the photo its page opens on)
         var cityAsk: [PlaceKey: CityAsk] = [:]
+        // (keyed without the town index, a city is "us/Portland|Maine"; with it, "us/<id>", the key the map and search
+        // give it: where a city has no id of its own and the index is not read yet (it took 17 s on a busy phone), the
+        // cities are keyed again once it is, and only then is the page kept, so one town's stamps never split between
+        // two keys, critic 18 Dec)
+        var keyedByName = false
         if case .ok(let cd) = await Servers.data.file("cities/\(cc).json"),
            let all0 = try? JSONSerialization.jsonObject(with: cd) as? [[String: Any]] {
             let all = PlacePageState.withoutDistricts(all0)
+            if all.contains(where: { $0["gid"] == nil }) {
+                TownIndex.shared.load()
+                keyedByName = !TownIndex.shared.ready
+            }
             // (each city's photo tried once, away from the screen: the long pattern that turns away maps and flags,
             // tried on every city's pictures twice on the main thread, held France's page still as it opened)
             let photos = await Task.detached(priority: .userInitiated) { () -> [String?] in
@@ -1172,7 +1194,19 @@ extension PlacePageState.OnePage {
         settled = true
         // (the cities far down the page: their photos looked for once it is shown)
         await lookCityPhotos(cc, ask: cityAsk)
-        if key.id.lowercased() == cc, let facts { PlacePageState.kept[cc] = (natsKey, facts) }
+        if keyedByName {
+            for _ in 0 ..< 600 where !TownIndex.shared.ready && TownIndex.shared.loading { try? await Task.sleep(for: .milliseconds(100)) }
+            guard TownIndex.shared.ready, key.id.lowercased() == cc, var f = facts else { return }
+            f.cities = f.cities.map { c in
+                guard Int(c.key.id.split(separator: "/").last ?? "") == nil, let a = cityAsk[c.key],
+                      let h = TownIndex.shared.at(a.n, in: cc, lat: a.lat, lon: a.lon), h.id != c.key.id else { return c }
+                return PlacePageState.Inside(key: PlaceKey(.town, h.id), name: c.name, line: c.line, code: c.code, at: c.at,
+                                             photo: c.photo, near: c.near)
+            }
+            facts = f
+            keyedByName = false
+        }
+        if key.id.lowercased() == cc, !keyedByName, let facts { PlacePageState.kept[cc] = (natsKey, facts) }
     }
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
@@ -4561,8 +4595,16 @@ struct SourcesRow: View {
             c.queryItems = [.init(name: "action", value: "query"), .init(name: "format", value: "json"),
                             .init(name: "prop", value: "imageinfo"), .init(name: "iiprop", value: "extmetadata"),
                             .init(name: "titles", value: batch.map { "File:" + $0 }.joined(separator: "|"))]
-            guard let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u),
-                  let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+            // (a busy or failing Commons, 429 or 5xx, is asked once more after a moment: its answer left the photos credited
+            // to Commons alone, no author or licence, which CC BY-SA does not allow, critic 18 Dec)
+            var got: Data?
+            for attempt in 0 ..< 2 where got == nil {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+                guard let u = c.url, let (d, r) = try? await URLSession.shared.data(from: u) else { continue }
+                if let h = r as? HTTPURLResponse, h.statusCode != 200 { continue }
+                got = d
+            }
+            guard let d = got, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let pages = (j["query"] as? [String: Any])?["pages"] as? [String: Any] else { continue }
             for case let pg as [String: Any] in pages.values {
                 guard let title = pg["title"] as? String,

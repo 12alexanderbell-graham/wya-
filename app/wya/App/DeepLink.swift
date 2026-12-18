@@ -14,12 +14,24 @@ import CoreGraphics
 @MainActor enum PlaceShare {
     static func url(name: String, key: PlaceKey, cc: String) -> URL? {
         let country = key.kind == .country || cc.isEmpty ? "" : PlacePageState.countryName(cc)
-        return url(query: country.isEmpty || name.hasSuffix(country) ? name : name + ", " + country)
+        // (a town or a sight with its point, as Apple's own share has it: by name alone Portland lost its state and the
+        // link could open the other one, critic 18 Dec)
+        var at: (lat: Double, lon: Double)?
+        if key.kind == .town, let h = TownIndex.shared.hit(key.id) { at = (h.lat, h.lon) }
+        if key.kind == .thing, let t = ThingStore.shared.thing(key.id)?.thing {
+            let g = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
+            at = (g.lat, g.lon)
+        }
+        return url(query: country.isEmpty || name.hasSuffix(country) ? name : name + ", " + country, at: at)
     }
-    /// what to look for ("Kyoto, Japan") as an Apple Maps link
-    static func url(query q: String) -> URL? {
-        guard let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
-        return URL(string: "https://maps.apple.com/?q=" + e.replacingOccurrences(of: "&", with: "%26"))
+    /// what to look for ("Kyoto, Japan") as an Apple Maps link, near its point where it is known
+    /// (+, & and = written as themselves: a "+" in a name read as a space)
+    static func url(query q: String, at: (lat: Double, lon: Double)? = nil) -> URL? {
+        var safe = CharacterSet.urlQueryAllowed
+        safe.remove(charactersIn: "+&=")
+        guard let e = q.addingPercentEncoding(withAllowedCharacters: safe) else { return nil }
+        let near = at.map { String(format: "&ll=%.5f,%.5f", $0.lat, $0.lon) } ?? ""
+        return URL(string: "https://maps.apple.com/?q=" + e + near)
     }
     /// a town, region or thing's share: its name with its country, and the link
     static func items(_ words: String) -> [Any] { [words] + (url(query: words).map { [$0] } ?? []) }

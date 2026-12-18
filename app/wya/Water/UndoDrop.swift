@@ -222,6 +222,8 @@ struct UndoDrop: View {
         hide?.cancel()
         UndoDropSpot.shared.up = false
         withAnimation(Motion.chrome) { up = false }
+        // (words that stand till the trouble is over rise again once this has gone down)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !up { water.standAgain() } }
     }
 }
 

@@ -1183,7 +1183,13 @@ final class TestDriver {
                               acts.joined(separator: " | "))
                         NSLog("wya page highlights %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.highlights.prefix(8).map(\.name) ?? []).joined(separator: " | "))
                         NSLog("wya page lines %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.activities.prefix(6).map(\.line) ?? []).joined(separator: " || "))
-                        NSLog("wya page cities %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.cities.prefix(12).map { $0.name + " (" + $0.line + ")" } ?? []).joined(separator: " | "))
+                        let someCities: [PlacePageState.Inside] = Array((f?.cities ?? []).prefix(12))
+                        var cityWords: [String] = []
+                        for c in someCities { cityWords.append("\(c.name) \(c.key.id)") }
+                        NSLog("wya page cities %@: %@", PlacePageState.shared.top?.name ?? "?", cityWords.joined(separator: " | "))
+                        var idWords: [String] = []
+                        for c in f?.cities ?? [] where Int(c.key.id.split(separator: "/").last ?? "") != nil { idWords.append("\(c.name) \(c.key.id)") }
+                        NSLog("wya page cities by id %d of %d: %@", idWords.count, f?.cities.count ?? 0, idWords.prefix(8).joined(separator: " | "))
                         NSLog("wya page rows %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.rows.map { "\($0.0): \($0.1)" } ?? []).joined(separator: " | "))
                         NSLog("wya page regions %@: %@", PlacePageState.shared.top?.name ?? "?", (f?.regions.prefix(40).map(\.name) ?? []).joined(separator: " | "))
                     }
