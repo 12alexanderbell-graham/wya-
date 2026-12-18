@@ -270,7 +270,7 @@ extension PlacePageState.OnePage {
             if ThingStore.shared.things(country.lowercased()) == nil {
                 ThingStore.shared.load(country.lowercased())
                 Task { @MainActor in
-                    for _ in 0 ..< 100 where ThingStore.shared.things(country.lowercased()) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                    for _ in 0 ..< 100 where ThingStore.shared.things(country.lowercased()) == nil && ThingStore.shared.busy(country.lowercased()) { try? await Task.sleep(for: .milliseconds(100)) }
                     if ThingStore.shared.thing(key.id) != nil || (ThingStore.shared.things(country.lowercased()) != nil && setThing() != nil) { loadThing(); return }
                     seedOnly()
                 }
@@ -307,7 +307,7 @@ extension PlacePageState.OnePage {
         if !TownIndex.shared.ready, !waitedTowns {
             TownIndex.shared.load()
             Task { @MainActor in
-                for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
+                for _ in 0 ..< 150 where !TownIndex.shared.ready && TownIndex.shared.loading { try? await Task.sleep(for: .milliseconds(100)) }
                 self.waitedTowns = true
                 if self.key.kind == .thing { self.loadThing() } else { self.settled = true }
             }
@@ -407,7 +407,7 @@ extension PlacePageState.OnePage {
             for u in unread { ThingStore.shared.load(u) }
             let id = key.id
             Task { @MainActor in
-                for _ in 0 ..< 60 where unread.contains(where: { ThingStore.shared.things($0) == nil }) { try? await Task.sleep(for: .milliseconds(100)) }
+                for _ in 0 ..< 60 where unread.contains(where: { ThingStore.shared.things($0) == nil && ThingStore.shared.busy($0) }) { try? await Task.sleep(for: .milliseconds(100)) }
                 self.waitedLands = true
                 if self.key.id == id { self.loadThing() }
             }
@@ -1082,7 +1082,7 @@ extension PlacePageState.OnePage {
         // its first; never a school, a ground, a station, an airport or a memorial; its World Heritage sites after them
         do {
             ThingStore.shared.load(cc)
-            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
             let skip = "border|between|universit|college|school|stadium|arena|airport|station|territory|concentration|camp\\b|memorial|genocide|cemetery|prison"
             // (nor one whose point is in another country on the map, 3 Dec walk: Poland's opened on Usedom, an island
             // shared with Germany, its point on the German side)
@@ -1122,7 +1122,7 @@ extension PlacePageState.OnePage {
         }
         if out.highlights.count < 8 {
             ThingStore.shared.load(cc)
-            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
             let have = Set(out.highlights.map { $0.name.townFolded })
             // (never a river, 3 Dec walk: Nigeria's had the Ogun and the Gongola, Ethiopia's the Omo)
             let more = (ThingStore.shared.things(cc) ?? []).filter { o in
@@ -1140,7 +1140,7 @@ extension PlacePageState.OnePage {
         // (the country's things, to put its best known sights first: read here too, as a country with eight World Heritage
         // cards never read them above)
         ThingStore.shared.load(cc)
-        for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
         out.activities = PlacePageState.placedNear(
             PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: nil, first: mainCities),
                                                              things: ThingStore.shared.things(cc) ?? []),
@@ -1163,7 +1163,8 @@ extension PlacePageState.OnePage {
     /// ITS REGION IN ENGLISH, as its card says it (3 Dec: Frankfurt opened by its link read "City in Hessen, Germany",
     /// the country's outlines not read yet): the outlines are asked for and waited on a moment, before the page shows
     fileprivate func englishRegion(_ cc: String, id: String) async {
-        for _ in 0 ..< 60 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(50)) }
+        TownIndex.shared.load()
+        for _ in 0 ..< 60 where !TownIndex.shared.ready && TownIndex.shared.loading { try? await Task.sleep(for: .milliseconds(50)) }
         guard let h = TownIndex.shared.hit(id), !h.region.isEmpty else { return }
         _ = RegionShapes.shared.english(towns: h.region, cc: cc)
         for _ in 0 ..< 30 where !RegionShapes.shared.ready.contains(cc) { try? await Task.sleep(for: .milliseconds(50)) }
@@ -1242,7 +1243,7 @@ extension PlacePageState.OnePage {
             // de Saint-Denis, La Bastille, Cimetière du Père Lachaise, the Élysée, the Opéra, 26 Nov walk; all its rows are
             // the one town, so no two-a-town limit)
             ThingStore.shared.load(cc)
-            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
             let things = ThingStore.shared.things(cc) ?? []
             out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: n, near: near, others: TownIndex.shared.otherNames(id)),
                                                                               things: things, perTown: .max, near: near), things: things)
@@ -1312,7 +1313,7 @@ extension PlacePageState.OnePage {
     /// a photo within `reach` km of it, and the best known of the sets' places that no country's things hold
     private func nearHighlights(_ cc: String, lat: Double, lon: Double, reach: Double) async -> [PlacePageState.Highlight] {
         ThingStore.shared.load(cc)
-        for _ in 0 ..< 100 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< 100 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
         let picks = (ThingStore.shared.things(cc) ?? []).enumerated().filter { _, o in
             guard !o.photo.isEmpty, PlacePageState.photo(o.photo) != nil,
                   !["station", "stay", "route", "event", "city", "area"].contains(o.kindName),
@@ -1456,7 +1457,7 @@ extension PlacePageState.OnePage {
         // museum, and their pages had no Activities)
         let reach = (lat: t.lat, lon: t.lon, km: 5.0)
         ThingStore.shared.load(cc)
-        for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< 60 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
         let things = ThingStore.shared.things(cc) ?? []
         out.activities = PlacePageState.oneEach(PlacePageState.knownFirst(await PlacePageState.activities(cc, town: t.name, near: reach, others: TownIndex.shared.otherNames(id)),
                                                                           things: things, perTown: .max, near: reach), things: things)
@@ -1536,7 +1537,7 @@ extension PlacePageState.OnePage {
         if !rings.isEmpty {
             ThingStore.shared.load(cc)
             // (the United States' sights take longer than four seconds to come: ten)
-            for _ in 0 ..< 100 where ThingStore.shared.things(cc) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 100 where ThingStore.shared.things(cc) == nil && ThingStore.shared.busy(cc) { try? await Task.sleep(for: .milliseconds(100)) }
             let east = rings.contains { r in r.contains { $0.x > 180 } }
             func inside(_ p0: SIMD2<Double>) -> Bool {
                 let p = east && p0.x < 0 ? SIMD2(p0.x + 360, p0.y) : p0

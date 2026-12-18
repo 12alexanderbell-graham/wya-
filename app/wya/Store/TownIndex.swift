@@ -22,7 +22,8 @@ final class TownIndex {
         var key: String { "t:" + id }
     }
     private(set) var ready = false
-    @ObservationIgnored private var loading = false
+    /// being read now (a page waiting for the index stops waiting once this ends without it: offline, 18 Dec critic)
+    @ObservationIgnored private(set) var loading = false
     @ObservationIgnored private var rows: [(folded: String, hit: Hit)] = []
     /// each row's other names folded, ("" for none), read after the index
     @ObservationIgnored private var alt: [String] = []

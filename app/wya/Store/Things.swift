@@ -74,6 +74,8 @@ final class ThingStore {
     private(set) var version = 0
     @ObservationIgnored private var byCC: [String: [Thing]] = [:]
     @ObservationIgnored private var loading = Set<String>()
+    /// a country's file being read now (a page waiting for it stops waiting once its read ends without it: offline, 18 Dec)
+    func busy(_ cc: String) -> Bool { loading.contains(cc) }
 
     func things(_ cc: String) -> [Thing]? { byCC[cc] }
     /// A COUNTRY'S THINGS' FILE
