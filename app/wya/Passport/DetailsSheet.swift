@@ -668,7 +668,8 @@ struct DetailsSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     xCircle("visit \(i + 1)") { removeTrip(k) }
-                        .scaleEffect(gone ? 0.001 : 1)
+                        // (there or not, in the frame its words start to roll: never growing out of a point)
+                        .opacity(gone ? 0 : 1).animation(nil, value: gone)
                         // (no -8 here: the circle already stands on the rows' edge in its 44, and with it the visit's ×
                         // stood 8 pt past every capsule and plus, film 218)
                 }
@@ -1119,8 +1120,9 @@ struct DetailsSheet: View {
                     }
                     if t.count > 1 {
                         xCircle("lived time \(i + 1)") { removeLived(i) }
-                            .scaleEffect(xGone ? 0.001 : 1)
-                            // the first row's × comes and goes with the second row: about its own centre, never a fade
+                            // the first row's × comes and goes with the second row, in one frame: never a fade, never
+                            // growing out of a point
+                            .opacity(xGone ? 0 : 1).animation(nil, value: xGone)
                             .transition(.identity)
                     }
                 }
@@ -1399,9 +1401,9 @@ struct DetailsSheet: View {
                     Text(gone ? Caption.blank(w, "\u{2002}") : w).font(.body).foregroundStyle(Palette.ink)
                         .contentTransition(rollT(gone))
                     xCircle(p.n) { if let j = placeIDs.firstIndex(of: k) { removePlace(j) } }
-                    // (grows about its own centre with the words' roll, and shrinks into it as they roll out, A4.14;
-                    // it stood whole two frames before the words began, film 222)
-                    .scaleEffect(gone ? 0.001 : 1)
+                    // (there in the frame the words start to roll in, gone in the frame they start to roll out: it stood
+                    // whole two frames before the words began; never growing out of a point)
+                    .opacity(gone ? 0 : 1).animation(nil, value: gone)
                 }
                 .frame(minHeight: 52).edgeRow()
             }
@@ -1434,9 +1436,8 @@ struct DetailsSheet: View {
                         .frame(minHeight: 44).contentShape(Rectangle()).edgeRow()
                         .onTapGesture { addPlace() }
                         .accessibilityAddTraits(.isButton)
-                        // (grows out of its own middle as the place row's x does, A4.14; it faded and grew from 85%
-                        // at its end, the only fade in Details, restudy 18 Dec)
-                        .transition(.scale(scale: 0.001, anchor: .center))
+                        // (there in one frame, as the place row's ×: never a fade, never growing out of a point)
+                        .transition(.identity)
                 }
             }
             .frame(minHeight: 52).edgeRow()

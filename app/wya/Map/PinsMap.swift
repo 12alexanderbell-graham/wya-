@@ -1542,7 +1542,8 @@ struct PinsMapView: UIViewRepresentable {
                 // refuses a new pin)
                 if v.hitTest(p, with: nil) is PinAnnotationView || route(at: p, in: v) != nil { return }
                 // the lock stops dropping, never looking (as on every map)
-                if map.locked { Feel.refuse(); return }
+                // (why in words: a hold on the locked map was a buzz alone, restudy 17 Dec item 9)
+                if map.locked { water.refuse("Map locked"); return }
                 // (the tick says the hold has taken; the pin falls when the finger lifts)
                 Feel.tick()
                 heldAt = p

@@ -219,7 +219,7 @@ struct ListsWater: View {
                     } else if s.open == nil {
                         rows(w)
                             // (with a trip the shelf starts under its line, and scrolls up under it: the line floats)
-                            .contentMargins(.top, shelfLine ? 48 : 0, for: .scrollContent)
+                            .contentMargins(.top, shelfLine || sortable ? 48 : 0, for: .scrollContent)
                             .transition(fromLeft)
                     }
                 }
@@ -267,13 +267,60 @@ struct ListsWater: View {
             // while the shelf was still there; gone at once for search, as before)
             if let (t, p) = shelfTrip {
                 NextTripLine(trip: t, plan: p)
+                    // (clear of the filter at the row's right, the same room kept on its left so it stays in the middle)
+                    .frame(maxWidth: sortable ? w - 2 * 52 : w)
                     .frame(width: w, height: 40)
                     .offset(x: L.sheetInset + 16 - (onShelf ? 0 : L.W), y: top + 44 + gap)
                     .allowsHitTesting(trip != nil)
                     .accessibilityHidden(trip == nil)
             }
+            // THE FILTER, IN ITS OWN PLACE, WITHOUT A CIRCLE: the bare glyph at the shelf's
+            // top right, on the trip line's row, under the plus; a tap, Apple's menu of the shelf's orders. Only where
+            // there are two things to order; gone at once for search, and out with the shelf when a list opens
+            if sortable && !s.searching {
+                shelfOrder
+                    .frame(width: w + 16, height: 40, alignment: .trailing)
+                    .padding(.horizontal, -8)
+                    .frame(width: w)
+                    .offset(x: L.sheetInset + 16 - (onShelf ? 0 : L.W), y: top + 44 + gap)
+                    .allowsHitTesting(onShelf)
+                    .accessibilityHidden(!onShelf)
+            }
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
+    }
+
+    /// two or more things on the shelf the wheel is on (the wishlist always first; the passport always first among books)
+    private var sortable: Bool {
+        let b = store.book
+        switch s.kind {
+        case 0: return b.lists.filter { !$0.wish && !$0.arch && !$0.hid }.count >= 2
+        case 1: return b.shownPlans.count >= 2
+        case 2: return b.shownTiers.count >= 2
+        default: return b.shownBooks.count >= 2
+        }
+    }
+    static let orderWords: [ThingOrder: String] = [.old: "Oldest first", .new: "Newest first", .az: "A to Z", .own: "Your order"]
+    /// the filter's glyph and its menu: the orders the shelf can take, the one it is in marked as Apple's menus mark it
+    private var shelfOrder: some View {
+        Menu {
+            Picker("Order", selection: Binding(get: { store.book.order }, set: { o in
+                guard o != store.book.order else { return }
+                Feel.tap()
+                // (forward: the old order out to the left, the new in from the right)
+                s.kindForward = true
+                withAnimation(Motion.quick) { ListsStore.shared.change { $0.order = o } }
+            })) {
+                ForEach(store.book.orders, id: \.self) { o in Text(Self.orderWords[o] ?? "").tag(o) }
+            }
+        } label: {
+            Icon5(key: "filter", ink: Palette.ink, size: 22)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Order")
+        .accessibilityValue(Self.orderWords[store.book.order] ?? "")
     }
 
     /// the hold menu's Delete: its own menu asking once
@@ -622,7 +669,9 @@ struct ListsWater: View {
                 // (the last row rests clear of the soft edge over the tabs: scrolled to the end, its names stood in that
                 // edge's blur, half there)
                 .padding(.bottom, 24)
-                .id(s.kind)
+                // (and a new order is a new shelf, slid in as a turn of the wheel brings one: its tiles moved each to
+                // their new place, across each other, one over another mid-way, 18 Dec)
+                .id("\(s.kind)|\(store.book.order.rawValue)")
                 // (the side read while it moves: a shelf leaving kept the side of the turn that brought it, and went out
                 // the same way the next one came in)
                 .transition(.asymmetric(insertion: .modifier(active: ShelfSlide(on: true, leaving: false, w: w + 24),
@@ -688,7 +737,9 @@ struct ListsWater: View {
             if !q.isEmpty, lists.isEmpty { noResults }
             // ONE TILE FOR EVERY LIST, the wishlist first among them: two across, each its square map cover, its name
             // and how many under it, never on it
-            let ordered = lists.filter(\.wish) + lists.filter { !$0.wish }
+            // (in the shelf's order, the filter's: it was kept and never used, 18 Dec; A to Z by the name the tile shows,
+            // an unnamed list's "New list": by its empty name it came first)
+            let ordered = lists.filter(\.wish) + store.book.inOrder(lists.filter { !$0.wish }, name: { $0.name.isEmpty ? "New list" : $0.name })
             if !ordered.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
                     ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn() }
@@ -701,7 +752,7 @@ struct ListsWater: View {
         // PLANS AND TIER LISTS AS TILES, the same shape as Lists': a plan's cover the map of where it goes, or its
         // days as a little calendar while it has no places; a tier list's its tiers in full colour
         case 1:
-            let plans = store.book.plans.filter { !$0.arch && !$0.hid && !$0.ai && match($0.name) }
+            let plans = store.book.inOrder(store.book.plans.filter { !$0.arch && !$0.hid && !$0.ai && match($0.name) }, name: { $0.name.isEmpty ? "New plan" : $0.name })
             if plans.isEmpty { if q.isEmpty { none("No plans yet", "Plan a trip day by day.\nTap + to start one.") } else { noResults } }
             if !plans.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
@@ -716,7 +767,7 @@ struct ListsWater: View {
             }
             archiveLine(q)
         case 2:
-            let tiers = store.book.tiers.filter { !$0.arch && !$0.hid && match($0.name) }
+            let tiers = store.book.inOrder(store.book.tiers.filter { !$0.arch && !$0.hid && match($0.name) }, name: { $0.name.isEmpty ? "New tier list" : $0.name })
             if tiers.isEmpty { if q.isEmpty { none("No tier lists yet", "Rank places from best to worst.\nTap + to start one.") } else { noResults } }
             if !tiers.isEmpty {
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
@@ -732,7 +783,7 @@ struct ListsWater: View {
             archiveLine(q)
         default:
             // BOOKS AS TILES, as every kind: its cover (its first photo), its name, how many pages
-            let books = store.book.books.filter { !$0.arch && !$0.hid && match($0.name) }
+            let books = store.book.inOrder(store.book.books.filter { !$0.arch && !$0.hid && match($0.name) }, name: { $0.name.isEmpty ? "New book" : $0.name })
             // YOUR PASSPORT, FIRST AMONG BOOKS: its
             // first page as its cover; tapped, the map with the passport open on it
             let passportShown = q.isEmpty || match("Passport")
@@ -1092,7 +1143,8 @@ struct ListsWater: View {
                         .offset(y: -shownPull)
                         // (its cover tapped: the list on the map, where the corner circle was, 25 Nov)
                         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .onTapGesture { if let l = s.open.flatMap({ viewable($0) }) { viewOnMap(l) } else { Feel.refuse() } }
+                        // (with no places, why in words: a buzz alone read as a dead cover, restudy 17 Dec item 9)
+                        .onTapGesture { if let l = s.open.flatMap({ viewable($0) }) { viewOnMap(l) } else { water.refuse("No places in it yet") } }
                         .accessibilityLabel("See it on the map")
                         .accessibilityAddTraits(.isButton)
                     }
@@ -1272,9 +1324,10 @@ struct ListsWater: View {
     /// countries coloured on the Map tab under a name (a list's or a plan's)
     private func viewOnMap(name: String, ccs: [String], tint: String) {
         guard let w = map.world else { return }
-        Feel.tap()
         let places = Set(ccs.map { $0.lowercased() }.filter { !$0.isEmpty }.compactMap { w.placeIndex[$0] })
-        guard !places.isEmpty else { Feel.refuse(); return }
+        // (why in words, and no tap's tick before the refusal's buzz: the two came together, restudy 17 Dec item 9)
+        guard !places.isEmpty else { water.refuse("No places in it yet"); return }
+        Feel.tap()
         // (the caption's count: of its countries, the ones you have stamped)
         map.viewing = MapController.Viewing(name: name, places: places,
                                             been: places.filter { map.stamped.contains($0) }.count,
@@ -2126,7 +2179,8 @@ struct TierPage: View {
     private func seeOnMap() {
         guard let map = AIContext.map else { return }
         let tints = mapPlaces()
-        guard !tints.isEmpty else { Feel.refuse(); return }
+        // (why in words, as a list's: restudy 17 Dec item 9)
+        guard !tints.isEmpty else { if let w = AIContext.head?.water { w.refuse("No places in it yet") } else { Feel.refuse() }; return }
         Feel.tap()
         let places = Set(tints.keys)
         map.viewing = MapController.Viewing(name: t.name.isEmpty ? "Tier list" : t.name, places: places,

@@ -399,7 +399,10 @@ struct SheetContent: View {
             }
             let _ = { water.captionDrawn = { [weak map, weak water] in
                 guard let map, let water else { return false }
-                return (!map.regionUp || (water.historyUp && map.historyInfo != nil)) && !water.pageSheet && !map.pinsMode && !water.menuShown
+                // (and only on the Map tab: Lists and the Profile draw no caption, and a refusal said there went into the
+                // hidden caption, a buzz with no words, 18 Dec)
+                return !water.lists && !water.profile
+                    && (!map.regionUp || (water.historyUp && map.historyInfo != nil)) && !water.pageSheet && !map.pinsMode && !water.menuShown
             } }()
             if !Perf.shared.off.contains("caption"), !map.regionUp || (water.historyUp && map.historyInfo != nil), !water.pageSheet, !map.pinsMode, !water.menuShown {
                     // 7.4: the Places caption: Everywhere's (every town you marked anywhere, no "of N"), or the open
