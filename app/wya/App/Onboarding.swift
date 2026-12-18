@@ -4,7 +4,7 @@ import PhotosUI
 
 /// THE FIRST OPEN.
 /// The loading screen holds still and is the first page: the question under the logo, Sign in with Apple, and a
-/// small privacy line at the bottom. Then, swiped through (no Next or Back buttons, no page dots):
+/// small privacy line at the bottom. Then, swiped through or on by the arrow (no page dots):
 /// who are you (the picture and the name on the Profile's own ground, shaking if the name is left empty); then, over
 /// the map itself (the loading screen lifts unseen behind "who are you"), on glass where the map's sheet rests: whose
 /// borders (the map redrawn as each is picked), which map (Map and Style, as Map settings has them), and location
@@ -93,6 +93,8 @@ struct OnboardingView: View {
     /// countries' list up
     @State private var bordersPicked: String?
     @State private var pickingCountry = false
+    /// a question's height (one font for all of them), for the arrow's place at the end of the card's last row
+    @State private var questionHeight: CGFloat = 46
 
     var body: some View {
         GeometryReader { g in
@@ -118,6 +120,22 @@ struct OnboardingView: View {
                     .offset(y: ob.page == 1 ? 0 : H + 60)
                     .allowsHitTesting(ob.page == 1)
                     .accessibilityHidden(ob.page != 1)
+            }
+            .overlay(alignment: .topLeading) {
+                // THE WAY ON (a next button is an arrow circle in the bottom right corner, never a wide bar across the
+                // bottom): on the pages with no button of their own, at the end
+                // of the card's last row (the row stops 12 pt before it; its right edge the rows' own), and on "who are
+                // you" at that same point, so it never moves from page to page: it rides up with the ground, then holds
+                // still while the card's words roll; it goes down off the screen for the location page's two answers and
+                // while a country is being picked
+                let L = water.layout
+                let shown = (ob.page == 1 || ob.page == 2 || ob.page == 3) && !pickingCountry
+                GlassCircle(icon: "next", label: "Next", filled: true) { next() }
+                    .position(x: W - 32 - 22, y: L.top(.quarter) + 24 + questionHeight + 16 + 44 + 12 + 22)
+                    .offset(y: shown ? 0 : (ob.page == 0 ? H + 60 : 140))
+                    .allowsHitTesting(shown)
+                    .accessibilityHidden(!shown)
+                    .animation(Motion.chrome, value: shown)
             }
             .frame(width: W, height: H, alignment: .topLeading)
             .contentShape(Rectangle())
@@ -201,6 +219,7 @@ struct OnboardingView: View {
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { questionHeight = $0 }
     }
 
     // MARK: where you at?!
@@ -377,9 +396,13 @@ struct OnboardingView: View {
                     choice("De facto", on: shown == "deFacto", width: half) { pickBorders("deFacto") }
                     choice("United Nations", on: shown == "un", width: half) { pickBorders("un") }
                 }
-                choice(country ?? "Pick a country", on: country != nil || pickingCountry, width: W - 64) {
-                    Feel.tap()
-                    withAnimation(Motion.chrome) { pickingCountry.toggle() }
+                // (the last row stops where the arrow begins)
+                HStack(spacing: 12) {
+                    choice(country ?? "Pick a country", on: country != nil || pickingCountry, width: W - 64 - 56) {
+                        Feel.tap()
+                        withAnimation(Motion.chrome) { pickingCountry.toggle() }
+                    }
+                    Color.clear.frame(width: 44, height: 44)
                 }
                 if pickingCountry {
                     ScrollView {
@@ -434,7 +457,9 @@ struct OnboardingView: View {
             VStack(spacing: 12) {
                 ForEach(rows) { row in
                     let cs = MapSettingsRows.choices(row, s)
-                    let w = (W - 64 - 12 * CGFloat(cs.count - 1)) / CGFloat(cs.count)
+                    // (the last row stops where the arrow begins)
+                    let last = row.id == rows.last?.id
+                    let w = (W - 64 - (last ? 56 : 0) - 12 * CGFloat(cs.count - 1)) / CGFloat(cs.count)
                     HStack(spacing: 12) {
                         ForEach(cs) { c in
                             // The Map row's pair names itself as maps so the grid reads as two questions.
@@ -442,6 +467,7 @@ struct OnboardingView: View {
                                 set(row.id, c.id, now: row.get(s) == c.id)
                             }
                         }
+                        if last { Color.clear.frame(width: 44, height: 44) }
                     }
                 }
             }

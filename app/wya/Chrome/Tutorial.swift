@@ -19,9 +19,12 @@ final class Tutorial {
     static let words: [Step: String] = [
         .card: "Tap a country to open it.",
         // (the circle, as the last line names the square and the triangle; the map has many dots)
-        .turn: "Swipe the circle sideways for regions, places and pins.",
+        // (the long two broken by hand at their phrase, two even lines: left to wrap they broke "for / your profile")
+        .turn: "Swipe the circle sideways\nfor regions, places and pins.",
         .hold: "Hold the circle for map settings.",
-        .tabs: "The square is your lists. The triangle is you.",
+        // (as the three before it, a move and what it gives: "The triangle is you" named a shape, not a place to go,
+        // critic 17 Dec)
+        .tabs: "Tap the square for your lists,\nthe triangle for your profile.",
     ]
 
     var done: Bool { UserDefaults.standard.bool(forKey: Self.key) }
@@ -107,7 +110,8 @@ struct TutorialBox: View {
                             // (centred, as the head row over it is: the dot, the caption and its number all stand on
                             // the screen's middle line, 2 Dec)
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
+                            // (two lines; at the largest type a half may wrap once more)
+                            .lineLimit(4)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.horizontal, 16)
@@ -128,7 +132,7 @@ struct TutorialBox: View {
                 .greysMap(radius: 22)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxH = $0 }
                 .padding(.top, 8)
-                .accessibilityHint("Goes on")
+                .accessibilityHint(tutorial.step == .tabs ? "Ends the tips" : "Shows the next tip")
                 // (out from under the head row: moved its own height and the gap, cut at the row's foot; exactly
                 // that, not 120: a 60 pt box moved 120 was gone before half its way and left in a frame, film 181)
                 .transition(.offset(y: -(boxH + 8)))

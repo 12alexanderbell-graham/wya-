@@ -280,6 +280,9 @@ actor TravelStore {
     }
 
     /// what a stamped place's record holds for Details: its details JSON, times and lived
+    /// the country a place's record was stamped or wished in ("" when it was kept without one)
+    func ccOf(_ key: PlaceKey, account: String) throws -> String? { try record(account, key)?.cc }
+
     func detailsOf(_ key: PlaceKey, account: String) throws -> (details: Data?, times: Int, lived: Bool)? {
         guard let r = try record(account, key), r.stamped else { return nil }
         return (r.details, r.times, r.lived)

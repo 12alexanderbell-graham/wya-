@@ -731,7 +731,8 @@ struct DetailsSheet: View {
                 .onTapGesture { guard !plain else { return }; Feel.tap(); typing = nil; toggleCal(i) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("When")
-                .accessibilityValue(v.isEmpty ? "Not set" : v)
+                // (what is shown: the stamp's own day read as "Not set", 18 Dec)
+                .accessibilityValue(w)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Opens the calendar")
             }
@@ -1329,16 +1330,26 @@ struct DetailsSheet: View {
     }
     /// a photo's place handed to Verify: Details closes (written as on any close), Verify opens on the same place
     /// and tests it at once
+    /// (its country from the stamp's own record: the key's first two letters were "wh" for a sight, "wd" for another,
+    /// a uuid's for your own place, so it did nothing for them, critic 17 Dec; a town's key starts with its country)
     private func useToVerify(_ la: Double, _ lo: Double) {
         guard let key = s.key, let map, let w = map.world else { return }
-        let id = key.kind == .country ? key.id : String(key.id.prefix(2))
-        guard let i = w.places.firstIndex(where: { $0.id.lowercased() == id.lowercased() }) else { return }
         let n = s.name
-        Feel.tap()
-        s.close(water: water)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            VerifyState.shared.pendingPoint = (la, lo)
-            VerifyState.shared.open(key, name: n, place: i, water: water)
+        Task {
+            var cc: String? = key.kind == .country ? key.id : nil
+            if cc == nil { cc = await MarkStore.shared.country(of: key) }
+            if cc == nil, key.kind == .town { cc = key.id.split(separator: "/").first.map(String.init) }
+            if cc == nil, key.kind == .thing { cc = ThingStore.shared.thing(key.id)?.cc }
+            if cc == nil, key.kind == .yours { cc = OwnPlaces.shared.place(key.id)?.cc }
+            guard let cc, let i = w.places.firstIndex(where: { $0.id.lowercased() == cc.lowercased() }) else {
+                Feel.refuse(); return
+            }
+            Feel.tap()
+            s.close(water: water)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                VerifyState.shared.pendingPoint = (la, lo)
+                VerifyState.shared.open(key, name: n, place: i, water: water)
+            }
         }
     }
     /// the photos newest first, each with its number and its left edge in the strip (after the add stamp and the
@@ -1785,6 +1796,8 @@ struct DetailsSheet: View {
     /// Times: an exact number from 1; drag on the number or its − / + circles (36 pt drawn, 44 pt touch, solid black,
     /// white glyphs); the number rolls; refuse at the floor
     @State private var dragFrom: Int?
+    /// How long's days as its drag began
+    @State private var longFrom: Int?
     static let valueSlot: CGFloat = 72
     /// the slot grows with the text size (3 Dec: at the accessibility sizes 0 days broke onto two lines in 72 pt and
     /// pushed How long's minus out of Times' column)
@@ -1811,6 +1824,25 @@ struct DetailsSheet: View {
                 // columns: 1 and 0 days put the minuses 28 pt apart, 25 Nov)
                 .lineLimit(1).fixedSize()
                 .frame(minWidth: slot - 16, minHeight: 36)
+                // A DRAG ON THE NUMBER, as Times has (critic 17 Dec: one day a tap, a six-week trip was 42 taps): up adds,
+                // faster the further it goes (16 pt a day at first; six weeks in about 190 pt); below one day, none
+                .contentShape(Rectangle())
+                .highPriorityGesture(blank ? nil : DragGesture(minimumDistance: 4).onChanged { g in
+                    let base = longFrom ?? (n ?? 0)
+                    longFrom = base
+                    let steps = -g.translation.height / 16
+                    let v = base + Int((steps < 0 ? -1 : 1) * pow(abs(steps), 1.5).rounded())
+                    if v < 1 {
+                        if !atFloor { atFloor = true; if base > 0 { Feel.refuse() } }
+                        if s.d[keyPath: k] != nil { s.d[keyPath: k] = nil }
+                        return
+                    }
+                    atFloor = false
+                    if v != n { s.d[keyPath: k] = String(v) }
+                }.onEnded { _ in
+                    longFrom = nil
+                    atFloor = false
+                })
             circle("plus", blank: blank) { Feel.tap(); s.d[keyPath: k] = String((n ?? 0) + 1) }
         }
         .accessibilityElement(children: .ignore)
@@ -2019,6 +2051,9 @@ struct MonthField: View {
     @State private var digits = ""
     @State private var bad = false
     @State private var blink = false
+    /// a year kept alone ("2019": a month that was no month, or an import that had only the year): shown as that year,
+    /// in ink, until something is typed (it opened as a red "00 / 2019" every time, critic 17 Dec)
+    @State private var yearOnly: String?
 
     var body: some View {
         // THE FIELD HOLDS ONLY THE DIGITS TYPED, and MM / YYYY is drawn over it (10 Dec 06:55): the field's own text
@@ -2027,9 +2062,9 @@ struct MonthField: View {
         // Its own digits and caret are clear; the caret is drawn after the shown words.
         // (the empty words in the one soft ink, 50% black: the system's placeholder grey was paler than any we use)
         let on = focus.wrappedValue == id
-        let shown = Self.show(digits)
+        let shown = digits.isEmpty ? yearOnly ?? "" : Self.show(digits)
         TextField("", text: Binding(get: { digits }, set: { take($0) }),
-                  prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)))
+                  prompt: Text(yearOnly == nil ? empty : "").foregroundStyle(Palette.ink.opacity(0.5)))
         .keyboardType(.numberPad)
         .font(.body)
         .foregroundStyle(.clear)
@@ -2056,13 +2091,14 @@ struct MonthField: View {
         .onAppear {
             let p = value.split(separator: "-")
             if p.count >= 2, p[0].count == 4 { digits = String(p[1].prefix(2)) + p[0] }
-            else if p.count == 1, p[0].count == 4 { digits = "00" + p[0]; bad = true }
+            else if p.count == 1, p[0].count == 4 { yearOnly = String(p[0]) }
         }
     }
 
     private func take(_ v: String) {
         let d = String(v.filter(\.isNumber).prefix(6))
         guard d != digits else { return }
+        yearOnly = nil
         digits = d
         guard d.count == 6, let m = Int(d.prefix(2)), let y = Int(d.suffix(4)) else {
             bad = false; if d.isEmpty { set("") }; return

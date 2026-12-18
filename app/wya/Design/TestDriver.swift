@@ -1440,6 +1440,22 @@ final class TestDriver {
                         try? await Task.sleep(for: .milliseconds(450))
                         VerifyState.shared.open(key, name: t.name, place: place, water: water)
                     }
+                // verifything <lat> <lon> <words>: the first sight found stamped (if it is not), then its Verify opened
+                // with that point as Details' Use to verify hands it over (its country's sights not read first)
+                case "verifything":
+                    ThingIndex.shared.load(); TownIndex.shared.load()
+                    for _ in 0 ..< 150 where !ThingIndex.shared.ready || !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
+                    if p.count > 3, let la = Double(p[1]), let lo = Double(p[2]), let m = map, let w = m.world, let water,
+                       let h = ThingIndex.shared.hits(p.dropFirst(3).joined(separator: " "), open: nil).first {
+                        let cc = TownIndex.shared.country(of: h.id, lat: h.lat, lon: h.lon, file: h.file)
+                        let key = PlaceKey(.thing, "wd:" + h.id)
+                        if !MarkStore.shared.state(key).stamped { await MarkStore.shared.stamp(key, name: h.name, cc: cc) }
+                        NSLog("wya verifything %@ %@ in %@ loaded %d", key.description, h.name, cc, ThingStore.shared.thing(key.id) != nil ? 1 : 0)
+                        if let i = w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()] {
+                            VerifyState.shared.pendingPoint = (la, lo)
+                            VerifyState.shared.open(key, name: h.name, place: i, water: water)
+                        }
+                    }
                 case "verify":
                     if let m = map, let w = m.world, let i = CardState.shared.place, let water {
                         CardState.shared.heldTop = water.form().top

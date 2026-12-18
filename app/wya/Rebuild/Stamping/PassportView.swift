@@ -378,6 +378,9 @@ struct PassportOverMap: View {
             Text(word)
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
+                // (never shrunk, never cut: the words stop growing at the size the 104 pt pill holds whole, as the
+                // first open's pills; at the accessibility sizes they read "Wis..." and "Stam...", critic 17 Dec)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundStyle(ink)
                 // (the word comes with the drop once it is clear of the page, not through the page's glass)
                 .modifier(LateWords(k: out))

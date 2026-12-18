@@ -246,6 +246,13 @@ final class MarkStore {
     }
 
     /// a stamp's proof (4.5): read, and written as one undo step
+    /// THE COUNTRY A STAMP IS IN, as its record keeps it (a sight's "whs:91" or your own place's id says nothing of it)
+    func country(of key: PlaceKey) async -> String? {
+        guard let store else { return nil }
+        let acc = account
+        let cc = (try? await store.ccOf(key, account: acc)) ?? nil
+        return cc?.isEmpty == false ? cc : nil
+    }
     func verification(_ key: PlaceKey) async -> Verification? {
         if let u = unsavedProof[key] { return u }
         guard let store else { return nil }

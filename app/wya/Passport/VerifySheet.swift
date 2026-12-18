@@ -237,13 +237,23 @@ struct VerifySheet: View {
             CameraPicker { d in cameraOpen = false; if let d { cameraTaken(d) } }.ignoresSafeArea()
         }
         .onAppear {
-            // Use to verify, from a photo in Details: its place tested as a picked photo's is
+            // A TOWN'S OR A SIGHT'S OWN POINT asked for as Verify opens (after a relaunch they were not read yet, and
+            // the test fell back to the whole country: the Eiffel Tower verified from Lyon, critic 17 Dec)
+            if s.key?.kind == .town { TownIndex.shared.load() }
+            if s.key?.kind == .thing, let w = map.world, let i = s.place, i < w.places.count {
+                ThingStore.shared.load(w.places[i].id.lowercased())
+            }
+            // Use to verify, from a photo in Details: its place tested as a picked photo's is (once its point is read,
+            // up to 3 s)
             if let pt = s.pendingPoint {
                 s.pendingPoint = nil
-                switch inside(EqualEarth.project(lon: pt.lon, lat: pt.lat)) {
-                case .yes: s.consent = "library"; Feel.land(speed: 0)
-                case .no(let w): Feel.refuse(); Task { await say("Taken in \(w)") }
-                case .unknown: break
+                Task {
+                    for _ in 0 ..< 30 where !pointKnown { try? await Task.sleep(for: .milliseconds(100)) }
+                    switch inside(EqualEarth.project(lon: pt.lon, lat: pt.lat)) {
+                    case .yes: s.consent = "library"; Feel.land(speed: 0)
+                    case .no(let w): Feel.refuse(); await say("Taken in \(w)")
+                    case .unknown: Feel.refuse(); await say(Self.notYet)
+                    }
                 }
             }
         }
@@ -457,7 +467,10 @@ struct VerifySheet: View {
                     try? await Task.sleep(for: .seconds(2.5))
                     if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
                 case .unknown:
-                    s.hereWord = nil
+                    Feel.refuse()
+                    s.hereWord = Self.notYet
+                    try? await Task.sleep(for: .seconds(2.5))
+                    if s.hereWord == Self.notYet { s.hereWord = nil }
                 }
             }
         }
@@ -486,7 +499,7 @@ struct VerifySheet: View {
                 Feel.refuse()
                 await say("Taken in \(elsewhere)")
             case .unknown:
-                photoWord = nil
+                Feel.refuse(); await say(Self.notYet)
             }
         }
     }
@@ -594,7 +607,7 @@ struct VerifySheet: View {
                     proofImage = UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 132, height: 132))
                     s.consent = "camera"; Feel.land(speed: 0)
                 case .no(let w): Feel.refuse(); await sayCamera("You’re in \(w)")
-                case .unknown: cameraWord = nil
+                case .unknown: Feel.refuse(); await sayCamera(Self.notYet)
                 }
             }
         }
@@ -643,6 +656,15 @@ struct VerifySheet: View {
         if photoWord == w { photoWord = nil }
     }
     private enum Inside { case yes, no(String), unknown }
+    /// a town's or a sight's own point not read yet (its file still coming, or no network): no test, never its country's
+    static let notYet = "Try again in a moment"
+    /// the stamp's own point is read (a country or a region is its shape, always there)
+    private var pointKnown: Bool {
+        guard let key = s.key else { return true }
+        if key.kind == .town { return TownIndex.shared.hit(key.id) != nil || TownIndex.shared.ready }
+        if key.kind == .thing, key.id.hasPrefix("wd:") { return ThingStore.shared.thing(key.id) != nil }
+        return true
+    }
     /// a point inside the stamp's place: a region by its own shape on its region map (4.5), else the country
     private func inside(_ p: SIMD2<Float>) -> Inside {
         guard let w = map.world, let i = s.place else { return .unknown }
@@ -668,6 +690,9 @@ struct VerifySheet: View {
                 let near = TownIndex.shared.nearest(lat: here.lat, lon: here.lon, km: 30)?.name
                 return .no(near ?? land(w, p).map { w.places[$0].n } ?? "the sea")
             }
+            // (its point not read yet: never the country's test. A town the read index does not hold, and a sight of
+            // the old app's own sources, which no file here holds, keep their country's)
+            if (key.kind == .town && !TownIndex.shared.ready) || key.id.hasPrefix("wd:") { return .unknown }
         }
         let at = land(w, p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")

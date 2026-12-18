@@ -155,11 +155,14 @@ struct VisitCalendar: View {
         return out
     }
     // (made once: the upload's calendar asks for every day's spoken date as it scrolls)
+    // (in the app's own English, as its "M T W T F S S" and every other date in it: the phone's language put
+    // "Dezember 2026" over English letters, critic 17 Dec)
+    private static let english = Locale(identifier: "en_GB")
     private static let titles: DateFormatter = {
-        let f = DateFormatter(); f.locale = .current; f.timeZone = TimeZone(identifier: "UTC"); f.setLocalizedDateFormatFromTemplate("MMMM yyyy"); return f
+        let f = DateFormatter(); f.locale = english; f.timeZone = TimeZone(identifier: "UTC"); f.setLocalizedDateFormatFromTemplate("MMMM yyyy"); return f
     }()
     private static let spokenDays: DateFormatter = {
-        let f = DateFormatter(); f.locale = .current; f.timeZone = TimeZone(identifier: "UTC"); f.dateStyle = .long; return f
+        let f = DateFormatter(); f.locale = english; f.timeZone = TimeZone(identifier: "UTC"); f.dateStyle = .long; return f
     }()
     static func title(_ m: LocalDay) -> String { titles.string(from: m.date) }
     static func spoken(_ d: LocalDay) -> String { spokenDays.string(from: d.date) }
@@ -167,7 +170,7 @@ struct VisitCalendar: View {
     static func range(_ from: String?, _ to: String?) -> String? {
         guard let a = from.flatMap(LocalDay.init) else { return nil }
         let b = to.flatMap(LocalDay.init) ?? a
-        let mon = DateFormatter(); mon.locale = .current; mon.timeZone = TimeZone(identifier: "UTC"); mon.setLocalizedDateFormatFromTemplate("MMM")
+        let mon = DateFormatter(); mon.locale = english; mon.timeZone = TimeZone(identifier: "UTC"); mon.setLocalizedDateFormatFromTemplate("MMM")
         let m = { (d: LocalDay) in mon.string(from: d.date) }
         if a == b { return "\(a.d) \(m(a)) \(a.y)" }
         if a.y != b.y { return "\(a.d) \(m(a)) \(a.y) – \(b.d) \(m(b)) \(b.y)" }
