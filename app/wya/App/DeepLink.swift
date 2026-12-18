@@ -1,4 +1,11 @@
 import Foundation
+
+/// the tab on screen (0 the Map, 1 Lists, 2 the Profile), for what opens from outside it (Siri, a page's button)
+@MainActor enum TabNow {
+    static var value = 0
+    /// the tab chosen, as the tab bar chooses it
+    static func choose(_ t: Int) { NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: t) }
+}
 import CoreGraphics
 
 /// LINKS INTO THE MAP (Part 19.6): `wya://place/<id>` and `wya://country/<id>` open the Map and fly to the place
@@ -83,6 +90,8 @@ enum DeepLink {
             return false
         }
         close()
+        // (a place shown is the Map's, whoever asked: Siri's "Show ..." too)
+        TabNow.choose(0)
         return await Actions.shared.perform("map.show", id, source: .link)
     }
 }

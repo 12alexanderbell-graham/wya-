@@ -361,8 +361,19 @@ final class Passport {
 
     /// YOUR PASSPORT, LOOKED THROUGH: out of the passport tool when the tools are out (out of the circle otherwise),
     /// on the page you left it on, or on `showing`'s stamp's page. Open already: turned to that stamp's page.
+    /// times the Map was asked for before this opening (never asked for without end)
+    @ObservationIgnored private var tabAsks = 0
     func open(showing sid: String? = nil) {
         guard let water else { return }
+        // (the book is the Map's: asked for under Lists or the Profile, Siri's "Open my passport", the Map comes up
+        // first and the book opens on it, as the Lists' Passport tile does; it opened unseen behind them, 17 Dec critic)
+        if TabNow.value != 0, tabAsks < 3 {
+            tabAsks += 1
+            TabNow.choose(0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.open(showing: sid) }
+            return
+        }
+        tabAsks = 0
         prepare()
         let target = sid.map { pageOf($0) }
         if shown, !closing {

@@ -1,20 +1,44 @@
 import SwiftUI
 import UIKit
 
-/// THE UNDO GESTURES (Part 3.10): a shake or a three-finger swipe left undoes the store's last step, at any time and
-/// on any tab, up to the session's 20 steps; a three-finger swipe right redoes (the book's proposal). The window
-/// reports the shake and owns the swipes, so they work over the map, the water and every sheet alike; nothing of
-/// iOS's own "Undo" alert is used (the store has its own undo).
+/// THE UNDO GESTURES (Part 3.10): a three-finger swipe left undoes the store's last step, up to the session's 20
+/// steps, and the drop says what it took back; a three-finger swipe right redoes (the book's proposal). A shake asks
+/// first, as iOS's own does: it raises the undo drop with the last step's words, and the drop's tap undoes (17 Dec
+/// critic: a jostle on a bus took back the last stamp with only a tap of haptics to say so). A shake is heard only
+/// with iOS's Shake to Undo on, and neither gesture is ours while a field is being typed in (iOS's own undo of the
+/// typing is). The window reports the shake and owns the swipes, so they work over the map, the water and every
+/// sheet alike.
 extension Notification.Name {
+    /// a shake: the drop offers the last step
     static let wyaShake = Notification.Name("wyaShake")
+    /// a three-finger swipe left: the last step undone now
+    static let wyaUndoNow = Notification.Name("wyaUndoNow")
     static let wyaRedo = Notification.Name("wyaRedo")
+    /// a step undone or redone by a swipe: its words (object), for the drop to say
+    static let wyaUndone = Notification.Name("wyaUndone")
 }
 
 extension UIWindow {
     open override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
-        if motion == .motionShake { NotificationCenter.default.post(name: .wyaShake, object: nil) }
+        if motion == .motionShake, UIAccessibility.isShakeToUndoEnabled, !Typing.now {
+            NotificationCenter.default.post(name: .wyaShake, object: nil)
+        }
         super.motionEnded(motion, with: event)
     }
+}
+
+/// a field being typed in (the first responder takes text): the undo gestures are iOS's own there
+@MainActor
+enum Typing {
+    fileprivate static weak var found: UIResponder?
+    static var now: Bool {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.wyaFindFirst), to: nil, from: nil, for: nil)
+        return found is UITextInput
+    }
+}
+extension UIResponder {
+    @objc fileprivate func wyaFindFirst() { Typing.found = self }
 }
 
 /// the three-finger swipes, put on the app's window once
@@ -22,8 +46,8 @@ extension UIWindow {
 enum ThreeFingerSwipes {
     private static var installed = false
     private final class Target: NSObject {
-        @objc func left() { NotificationCenter.default.post(name: .wyaShake, object: nil) }
-        @objc func right() { NotificationCenter.default.post(name: .wyaRedo, object: nil) }
+        @objc func left() { if !Typing.now { NotificationCenter.default.post(name: .wyaUndoNow, object: nil) } }
+        @objc func right() { if !Typing.now { NotificationCenter.default.post(name: .wyaRedo, object: nil) } }
     }
     private static let target = Target()
 
@@ -50,16 +74,31 @@ enum ThreeFingerSwipes {
 struct ShakeToUndo: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .wyaShake)) { _ in
-                guard MarkStore.shared.canUndo else { Feel.refuse(); return }
+            // (a shake is the drop's to answer: Water/UndoDrop.swift)
+            .onReceive(NotificationCenter.default.publisher(for: .wyaUndoNow)) { _ in
+                let m = MarkStore.shared
+                guard m.canUndo else { Feel.refuse(); return }
+                let words = m.lastWords
                 Feel.tap()
-                Task { await MarkStore.shared.undo() }
+                Task {
+                    await m.undo()
+                    Self.say(words.map { "Undone: \($0)" } ?? "Undone")
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .wyaRedo)) { _ in
-                guard MarkStore.shared.canRedo else { Feel.refuse(); return }
+                let m = MarkStore.shared
+                guard m.canRedo else { Feel.refuse(); return }
                 Feel.tap()
-                Task { await MarkStore.shared.redo() }
+                Task {
+                    await m.redo()
+                    Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone")
+                }
             }
             .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install() } }
+    }
+    /// what a swipe did, said in the drop and to VoiceOver
+    @MainActor private static func say(_ words: String) {
+        UIAccessibility.post(notification: .announcement, argument: words)
+        NotificationCenter.default.post(name: .wyaUndone, object: words)
     }
 }

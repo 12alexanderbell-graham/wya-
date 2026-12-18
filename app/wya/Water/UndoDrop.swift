@@ -127,6 +127,21 @@ struct UndoDrop: View {
             if w.words.isEmpty { if plain && up { sink() }; return }
             rise(notice: w.words, plain: true, act: w.act, stays: w.stays)
         }
+        // A SHAKE ASKS FIRST (17 Dec critic): the drop rises with the last step's words and its tap undoes; with a card
+        // up it waits for the card as a change's drop does. At full there is no edge to rise from, and the shake is not
+        // taken there
+        .onReceive(NotificationCenter.default.publisher(for: .wyaShake)) { _ in
+            guard marks.canUndo else { Feel.refuse(); return }
+            guard form.page <= 0.5 else { return }
+            if card.isOpen || regionCard.isOpen || passport.shown { Feel.tap(); pending = true; return }
+            UIAccessibility.post(notification: .announcement, argument: "Undo \(marks.lastWords ?? "the last change")?")
+            rise()
+        }
+        // a swipe's undo or redo, said (no undo in it: a tap only sinks it)
+        .onReceive(NotificationCenter.default.publisher(for: .wyaUndone)) { n in
+            guard let w = n.object as? String, form.page <= 0.5, !(card.isOpen || regionCard.isOpen || passport.shown) else { return }
+            rise(notice: w, plain: true)
+        }
         .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }

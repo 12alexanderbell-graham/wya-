@@ -130,6 +130,14 @@ struct PinsDock: View {
             .frame(width: w, height: Self.rowH)
             .clipped()
         }
+        // (the map locked with Pin, Route or Draw out: the tool goes, as its name dims; it kept changing the locked
+        // map, critic 18 Dec. A route with its corners is made first, as its Done would; Draw's strokes are already
+        // kept; Measure changes nothing and stays)
+        .onChange(of: PinsMapState.shared.map?.locked == true) { _, now in
+            guard now, let c = dock.chosen, c != 3 else { return }
+            if c == 1, DrawTool.shared.canFinish { DrawTool.shared.done() }
+            close()
+        }
         #if DEBUG
         .onAppear { Self.press = { i in select(i < Self.names.count ? i : nil) } }
         .onDisappear { Self.press = nil; Self.option = nil }
@@ -286,10 +294,14 @@ struct ToolSwitch: View {
         ZStack(alignment: .leading) {
             words(Palette.ink, part)
             if let x = at {
-                pill.foregroundStyle(Palette.ink).offset(x: x - pillW / 2).transition(.identity)
-                words(Palette.white, part)
-                    .mask(alignment: .leading) { pill.offset(x: x - pillW / 2) }
-                    .transition(.identity)
+                // (the pill and its white words come and go together where the tool is, over the quick curve: a tool
+                // put away, by Done or the lock, took the pill off in one frame while its row slid up, 18 Dec film)
+                ZStack(alignment: .leading) {
+                    pill.foregroundStyle(Palette.ink).offset(x: x - pillW / 2)
+                    words(Palette.white, part)
+                        .mask(alignment: .leading) { pill.offset(x: x - pillW / 2) }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: UnitPoint(x: x / max(1, width), y: 0.5))))
             }
         }
         .frame(width: width, height: PinsDock.rowH)

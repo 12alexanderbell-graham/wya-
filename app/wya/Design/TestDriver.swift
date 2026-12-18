@@ -960,6 +960,9 @@ final class TestDriver {
                     let line = "borders \(a) picks \(picks) -> \(ok) in \(ms) ms; caption \(map?.count.n ?? -1) of \(map?.count.of ?? -1); dotted \(Borders.dottedPlaces.count)"
                     try? line.write(toFile: Snap.dir + "/borders.log", atomically: true, encoding: .utf8)
                 case "shake": NotificationCenter.default.post(name: .wyaShake, object: nil)
+                // undonow / redonow: the three-finger swipes' own posts
+                case "undonow": NotificationCenter.default.post(name: .wyaUndoNow, object: nil)
+                case "redonow": NotificationCenter.default.post(name: .wyaRedo, object: nil)
                 case "redo": NotificationCenter.default.post(name: .wyaRedo, object: nil)
                 // card <id>: its stamping card, as a tap on the place opens it; details: that card's Details;
                 // close: Details first, then the card (as taps off do)
@@ -1570,6 +1573,8 @@ final class TestDriver {
                     }
                 // link <url>: a link into the Map opened as the system would hand it over (19.6)
                 case "link": if let m = map, let u = URL(string: a) { await DeepLink.open(u, map: m) {} }
+                // openurl <url>: as iOS hands a link over (the app's own put-away first)
+                case "openurl": if let u = URL(string: a) { NotificationCenter.default.post(name: Notification.Name("wyaTestLink"), object: u) }
                 case "storecheck":
                     let lines = await StoreCheck.run()
                     try? lines.joined(separator: "\n").write(toFile: Snap.dir + "/storecheck.log", atomically: true, encoding: .utf8)

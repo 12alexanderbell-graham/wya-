@@ -303,6 +303,11 @@ struct ContentView: View {
         .onOpenURL { url in
             Task { await DeepLink.open(url, map: map) { putAwayForLink() } }
         }
+        // (the test driver's openurl: a link as iOS hands one over, without iOS's "Open in" question)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("wyaTestLink"))) { n in
+            guard let url = n.object as? URL else { return }
+            Task { await DeepLink.open(url, map: map) { putAwayForLink() } }
+        }
         .onAppear {
             water.head = head
             head.water = water
@@ -636,6 +641,7 @@ struct ContentView: View {
         .onChange(of: water.menuShown, initial: true) { _, v in head.filtersMenu = v }
         .onChange(of: map.continent) { _, _ in saveSession(after: 0.5) }
         .onChange(of: tab) { _, _ in saveSession(after: 0) }
+        .onChange(of: tab, initial: true) { _, t in TabNow.value = t }
         // THE PROFILE'S WATER: at 25% with its numbers, simply there (a tab is a change of screen, nothing moves); back
         // on the Map the water is where the map left it
         .onChange(of: tab, initial: true) { was, t in
@@ -1051,6 +1057,9 @@ struct ContentView: View {
 
     /// a link closes everything transient as a tab change does (the AI in use stays)
     private func putAwayForLink() {
+        // (a place's link, a page's, Siri's "Show ...": the Map's, so the Map comes up; a list's link goes on to Lists.
+        // They acted under Lists or the Profile, unseen, 17 Dec critic)
+        tab = 0
         Sideways.shared.leave(feel: false)
         closeCard()
         head.searching = false

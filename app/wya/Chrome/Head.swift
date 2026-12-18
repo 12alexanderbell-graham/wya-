@@ -1556,19 +1556,20 @@ struct SearchResults: View {
         // drew one of them blank
         var seen = Set<ResultKey>()
         let keys = found.filter { seen.insert($0).inserted }
-        // each row's name (folded), for knowing the same place found again under another key
+        // each row's name (folded) and its country, for knowing the same place found again under another key (the
+        // name alone let a "Victoria · Australia" row turn into "Victoria · Seychelles" in place, 18 Dec critic)
         let keyNames: [ResultKey: String] = Dictionary(keys.compactMap { k -> (ResultKey, String)? in
-            let n: String?
+            let n: (String, String)?
             switch k {
-            case .place(let i): n = map.world.flatMap { i < $0.places.count ? $0.places[i].n : nil }
-            case .town(let r): n = (townHits.first { $0.key == r } ?? countryCities.first { $0.key == r })?.name
-            case .thing(let r): n = (thingHits.first { $0.key == r } ?? ThingIndex.shared.hit(String(r.dropFirst(5))))?.name
-            case .anyRegion(let r): n = anyRegionHits.first { $0.key == r }?.name
-            case .region(let r): n = regionHits.first { $0.key == r }?.name
-            case .item(let r): n = itemHits.first { $0.key == r }?.item.name
+            case .place(let i): n = map.world.flatMap { i < $0.places.count ? ($0.places[i].n, $0.places[i].id) : nil }
+            case .town(let r): n = (townHits.first { $0.key == r } ?? countryCities.first { $0.key == r }).map { ($0.name, $0.file) }
+            case .thing(let r): n = (thingHits.first { $0.key == r } ?? ThingIndex.shared.hit(String(r.dropFirst(5)))).map { ($0.name, $0.file) }
+            case .anyRegion(let r): n = anyRegionHits.first { $0.key == r }.map { ($0.name, $0.place) }
+            case .region(let r): n = regionHits.first { $0.key == r }.map { ($0.name, map.regionScene?.id ?? "") }
+            case .item(let r): n = itemHits.first { $0.key == r }.map { ($0.item.name, $0.item.cc) }
             default: n = nil
             }
-            return n.map { (k, $0.townFolded) }
+            return n.map { (k, $0.0.townFolded + "|" + $0.1.lowercased()) }
         }, uniquingKeysWith: { a, _ in a })
         // (Places' and Pins' lists logged too, as the map's are, in test builds)
         let _ = placesSearch && typed ? Self.logKeys(keys, townHits) : ()
@@ -1579,7 +1580,10 @@ struct SearchResults: View {
             Color.clear.frame(width: 0, height: 0)
             if !shown.isEmpty && reveal > 0.001 {
                 TimelineView(.animation(paused: Date().timeIntervalSinceReferenceDate > until)) { ctx in
-                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    // (never a time older than now: drawn again after its pause with new rows, the timeline's date was
+                    // the paused one, and rows already closed stood open again for four frames, "santo" showing the
+                    // empty field's suggestions, 18 Dec film)
+                    let t = max(ctx.date.timeIntervalSinceReferenceDate, Date().timeIntervalSinceReferenceDate)
                     // a row whose result is no longer there (its index changed under it: the towns cut to four as the
                     // things came in) has nothing to show: its slot is shut at once, never a blank row
                     let has = { (k: ResultKey) -> Bool in
@@ -1604,23 +1608,41 @@ struct SearchResults: View {
                     // uncovered (or covered) from its bottom edge like one tall row, each row at its full height inside
                     // it, so only the last one showing is ever cut. (Each in its own slot, four regions found at once
                     // showed four top halves of names stacked a few points apart, 12 Dec film)
-                    let (rowY, rowVis): ([CGFloat], [CGFloat]) = {
+                    // A SWAP ROLLS AS ONE STRIP: rows going out with rows coming in straight under them (or coming in
+                    // over rows going out) move as one strip through the place, as a counter's figures roll: the ones
+                    // going out slide up (or the ones coming in slide down) whole, never two names cut in half in one
+                    // row's room ("Switzerland" over "Santiago" as "sant" was typed, 18 Dec film)
+                    let (rowY, rowVis, rowOff): ([CGFloat], [CGFloat], [CGFloat]) = {
                         let H = SearchResults.rowH
-                        var ys = [CGFloat](repeating: 0, count: open.count), vs = ys
-                        var y: CGFloat = 0, n = 0
+                        var ys = [CGFloat](repeating: 0, count: open.count), vs = ys, os = ys
                         let goal = { (i: Int) -> Double? in
                             guard has(shown[i]), let s = slots[shown[i]] else { return nil }
                             return abs(Double(open[i]) - s.to) > 0.001 ? s.to : nil
                         }
+                        var runs: [(Int, Int, Double?)] = []
+                        var n = 0
                         while n < open.count {
-                            guard let g = goal(n) else { ys[n] = y; vs[n] = H * open[n]; y += vs[n]; n += 1; continue }
+                            guard let g = goal(n) else { runs.append((n, n + 1, nil)); n += 1; continue }
                             var m = n
                             while m < open.count, goal(m) == g { m += 1 }
-                            let runH = H * open[n..<m].reduce(0, +)
-                            for j in n..<m { ys[j] = y + H * CGFloat(j - n); vs[j] = max(0, min(H, runH - H * CGFloat(j - n))) }
-                            y += runH; n = m
+                            runs.append((n, m, g)); n = m
                         }
-                        return (ys, vs)
+                        var y: CGFloat = 0
+                        for (r, run) in runs.enumerated() {
+                            let (n, m, g) = run
+                            guard let g else { ys[n] = y; vs[n] = H * open[n]; y += vs[n]; continue }
+                            let runH = H * open[n..<m].reduce(0, +)
+                            let next = r + 1 < runs.count ? runs[r + 1].2 : nil
+                            // (its bottom shown, the run's top slid out of sight, when the run under it moves the other way)
+                            let cut = next != nil && next != g ? max(0, H * CGFloat(m - n) - runH) : 0
+                            for j in n..<m {
+                                let top = y + H * CGFloat(j - n) - cut
+                                let lo = max(top, y), hi = min(top + H, y + runH)
+                                ys[j] = lo; vs[j] = max(0, hi - lo); os[j] = top - lo
+                            }
+                            y += runH
+                        }
+                        return (ys, vs, os)
                     }()
                     // (no taller than the room above the keys; past it the rows scroll)
                     let room = keysTop.map { max(SearchResults.rowH * 2.5, $0 - boxTop - 12) } ?? .greatestFiniteMagnitude
@@ -1637,7 +1659,9 @@ struct SearchResults: View {
                                 // five rows read as filler; the rows under it are the same kind)
                                 // (each suggestion says why it is there, on its own line under its name, as every row
                                 // has one: said once, the four rows under "Germany Recent" said nothing)
-                                case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? nil
+                                // (a suggestion closing as letters come keeps the words it was shown with: it read
+                                // "Japan Country" for its last frames under "sa", 18 Dec film)
+                                case .place(let i): row(i, note: i == guess ? "Did you mean?" : typed ? (keys.contains(k) ? nil : whyShown[i])
                                                         : Self.why(map: map, i))
                                 case .miss: missRow()
                                 case .setting(let id): settingRow(settingHits.first { $0.id == id })
@@ -1680,6 +1704,7 @@ struct SearchResults: View {
                                 case .set(let p): setRow(p)
                                 }
                             }
+                            .offset(y: rowOff[n])
                             .frame(height: rowVis[n], alignment: .top)
                             .clipped()
                             .padding(.top, rowY[n])
@@ -1710,7 +1735,10 @@ struct SearchResults: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keysTop = nil }
         // (the rows stay as they were while search closes: a sight picked turns the map to Places, whose search found
         // more, and the closing list grew new rows on its way out; it opens again on what is found then)
-        .onChange(of: keys, initial: true) { old, new in if head.searching || old == new { update(to: new, first: old == new, names: keyNames, items: itemHits, regions: anyRegionHits) } }
+        .onChange(of: keys, initial: true) { old, new in
+            if !typed { whyShown = Dictionary(new.compactMap { k in if case .place(let i) = k { return Self.why(map: map, i).map { (i, $0) } }; return nil }, uniquingKeysWith: { a, _ in a }) }
+            if head.searching || old == new { update(to: new, first: old == new, names: keyNames, items: itemHits, regions: anyRegionHits) }
+        }
         .onChange(of: head.searching) { _, on in if on { update(to: keys, first: true, names: keyNames, items: itemHits, regions: anyRegionHits) } }
         // THE KEYBOARD'S SEARCH KEY: what the first row shown would do (its own rules had it open a town over the
         // country leading the list, a country with settings open, and nothing for a region or a)
@@ -1761,6 +1789,8 @@ struct SearchResults: View {
     @State private var run = 0
     /// each shown row's name, kept from when it was found (a row on its way out may no longer be among the hits)
     @State private var named: [ResultKey: String] = [:]
+    /// the suggestions' words as last shown with the field empty ("Recent", "Wishlist"), kept for their way out
+    @State private var whyShown: [Int: String] = [:]
     /// the items and regions of the rows shown, as last found (a row closing after its hit left the list keeps its words)
     @State private var keptItems: [String: CollectionStore.Found] = [:]
     @State private var keptRegions: [String: RegionIndex.Hit] = [:]
