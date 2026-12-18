@@ -297,7 +297,7 @@ final class TownIndex {
             let d = dx * dx + dy * dy
             if d < bd { bd = d; best = r.hit }
         }
-        return best.map(Self.asCity)
+        return best.map(city)
     }
 
     /// THE PLACE A SPOT IS IN, by the name people know: the nearest town, unless a city at least five times its size
@@ -313,7 +313,7 @@ final class TownIndex {
             // (a little wider, 26 Nov: the Golden Gate Bridge, 7.2 km from San Francisco, had gone to Sausalito)
             let reach = (2 + Double(h.people).squareRoot() / 150) / 111.2
             let dy = h.lat - lat, dx = (h.lon - lon) * k
-            if dx * dx + dy * dy <= reach * reach { return Self.asCity(h) }
+            if dx * dx + dy * dy <= reach * reach { return city(h) }
         }
         return n
     }
@@ -338,6 +338,12 @@ final class TownIndex {
     /// the `count` towns nearest a point, nearest first (What's here?, A11.4), however far
     func nearest(lat: Double, lon: Double, count: Int) -> [Hit] {
         guard ready, count > 0 else { return [] }
+        // (a city's districts are its city: the nearest few are found, then one of each, 18 Dec: by the Eiffel Tower
+        // What's here listed "Paris" three times, three districts)
+        var seen = Set<String>()
+        return nearestRaw(lat: lat, lon: lon, count: count * 4).map(city).filter { seen.insert($0.id).inserted }.prefix(count).map { $0 }
+    }
+    private func nearestRaw(lat: Double, lon: Double, count: Int) -> [Hit] {
         let k = cos(lat * .pi / 180)
         var best: [(Double, Hit)] = []
         var worst = Double.infinity
@@ -354,7 +360,15 @@ final class TownIndex {
             if best.count > count { best.removeLast() }
             if best.count == count { worst = best[count - 1].0 }
         }
-        return best.map { Self.asCity($0.1) }
+        return best.map(\.1)
+    }
+    /// A CITY'S NUMBERED DISTRICT AS THE CITY ITSELF: the country's own town of that name (18 Dec, critic: "Paris 16
+    /// Passy" was renamed "Paris" and kept Passy's id, so a stamp of "Paris" stamped Passy and the real Paris card still
+    /// said Stamp); renamed in place only where the country has no such town
+    func city(_ h: Hit) -> Hit {
+        let c = Self.asCity(h)
+        guard c.name != h.name, let real = named(c.name, in: h.file), !Self.isDistrict(real.name) else { return c }
+        return real
     }
 
     /// at most `limit` towns for what was typed: the open country's first (`open`, its file), then everywhere a

@@ -250,6 +250,10 @@ struct RegionCard: View {
                         let at = ThingStore.shared.thing(key.id)?.1.at
                         await TownStamps.stamp(key, name: card.name, cc: cc, source: .hand, place: place, at: at,
                                                day: CollectionStore.pastDay(card.day))
+                    } else if let o = OwnPlaces.shared.place(key.id), o.key == key {
+                        // (your own place stamps its country with it, as Quick add's tap does: from its card it went
+                        // alone, the country left empty and World not moving, 18 Dec critic)
+                        await MarkStore.shared.stamp(key, name: card.name, cc: o.cc)
                     } else {
                         await MarkStore.shared.stamp(key, name: card.name)
                     }

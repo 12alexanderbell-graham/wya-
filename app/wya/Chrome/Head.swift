@@ -289,7 +289,8 @@ struct HeadView: View {
             // a hold that turns it into the gear is never lost halfway)
             let morphing = head.pull > 0.01 || head.pullStop > 0 || head.gear > 0.001
                 || (head.settingsOpen && (!head.searching || gearLeaving))
-            ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked)
+            ModeWheel(head: head, ink: ink, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked,
+                      quickRoute: { runTool(0) })
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
                 // (gone into the island for search: VoiceOver read the dial under the field)
@@ -802,6 +803,8 @@ struct ModeWheel: View {
     var hideDot = false
     /// the map locked (the quick route then draws nothing: its tool dimmed)
     var locked = false
+    /// Pins' first tool, the quick route, as the tools' row runs it
+    var quickRoute: () -> Void = {}
 
     @State private var at: CGFloat = 0
     /// the hold that turns the dot into the gear: started a moment after the finger goes down, if it stays still
@@ -900,7 +903,8 @@ struct ModeWheel: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(tools ? "Quick stamping, \(head.quickStamp ? "on" : "off")" : PlacePageState.shared.isOpen ? "Close page" : "Map mode")
+        .accessibilityLabel(tools ? (head.mode == .pins ? "Quick route" : "Quick stamping, \(head.quickStamp ? "on" : "off")")
+                            : PlacePageState.shared.isOpen ? "Close page" : "Map mode")
         // (with the tools out it is quick stamping, on or off in its name: no mode under it)
         .accessibilityValue(tools ? "" : head.mode.name)
         // (on a page it is the page's close as well as the wheel: a button, and VoiceOver's double tap does what a tap
@@ -923,6 +927,14 @@ struct ModeWheel: View {
         if PlacePageState.shared.isOpen && !tools { Feel.tap(); PlacePageState.shared.close(); return }
         if head.settingsOpen { Feel.tap(); head.closeSettings(); return }
         guard tools else { return }
+        // IN PINS THE DOT IS THE QUICK ROUTE (18 Dec, critic: drawn there as the first tool, its tap only turned quick
+        // stamping on, which Pins never reads, so the tool did nothing): a tap starts it as the tool's own tap does
+        if head.mode == .pins {
+            if !DrawTool.shared.on && (locked || PinsMapState.shared.view == nil) { Feel.refuse(); return }
+            Feel.tap()
+            quickRoute()
+            return
+        }
         if head.filtersMenu { Feel.refuse(); return }
         Feel.tap()
         withAnimation(Motion.chrome) { head.quickStamp.toggle() }

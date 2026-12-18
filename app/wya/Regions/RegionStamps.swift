@@ -53,19 +53,30 @@ enum RegionStamps {
     }
     @MainActor
     private static func unstampChain(_ unit: Int, in scene: RegionScene) async {
+        // (the map's own parents, worked out from the shapes where the file names none)
+        let known = Dictionary(zip(scene.unitIDs, scene.unitParents).compactMap { id, p in p.map { (id, $0) } }, uniquingKeysWith: { a, _ in a })
         await unstampChain(id: scene.unitIDs[unit], name: RegionNames.english(scene.id, scene.unitNames[unit]), parent: scene.unitParents[unit],
-                           cc: scene.id, row: scene.row)
+                           cc: scene.id, row: scene.row, known: known)
     }
     @MainActor
-    private static func unstampChain(id: String, name unitName: String, parent: String?, cc: String, row: Int) async {
+    private static func unstampChain(id: String, name unitName: String, parent: String?, cc: String, row: Int,
+                                     known: [String: String] = [:]) async {
         await MarkStore.shared.unstamp(PlaceKey(.region, id), name: unitName)
         forget(id)
         // the level the children are on, starting with this one
         var childRow = row
+        let startRow = row
         for (pid, name, row) in await parents(parent, cc: cc, row: row) {
             guard through.contains(pid), MarkStore.shared.state(PlaceKey(.region, pid)).stamped,
                   let f = await RegionCatalog.shared.fetch(cc, row: childRow) else { break }
-            let held = f.units.contains { $0.parent == pid && MarkStore.shared.state(PlaceKey(.region, $0.id)).stamped }
+            func on(_ u: String) -> Bool { MarkStore.shared.state(PlaceKey(.region, u)).stamped }
+            // (a level whose file names no parents, 18 Dec critic: France's departments; unstamping Cher took Centre-Val
+            // de Loire with it while Loiret still held it. The map's parents from the shapes say which hold it; with
+            // none, any other of its level stamped keeps it: a parent is never taken while a child may hold it)
+            let named = f.units.contains { $0.parent != nil }
+            let held = named ? f.units.contains { $0.parent == pid && on($0.id) }
+                : childRow == startRow && !known.isEmpty ? f.units.contains { known[$0.id] == pid && on($0.id) }
+                : f.units.contains { $0.id != id && on($0.id) }
             if held { break }
             await MarkStore.shared.unstamp(PlaceKey(.region, pid), name: name)
             forget(pid)

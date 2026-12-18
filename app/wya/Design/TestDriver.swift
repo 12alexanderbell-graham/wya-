@@ -1219,7 +1219,13 @@ final class TestDriver {
                 case "owntest":
                     if a == "off" { for o in OwnPlaces.shared.all where o.name == "owntest" { OwnPlaces.shared.remove(o.id) } }
                     else if p.count > 2, let la = Double(a), let lo = Double(p[2]) {
-                        _ = OwnPlaces.shared.make(name: "owntest", lat: la, lon: lo, cc: "es")
+                        _ = OwnPlaces.shared.make(name: "owntest", lat: la, lon: lo, cc: p.count > 3 ? p[3] : "es")
+                    }
+                // owncard: the card of the place owntest made, as a tap on it opens it ("Your place in ...")
+                case "owncard":
+                    if let o = OwnPlaces.shared.all.first(where: { $0.name == "owntest" }), let m = map, let w = m.world,
+                       let place = w.placeIndex[o.cc] {
+                        RegionCardState.shared.open(o.key, name: o.name, parents: "Your place in \(w.places[place].n)", place: place, map: m)
                     }
                 // appletap x y: a tap on Apple's map under the world (Map: Apple), at that screen point
                 case "appletap":
@@ -1350,6 +1356,21 @@ final class TestDriver {
                         r.ground = a; if p.count > 2 { r.scene = p[2] }
                         r.on = true
                         if a != "map", let L = water?.layout { r.snapshot(size: CGSize(width: L.W, height: L.H)) }
+                    }
+                // regionmark on|off <name>: the open region map's unit of that name stamped or unstamped by hand (as its
+                // card), then each parent's state written to snaps/regionmark.log
+                case "regionmark":
+                    if let m = map, let sc = m.regionScene, p.count > 2 {
+                        let want = p.dropFirst(2).joined(separator: " ").lowercased()
+                        if let u = sc.unitNames.firstIndex(where: { $0.lowercased() == want }) ?? sc.unitNames.firstIndex(where: { $0.lowercased().contains(want) }) {
+                            if a == "on" { await RegionStamps.stamp(u, in: sc, source: .hand) } else { await RegionStamps.unstamp(u, in: sc) }
+                            var lines = ["\(a) \(sc.unitNames[u]) [\(sc.unitIDs[u])] stamped: \(MarkStore.shared.state(PlaceKey(.region, sc.unitIDs[u])).stamped)"]
+                            for (pid, name, row) in await RegionStamps.parents(of: u, in: sc) {
+                                lines.append("parent \(name) [\(pid)] row \(row) stamped: \(MarkStore.shared.state(PlaceKey(.region, pid)).stamped)")
+                            }
+                            let old = (try? String(contentsOfFile: Snap.dir + "/regionmark.log", encoding: .utf8)) ?? ""
+                            try? (old + lines.joined(separator: "\n") + "\n").write(toFile: Snap.dir + "/regionmark.log", atomically: true, encoding: .utf8)
+                        }
                     }
                 case "regiontap":
                     if let m = map, p.count > 2, let x = Double(p[1]), let y = Double(p[2]) {
@@ -1526,6 +1547,16 @@ final class TestDriver {
                     let line = "stamped \(st.count): \(st.joined(separator: " "))\nwished \(wi.count): \(wi.joined(separator: " "))\nnot demo: \(st.filter { !demo.contains($0) }.joined(separator: " "))"
                     try? line.write(toFile: Snap.dir + "/marks.log", atomically: true, encoding: .utf8)
                 // historycheck: the history reader's fixtures (shapes A to D, the offsets) against the map's shapes
+                // townnear <lat> <lon>: the town a point is in, its nearest one and its nearest three, to snaps/townnear.log
+                case "townnear":
+                    if p.count > 2, let la = Double(p[1]), let lo = Double(p[2]) {
+                        let t = TownIndex.shared
+                        func say(_ h: TownIndex.Hit?) -> String { h.map { "\($0.name) [\($0.id)] \($0.people)" } ?? "none" }
+                        let lines = ["place: " + say(t.place(lat: la, lon: lo)), "nearest: " + say(t.nearest(lat: la, lon: lo)),
+                                     "three: " + t.nearest(lat: la, lon: lo, count: 3).map { say($0) }.joined(separator: " | "),
+                                     "named Paris: " + say(t.named("Paris", in: "fr"))]
+                        try? lines.joined(separator: "\n").write(toFile: Snap.dir + "/townnear.log", atomically: true, encoding: .utf8)
+                    }
                 case "historycheck":
                     if let m = map {
                         let lines = HistoryCheck.run(map: m)

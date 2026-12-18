@@ -366,6 +366,12 @@ final class Passport {
         prepare()
         let target = sid.map { pageOf($0) }
         if shown, !closing {
+            // (open as another country's card, it becomes the book looked through before it turns, as it opens: it
+            // turned to the other stamp's page under the first country's name, Stamp | Wishlist and Details still that
+            // country's, 18 Dec critic)
+            if let sid, place != nil, id.lowercased() != sid.lowercased() {
+                place = nil; id = ""; name = ""; browsing = true; map?.kept = nil
+            }
             if let target { go(to: target) }
             return
         }

@@ -367,7 +367,11 @@ struct CosmosView: View {
     /// A PLANET'S HOLD MENU (11.5): Open the continent (as its tap) · Its stamped list (the list scoped to it). Earth:
     /// a continent by name, or the world. Sharing waits for its picture.
     @ViewBuilder private func planetMenu(_ i: Int) -> some View {
-        if Self.planets[i].k == "World" {
+        // (on Apple's map Earth is alone and has no continents: its menu is the world alone; it listed the
+        // continents, each turning the ring off Earth and opening nothing, 18 Dec critic)
+        if Self.planets[i].k == "World", map.appleChosen {
+            Button("World") { select(i) }
+        } else if Self.planets[i].k == "World" {
             Section {
                 ForEach(Self.planets.indices.filter { Self.planets[$0].k != "World" }.sorted { Self.planets[$0].k < Self.planets[$1].k },
                         id: \.self) { j in

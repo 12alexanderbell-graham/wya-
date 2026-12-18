@@ -144,7 +144,9 @@ struct ZoomColumn: View {
             // (no continents on Apple's map: it has only Earth)
             if !map.pinsMode, !map.appleChosen {
                 Section {
-                    ForEach(["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America"], id: \.self) { k in
+                    // (no Antarctica in Places: its round map has no towns or things of Places' on it, 18 Dec)
+                    ForEach(["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America"]
+                        .filter { !(map.placesMode && $0 == "Antarctica") }, id: \.self) { k in
                         Button(k) {
                             after {
                                 // (Apple's map under the world: the continent framed on it)

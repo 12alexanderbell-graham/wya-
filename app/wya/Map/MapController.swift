@@ -570,6 +570,9 @@ final class MapController {
             // (the towns too, as Places comes up: a sight stamped here is counted for the country it lies in, and the stamp
             // never waits on them; a launch straight into Places never passes the wheel that read them, 2 Dec critic)
             TownIndex.shared.load()
+            // (Antarctica's round map has nothing of Places' on it, and its flat strip would show past the map's foot:
+            // Places comes up on the world instead, 18 Dec, critic: every tap on it was a buzz)
+            if continent == "Antarctica" { goHome() }
         }
     }
     /// THE CURRENT PLACES MAP when it is wider than a country (7.2): a continent or a world region by name; nil with a

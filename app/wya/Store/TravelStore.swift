@@ -165,7 +165,10 @@ actor TravelStore {
                 verified = (o["state"] as? String) == "verified"
             }
             let words = r.note.trimmingCharacters(in: .whitespacesAndNewlines) + (d.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return BadgeRow(key: r.key, at: r.at, when: r.when ?? "", from: d.from ?? "", stars: d.stars ?? 0, lived: r.lived,
+            // (the first day it holds: a lived time's or a visit's picked in Details, 18 Dec: the visits' days were not
+            // read, so First stamp gave the day Stamp was pressed while the stamp itself said the picked day)
+            let from = ([d.from, d.visitFrom] + (d.trips ?? []).map(\.from)).compactMap { $0 }.filter { !$0.isEmpty }.min() ?? ""
+            return BadgeRow(key: r.key, at: r.at, when: r.when ?? "", from: from, stars: d.stars ?? 0, lived: r.lived,
                             noted: !words.isEmpty, via: r.via != nil, came: r.came != nil, verified: verified, name: r.name,
                             cc: r.cc, level: r.level, firstVisit: earliest[r.key] ?? "")
         }
@@ -220,6 +223,18 @@ actor TravelStore {
             let d = StampDetails(json: r.details)
             for st in d.stays ?? [] where !st.from.isEmpty {
                 out.append(CalendarIndex.Row(key: k, arrived: st.from, left: st.to.isEmpty ? nil : st.to, rough: nil, lived: true, source: r.source))
+            }
+            // THE VISITS' DAYS PICKED IN DETAILS (18 Dec, critic: History said "No dated stamps yet" for a stamp whose
+            // Details had 12 to 20 Mar, and only its ink read them): each visit of the stamp with a day, or its words
+            // when it has none; a visit already written with the same arrival (from History) is not counted twice
+            for i in 0...(d.trips ?? []).count {
+                let t = d[trip: i]
+                if let a = t.from, !a.isEmpty {
+                    guard !out.contains(where: { $0.key == k && !$0.lived && $0.arrived == a }) else { continue }
+                    out.append(CalendarIndex.Row(key: k, arrived: a, left: (t.to ?? "").isEmpty ? nil : t.to, rough: nil, lived: false, source: r.source))
+                } else if let w = t.whenRough, !w.isEmpty {
+                    out.append(CalendarIndex.Row(key: k, arrived: nil, left: nil, rough: w, lived: false, source: r.source))
+                }
             }
         }
         return out
