@@ -1,6 +1,7 @@
 import SwiftUI
 import MapKit
 import UniformTypeIdentifiers
+import Compression
 
 /// PINS' FILES (the Files circle, Google Maps' and Google Earth's file tools): what the shown map holds goes out as
 /// GeoJSON, KML and GPX together (the share sheet offers all three), and a GeoJSON, KML or GPX file comes in: its points
@@ -12,14 +13,18 @@ enum PinFiles {
         UTType(filenameExtension: "geojson") ?? .json, .json,
         UTType(filenameExtension: "kml") ?? .xml,
         UTType(filenameExtension: "gpx") ?? .xml,
+        // (KMZ, Google My Maps' own export, a KML zipped: it could not be picked, critic 17 Dec)
+        UTType(filenameExtension: "kmz") ?? .zip,
         .xml,
     ]
 
     // MARK: out
 
-    /// what is shown: the map's pins, routes and drawings (All pins: everything)
+    /// what is shown: the map's pins, routes and drawings (All pins: everything, every map's routes and drawings too:
+    /// All pins' file left out every route and drawing made in a map, a copy that was not one, critic 17 Dec)
     private static func shown() -> (pins: [Pin], routes: [PinRoute], drawings: [PinDrawing]) {
         let maps = PinMaps.shared
+        guard maps.shown != nil else { return (PinStore.shared.pins, PinRoutes.shared.routes, PinDrawings.shared.all) }
         return (PinStore.shared.pins.filter { maps.shows(pin: $0.map) },
                 PinRoutes.shared.routes.filter { maps.shows(extra: $0.map) },
                 PinDrawings.shared.all.filter { maps.shows(extra: $0.map) })
@@ -114,6 +119,8 @@ enum PinFiles {
 
     /// a file read into pins, routes and drawings in the map shown: how many came in (0: nothing could be used)
     static func bring(_ url: URL, country: @escaping (CLLocationCoordinate2D) -> (id: String, name: String)?) async -> Int {
+        // (the towns, to name a route's ends by: read alongside the file, waited for up to 3 s)
+        TownIndex.shared.load()
         let f = await Task.detached { () -> Found? in
             let open = url.startAccessingSecurityScopedResource()
             defer { if open { url.stopAccessingSecurityScopedResource() } }
@@ -121,6 +128,7 @@ enum PinFiles {
             return read(d)
         }.value
         guard let f else { return 0 }
+        if !f.routes.isEmpty { for _ in 0 ..< 30 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) } }
         // (all of it at once and one undo step for the whole file: a 500-point GPX made 500 steps and 500 saves)
         var pts: [(c: CLLocationCoordinate2D, named: String, country: (id: String, name: String)?)] = []
         for p in f.points {
@@ -130,12 +138,19 @@ enum PinFiles {
         let pins = PinStore.shared.bringIn(pts)
         var routeIDs: [UUID] = []
         for r in f.routes where r.count >= 2 {
+            // (its ends named as a route drawn here names them, the town there first: every route brought in read
+            // "Germany to Germany", critic 17 Dec)
             if let id = PinRoutes.shared.bring(r, undoable: false, named: { g in
-                country(CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon))?.name ?? "" }) { routeIDs.append(id) }
+                let c = CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon)
+                return PinRoutes.spotName(c, country: country(c)?.name ?? "") }) { routeIDs.append(id) }
         }
         var drawings: [PinDrawing] = []
-        for l in f.lines where l.count >= 2 { drawings.append(PinDrawings.shared.add(.line, l, undoable: false)) }
-        for s in f.shapes where s.count >= 3 { drawings.append(PinDrawings.shared.add(.shape, s, undoable: false)) }
+        // (thinned to 5 m, finer than a phone's GPS can tell apart)
+        for l in f.lines where l.count >= 2 { drawings.append(PinDrawings.shared.add(.line, DrawTool.thin(l, metres: 5), undoable: false, pen: false)) }
+        for s in f.shapes where s.count >= 3 {
+            let t = DrawTool.thin(s, metres: 5)
+            drawings.append(PinDrawings.shared.add(.shape, t.count >= 3 ? t : s, undoable: false, pen: false))
+        }
         let routes = PinRoutes.shared.routes.filter { routeIDs.contains($0.id) }
         let n = pins.count + routes.count + drawings.count
         guard n > 0 else { return 0 }
@@ -153,8 +168,40 @@ enum PinFiles {
 
     /// a file's contents read: GeoJSON, else KML or GPX
     nonisolated static func read(_ d: Data) -> Found {
+        if let k = kmlInZip(d) { return XMLRead.read(k) }
         if let j = try? JSONSerialization.jsonObject(with: d) { return fromGeoJSON(j) }
         return XMLRead.read(d)
+    }
+
+    /// A KMZ'S KML: the first .kml file in a zip (stored or deflated), read from the zip's own list of what it holds;
+    /// nil when the data is no zip or holds no KML
+    nonisolated static func kmlInZip(_ d: Data) -> Data? {
+        let b = [UInt8](d)
+        guard b.count > 22, b[0] == 0x50, b[1] == 0x4b, b[2] == 0x03, b[3] == 0x04 else { return nil }
+        func u16(_ i: Int) -> Int { i + 1 < b.count ? Int(b[i]) | Int(b[i + 1]) << 8 : 0 }
+        func u32(_ i: Int) -> Int { i + 3 < b.count ? u16(i) | u16(i + 2) << 16 : 0 }
+        // the end of the list, found from the file's end (a comment may follow it)
+        var end = -1
+        for i in stride(from: b.count - 22, through: max(0, b.count - 22 - 65_535), by: -1) where u32(i) == 0x06054b50 { end = i; break }
+        guard end >= 0 else { return nil }
+        var at = u32(end + 16)
+        for _ in 0 ..< u16(end + 10) {
+            guard u32(at) == 0x02014b50 else { return nil }
+            let method = u16(at + 10), packed = u32(at + 20), size = u32(at + 24)
+            let nameLen = u16(at + 28), extraLen = u16(at + 30), noteLen = u16(at + 32), local = u32(at + 42)
+            let name = String(decoding: b[min(b.count, at + 46) ..< min(b.count, at + 46 + nameLen)], as: UTF8.self)
+            at += 46 + nameLen + extraLen + noteLen
+            guard name.lowercased().hasSuffix(".kml"), u32(local) == 0x04034b50 else { continue }
+            let start = local + 30 + u16(local + 26) + u16(local + 28)
+            guard start + packed <= b.count, size > 0, size < 200_000_000 else { return nil }
+            let raw = Array(b[start ..< start + packed])
+            if method == 0 { return Data(raw) }
+            guard method == 8 else { return nil }
+            var out = [UInt8](repeating: 0, count: size)
+            let n = compression_decode_buffer(&out, size, raw, raw.count, nil, COMPRESSION_ZLIB)
+            return n > 0 ? Data(out.prefix(n)) : nil
+        }
+        return nil
     }
 
     nonisolated private static func geo(_ a: Any) -> DrawTool.Geo? {
@@ -199,6 +246,8 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
     private var name = ""
     private var inPlacemark = false
     private var kind = ""
+    /// inside a polygon's hole (KML's innerBoundaryIs): its ring is no shape of its own
+    private var inHole = false
     private var gpxPoints: [DrawTool.Geo] = []
     private var wpt: DrawTool.Geo?
 
@@ -221,7 +270,10 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
         text = ""
         switch e {
         case "Placemark": inPlacemark = true; name = ""; kind = ""
-        case "Point", "LineString", "Polygon": if kind != "Polygon" { kind = e }
+        // (each geometry its own kind: in a MultiGeometry a point after a polygon was read as a polygon)
+        case "Point", "LineString", "Polygon": kind = e
+        // (a park's lake came in as a second filled shape on the park, critic 17 Dec: a hole is left out)
+        case "innerBoundaryIs": inHole = true
         case "wpt", "rtept", "trkpt":
             if let la = a["lat"].flatMap(Double.init), let lo = a["lon"].flatMap(Double.init) {
                 if e == "wpt" { wpt = DrawTool.Geo(lat: la, lon: lo); name = "" } else { gpxPoints.append(DrawTool.Geo(lat: la, lon: lo)) }
@@ -237,7 +289,8 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch e {
         case "name": if inPlacemark || wpt != nil { name = t }
-        case "coordinates" where inPlacemark:
+        case "innerBoundaryIs": inHole = false
+        case "coordinates" where inPlacemark && !inHole:
             let c = Self.coords(t)
             switch kind {
             case "Point": if let p = c.first { found.points.append((name, p.lat, p.lon)) }

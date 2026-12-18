@@ -24,6 +24,12 @@ final class DrawTool {
     private(set) var marks: [Int] = []
     /// the finger's stroke now, on screen
     private(set) var live: [CGPoint] = []
+    /// MEASURE: the last shape measured, still drawn (with its area in the row) until the next one is begun
+    private(set) var held: [Geo] = []
+    /// MEASURE: its lines drawn along the great circle, the path whose length is shown (critic 17 Dec: London to New
+    /// York was drawn straight on the flat map and measured the short way round the globe; Google Earth draws the
+    /// geodesic)
+    private(set) var geodesic = false
 
     /// the map's conversions, given by whichever map is drawn on
     @ObservationIgnored private var toGeo: ((CGPoint) -> Geo?)?
@@ -45,8 +51,9 @@ final class DrawTool {
     /// drawing starts on a map: what it is to be, the map's two conversions, and what happens when it is done or given up
     func start(_ kind: Kind, toGeo: @escaping (CGPoint) -> Geo?, toScreen: @escaping (Geo) -> CGPoint?,
                finish: @escaping (Kind, [Geo]) -> Void, cancel: @escaping () -> Void = {}, oneStroke: Bool = false,
-               eachStroke: Bool = false, unstroke: (() -> Void)? = nil) {
+               eachStroke: Bool = false, unstroke: (() -> Void)? = nil, geodesic: Bool = false) {
         self.kind = kind
+        self.geodesic = geodesic
         self.oneStroke = oneStroke
         self.eachStroke = eachStroke
         self.unstroke = unstroke
@@ -93,9 +100,12 @@ final class DrawTool {
         Feel.tick()
     }
 
+    /// MEASURE: the shape just measured stays drawn while the tool waits for the next
+    func hold(_ pts: [Geo]) { held = pts }
+
     private func end() {
         on = false
-        points = []; marks = []; live = []
+        points = []; marks = []; live = []; held = []; geodesic = false
         toGeo = nil; toScreen = nil; finish = nil; cancelled = nil
         eachStroke = false; strokes = 0; unstroke = nil
     }
@@ -109,6 +119,7 @@ final class DrawTool {
         guard on else { return }
         downAt = p; moved = false
         live = [p]
+        held = []
     }
 
     func touchMoved(_ p: CGPoint) {
@@ -167,6 +178,64 @@ final class DrawTool {
         for i in 1 ..< points.count { t += Self.km(points[i - 1], points[i]) }
         if kind == .shape, points.count > 2 { t += Self.km(points[points.count - 1], points[0]) }
         return t
+    }
+
+    /// a track thinned to the points its shape needs, within `metres` (Douglas-Peucker on the ground, near enough flat
+    /// over a track's steps): a 10,000-point GPX hike kept every point and every one was worked out again each frame
+    /// while the map moved (critic 17 Dec)
+    nonisolated static func thin(_ g: [Geo], metres: Double) -> [Geo] {
+        guard g.count > 2 else { return g }
+        let r = Double.pi / 180 * 6_371_008.8
+        let lat0 = cos(g[g.count / 2].lat * Double.pi / 180)
+        // (each point east and north in metres, longitude steps kept within half a world so the date line is no jump)
+        var xs: [Double] = [], ys: [Double] = [], lon = g[0].lon
+        for p in g {
+            var l = p.lon
+            while l - lon > 180 { l -= 360 }
+            while lon - l > 180 { l += 360 }
+            lon = l
+            xs.append(l * r * lat0); ys.append(p.lat * r)
+        }
+        var keep = [Bool](repeating: false, count: g.count)
+        keep[0] = true; keep[g.count - 1] = true
+        var stack = [(0, g.count - 1)]
+        while let (a, b) = stack.popLast() {
+            guard b > a + 1 else { continue }
+            let dx = xs[b] - xs[a], dy = ys[b] - ys[a], len = hypot(dx, dy)
+            var far = a, fd = 0.0
+            for i in a + 1 ..< b {
+                let d = len > 0 ? abs(dy * (xs[i] - xs[a]) - dx * (ys[i] - ys[a])) / len : hypot(xs[i] - xs[a], ys[i] - ys[a])
+                if d > fd { fd = d; far = i }
+            }
+            if fd > metres { keep[far] = true; stack.append((a, far)); stack.append((far, b)) }
+        }
+        return zip(g, keep).compactMap { $1 ? $0 : nil }
+    }
+
+    /// the corners with points put in along the great circle between each two, one a degree apart (as near as the
+    /// corners are, nothing put in)
+    nonisolated static func greatCircle(_ g: [Geo]) -> [Geo] {
+        guard g.count > 1 else { return g }
+        let r = Double.pi / 180
+        func v(_ a: Geo) -> (Double, Double, Double) {
+            (cos(a.lat * r) * cos(a.lon * r), cos(a.lat * r) * sin(a.lon * r), sin(a.lat * r))
+        }
+        var out = [g[0]]
+        for (a, b) in zip(g, g.dropFirst()) {
+            let p = v(a), q = v(b)
+            let d = acos(max(-1, min(1, p.0 * q.0 + p.1 * q.1 + p.2 * q.2)))
+            let n = min(180, Int(d / r))
+            if n > 1, sin(d) > 1e-9 {
+                for i in 1 ..< n {
+                    let t = Double(i) / Double(n)
+                    let s = sin((1 - t) * d) / sin(d), u = sin(t * d) / sin(d)
+                    let x = s * p.0 + u * q.0, y = s * p.1 + u * q.1, z = s * p.2 + u * q.2
+                    out.append(Geo(lat: atan2(z, hypot(x, y)) / r, lon: atan2(y, x) / r))
+                }
+            }
+            out.append(b)
+        }
+        return out
     }
 
     /// a shape's area in km², on the sphere
@@ -232,8 +301,22 @@ struct DrawLayer: View {
                 Canvas { ctx, _ in
                     _ = t.date
                     guard let to = tool.toScreen else { return }
-                    let pts = tool.points.compactMap(to)
+                    let v = PinsMapState.shared.view
+                    // (Measure: along the great circle between its corners, kept whole across the date line)
+                    let round = tool.geodesic
+                    let screen: ([DrawTool.Geo]) -> [CGPoint] = { g in
+                        guard round, let v else { return g.compactMap(to) }
+                        var out: [CGPoint] = []
+                        for p in DrawTool.greatCircle(g).compactMap(to) { out.append(DateLine.near(p, to: out.last, in: v)) }
+                        return out
+                    }
                     var line = Path()
+                    let held = screen(tool.held.isEmpty ? [] : tool.held + [tool.held[0]])
+                    if let f = held.first {
+                        line.move(to: f)
+                        for p in held.dropFirst() { line.addLine(to: p) }
+                    }
+                    let pts = screen(tool.points)
                     if let f = pts.first {
                         line.move(to: f)
                         for p in pts.dropFirst() { line.addLine(to: p) }

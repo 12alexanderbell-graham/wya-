@@ -250,15 +250,18 @@ final class PinRoutes {
         freshIfMade()
         guard let w = waiting else { return false }
         Feel.tap()
-        // in a town (within 3 km of its point) the town; anywhere else its country
-        let name = TownIndex.shared.nearest(lat: c.latitude, lon: c.longitude).flatMap { t in
-            CLLocation(latitude: t.lat, longitude: t.lon).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) < 3000
-                ? t.name : nil
-        } ?? country
-        let spot = RouteSpot(lat: c.latitude, lon: c.longitude, name: name)
+        let spot = RouteSpot(lat: c.latitude, lon: c.longitude, name: Self.spotName(c, country: country))
         temp[spot.id] = spot
         set(w, spot.id)
         return true
+    }
+    /// A ROUTE'S END WITHOUT A PIN, NAMED: in a town (within 3 km of its point) the town; anywhere else its country;
+    /// at sea its coordinates (a route brought from a file read " to " there)
+    static func spotName(_ c: CLLocationCoordinate2D, country: String) -> String {
+        TownIndex.shared.nearest(lat: c.latitude, lon: c.longitude).flatMap { t in
+            CLLocation(latitude: t.lat, longitude: t.lon).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) < 3000
+                ? t.name : nil
+        } ?? (country.isEmpty ? Pin(lat: c.latitude, lon: c.longitude).coordinates : country)
     }
     /// TAP TWO PINS: with a route made (both ends set), the next tap starts another, from there
     private func freshIfMade() {

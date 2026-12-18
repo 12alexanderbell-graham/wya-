@@ -484,7 +484,9 @@ struct ContentView: View {
                 CardState.shared.close(map: map)
                 RegionCardState.shared.close(map: map)
                 Passport.shared.close(instant: true)
-                PlacePageState.shared.closeAll()
+                // (a pushed place page stays in the Map's stack, there when you come back (Settings' Tabs: Keep place);
+                // on Start over it closes with the rest)
+                if AppSettings.tabsReset { PlacePageState.shared.closeAll() }
                 water.closeList(back: false, instant: true)
                 PinRoutes.shared.close()
                 PinStore.shared.selected = nil
@@ -673,7 +675,8 @@ struct ContentView: View {
                 water.lists = false
                 // (Tabs on Keep place: the open list is there when you come back)
                 if AppSettings.tabsReset { ListsState.shared.close() }
-                water.jump(mapStop == .full ? .quarter : mapStop)
+                // (a place page kept open comes back at the stop it was left at)
+                water.jump(mapStop == .full && !PlacePageState.shared.isOpen ? .quarter : mapStop)
             }
         }
         // another tab leaves the review, the finds waiting (9.5; the tab changes at once, so A9.13 ends unseen)

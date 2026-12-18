@@ -61,15 +61,17 @@ final class PinDrawings {
 
     /// a drawing kept as it is finished; the undo drop takes it back
     /// `undoable`: false inside an import (the import is one undo step)
-    @discardableResult func add(_ kind: DrawTool.Kind, _ points: [DrawTool.Geo], undoable: Bool = true) -> PinDrawing {
+    /// `pen`: the pen's look as it is now; false (a file brought in): the plain line, black and whole, as the file never
+    /// chose the pen that happened to be picked (critic 17 Dec: a whole track came in orange and dashed)
+    @discardableResult func add(_ kind: DrawTool.Kind, _ points: [DrawTool.Geo], undoable: Bool = true, pen: Bool = true) -> PinDrawing {
         var d = PinDrawing(kind: kind == .shape ? "shape" : "line", points: points.map { [$0.lat, $0.lon] })
         d.map = PinMaps.shared.shown
         d.layer = PinMaps.shared.takeLayer()
         // the pen's look as it is now (dashed or not, its colour): kept with this line alone, so a later change of
         // pen never changes what was drawn before it
         d.width = Double(DrawingsLayer.width)
-        d.dash = PinsDockState.shared.penDash ? true : nil
-        d.pick = PinsDockState.shared.penPick
+        d.dash = pen && PinsDockState.shared.penDash ? true : nil
+        d.pick = pen ? PinsDockState.shared.penPick : nil
         all.append(d)
         save()
         if undoable {
@@ -295,8 +297,13 @@ struct DrawingsLayer: View {
                     guard let v = shown.view else { return }
                     for d in shown.list where d.points.count > 1 {
                         var path = Path()
+                        var last: CGPoint?
                         for (k, c) in d.points.enumerated() {
-                            let p = v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v)
+                            // (across the date line the short way, as the routes)
+                            let p = DateLine.near(v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v), to: last, in: v)
+                            // (a step under a point drawn as nothing, the last one always)
+                            if let l = last, k < d.points.count - 1, abs(p.x - l.x) + abs(p.y - l.y) < 1 { continue }
+                            last = p
                             if k == 0 { path.move(to: p) } else { path.addLine(to: p) }
                         }
                         // (no colour picked: the map's ink, white on the night map)

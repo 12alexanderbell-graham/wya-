@@ -40,6 +40,9 @@ final class PinsDockState {
         guard let v = PinsMapState.shared.view else { Feel.refuse(); return }
         measured = ""
         if water.stop != .quarter { water.go(.quarter) }
+        startMeasure(on: v, water: water)
+    }
+    private func startMeasure(on v: MKMapView, water: Water) {
         DrawTool.shared.start(measureArea ? .shape : .line,
             toGeo: { [weak v] p in
                 guard let v else { return nil }
@@ -50,12 +53,21 @@ final class PinsDockState {
                 guard let v else { return nil }
                 return v.convert(CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon), toPointTo: v)
             },
-            finish: { [weak self] kind, pts in
-                if kind == .shape { self?.measured = DrawTool.words(km2: DrawTool.area(pts)); return }
+            finish: { [weak self, weak v] kind, pts in
+                // (a shape closed: its area stays with it drawn, and the tool is ready for the next shape at once; critic
+                // 17 Dec: Area put itself away after one shape and a tap on Area did nothing)
+                if kind == .shape {
+                    self?.measured = DrawTool.words(km2: DrawTool.area(pts))
+                    if let self, let v, self.chosen == 3, self.measureArea {
+                        self.startMeasure(on: v, water: water)
+                        DrawTool.shared.hold(pts)
+                    }
+                    return
+                }
                 var t = 0.0
                 for i in 1 ..< max(1, pts.count) { t += DrawTool.km(pts[i - 1], pts[i]) }
                 self?.measured = DrawTool.words(km: t)
-            })
+            }, geodesic: true)
     }
     /// Pins' tools put away: a line half drawn given up (Draw's strokes are kept), no tool chosen (leaving Pins or the
     /// tab, Quick route starting, another map shown)
@@ -158,7 +170,9 @@ struct PinsDock: View {
             Task {
                 var n = 0
                 for u in urls { n += await PinFiles.bring(u, country: { PinsMapView.Coordinator.country(map, $0) }) }
-                if n == 0 { Feel.refuse() } else { Feel.tap(); PinsMapState.shared.frameShownMap() }
+                // (a file with nothing in it to bring in says so, not a buzz alone, critic 17 Dec)
+                if n == 0 { water.refuse(urls.count == 1 ? "No places or lines in this file" : "No places or lines in these files") }
+                else { Feel.tap(); PinsMapState.shared.frameShownMap() }
             }
         }
     }
@@ -227,7 +241,7 @@ struct PinsDock: View {
                 Choices(items: [Choices.Item(word: "Distance", on: !dock.measureArea) { dock.measureArea = false; dock.measure(water: water) },
                                 Choices.Item(word: "Area", on: dock.measureArea) { dock.measureArea = true; dock.measure(water: water) }])
                 // what it comes to, as it grows
-                Text(t.on ? DrawBar.caption(t) : dock.measured)
+                Text(t.on && t.held.isEmpty ? DrawBar.caption(t) : dock.measured)
                     .foregroundStyle(Palette.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())

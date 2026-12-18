@@ -1704,14 +1704,58 @@ final class TestDriver {
                         NSLog("wya importtest: %d in, now pins %d routes %d drawings %d (were %d %d %d), undo says %@", n, PinStore.shared.pins.count, PinRoutes.shared.routes.count, PinDrawings.shared.all.count, before.0, before.1, before.2, MarkStore.shared.lastWords ?? "")
                         await MarkStore.shared.undo()
                         NSLog("wya importtest undone: pins %d routes %d drawings %d", PinStore.shared.pins.count, PinRoutes.shared.routes.count, PinDrawings.shared.all.count)
+                    } else if a == "roundtrip", let m = PinsMapState.shared.map {
+                        // draw roundtrip: the shown map written out as GeoJSON and brought back in; each pin's title and
+                        // name as it was and as it came back, each route's title, logged; then undone (nothing kept)
+                        let u = FileManager.default.temporaryDirectory.appendingPathComponent("roundtrip.geojson")
+                        try? PinFiles.geoJSON().write(to: u)
+                        let had = Set(PinStore.shared.pins.map(\.id)), hadR = Set(PinRoutes.shared.routes.map(\.id))
+                        let was = PinStore.shared.pins.map { "\($0.title)|\($0.name)" }
+                        let n = await PinFiles.bring(u, country: { PinsMapView.Coordinator.country(m, $0) })
+                        let back = PinStore.shared.pins.filter { !had.contains($0.id) }.map { "\($0.title)|\($0.name)" }
+                        let rs = PinRoutes.shared.routes.filter { !hadR.contains($0.id) }.map { r in
+                            "\(PinRoutes.shared.end(r.from, r)?.title ?? "?") to \(PinRoutes.shared.end(r.to, r)?.title ?? "?")" }
+                        NSLog("wya roundtrip %d in\nWAS %@\nBACK %@", n, was.joined(separator: " ; "), back.joined(separator: " ; "))
+                        NSLog("wya roundtrip routes %@", rs.joined(separator: " ; "))
+                        await MarkStore.shared.undo()
+                        NSLog("wya roundtrip undone: pins %d routes %d drawings %d", PinStore.shared.pins.count, PinRoutes.shared.routes.count, PinDrawings.shared.all.count)
+                    } else if a == "thintest" {
+                        // draw thintest: a 10,000-point hike (a winding 20 km path, 2 m apart, 1.5 m of GPS jitter),
+                        // a straight 10,000-point line, and a path across the date line, thinned at 5 m
+                        var hike: [DrawTool.Geo] = [], straight: [DrawTool.Geo] = [], over: [DrawTool.Geo] = []
+                        var g = SystemRandomNumberGenerator()
+                        for i in 0 ..< 10_000 {
+                            let t = Double(i) / 10_000
+                            let j = { Double.random(in: -1.5 ... 1.5, using: &g) / 111_000 }
+                            hike.append(.init(lat: 46.5 + t * 0.1 + 0.01 * sin(t * 60) + j(), lon: 7.9 + t * 0.15 + 0.008 * cos(t * 45) + j()))
+                            straight.append(.init(lat: 46 + t, lon: 8 + t))
+                            over.append(.init(lat: -16 + t, lon: t < 0.5 ? 179.9 + t * 0.1 : -180 + (t - 0.5) * 0.1))
+                        }
+                        let a = DrawTool.thin(hike, metres: 5), b = DrawTool.thin(straight, metres: 5), c = DrawTool.thin(over, metres: 5)
+                        NSLog("wya thintest hike %d straight %d dateline %d ends %d", a.count, b.count, c.count,
+                              a.first == hike.first && a.last == hike.last ? 1 : 0)
+                    } else if a == "fijitest", let m = PinsMapState.shared.map {
+                        // draw fijitest: two pins either side of the 180th meridian (Suva, Apia) brought in and framed;
+                        // undone by the next undonow
+                        let gj = "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"name\":\"Suva\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[178.44,-18.14]}},{\"type\":\"Feature\",\"properties\":{\"name\":\"Apia\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[-171.76,-13.83]}},{\"type\":\"Feature\",\"properties\":{\"kind\":\"route\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[178.44,-18.14],[-171.76,-13.83]]}},{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[178.0,-17.0],[179.5,-15.5],[-178.5,-14.5],[-172.5,-13.0]]}}]}"
+                        let u = FileManager.default.temporaryDirectory.appendingPathComponent("fiji.geojson")
+                        try? Data(gj.utf8).write(to: u)
+                        let n = await PinFiles.bring(u, country: { PinsMapView.Coordinator.country(m, $0) })
+                        PinsMapState.shared.frameShownMap()
+                        NSLog("wya fijitest %d in", n)
                     } else if a == "filetest" {
                         // draw filetest: sample GPX, GeoJSON and KML read (points/routes/lines/shapes logged), nothing added
                         let gpx = "<gpx><wpt lat=\"1\" lon=\"2\"><name>W</name></wpt><rte><rtept lat=\"1\" lon=\"2\"/><rtept lat=\"3\" lon=\"4\"/></rte><trk><trkseg><trkpt lat=\"1\" lon=\"2\"/><trkpt lat=\"5\" lon=\"6\"/></trkseg></trk></gpx>"
                         let gj = "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"kind\":\"route\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[2,1],[4,3]]}},{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[2,1],[4,3]]}}]}"
-                        let kml = "<kml><Document><Placemark><name>Route</name><LineString><coordinates>2,1,0 4,3,0</coordinates></LineString></Placemark><Placemark><name>Path</name><LineString><coordinates>2,1,0 4,3,0</coordinates></LineString></Placemark></Document></kml>"
+                        let kml = "<kml><Document><Placemark><name>Route</name><LineString><coordinates>2,1,0 4,3,0</coordinates></LineString></Placemark><Placemark><name>Path</name><LineString><coordinates>2,1,0 4,3,0</coordinates></LineString></Placemark><Placemark><name>Park</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0,0 1,0,0 1,1,0 0,1,0 0,0,0</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>0.4,0.4,0 0.6,0.4,0 0.6,0.6,0 0.4,0.4,0</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></Document></kml>"
                         for (k, t) in [("gpx", gpx), ("geojson", gj), ("kml", kml)] {
                             let f = PinFiles.read(Data(t.utf8))
                             NSLog("wya filetest %@ %d/%d/%d/%d", k, f.points.count, f.routes.count, f.lines.count, f.shapes.count)
+                        }
+                        // (a KMZ put in the app's tmp folder by the test, read as a file brought in would be)
+                        if let d = try? Data(contentsOf: FileManager.default.temporaryDirectory.appendingPathComponent("kmztest.kmz")) {
+                            let f = PinFiles.read(d)
+                            NSLog("wya filetest kmz %d/%d/%d/%d first %@", f.points.count, f.routes.count, f.lines.count, f.shapes.count, f.points.first?.name ?? "-")
                         }
                     } else if a == "track", p.count > 2 {
                         // draw track off|exact|city|region: Pins' tracking set, as Map settings sets it

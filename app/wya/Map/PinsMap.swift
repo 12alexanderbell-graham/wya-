@@ -180,7 +180,25 @@ final class PinStore {
             p.cc = it.country?.id
             p.map = PinMaps.shared.shown
             p.layer = PinMaps.shared.takeLayer()
-            p.place = [it.named, it.country?.name ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+            // WHAT A POINT'S NAME IS (critic 17 Dec: our own file brought back gave "Germany, Germany" for "Munich,
+            // Germany" and "Home, Germany" with no name on the map for "Home"): a place that already ends in its
+            // country ("Munich, Germany", as our files write a pin with no name) is its place; coordinates, nothing;
+            // any other word is the name you gave it, shown on the map, its place its country
+            let n = it.named.trimmingCharacters(in: .whitespacesAndNewlines)
+            let country = it.country?.name ?? ""
+            let isCoords = n.range(of: #"^-?[0-9.]+° ?[NS]?,\s*-?[0-9.]+° ?[EW]?$"#, options: .regularExpression) != nil
+            // (at sea a pin's place is the water's own name, "South Atlantic Ocean": read back as that, not as a name)
+            let water = country.isEmpty && n.range(of: #"\b(Ocean|Sea|Gulf|Bay|Strait|Channel|Sound|Passage|Bight)\b"#, options: .regularExpression) != nil
+            if n.isEmpty || isCoords {
+                p.place = country
+            } else if water {
+                p.place = n
+            } else if !country.isEmpty, n == country || n.hasSuffix(", " + country) {
+                p.place = n
+            } else {
+                p.name = n
+                p.place = country
+            }
             return p
         }
         pins.append(contentsOf: made)
@@ -403,6 +421,36 @@ final class PinStore {
         guard let k = pins.firstIndex(where: { $0.id == id }), pins[k].lat == p.lat, pins[k].lon == p.lon else { return }
         pins[k].place = place
         save()
+    }
+}
+
+/// A LINE ACROSS THE 180TH MERIDIAN, THE SHORT WAY: each point within half a world of the one before, so a line from
+/// Fiji to Samoa crosses the date line instead of the whole map (critic 17 Dec)
+enum DateLine {
+    /// map points for a polyline: past the world's east edge where it crosses (Apple's map draws those wrapped)
+    static func points(_ c: [CLLocationCoordinate2D]) -> [MKMapPoint] {
+        let W = MKMapSize.world.width
+        var out: [MKMapPoint] = []
+        for q in c.map(MKMapPoint.init) {
+            var p = q
+            if let last = out.last {
+                while p.x - last.x > W / 2 { p.x -= W }
+                while last.x - p.x > W / 2 { p.x += W }
+            }
+            out.append(p)
+        }
+        // (never west of the world's west edge: the whole line one world east instead)
+        if let lo = out.map(\.x).min(), lo < 0 { out = out.map { MKMapPoint(x: $0.x + W, y: $0.y) } }
+        return out
+    }
+    /// a screen point kept within half a world (on screen, at this zoom) of the one before
+    static func near(_ p: CGPoint, to q: CGPoint?, in v: MKMapView) -> CGPoint {
+        guard let q, v.visibleMapRect.width > 0 else { return p }
+        let world = CGFloat(MKMapSize.world.width / v.visibleMapRect.width) * v.bounds.width
+        var p = p
+        while p.x - q.x > world / 2 { p.x -= world }
+        while q.x - p.x > world / 2 { p.x += world }
+        return p
     }
 }
 
@@ -655,7 +703,8 @@ final class PinsMapState {
     private let caps = JourneyCaps()
     func updateCaps() {
         guard historyOn, let v = view, let j = journey, let w = water else { caps.hide(); return }
-        let pins = PinStore.shared.pins.sorted { $0.made < $1.made }
+        // (the line's own pins: every pin's first and last put "Tokyo, Mar 2023" at the ends of an Italy line, critic 17 Dec)
+        let pins = Self.journeyPins.sorted { $0.made < $1.made }
         guard let a = pins.first, let b = pins.last else { caps.hide(); return }
         let pts = UnsafeBufferPointer(start: j.points(), count: j.pointCount).map { $0 }
         let progress = (v.renderer(for: j) as? JourneyRenderer)?.progress ?? 1
@@ -684,8 +733,22 @@ final class PinsMapState {
         for r in PinRoutes.shared.routes where maps.draws(extra: r.map, layer: r.layer) { c += r.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) } }
         for d in PinDrawings.shared.all where maps.draws(extra: d.map, layer: d.layer) { c += d.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) } }
         guard !c.isEmpty else { return }
+        // THE SHORT WAY ROUND (critic 17 Dec: pins in Fiji and Samoa, either side of the 180th meridian, framed a box
+        // around the whole world centred near Africa, none of them on screen): the widest empty stretch of longitude is
+        // left out, so pins across the date line are framed across it (points past the world's east edge, which Apple's
+        // map shows wrapped)
+        let W = MKMapSize.world.width
+        let pts = c.map { MKMapPoint($0) }
+        let xs = pts.map(\.x).sorted()
+        var cut = xs.last!   // the west end of the widest gap: the frame starts east of it
+        var gap = xs.first! + W - xs.last!
+        for (a, b) in zip(xs, xs.dropFirst()) where b - a > gap { gap = b - a; cut = a }
+        let across = cut != xs.last!
         var r = MKMapRect.null
-        for p in c { let q = MKMapPoint(p); r = r.union(MKMapRect(x: q.x, y: q.y, width: 0, height: 0)) }
+        for q in pts {
+            let x = across && q.x <= cut ? q.x + W : q.x
+            r = r.union(MKMapRect(x: x, y: q.y, width: 0, height: 0))
+        }
         // a lone pin (or pins close together): never closer than a town's width
         let least = 20_000.0
         if r.width < least { r = r.insetBy(dx: -(least - r.width) / 2, dy: 0) }
@@ -731,7 +794,9 @@ final class PinsMapState {
         }
         for route in r.routes where route.points.count > 1 && !historyOn && PinMaps.shared.draws(extra: route.map, layer: route.layer) {
             let c = route.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
-            let l = PinRouteLine(coordinates: c, count: c.count)
+            // (across the 180th meridian the short way: Fiji to Samoa crossed the whole map, critic 17 Dec)
+            let m = DateLine.points(c)
+            let l = PinRouteLine(points: m, count: m.count)
             l.routeID = route.id
             if let seen = routesSeen, !seen.contains(route.id) { growing.insert(route.id) }
             lines.append(l)
@@ -741,6 +806,13 @@ final class PinsMapState {
         // the new ones on before the old ones go (never a blink)
         v.addOverlays(lines, level: .aboveRoads)
         v.addAnnotations(labels)
+        // (a line that goes for good is blanked first: taken off alone, Apple's map kept its last picture until the
+        // camera moved, Morocco to Serbia still drawn on a new empty map with its label gone)
+        let kept = Set(lines.compactMap { ($0 as? PinRouteLine)?.routeID })
+        for o in routeOverlays {
+            guard let l = o as? PinRouteLine, l.routeID.map({ !kept.contains($0) }) ?? true, let r = v.renderer(for: o) else { continue }
+            r.alpha = 0; r.setNeedsDisplay()
+        }
         v.removeOverlays(routeOverlays)
         v.removeAnnotations(routeLabels)
         routeOverlays = lines; routeLabels = labels
@@ -769,7 +841,8 @@ final class PinsMapState {
     /// middle point in the list was the far end of a straight two-point route
     static func halfway(_ c: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D {
         guard c.count > 1 else { return c.first ?? kCLLocationCoordinate2DInvalid }
-        let m = c.map(MKMapPoint.init)
+        // (along the line as it is drawn, across the date line the short way: Fiji to Samoa's label sat in Africa)
+        let m = DateLine.points(c)
         var steps: [Double] = [], total = 0.0
         for i in 1 ..< m.count { let d = hypot(m[i].x - m[i - 1].x, m[i].y - m[i - 1].y); steps.append(d); total += d }
         var left = total / 2
@@ -1263,15 +1336,20 @@ struct PinsMapView: UIViewRepresentable {
         static func near(_ p: CGPoint, _ l: MKPolyline, in v: MKMapView, within: CGFloat = 40) -> CGFloat {
             guard v.bounds.width > 0 else { return .infinity }
             let per = v.visibleMapRect.size.width / Double(v.bounds.width)
-            let m = MKMapPoint(v.convert(p, toCoordinateFrom: v))
+            let m0 = MKMapPoint(v.convert(p, toCoordinateFrom: v))
             let reach = Double(within) * per
-            guard l.boundingMapRect.insetBy(dx: -reach, dy: -reach).contains(m) else { return .infinity }
+            // (a line across the date line runs on past the world's east edge: the tap is tried there too)
+            let box = l.boundingMapRect.insetBy(dx: -reach, dy: -reach)
+            let ms = [m0, MKMapPoint(x: m0.x + MKMapSize.world.width, y: m0.y)].filter { box.contains($0) }
+            guard !ms.isEmpty else { return .infinity }
             let pts = l.points()
             var d = Double.infinity
-            let q = CGPoint(x: m.x, y: m.y)
-            for i in 0 ..< max(0, l.pointCount - 1) {
-                let a = CGPoint(x: pts[i].x, y: pts[i].y), b = CGPoint(x: pts[i + 1].x, y: pts[i + 1].y)
-                d = min(d, Double(distance(q, a, b)))
+            for m in ms {
+                let q = CGPoint(x: m.x, y: m.y)
+                for i in 0 ..< max(0, l.pointCount - 1) {
+                    let a = CGPoint(x: pts[i].x, y: pts[i].y), b = CGPoint(x: pts[i + 1].x, y: pts[i + 1].y)
+                    d = min(d, Double(distance(q, a, b)))
+                }
             }
             return CGFloat(d / per)
         }
@@ -1301,8 +1379,12 @@ struct PinsMapView: UIViewRepresentable {
             var hit = v.hitTest(p, with: nil)
             while let h = hit, !(h is MKMapView) { if h is PinAnnotationView || h is RouteLabelView { return nil }; hit = h.superview }
             var best: (PinDrawing, CGFloat)?
-            for d in PinDrawings.shared.all.reversed() {
-                let s = d.points.map { v.convert(CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]), toPointTo: v) }
+            // (only the drawings drawn: one in another map or a hidden layer took the hold, its Delete removing what
+            // could not be seen, critic 17 Dec)
+            for d in PinDrawings.shared.all.reversed() where PinMaps.shared.draws(extra: d.map, layer: d.layer) {
+                // (as it is drawn: across the date line the short way)
+                var s: [CGPoint] = []
+                for c in d.points { s.append(DateLine.near(v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v), to: s.last, in: v)) }
                 guard s.count > 1 else { continue }
                 var e = CGFloat.infinity
                 for k in 1 ..< s.count { e = min(e, Self.distance(p, s[k - 1], s[k])) }
@@ -2168,6 +2250,13 @@ struct PinsList: View {
             .onChange(of: store.endAsked) { _, _ in
                 if let d = PinDrawings.shared.all.last { pos.scrollTo(id: d.id, anchor: .top) }
             }
+            // ANOTHER LIST IN THE SAME PLACE STARTS AT ITS TOP (a map made from New map, at the foot of a long list, kept
+            // the long list's place: three rows above it, empty water shown, and the new map's name never got the keys)
+            // (a new list, a new scroll: moved to its top it stayed where it was, its place bound to a row now gone)
+            .id("\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")|\(PinMaps.shared.all.count)")
+            .onChange(of: "\(PinMaps.shared.inside)|\(PinMaps.shared.shown?.uuidString ?? "")|\(PinMaps.shared.all.count)") { _, _ in
+                pos = ScrollPosition(idType: UUID.self)
+            }
             // 16 pt inside the water, as the Stamped list's rows (the box already starts at the water's edge)
             .contentMargins(.horizontal, 16, for: .scrollContent)
             // (the first row clear of the soft top edge: the shown map's black band was faded at its top)
@@ -2221,6 +2310,11 @@ struct PinsList: View {
                         .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                         .submitLabel(.done)
                         .onSubmit { maps.rename(m.id, to: name); naming = nil }
+                        // (kept as it is typed, as Notes and Files keep a name, whatever the field is left by: only
+                        // Return kept it, and a tap on the map left "Japan 2025" as "Map 3", critic 17 Dec; empty, the
+                        // name it had stays)
+                        .onChange(of: name) { _, n in if naming == m.id { maps.rename(m.id, to: n) } }
+                        .onChange(of: typing) { _, on in if !on, naming == m.id { naming = nil } }
                 } else {
                     Text(m?.name ?? "All pins").font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(1)
                 }
@@ -2268,7 +2362,10 @@ struct PinsList: View {
             Feel.tap()
             let n = PinMaps.shared.all.count + 1
             let m = PinMaps.shared.make("Map \(n)", rises: false)
-            name = m.name; naming = m.id; typing = true
+            name = m.name; naming = m.id
+            // (the keys once its row is there: the list is a new one with the map, and a field asked before it stood
+            // took nothing, "Map 1" shown as a name with no keys)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { typing = true }
         }
         .accessibilityAddTraits(.isButton)
     }
@@ -2286,6 +2383,8 @@ struct PinsList: View {
                     .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                     .submitLabel(.done)
                     .onSubmit { maps.renameLayer(l.id, in: m.id, to: name); namingLayer = nil }
+                    .onChange(of: name) { _, n in if namingLayer == l.id { maps.renameLayer(l.id, in: m.id, to: n) } }
+                    .onChange(of: typing) { _, on in if !on, namingLayer == l.id { namingLayer = nil } }
             } else {
                 Text(l.name).font(.body.weight(.semibold)).foregroundStyle(ink.opacity(l.hidden ? 0.5 : 1)).lineLimit(2)
             }
@@ -2896,7 +2995,8 @@ struct PinMapThumb: View {
             if let i = image ?? Self.kept.object(forKey: key as NSString) {
                 Image(uiImage: i).resizable().scaledToFill()
             } else {
-                Palette.cream
+                // (its own sea until it is drawn: a cream square stood for four frames where a map was coming)
+                Palette.sea
             }
         }
         .task(id: key) { await make() }
