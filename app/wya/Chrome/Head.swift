@@ -222,7 +222,8 @@ struct HeadView: View {
                         // over them, one search per screen)
                         if p > 0.001, !PlacePageState.shared.isOpen || head.settingsOpen {
                             SearchResults(map: map, head: head, pick: pick, reveal: p,
-                                          width: L.circle + (fieldW - L.circle) * p, fullWidth: fieldW, gap: gap)
+                                          width: L.circle + (fieldW - L.circle) * p, fullWidth: fieldW, gap: gap,
+                                          floor: form.top >= L.top(.half) - 1 ? form.top : L.capsule.minY)
                                 .offset(y: -gap * (1 - p))
                         }
                     }
@@ -1111,6 +1112,9 @@ struct SearchResults: View {
     /// from the search circle's top to the results' top: the rows stay where they will rest while the box (which starts
     /// as the circle) flows down over them, so none is ever seen inside the circle
     var gap: CGFloat = 0
+    /// the lowest the box may reach with the keys down: the top of the sheet under it (critic 18 Dec: with no keys there
+    /// was no limit, and eight tall rows on an SE ran off the screen where nothing could scroll to them)
+    var floor: CGFloat = .greatestFiniteMagnitude
     /// THE ROOM ABOVE THE KEYS (critic 18 Dec: rows 6 to 8 sat under the keyboard and could not be tapped, the list had no
     /// scroll): the keyboard's top and the box's own top, both on the screen; the box stops above the keys and its rows
     /// scroll in it, the keys going down as they scroll (as Apple Maps' list does)
@@ -1649,7 +1653,7 @@ struct SearchResults: View {
                         return (ys, vs, os)
                     }()
                     // (no taller than the room above the keys; past it the rows scroll)
-                    let room = keysTop.map { max(SearchResults.rowH * 2.5, $0 - boxTop - 12) } ?? .greatestFiniteMagnitude
+                    let room = max(SearchResults.rowH * 2.5, min(keysTop ?? .greatestFiniteMagnitude, floor) - boxTop - 12)
                     let shownH = min(max(full, 8), room)
                     // from the circle (44 by 44, in the circle's place) to the full box
                     let h = 44 + (max(44, shownH + gap) - 44) * reveal - gap * reveal
@@ -1734,9 +1738,15 @@ struct SearchResults: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let screenH = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? f.maxY
-            keysTop = f.minY >= screenH - 1 ? nil : f.minY
+            // KEYS GOING DOWN LEAVE THE BOX AS IT IS (critic 18 Dec: the first drag on the rows dropped the keys, the box
+            // jumped to its full height in one frame, the scroll back at its top and turned off under the finger): it
+            // keeps the room it had, its rows still scrolling, as Apple Maps' list stays where you left it; the keys
+            // coming up (or moving) take the box with them, on the keyboard's own time. A new search starts afresh
+            guard f.minY < screenH - 1 else { return }
+            let t = (n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+            withAnimation(Motion.reduce || t <= 0 ? nil : .smooth(duration: t)) { keysTop = f.minY }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keysTop = nil }
+        .onChange(of: head.searching) { _, on in if !on { keysTop = nil } }
         // (the rows stay as they were while search closes: a sight picked turns the map to Places, whose search found
         // more, and the closing list grew new rows on its way out; it opens again on what is found then)
         .onChange(of: keys, initial: true) { old, new in
