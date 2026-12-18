@@ -34,9 +34,15 @@ enum RegionStamps {
         forget(id)
         for (pid, name, row) in await parents(parent, cc: cc, row: row) {
             let key = PlaceKey(.region, pid)
-            guard !MarkStore.shared.state(key).stamped else { continue }
+            // (one already held through another region is held through this one too: its holders say which. One
+            // stamped before its holders were kept, 18 Dec, keeps none: a list begun now would lack its older holders)
+            guard !MarkStore.shared.state(key).stamped else {
+                if through.contains(pid), holders[pid] != nil { hold(pid, by: id) }
+                continue
+            }
             await MarkStore.shared.stamp(key, name: name, cc: cc, level: row, source: source)
             remember(pid)
+            hold(pid, by: id)
         }
     }
 
@@ -74,6 +80,17 @@ enum RegionStamps {
             // de Loire with it while Loiret still held it. The map's parents from the shapes say which hold it; with
             // none, any other of its level stamped keeps it: a parent is never taken while a child may hold it)
             let named = f.units.contains { $0.parent != nil }
+            // WHICH REGIONS STAMPED IT: a parent stamped since keeps the regions that stamped it, so it stays exactly while
+            // one of them is still stamped, on any level and whatever the files name; one from before goes by the rule below
+            if let by = holders[pid] {
+                let left = by.subtracting([id]).filter { on($0) }
+                holders[pid] = left
+                if !left.isEmpty { break }
+                await MarkStore.shared.unstamp(PlaceKey(.region, pid), name: name)
+                forget(pid)
+                childRow = row
+                continue
+            }
             let held = named ? f.units.contains { $0.parent == pid && on($0.id) }
                 : childRow == startRow && !known.isEmpty ? f.units.contains { known[$0.id] == pid && on($0.id) }
                 : f.units.contains { $0.id != id && on($0.id) }
@@ -103,7 +120,15 @@ enum RegionStamps {
         set { UserDefaults.standard.set(Array(newValue), forKey: throughKey) }
     }
     @MainActor private static func remember(_ id: String) { through.insert(id) }
-    @MainActor private static func forget(_ id: String) { through.remove(id) }
+    @MainActor private static func forget(_ id: String) { through.remove(id); if holders[id] != nil { holders[id] = nil } }
+
+    /// for each region stamped only through others, the regions that stamped it (kept beside `through`)
+    private static let holdersKey = "wya.regions.holders"
+    @MainActor private static var holders: [String: Set<String>] {
+        get { ((UserDefaults.standard.dictionary(forKey: holdersKey) as? [String: [String]]) ?? [:]).mapValues { Set($0) } }
+        set { UserDefaults.standard.set(newValue.mapValues { Array($0) }, forKey: holdersKey) }
+    }
+    @MainActor private static func hold(_ pid: String, by id: String) { holders[pid, default: []].insert(id) }
 
     /// the parents of a region, nearest first: (id, name, row)
     static func parents(of unit: Int, in scene: RegionScene) async -> [(String, String, Int)] {

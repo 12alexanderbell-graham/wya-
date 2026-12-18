@@ -754,11 +754,10 @@ struct RouteColourSheet: View {
 
     var body: some View {
         if let id = r.colouring, let route = r.routes.first(where: { $0.id == id }) {
-            sheet(title: "\(r.end(route.from, route)?.title ?? "Pin") to \(r.end(route.to, route)?.title ?? "Pin")",
-                  words: route.words, now: route.pick,
+            sheet(now: route.pick,
                   set: { c, keep in r.colour(id, c, keep: keep) }, kept: { r.keepColours() }, off: { r.colouring = nil })
         } else if let id = dr.colouring, let d = dr.drawing(id) {
-            sheet(title: d.name.isEmpty ? (d.isShape ? "Shape" : "Line") : d.name, words: d.measure, now: d.pick,
+            sheet(now: d.pick,
                   set: { c, keep in dr.colour(id, c, keep: keep) }, kept: { dr.keepColours() }, off: { dr.colouring = nil })
         } else if r.colouring != nil || dr.colouring != nil {
             // its route or drawing gone: the water is the pins' again
@@ -766,19 +765,14 @@ struct RouteColourSheet: View {
         }
     }
 
-    private func sheet(title: String, words: String, now: ColourPick?, set: @escaping (ColourPick?, Bool) -> Void,
+    private func sheet(now: ColourPick?, set: @escaping (ColourPick?, Bool) -> Void,
                        kept: @escaping () -> Void, off: @escaping () -> Void) -> some View {
         let L = water.layout
+        // (no title, as a pin's own colour sheet: the route's or drawing's name and length stood over it in title size,
+        // said already by the row that opened it, restudy 17 Dec; the colour's own name is the sheet's first line)
         return VStack(alignment: .leading, spacing: 16) {
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                Text(words).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            // ONE COLOUR PICKER: as a pin's, at 50%: the colour and its name, Reset and Done on one line, the picker
-            // under it
+            // ONE COLOUR PICKER (12 Nov): as a pin's, at 50%: the colour and its name, Reset and Done on one line, the
+            // picker under it
             HStack(spacing: 16) {
                 Circle().fill(now?.color ?? Palette.ink).frame(width: 28, height: 28)
                 Text(now.map { ColourNames.name($0).firstUp } ?? "Black").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
@@ -804,7 +798,7 @@ struct RouteColourSheet: View {
         }
         .padding(.horizontal, 16)
         .frame(width: L.W - 2 * L.sheetInset)
-        // its name on the line a pin's name takes at full (about 42 pt over the caption's middle)
+        // its colour's line where its name stood, the line a pin's name takes at full (about 42 pt over the caption's middle)
         .padding(.top, captionY - 58)
         .frame(width: L.W, height: L.H, alignment: .top)
         .onAppear { pick = now ?? PinSheet.nearBlack }

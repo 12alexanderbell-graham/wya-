@@ -2615,9 +2615,10 @@ struct PinSheet: View {
     var store = PinStore.shared
     @State private var picking = false
     @State private var pick = PinSheet.nearBlack
-    /// where the picker opens for a black pin: its deepest row, the field in full colour (at no strength the whole
-    /// field would be grey); nothing is picked until the finger moves
-    static let nearBlack = ColourPick(hue: 0, light: ColourPick.lightBottom, strength: 0.8)
+    /// where the picker opens for a black pin or line: the wheel's middle at its deepest, nothing picked until the
+    /// finger moves. (At a red's 80% for the old field, where no strength greyed the whole field: on the wheel, which
+    /// draws every strength at once, "Black" stood over a pink-to-black bar with its marker lost in the dark wheel, 18 Dec)
+    static let nearBlack = ColourPick(hue: 0, light: ColourPick.lightBottom, strength: 0)
     @FocusState private var typing: Bool
     @State private var choosingPhoto = false
     @State private var chosenPhoto: PhotosPickerItem?

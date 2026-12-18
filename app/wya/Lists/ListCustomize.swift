@@ -327,13 +327,9 @@ struct ListArchiveSheet: View {
         let away = leaving ?? store.book.away
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                // ITS NAME FIRST, AS EVERY PAGE PUSHED FROM THE SHELF (a book, a plan, a list: its name large at the top;
-                // 11 Dec: the archive alone started with a bare row under the back circle), in the words of the line that
-                // opened it
-                Text("Archived and hidden").font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
-                    .lineLimit(2)
-                    .frame(minHeight: 44)
-                    .accessibilityAddTraits(.isHeader)
+                // (no title: "Archived and hidden" large at the top said again the line that opened it; a list's or a
+                // plan's name is its own, to read and change, this was a label. Its rows start where the shelf's do,
+                // restudy 17 Dec)
                 // (no words for an empty page: it is never seen empty, the shelf's line to it shows only with something
                 // away and the last one put back goes back to the shelf; its words showed on the page as it went, 11 Dec)
                 ForEach(away, id: \.id) { a in
