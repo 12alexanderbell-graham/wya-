@@ -37,34 +37,39 @@ final class MarkStore {
     /// what undo took back, for a three-finger swipe right (Part 3.10, proposal); any new change empties it
     @ObservationIgnored private var redoStack: [(snaps: [TravelStore.Snapshot], words: String, run: (@MainActor () -> Void)?, back: (@MainActor () -> Void)?)] = []
     @ObservationIgnored private var listeners: [UUID: (MarksChanged) -> Void] = [:]
-    @ObservationIgnored let container: ModelContainer?
+    @ObservationIgnored private(set) var container: ModelContainer?
+    /// the store would not open: nothing can be read or kept (the map says so, every change is refused)
+    private(set) var unopened = false
 
     /// THE APP GROUP (Part 0.2.2:); the app's own container when the group isn't there (a build without the
     /// entitlement), never a crash
     nonisolated static let group = "group.com.alexanderbell.wya"
 
-    private init() {
+    private init() { open() }
+
+    /// THE STORE OPENED: the group's (Part 0.2.2), or the app's own only when the build has no group. One made in its
+    /// place when the group's store would not open showed every stamp gone and took new ones into a file the real
+    /// store never sees; now nothing is written anywhere, the map says so, and the opening is tried again when the
+    /// marks are read (later in the launch, the phone perhaps unlocked by then)
+    private func open() {
         let schema = Schema(versionedSchema: TravelSchemaV1.self)
-        var made: ModelContainer?
         // SwiftData stops the app (not an error) when the group isn't in the entitlements, so ask first
         let hasGroup = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.group) != nil
-        var configs = [ModelConfiguration("Travel", schema: schema, groupContainer: .none)]
-        if hasGroup { configs.insert(ModelConfiguration("Travel", schema: schema, groupContainer: .identifier(Self.group)), at: 0) }
-        for config in configs {
-            if let c = try? ModelContainer(for: schema, migrationPlan: TravelMigrationPlan.self, configurations: config) {
-                made = c
-                #if DEBUG
-                NSLog("wya store at %@", config.url.path)
-                #endif
-                break
-            }
+        let config = hasGroup ? ModelConfiguration("Travel", schema: schema, groupContainer: .identifier(Self.group))
+                              : ModelConfiguration("Travel", schema: schema, groupContainer: .none)
+        if let c = try? ModelContainer(for: schema, migrationPlan: TravelMigrationPlan.self, configurations: config) {
+            #if DEBUG
+            NSLog("wya store at %@", config.url.path)
+            #endif
+            container = c
+            store = TravelStore(modelContainer: c)
         }
-        container = made
-        if let made { store = TravelStore(modelContainer: made) }
+        unopened = container == nil
     }
 
     /// read every mark (once, at launch, off the main thread)
     func load() async {
+        if store == nil { open() }
         guard let store, !loaded else { return }
         #if DEBUG
         await seedDemoIfEmpty()
@@ -105,7 +110,7 @@ final class MarkStore {
 
     func stamp(_ key: PlaceKey, name: String = "", cc: String = "", level: Int = 0, source: MarkSource = .hand,
                who: Who = .you, origin: CGPoint? = nil, day: String? = nil) async {
-        guard let store else { return }
+        guard let store else { refused(); return }
         let acc = account
         // a territory stamps its country with it (Territories:, the default)
         var cc = cc
@@ -128,7 +133,7 @@ final class MarkStore {
     func unstamp(_ key: PlaceKey, name: String = "", who: Who = .you, origin: CGPoint? = nil) async {
         // a country unstamped any way is no longer (7.4's unstamp rule)
         if key.kind == .country { TownStamps.forget(key.id) }
-        guard let store else { return }
+        guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.unstamp(key, account: acc) else { refused(); return }
         apply(r, words: "\(both(r, key, name)) unstamped", origin: origin, who: who)
@@ -136,7 +141,7 @@ final class MarkStore {
 
     func wish(_ key: PlaceKey, want: Int = 3, name: String = "", cc: String = "", level: Int = 0,
               source: MarkSource = .hand, who: Who = .you, origin: CGPoint? = nil, when: String? = nil) async {
-        guard let store else { return }
+        guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.wish(key, account: acc, want: want, source: source, name: name, cc: cc, level: level,
                                             when: when) else { refused(); return }
@@ -144,7 +149,7 @@ final class MarkStore {
     }
 
     func unwish(_ key: PlaceKey, name: String = "", who: Who = .you, origin: CGPoint? = nil) async {
-        guard let store else { return }
+        guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.unwish(key, account: acc) else { refused(); return }
         apply(r, words: "\(label(key, name)) off the wishlist", origin: origin, who: who)
@@ -354,7 +359,9 @@ final class MarkStore {
     /// down; the step is still there for a shake A WRITE THE STORE REFUSED (4.4.6): nothing changed; the undo drop
     /// rises with and no undo in it
     private(set) var notKept = 0
-    private func refused() { notKept &+= 1; Feel.refuse() }
+    // (with no store at all only the buzz: "Not kept, try again" would offer a try that can never work; the map's
+    // standing line says why)
+    private func refused() { if !unopened { notKept &+= 1 }; Feel.refuse() }
 
     /// NOT KEPT, TRY AGAIN (4.4.6, 10 Dec): Details, a wish's details and a proof are what you typed or chose, so a
     /// refused write keeps them, here in memory and on screen (Details opened again shows them as you left them), and
@@ -374,7 +381,7 @@ final class MarkStore {
     @discardableResult
     private func keep(_ id: String, words: String,
                       _ write: @escaping (TravelStore, String) async throws -> TravelStore.Result) async -> Bool {
-        guard let store else { return false }
+        guard let store else { refused(); return false }
         let acc = account
         var r: TravelStore.Result?
         #if DEBUG

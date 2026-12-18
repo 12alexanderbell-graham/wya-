@@ -20,6 +20,11 @@ final class ListsStore {
         if !book.lists.contains(where: \.wish) {
             book.lists.insert(MyList(id: "wish", name: "Wishlist", wish: true), at: 0)
         }
+        // (the Wishlist is the map's own and always on the shelf: one archived, hidden or renamed from its sheet, which
+        // let it be, was gone from the shelf and the archive alike, critic 17 Dec; brought back as it was made)
+        for i in book.lists.indices where book.lists[i].wish {
+            book.lists[i].arch = false; book.lists[i].hid = false; book.lists[i].name = "Wishlist"
+        }
     }
 
     /// a change to the book, written when it changed anything

@@ -126,12 +126,17 @@ struct ListInfoSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
                             // (as long as two rows of the list's page title, the page's own width)
+                            // (the Wishlist's name is the map's own word, as its page says it: not a field)
+                            if l.wish {
+                                Text("Wishlist").font(.title2.weight(.bold)).foregroundStyle(Palette.ink)
+                            } else {
                             ListNameField(name: l.name, width: rowW) { v in change { $0.name = v } }
                                 .font(.title2.weight(.bold)).foregroundStyle(Palette.ink)
                                 .focused($naming)
                                 .submitLabel(.done)
                                 // (a new list: its name first, the keyboard up for it)
                                 .onAppear { if l.name.isEmpty { naming = true } }
+                            }
                             TextField("", text: text(\.what, limit: 140), prompt: Text("What it’s for").foregroundStyle(Palette.ink.opacity(0.5)),
                                       axis: .vertical)
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
@@ -163,6 +168,9 @@ struct ListInfoSheet: View {
                     // (no "who can see it": nothing is public at launch; it comes with friends)
                     VStack(alignment: .leading, spacing: 0) {
                         // (no share picture: share cards are not to be built, 15 Nov)
+                        // (never the Wishlist, as its hold menu: archived or hidden it was gone from the shelf and the
+                        // archive alike, critic 17 Dec)
+                        if !l.wish {
                         rowButton(l.arch ? "Take out of the archive" : "Archive") {
                             change { $0.arch.toggle() }
                             // (archived: back to the shelf, the list's page closed with the sheet)
@@ -171,6 +179,7 @@ struct ListInfoSheet: View {
                         rowButton(l.hid ? "Show again" : "Hide") {
                             change { $0.hid.toggle() }
                             if self.l?.hid == true { ListsState.shared.open = nil; close() }
+                        }
                         }
                         if !l.wish {
                             // (asked once, the one way the app asks: a menu of its own, its name in red, and that it

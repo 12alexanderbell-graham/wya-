@@ -561,7 +561,7 @@ final class Water {
         refusal = words
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
             guard let self, me == self.refusalJob else { return }
-            self.refusal = nil
+            self.refusal = self.standing
         }
     }
 
@@ -570,7 +570,15 @@ final class Water {
     func waiting(_ words: String?) {
         refusalJob += 1
         if let w = words { UIAccessibility.post(notification: .announcement, argument: w) }
-        refusal = words
+        refusal = words ?? standing
+    }
+
+    /// words that stay until the trouble is over ("Can’t open your stamps"): a refusal said over them rolls back to
+    /// them, not to nothing (critic 18 Dec: the first refused tap's timer wiped the line meant to stay)
+    @ObservationIgnored private var standing: String? = nil
+    func stand(_ words: String?) {
+        standing = words
+        waiting(words)
     }
 
     func hint() {

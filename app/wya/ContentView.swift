@@ -517,6 +517,10 @@ struct ContentView: View {
             // (the Profile's gradient shader made ready under the loading screen, not on the tab's first frame)
             FieldView.prewarm()
             await map.load()
+            // (the store would not open: said, and left said, never a map that looks as if every stamp were gone)
+            if MarkStore.shared.unopened { water.stand("Can’t open your stamps") }
+            // (Details left open when iOS ended the app: written now, as closing it would have)
+            await DetailsState.keepDraft()
             // a tutorial begun at an earlier open and left before its end: again, once the map has settled
             if onboarding.done {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Tutorial.shared.resume() }

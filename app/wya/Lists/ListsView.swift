@@ -126,6 +126,8 @@ struct ListsWater: View {
     @State private var importingICS = false
     /// the thing whose sheet is up (PlanItemSheet)
     @State private var editingItem: PlanItemRef?
+    /// a blank thing being put away: off the plan's page from the Back tap, out of the plan once its page has gone
+    @State private var leavingItem: String?
     /// where the open plan is scrolled to: another plan opened starts at its top
     @State private var planPos = ScrollPosition(edge: .top)
     /// the days open hour by hour
@@ -400,7 +402,10 @@ struct ListsWater: View {
         guard let r = editingItem else { return }
         // (a thing left with no words taken out once its page has gone: taken out at once, the page going out had nothing
         // left to show and went blank in one frame)
+        let it = store.book.plans.first { $0.id == r.plan }?.days.flatMap(\.items).first { $0.id == r.item }
+        if it?.blank == true { leavingItem = r.item }
         ListsPush.back({ editingItem = nil }) {
+            leavingItem = nil
             withAnimation(Motion.quick) {
                 // (only a thing with nothing in it at all: one with no title but a place, a note, a link or a time kept
                 // them and was taken out with them, data loss 2)
@@ -1489,7 +1494,10 @@ struct ListsWater: View {
                     .frame(minHeight: 52)
                     .accessibilityElement(children: .combine)
                 }
-                ForEach(Array(p.days.enumerated()), id: \.offset) { i, d in
+                ForEach(Array(p.days.enumerated()), id: \.offset) { i, day in
+                    // (a blank thing on its way out not shown: it stood as "Untitled" through the whole slide back and only
+                    // then went, 18 Dec film)
+                    let d = PlanDay(items: day.items.filter { $0.id != leavingItem })
                     // (a time column only on a day with a time in it)
                     let timed = d.items.contains { $0.at != nil }
                     let hourly = hourDays.contains("\(p.id)|\(i)")

@@ -74,7 +74,8 @@ enum PlanLive {
             }
         }.map(\.element)
         let things = ordered.compactMap { it -> String? in
-            guard !it.what.isEmpty else { return nil }
+            // (a thing kept with no title by its place, note or "Untitled", as the day's row reads it: left off before)
+            guard !it.blank else { return nil }
             guard let m = PlanItem.minutes(it.at) else { return it.title }
             return "\(m / 60):" + String(format: "%02d", m % 60) + " " + it.title
         }

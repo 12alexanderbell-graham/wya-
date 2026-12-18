@@ -6,6 +6,11 @@ import SwiftData
 /// It returns what changed and how to undo it; `MarkStore` is its face on the main thread.
 @ModelActor
 actor TravelStore {
+    /// every write saved here: a save that fails takes its changes back out of the context, or the next save that
+    /// works would write the refused change with it (critic 17 Dec: refused saves were written later)
+    private func save() throws {
+        do { try modelContext.save() } catch { modelContext.rollback(); throw error }
+    }
     /// the stored values of one place's record, so a change can be undone exactly (nil: there was no record)
     struct Snapshot: Sendable {
         let key: PlaceKey
@@ -99,7 +104,7 @@ actor TravelStore {
         r.times = max(1, max(times, v))
         r.lived = lived
         res.changed[key] = (old, state(r, visits: v))
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -229,7 +234,7 @@ actor TravelStore {
         let old = state(r, visits: v)
         r.verification = data
         res.changed[key] = (old, state(r, visits: v))
-        try modelContext.save()
+        try save()
         return res
     }
     func verificationOf(_ key: PlaceKey, account: String) throws -> Data? {
@@ -249,7 +254,7 @@ actor TravelStore {
         r.wishDetails = details
         r.want = w
         res.changed[key] = (old, state(r, visits: v))
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -343,7 +348,7 @@ actor TravelStore {
                 try stampOne(c, account: account, source: source, at: at, name: "", cc: cc, level: 0, via: key.description, into: &res)
             }
         }
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -407,7 +412,7 @@ actor TravelStore {
                 modelContext.delete(c)
             }
         }
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -430,7 +435,7 @@ actor TravelStore {
         if !cc.isEmpty { r.cc = cc }
         if level > 0 { r.level = level }
         res.changed[key] = (old, state(r, visits: 0))
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -440,7 +445,7 @@ actor TravelStore {
         res.undo.append(snapshot(key, r))
         res.changed[key] = (state(r, visits: 0), .none)
         modelContext.delete(r)
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -460,7 +465,7 @@ actor TravelStore {
             r.details = row.details; r.wishDetails = row.wishDetails; r.verification = row.verification
             res.changed[row.key] = (.none, state(r, visits: 0))
         }
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -508,7 +513,7 @@ actor TravelStore {
             res.undo.append(snap)
             res.changed[f.key] = (old, state(r, visits: have.count + new.count))
         }
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -551,7 +556,7 @@ actor TravelStore {
                 modelContext.insert(n)
             }
         }
-        try modelContext.save()
+        try save()
         return res
     }
 
@@ -560,6 +565,6 @@ actor TravelStore {
         try modelContext.delete(model: StampRecord.self, where: #Predicate { $0.account == account })
         try modelContext.delete(model: VisitRecord.self, where: #Predicate { $0.account == account })
         try modelContext.delete(model: EvidenceRecord.self, where: #Predicate { $0.account == account })
-        try modelContext.save()
+        try save()
     }
 }

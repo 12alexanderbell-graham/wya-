@@ -100,6 +100,81 @@ final class DetailsState {
         }
     }
 
+    /// the record as it would be written now (fields cut to their limits, one lived time settled), and whether it
+    /// differs from what was there when Details opened
+    private func settled() -> (StampDetails, Bool) {
+        var dd = d
+        for (k, m) in limits {
+            guard let v = dd[keyPath: k], v.count > m else { continue }
+            var cut = String(v.prefix(m))
+            // links keep their whole lines: an address cut in half is no link
+            if k == \StampDetails.links, let nl = cut.lastIndex(of: "\n") { cut = String(cut[..<nl]) }
+            dd[keyPath: k] = cut
+        }
+        dd.lived = lived ? true : nil
+        // ONE LIVED TIME, the one the pair shows (as a visit's): Rough with words keeps only the words; Exact with a
+        // month keeps only the months. Settled here, not as you type: one letter of Rough would have taken every
+        // Moved in / Moved out row away while you were still trying the pair
+        let words = !(dd.livedRough ?? "").isEmpty
+        let months = !(dd.from ?? "").isEmpty || (dd.stays ?? []).contains { !$0.from.isEmpty || !$0.to.isEmpty }
+        if livedRoughPick == true, words { dd.from = nil; dd.to = nil; dd.stays = nil }
+        if livedRoughPick == false, months { dd.livedRough = nil }
+        // (the pair settling one time counts as a change; dd's own lived flag and cut fields are not compared here)
+        let settled = dd.from != d.from || dd.stays != d.stays || dd.livedRough != d.livedRough
+        let changed = (start.map { $0.0 != d || $0.1 != times || $0.2 != lived } ?? false) || (start != nil && settled)
+        return (dd, changed)
+    }
+
+    /// KEPT ON THE WAY OUT (critic 17 Dec, data loss 4: edits lived only in memory until the sheet closed, so a long
+    /// note and a switch to another app that iOS then ended lost it). The app going inactive puts what is in the open
+    /// Details in a draft file, nothing more: no write, no "saved", no undo step while you are still typing (critic
+    /// 18 Dec: Control Center or a permission alert brought "Japan saved" up over the sheet, and one visit became two
+    /// undo steps). Closed as ever, the draft goes and the visit is written once. Ended by iOS with the sheet open,
+    /// the draft is written at the next launch, as its close would have been
+    private struct Draft: Codable {
+        var key: PlaceKey
+        var name: String
+        var d: StampDetails?
+        var times: Int?
+        var lived: Bool?
+        var wd: WishDetails?
+        var want: Int?
+    }
+    private static var draftURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appending(path: "details-draft.json")
+    }
+    private static func forgetDraft() {
+        if let u = draftURL { try? FileManager.default.removeItem(at: u) }
+    }
+    func keep() {
+        guard let key, let u = Self.draftURL else { return }
+        // (rows still rolling out taken out first, as closing does, or the draft would bring them back)
+        let drops = pendingDrops; pendingDrops = [:]
+        drops.values.forEach { $0() }
+        var dr = Draft(key: key, name: name)
+        if wish {
+            guard wishStart.map({ $0.0 != wd || $0.1 != want }) ?? false else { Self.forgetDraft(); return }
+            dr.wd = wd; dr.want = want
+        } else {
+            let (dd, changed) = settled()
+            guard changed else { Self.forgetDraft(); return }
+            dr.d = dd; dr.times = times; dr.lived = lived
+        }
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(dr) { try? data.write(to: u, options: .atomic) }
+    }
+    /// at launch, once the marks are read: a draft left by an app that was ended with Details open, written now
+    static func keepDraft() async {
+        guard let u = draftURL, let data = try? Data(contentsOf: u),
+              let dr = try? JSONDecoder().decode(Draft.self, from: data) else { return }
+        forgetDraft()
+        if let w = dr.wd, let k = dr.want {
+            _ = await MarkStore.shared.setWishDetails(dr.key, name: dr.name, details: w, want: k)
+        } else if let d = dr.d, let t = dr.times, let l = dr.lived {
+            _ = await MarkStore.shared.setDetails(dr.key, name: dr.name, details: d, times: t, lived: l)
+        }
+    }
+
     /// closed (pulled down, a tap off): kept, written once; nothing changed, nothing written (no undo drop)
     /// rows whose × was tapped and that are still rolling out: taken out of the details now if Details closes first
     /// (the copy written on close kept them, and the row came back)
@@ -123,6 +198,7 @@ final class DetailsState {
         let n = name
         if wish {
             let changed = wishStart.map { $0.0 != wd || $0.1 != want } ?? false
+            Self.forgetDraft()
             let (w, k) = (wd, want)
             self.key = nil
             wishStart = nil
@@ -134,25 +210,8 @@ final class DetailsState {
             } }
             return
         }
-        var dd = d
-        for (k, m) in limits {
-            guard let v = dd[keyPath: k], v.count > m else { continue }
-            var cut = String(v.prefix(m))
-            // links keep their whole lines: an address cut in half is no link
-            if k == \StampDetails.links, let nl = cut.lastIndex(of: "\n") { cut = String(cut[..<nl]) }
-            dd[keyPath: k] = cut
-        }
-        dd.lived = lived ? true : nil
-        // ONE LIVED TIME, the one the pair shows (as a visit's): Rough with words keeps only the words; Exact with a
-        // month keeps only the months. Settled here, not as you type: one letter of Rough would have taken every
-        // Moved in / Moved out row away while you were still trying the pair
-        let words = !(dd.livedRough ?? "").isEmpty
-        let months = !(dd.from ?? "").isEmpty || (dd.stays ?? []).contains { !$0.from.isEmpty || !$0.to.isEmpty }
-        if livedRoughPick == true, words { dd.from = nil; dd.to = nil; dd.stays = nil }
-        if livedRoughPick == false, months { dd.livedRough = nil }
-        // (the pair settling one time counts as a change; dd's own lived flag and cut fields are not compared here)
-        let settled = dd.from != d.from || dd.stays != d.stays || dd.livedRough != d.livedRough
-        let changed = (start.map { $0.0 != d || $0.1 != times || $0.2 != lived } ?? false) || (start != nil && settled)
+        let (dd, changed) = settled()
+        Self.forgetDraft()
         let (t, l) = (times, lived)
         self.key = nil
         start = nil

@@ -1095,6 +1095,11 @@ struct SearchResults: View {
     /// from the search circle's top to the results' top: the rows stay where they will rest while the box (which starts
     /// as the circle) flows down over them, so none is ever seen inside the circle
     var gap: CGFloat = 0
+    /// THE ROOM ABOVE THE KEYS (critic 18 Dec: rows 6 to 8 sat under the keyboard and could not be tapped, the list had no
+    /// scroll): the keyboard's top and the box's own top, both on the screen; the box stops above the keys and its rows
+    /// scroll in it, the keys going down as they scroll (as Apple Maps' list does)
+    @State private var keysTop: CGFloat?
+    @State private var boxTop: CGFloat = 0
 
     #if DEBUG
     static func timed<T>(_ what: String, _ f: () -> T) -> T {
@@ -1605,8 +1610,11 @@ struct SearchResults: View {
                         }
                         return (ys, vs)
                     }()
+                    // (no taller than the room above the keys; past it the rows scroll)
+                    let room = keysTop.map { max(SearchResults.rowH * 2.5, $0 - boxTop - 12) } ?? .greatestFiniteMagnitude
+                    let shownH = min(max(full, 8), room)
                     // from the circle (44 by 44, in the circle's place) to the full box
-                    let h = 44 + (max(44, full + gap) - 44) * reveal - gap * reveal
+                    let h = 44 + (max(44, shownH + gap) - 44) * reveal - gap * reveal
                     // a row coming or going opens or closes its own slot from its bottom edge (uncovered or covered,
                     // the rows under it moving with it), never a fade (A1.13)
                     ZStack(alignment: .topLeading) {
@@ -1668,6 +1676,8 @@ struct SearchResults: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(.vertical, 4)
                     .frame(width: fullWidth > 0 ? fullWidth : nil, height: max(full, 8), alignment: .top)
+                    .wrapScroll(full > room)
+                    .frame(width: fullWidth > 0 ? fullWidth : nil, height: shownH, alignment: .top)
                     .offset(y: gap * (1 - reveal))
                     // the box's own size grows with the opening, its rows uncovered from the top left (never scaled,
                     // never faded); its bottom edge is the slots' sum, so a change of rows grows or shrinks it with them
@@ -1679,6 +1689,13 @@ struct SearchResults: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { boxTop = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let screenH = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? f.maxY
+            keysTop = f.minY >= screenH - 1 ? nil : f.minY
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keysTop = nil }
         // (the rows stay as they were while search closes: a sight picked turns the map to Places, whose search found
         // more, and the closing list grew new rows on its way out; it opens again on what is found then)
         .onChange(of: keys, initial: true) { old, new in if head.searching || old == new { update(to: new, first: old == new, names: keyNames, items: itemHits, regions: anyRegionHits) } }
@@ -2167,11 +2184,18 @@ struct SearchResults: View {
     /// 56 at the default type (at the largest its lines filled a fixed 56 and each row's "City · Chile" stood on the
     /// next one's name, 12 Dec). The rows' type stops at the largest standard size, so this does too
     static var rowH: CGFloat {
-        let tc = UITraitCollection(preferredContentSizeCategory: min(UIApplication.shared.preferredContentSizeCategory, .extraExtraExtraLarge))
+        // (worked out once per text size: it was two font look-ups on every use, about 14 a frame while rows move,
+        // critic 18 Dec)
+        let size = UIApplication.shared.preferredContentSizeCategory
+        if let k = rowHKept, k.size == size { return k.h }
+        let tc = UITraitCollection(preferredContentSizeCategory: min(size, .extraExtraExtraLarge))
         let a = UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc).lineHeight
         let b = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: tc).lineHeight
-        return max(56, ceil(a + b + 1 + 12))
+        let h = max(56, ceil(a + b + 1 + 12))
+        rowHKept = (size, h)
+        return h
     }
+    @MainActor private static var rowHKept: (size: UIContentSizeCategory, h: CGFloat)?
     static let shortCountry: [String: String] = [
         "us": "USA", "gb": "UK", "ae": "UAE", "cd": "DR Congo", "ba": "Bosnia", "va": "Vatican",
     ]
@@ -3000,5 +3024,18 @@ private struct ResultWords: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+private extension View {
+    /// the search rows in a scroll that moves only when they are more than the room: one view all the time, so the rows
+    /// keep their place and their motion as the keys come and go
+    func wrapScroll(_ on: Bool) -> some View {
+        ScrollView(.vertical) { self }
+            .scrollDisabled(!on)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.immediately)
     }
 }

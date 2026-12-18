@@ -236,10 +236,11 @@ nonisolated struct PlanItem: Codable, Equatable, Sendable, Identifiable {
         let n = note.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
         return n.isEmpty ? "Untitled" : n
     }
-    /// nothing in it at all: no words, place, link, note, time or journey (a thing added and left as it came)
+    /// nothing put in it: no words, place, link, note, colour or journey (a thing added and left as it came; its time
+    /// alone is not something put in, as a tap on an hour makes a thing with that hour already set, critic 18 Dec;
+    /// a colour is, critic 18 Dec)
     var blank: Bool {
-        [what, place, link, note].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            && at == nil && until == nil && go == nil
+        [what, place, link, note, c].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } && go == nil
     }
     var startMinutes: Int { PlanItem.minutes(at) ?? -1 }
     static func minutes(_ t: String?) -> Int? {

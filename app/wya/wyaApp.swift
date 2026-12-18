@@ -57,7 +57,8 @@ struct wyaApp: App {
                 .onChange(of: phase) { _, p in
                     // (kept already as the app stops being active: the background came about 10 s after leaving, and an
                     // app swiped away from the switcher before it lost the review's finds, 12 Dec)
-                    if p == .inactive { UploadState.shared.backgrounded() }
+                    // (and an open Details' edits, the sheet staying open: they lived only in memory till it closed)
+                    if p == .inactive { UploadState.shared.backgrounded(); DetailsState.shared.keep() }
                     if p == .background { UploadState.shared.backgrounded(); Task { await MarkStore.shared.tryAgain() } }
                     // (the app up: the plan near now on the lock screen, its days counted again)
                     if p == .active { Task { await PlanLive.refresh() } }

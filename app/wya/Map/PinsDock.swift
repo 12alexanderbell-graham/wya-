@@ -297,7 +297,11 @@ struct ToolSwitch: View {
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
                 guard finger != nil || abs(v.translation.width) > 8 else { return }
-                let x = min(width - part / 2, max(part / 2, v.location.x))
+                // (only over the tools that can act: the pill ran onto a dimmed tool, ticked and sprang back, critic
+                // 18 Dec; a disabled control in Apple's apps does not take the finger)
+                let live = names.indices.filter { !dimmed.contains($0) }
+                guard let lo = live.first, let hi = live.last else { return }
+                let x = min(part * (CGFloat(hi) + 0.5), max(part * (CGFloat(lo) + 0.5), v.location.x))
                 finger = x
                 let k = min(names.count - 1, max(0, Int(x / part)))
                 if k != over { if over != nil { Feel.tick() }; over = k }
@@ -307,6 +311,8 @@ struct ToolSwitch: View {
                 guard let x = finger else {
                     // a tap: that tool, or the one out put away
                     let k = min(names.count - 1, max(0, Int(v.location.x / part)))
+                    // (a dimmed tool: nothing, its 50% words already say it can't act now; it was a double buzz)
+                    guard !dimmed.contains(k) else { return }
                     pick(k == chosen ? nil : k)
                     return
                 }
