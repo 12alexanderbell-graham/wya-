@@ -64,9 +64,11 @@ struct PlanIdeasSection: View {
         .contextMenu {
             Button("Remove", role: .destructive) {
                 Feel.lift()
-                let before = ListsStore.shared.book
-                withAnimation(Motion.quick) { change { $0.ideas.removeAll { $0.id == it.id } } }
-                ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                Passport.afterMenu {
+                    let before = ListsStore.shared.book
+                    withAnimation(Motion.quick) { change { $0.ideas.removeAll { $0.id == it.id } } }
+                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                }
             }
         }
     }

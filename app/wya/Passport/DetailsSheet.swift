@@ -687,7 +687,7 @@ struct DetailsSheet: View {
                     .contextMenu {
                         Section(n > 1 ? "Visit \(i + 1)" : "Visit") {
                             Button("Duplicate") { addTrip(copy: i) }
-                            if n > 1 { Button("Delete", role: .destructive) { removeTrip(k) } }
+                            if n > 1 { Button("Delete", role: .destructive) { Passport.afterMenu { removeTrip(k) } } }
                         }
                     }
                 Spacer(minLength: 8)

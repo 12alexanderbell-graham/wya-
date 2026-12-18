@@ -499,6 +499,9 @@ final class Passport {
 
     /// how long Apple's menu takes to go after a row is chosen (its fade, measured at 60 fps: 0.1 to 0.2 s)
     static let menuGone = 0.25
+    /// a hold menu's choice that takes away or moves the thing it was opened on, done once the menu has gone: done at
+    /// once, the menu's lifted plate went back to an empty place for three frames (filmed 18 Dec, a plan's thing)
+    static func afterMenu(_ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + menuGone, execute: f) }
 
     enum Early { case stamp, wish }
     /// a button tapped while it was still coming out of the page

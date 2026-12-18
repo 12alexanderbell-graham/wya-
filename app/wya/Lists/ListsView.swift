@@ -328,7 +328,7 @@ struct ListsWater: View {
         let n: String = name(of: id)
         return Menu {
             Section("This can\u{2019}t be undone.") {
-                Button("Delete \u{201C}" + n + "\u{201D}", role: .destructive) { delete(id) }
+                Button("Delete \u{201C}" + n + "\u{201D}", role: .destructive) { Passport.afterMenu { delete(id) } }
             }
         } label: { Text("Delete") }
     }
@@ -741,8 +741,10 @@ struct ListsWater: View {
             // an unnamed list's "New list": by its empty name it came first)
             let ordered = lists.filter(\.wish) + store.book.inOrder(lists.filter { !$0.wish }, name: { $0.name.isEmpty ? "New list" : $0.name })
             if !ordered.isEmpty {
+                // (a tile archived, hidden or deleted goes in one frame as the others slide over, as a colour swatch: it
+                // faded where it stood while the next tile slid in under it, filmed 18 Dec)
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
-                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn() }
+                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn().transition(.identity) }
                 }
                 .padding(.top, 4)
             }
@@ -760,7 +762,7 @@ struct ListsWater: View {
                         let (ccs2, spots2) = Self.planCover(p)
                         tile(p.id, name: p.name.isEmpty ? "New plan" : p.name, dim: p.name.isEmpty, count: p.count, ccs: ccs2,
                              cover: ccs2.isEmpty ? AnyView(PlanCalendarCover(plan: p)) : nil, words: note ?? Self.shortWhen(p), spots: spots2)
-                            .settlesIn()
+                            .settlesIn().transition(.identity)
                     }
                 }
                 .padding(.top, 4)
@@ -775,7 +777,7 @@ struct ListsWater: View {
                         tile(t.id, name: t.name.isEmpty ? "New tier list" : t.name, dim: t.name.isEmpty, count: t.count, ccs: [],
                              cover: AnyView(TierBandsCover(tiers: t)),
                              words: note ?? (t.count == 0 ? "" : "\(t.count) ranked"))
-                            .settlesIn()
+                            .settlesIn().transition(.identity)
                     }
                 }
                 .padding(.top, 4)
@@ -800,14 +802,14 @@ struct ListsWater: View {
                                  NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
                                  Task { try? await Task.sleep(for: .milliseconds(450)); BookState.shared.open() }
                              })
-                            .settlesIn()
+                            .settlesIn().transition(.identity)
                     }
                     ForEach(books) { b in
                         tile(b.id, name: b.name.isEmpty ? "New book" : b.name, dim: b.name.isEmpty, count: b.pages.count, ccs: [],
                              cover: AnyView(BookCover(book: b)),
                              // (empty, nothing under its name, as an empty list's tile, 26 Sep)
                              words: note ?? (b.pages.isEmpty ? "" : "\(b.pages.count) " + (b.pages.count == 1 ? "page" : "pages")))
-                            .settlesIn()
+                            .settlesIn().transition(.identity)
                     }
                 }
                 .padding(.top, 4)
@@ -1012,10 +1014,10 @@ struct ListsWater: View {
             // (never the wishlist: it is the map's own)
             if id != "wish", !(store.book.lists.first(where: { $0.id == id })?.wish ?? false), let a = store.book.awayState(id) {
                 Button(a.arch ? "Take out of the archive" : "Archive") {
-                    Feel.tap(); withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } }
+                    Feel.tap(); Passport.afterMenu { withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } } }
                 }
                 Button(a.hid ? "Show again" : "Hide") {
-                    Feel.tap(); withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } }
+                    Feel.tap(); Passport.afterMenu { withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } } }
                 }
                 // (DELETE, ASKED ONCE, the one way the app asks: a menu of its own
                 // with its name in red and that it can't be undone)
@@ -1271,6 +1273,13 @@ struct ListsWater: View {
                     // (no hold menu: holding lifts the row to move it; taking out is the swipe, with Undo)
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Take out") { if editable { removeThing(t.id) } }
+                    // (moved without a drag, as VoiceOver can: the rows moved only by holding and dragging, restudy 17 Dec)
+                    .accessibilityActions {
+                        if editable, let k = things.firstIndex(where: { $0.id == t.id }) {
+                            if k > 0 { Button("Move up") { moveThing(t.id, to: things[k - 1].id); UIAccessibility.post(notification: .announcement, argument: "Moved up") } }
+                            if k < things.count - 1 { Button("Move down") { moveThing(t.id, to: things[k + 1].id); UIAccessibility.post(notification: .announcement, argument: "Moved down") } }
+                        }
+                    }
                     // (a new one shows once Add has gone down out of its place: it came in at once where Add still
                     // stood, the two names over each other as Add went down through it)
                     .transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
@@ -1382,6 +1391,19 @@ struct ListsWater: View {
     }
     private func changePlan(_ id: String, _ f: (inout Plan) -> Void) {
         ListsStore.shared.change { b in if let i = b.plans.firstIndex(where: { $0.id == id }) { f(&b.plans[i]) } }
+    }
+    /// a plan's thing taken to another of its days, in among that day's things by its time (said, for VoiceOver)
+    private func moveItem(_ p: Plan, _ id: String, from i: Int, to j: Int) {
+        Feel.notch()
+        withAnimation(Motion.quick) {
+            changePlan(p.id) { q in
+                guard q.days.indices.contains(i), q.days.indices.contains(j),
+                      let k = q.days[i].items.firstIndex(where: { $0.id == id }) else { return }
+                q.days[j].items.append(q.days[i].items.remove(at: k))
+                q.sortDay(j)
+            }
+        }
+        UIAccessibility.post(notification: .announcement, argument: "Moved to \(dayName(p, j))")
     }
     /// a day's name: its date ("Fri 9 Oct", "Fri, Oct 9": Dates), or its number while the plan has no dates
     private func dayName(_ p: Plan, _ i: Int) -> String {
@@ -1650,12 +1672,30 @@ struct ListsWater: View {
                         // TAKING IT OUT IS IN ITS HOLD MENU (and its page), never a black cross on every row (25 Nov; as a
                         // list's rows)
                         .contextMenu {
+                            // TO ANOTHER DAY (restudy 17 Dec: a thing stayed on the day it was made on): the plan's other
+                            // days by name; it goes in among that day's by its time
+                            if p.days.count > 1 {
+                                Menu("Move to") {
+                                    ForEach(Array(p.days.indices.filter { $0 != i }), id: \.self) { j in
+                                        // (once Apple's menu has gone: moved at once, its lifted plate went back empty
+                                        // to where the thing had been for three frames, filmed 18 Dec)
+                                        Button(dayName(p, j)) { Passport.afterMenu { moveItem(p, it.id, from: i, to: j) } }
+                                    }
+                                }
+                            }
                             Button("Remove", role: .destructive) {
                                 Feel.lift()
-                                let before = ListsStore.shared.book
-                                withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
-                                ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                                // (as Move to: once the menu has gone, never its plate empty over the gap)
+                                Passport.afterMenu {
+                                    let before = ListsStore.shared.book
+                                    withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
+                                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                                }
                             }
+                        }
+                        .accessibilityActions {
+                            if i > 0 { Button("Move to \(dayName(p, i - 1))") { moveItem(p, it.id, from: i, to: i - 1) } }
+                            if i < p.days.count - 1 { Button("Move to \(dayName(p, i + 1))") { moveItem(p, it.id, from: i, to: i + 1) } }
                         }
                         .accessibilityAction(named: "Remove") {
                             let before = ListsStore.shared.book
@@ -2270,7 +2310,7 @@ struct TierPage: View {
             .onTapFrame { f in if let cc = t.cc[n] { Feel.tap(); PlanPlaces.open(n, cc: cc, from: f) } }
             .draggable(n)
             .contextMenu {
-                Button("Remove", role: .destructive) { removeChip(n) }
+                Button("Remove", role: .destructive) { Passport.afterMenu { removeChip(n) } }
             }
             // RANKED WITHOUT DRAGGING (critic 17 Dec: drag only, so a tier list could not be ranked with VoiceOver): the
             // thing says its tier, and offers each other tier, Not ranked, and Remove as its actions
@@ -3113,3 +3153,4 @@ struct PlanCalendarFile: Transferable {
         }
     }
 }
+

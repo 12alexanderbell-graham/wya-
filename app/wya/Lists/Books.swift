@@ -523,14 +523,16 @@ struct BookOpenView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { Feel.tap(); at = i; withAnimation(Motion.quick) { overview = false } }
                                 .contextMenu {
-                                    if i > 0 { Button("Move earlier") { move(pg.id, by: -1) } }
-                                    if i < b.pages.count - 1 { Button("Move later") { move(pg.id, by: 1) } }
+                                    if i > 0 { Button("Move earlier") { Passport.afterMenu { move(pg.id, by: -1) } } }
+                                    if i < b.pages.count - 1 { Button("Move later") { Passport.afterMenu { move(pg.id, by: 1) } } }
                                     Button("Remove page", role: .destructive) {
                                         Feel.lift()
-                                        let before = ListsStore.shared.book
-                                        withAnimation(Motion.quick) { change { $0.pages.removeAll { $0.id == pg.id } } }
-                                        at = max(0, min(at, b.pages.count - 2))
-                                        ListsStore.shared.offerUndo("Page removed", before: before)
+                                        Passport.afterMenu {
+                                            let before = ListsStore.shared.book
+                                            withAnimation(Motion.quick) { change { $0.pages.removeAll { $0.id == pg.id } } }
+                                            at = max(0, min(at, b.pages.count - 2))
+                                            ListsStore.shared.offerUndo("Page removed", before: before)
+                                        }
                                     }
                                 }
                             }
