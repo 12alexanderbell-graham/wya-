@@ -95,6 +95,11 @@ struct OnboardingView: View {
     @State private var pickingCountry = false
     /// a question's height (one font for all of them), for the arrow's place at the end of the card's last row
     @State private var questionHeight: CGFloat = 46
+    /// THE ARROW'S SLOT, MEASURED (critic 18 Dec: the arrow was placed by adding a question's height to fixed steps,
+    /// and every question wrote that one height, the pages off screen too, so it stood off its row when a question took
+    /// two lines or the type was larger): each card page's empty
+    /// slot at the end of its last row says where it is, and the arrow stands in it
+    @State private var slotY: [Int: CGFloat] = [:]
 
     var body: some View {
         GeometryReader { g in
@@ -112,6 +117,10 @@ struct OnboardingView: View {
                 // the card over the map, under the ground until it lowers away
                 if ob.page >= 1 { cardLayer(W, H) }
                 // who are you?!, on the Profile's own ground
+                // (the first card's question, unseen, laid out as the card will lay it out: on who are you the arrow
+                // stands where that card's slot will be, so it does not move when the card comes)
+                question("whose borders", mark: Palette.lime, measured: true)
+                    .frame(width: W).hidden().accessibilityHidden(true).allowsHitTesting(false)
                 who(W, H).frame(width: W, height: H)
                     .background(LivingField(saturation: ProfileView.look.x, power: ProfileView.look.y).ignoresSafeArea())
                     // (its top the screen's own curve, as the sheet's: rising or lowering it is a sheet of the app, never
@@ -121,6 +130,7 @@ struct OnboardingView: View {
                     .allowsHitTesting(ob.page == 1)
                     .accessibilityHidden(ob.page != 1)
             }
+            .coordinateSpace(.named("onboarding"))
             .overlay(alignment: .topLeading) {
                 // THE WAY ON (a next button is an arrow circle in the bottom right corner, never a wide bar across the
                 // bottom): on the pages with no button of their own, at the end
@@ -131,7 +141,7 @@ struct OnboardingView: View {
                 let L = water.layout
                 let shown = (ob.page == 1 || ob.page == 2 || ob.page == 3) && !pickingCountry
                 GlassCircle(icon: "next", label: "Next", filled: true) { next() }
-                    .position(x: W - 32 - 22, y: L.top(.quarter) + 24 + questionHeight + 16 + 44 + 12 + 22)
+                    .position(x: W - 32 - 22, y: slotY[ob.page] ?? (L.top(.quarter) + 24 + questionHeight + 16 + 44 + 12 + 22))
                     .offset(y: shown ? 0 : (ob.page == 0 ? H + 60 : 140))
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
@@ -209,7 +219,7 @@ struct OnboardingView: View {
 
     /// the question big and close under the logo: the words in the app's black, the "?!" in its blue on the living
     /// field; on the map's glass, over the sea, the blue was lost, so there it is the logo's other colour, its lime
-    private func question(_ words: String, mark: Color = Palette.blue) -> some View {
+    private func question(_ words: String, mark: Color = Palette.blue, measured: Bool = false) -> some View {
         Text("\(Text(words).foregroundStyle(Palette.ink))\(Text("?!").foregroundStyle(mark))")
             // (one size on every page and phone, chosen so the longest question stands on one line on the narrowest
             // phone; never shrunk to fit; at the largest type it takes a second line)
@@ -219,7 +229,7 @@ struct OnboardingView: View {
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { questionHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if measured { questionHeight = $0 } }
     }
 
     // MARK: where you at?!
@@ -402,7 +412,7 @@ struct OnboardingView: View {
                         Feel.tap()
                         withAnimation(Motion.chrome) { pickingCountry.toggle() }
                     }
-                    Color.clear.frame(width: 44, height: 44)
+                    Color.clear.frame(width: 44, height: 44).modifier(ArrowSlot(page: 2, at: $slotY))
                 }
                 if pickingCountry {
                     ScrollView {
@@ -467,7 +477,7 @@ struct OnboardingView: View {
                                 set(row.id, c.id, now: row.get(s) == c.id)
                             }
                         }
-                        if last { Color.clear.frame(width: 44, height: 44) }
+                        if last { Color.clear.frame(width: 44, height: 44).modifier(ArrowSlot(page: 3, at: $slotY)) }
                     }
                 }
             }
@@ -509,5 +519,18 @@ struct OnboardingView: View {
                 .glassEffect(on ? Glass.see : Glass.see.interactive(), in: .capsule)
         }
         .buttonStyle(.press)
+    }
+}
+
+
+/// an arrow slot's middle, in the first open's own space (read at rest: the card's rolling words move by a transition,
+/// which the slot's place does not follow)
+private struct ArrowSlot: ViewModifier {
+    let page: Int
+    @Binding var at: [Int: CGFloat]
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("onboarding")).midY } action: { y in
+            if abs((at[page] ?? -1) - y) > 0.5 { at[page] = y }
+        }
     }
 }
