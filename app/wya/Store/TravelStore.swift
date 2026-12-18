@@ -378,19 +378,7 @@ actor TravelStore {
         res.undo.append(snapshot(key, r0))
         let old = state(r0, visits: v)
         let r = r0 ?? { let n = StampRecord(account: account, key: key); modelContext.insert(n); return n }()
-        if r.wished { r.came = r.at }
-        // WHAT YOU WROTE ABOUT IT AS A WISH KEPT (critic 17 Dec 13:23: stamping a wished place deleted its notes and
-        // activities with no word): its activities and notes go on into the stamp's Notes, under any already there; its
-        // priority and its "when" were the wish's own and go with it (the undo step holds them all)
-        let wd = WishDetails(json: r.wishDetails)
-        let kept = [wd.why, wd.note].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        if !kept.isEmpty {
-            var d = StampDetails(json: r.details)
-            let had = d.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            d.note = ((had.isEmpty ? [] : [had]) + kept).joined(separator: "\n\n")
-            r.details = d.json
-        }
-        r.wished = false; r.want = 0; r.wishWhen = nil; r.wishDetails = nil
+        wishIntoStamp(r)
         r.stamped = true
         r.at = at
         r.source = source.rawValue
@@ -443,6 +431,23 @@ actor TravelStore {
         }
         try save()
         return res
+    }
+
+    /// A WISH BECOMING A STAMP: what you wrote about it as a wish kept (critic 17 Dec 13:23: stamping a wished place
+    /// deleted its notes and activities with no word): its activities and notes go on into the stamp's Notes, under any
+    /// already there; its priority and its "when" were the wish's own and go with it (the undo step holds them all).
+    /// Every way a wish is stamped: by hand and by an import (critic 18 Dec: an import still wiped them)
+    private func wishIntoStamp(_ r: StampRecord) {
+        if r.wished { r.came = r.at }
+        let wd = WishDetails(json: r.wishDetails)
+        let kept = [wd.why, wd.note].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !kept.isEmpty {
+            var d = StampDetails(json: r.details)
+            let had = d.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            d.note = ((had.isEmpty ? [] : [had]) + kept).joined(separator: "\n\n")
+            r.details = d.json
+        }
+        r.wished = false; r.want = 0; r.wishWhen = nil; r.wishDetails = nil
     }
 
     /// WISH a place, `want` 1 to 5. A stamped place can't be wished (the old toggleWish refused it).
@@ -523,8 +528,7 @@ actor TravelStore {
             let old = state(r0, visits: have.count)
             let r = r0 ?? { let n = StampRecord(account: account, key: f.key); modelContext.insert(n); return n }()
             if r.stamped != true {
-                if r.wished { r.came = r.at }
-                r.wished = false; r.want = 0; r.wishWhen = nil; r.wishDetails = nil
+                wishIntoStamp(r)
                 r.stamped = true; r.at = at; r.source = source.rawValue; r.via = nil
                 if !f.name.isEmpty { r.name = f.name }
                 if !f.cc.isEmpty { r.cc = f.cc }

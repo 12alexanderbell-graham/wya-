@@ -775,8 +775,19 @@ extension PlacePageState.OnePage {
             out.advice.append(("United States", t.prefix(1).uppercased() + t.dropFirst(), PlacePageState.day(us["updated"] as? String)))
         }
         if let uk = adv["uk"] as? [String: Any], let a = uk["alert"] as? String, !a.isEmpty {
-            let t = a.replacingOccurrences(of: "_", with: " ")
-            out.advice.append(("United Kingdom", t.prefix(1).uppercased() + t.dropFirst(), PlacePageState.day(uk["updated"] as? String)))
+            // (the FCDO's levels as sentences: the codes with their underscores made spaces read "Avoid all travel to
+            // parts avoid all but essential travel to parts", critic 18 Dec)
+            let parts = Set(a.split(separator: " ").map(String.init))
+            let t: String
+            if parts.contains("avoid_all_travel_to_whole_country") { t = "Avoid all travel" }
+            else if parts.contains("avoid_all_but_essential_travel_to_whole_country") { t = "Avoid all but essential travel" }
+            else if parts.contains("avoid_all_travel_to_parts") && parts.contains("avoid_all_but_essential_travel_to_parts") {
+                t = "Avoid all travel to parts, and all but essential travel to others"
+            }
+            else if parts.contains("avoid_all_travel_to_parts") { t = "Avoid all travel to parts of the country" }
+            else if parts.contains("avoid_all_but_essential_travel_to_parts") { t = "Avoid all but essential travel to parts of the country" }
+            else { let w = a.replacingOccurrences(of: "_", with: " "); t = w.prefix(1).uppercased() + w.dropFirst() }
+            out.advice.append(("United Kingdom", t, PlacePageState.day(uk["updated"] as? String)))
         }
         // THE PAGE'S TOP FIRST (11 Dec: a page stood with the turning logo for 0.6 to 2 s after it had grown, its long
         // lists being worked out): the photo, the opening words and the facts are there now, so the page shows them;
@@ -1136,9 +1147,9 @@ extension PlacePageState.OnePage {
         for n in nats {
             guard case .ok(let nd) = await Servers.data.file("country/\(n).json"),
                   let nj = try? JSONSerialization.jsonObject(with: nd) as? [String: Any],
-                  let v = (nj["visaFromHere"] as? [String: Any])?[name] as? String else { continue }
+                  let v = (nj["visaFromHere"] as? [String: Any])?[PlacePageState.visaName[cc] ?? name] as? String else { continue }
             let who = ((nj["facts"] as? [String: Any])?["name"] as? String) ?? (nj["name"] as? String) ?? n.uppercased()
-            visa.append(PlacePageState.visa(v) + "\n" + "With your passport from \(who)")
+            visa.append(PlacePageState.visa(v, to: cc) + "\n" + "With your passport from \(PlacePageState.countryInSentence(who))")
         }
         guard key.id.lowercased() == cc else { return }
         facts?.visa = visa
@@ -2256,9 +2267,37 @@ extension PlacePageState {
     nonisolated private static let addressRx = try! NSRegularExpression(pattern: #"^\d{1,3}[a-z]?,? [A-Z][\w'’-]*( [A-Z][\w'’-]*){0,3}\.?$"#)
 
     /// "90" ->; the rest as they are written
-    static func visa(_ v: String) -> String {
-        if let d = Int(v) { return d < 0 ? "no entry" : "visa free for \(d) days" }
-        return v.prefix(1).uppercased() + v.dropFirst()
+    /// WHAT A PASSPORT NEEDS, in words (critic 18 Dec: the data's own words were shown raw, "Eta", "E-visa", "no entry"
+    /// in small letters, and Schengen's 90 days without the 180 they are counted in)
+    static func visa(_ v: String, to cc: String = "") -> String {
+        if let d = Int(v) {
+            if d < 0 { return "No entry" }
+            return d == 90 && schengen.contains(cc) ? "Visa free, 90 days in any 180" : "Visa free for \(d) days"
+        }
+        switch v {
+        case "visa required": return "Visa required"
+        case "visa free": return "Visa free"
+        case "visa on arrival": return "Visa on arrival"
+        case "e-visa": return "eVisa, applied for online"
+        case "eta": return "Travel authorisation (ETA), applied for online"
+        case "no admission": return "No entry"
+        default: return v.prefix(1).uppercased() + v.dropFirst()
+        }
+    }
+    /// the Schengen area, where a stay is counted as 90 days in any 180
+    static let schengen: Set<String> = ["at", "be", "bg", "ch", "cz", "de", "dk", "ee", "es", "fi", "fr", "gr", "hr", "hu", "is", "it",
+                                        "li", "lt", "lu", "lv", "mt", "nl", "no", "pl", "pt", "ro", "se", "si", "sk"]
+    /// THE VISA DATA'S OWN NAME for a country where it is not the page's (critic 18 Dec: the US, the UK, Korea, Czechia,
+    /// Ivory Coast, both Congos, the Vatican and others had no visa line, looked up by a name the data does not use)
+    static let visaName: [String: String] = [
+        "us": "States", "gb": "Britain", "gb-eng": "Britain", "gb-sct": "Britain", "gb-wls": "Britain", "gb-nir": "Britain",
+        "kr": "Korea", "cz": "Czechia", "ci": "C\u{00F4}te d'Ivoire", "cd": "Congo (Kinshasa)", "cg": "Congo (Brazzaville)",
+        "va": "Vatican", "cn": "China", "bs": "Bahamas", "gm": "Gambia", "tl": "East Timor", "fm": "Micronesia", "nl": "Netherlands"]
+    /// a country as a sentence says it: "the United States", "the Netherlands", "Japan"
+    static func countryInSentence(_ n: String) -> String {
+        let the = ["United", "Republic", "Kingdom", "Islands", "Emirates", "Federation", "States"].contains { n.contains($0) }
+            || ["Netherlands", "Philippines", "Maldives", "Comoros", "Seychelles", "Bahamas", "Gambia", "Vatican City"].contains(n)
+        return n.hasPrefix("The ") ? "the " + n.dropFirst(4) : (the ? "the " + n : n)
     }
     /// a checked date as where it can be read, else as it is
     static func day(_ s: String?) -> String {
