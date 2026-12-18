@@ -8,6 +8,23 @@ import Foundation
 }
 import CoreGraphics
 
+/// A PLACE SHARED (critic 17 Dec): Messages got `wya://country/fr`, dead text for anyone without the app (and two link
+/// forms, `wya://country/fr` and `wya://page/c:fr`). Now the name and an Apple Maps link, which opens for everyone, as a
+/// pin and your own place already share; a town or region named with its country so the link finds the right one
+@MainActor enum PlaceShare {
+    static func url(name: String, key: PlaceKey, cc: String) -> URL? {
+        let country = key.kind == .country || cc.isEmpty ? "" : PlacePageState.countryName(cc)
+        return url(query: country.isEmpty || name.hasSuffix(country) ? name : name + ", " + country)
+    }
+    /// what to look for ("Kyoto, Japan") as an Apple Maps link
+    static func url(query q: String) -> URL? {
+        guard let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        return URL(string: "https://maps.apple.com/?q=" + e.replacingOccurrences(of: "&", with: "%26"))
+    }
+    /// a town, region or thing's share: its name with its country, and the link
+    static func items(_ words: String) -> [Any] { [words] + (url(query: words).map { [$0] } ?? []) }
+}
+
 /// LINKS INTO THE MAP (Part 19.6): `wya://place/<id>` and `wya://country/<id>` open the Map and fly to the place
 /// exactly as a search result does, through the same action (`map.show`, source `link`). Everything transient closes
 /// first, keeping its changes, as a tab change does; a locked map still flies (looking is allowed); no haptic (no

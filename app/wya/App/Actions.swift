@@ -143,7 +143,7 @@ final class Actions {
             await marks.wish(p.key, name: p.name, source: src == .ai ? .ai : src == .siri ? .siri : .hand, who: src.who)
             return true
         })
-        register(.init(id: "place.unwish", name: "Off the wishlist", role: .destructive, available: canMark) { arg, src in
+        register(.init(id: "place.unwish", name: "Remove from Wishlist", role: .destructive, available: canMark) { arg, src in
             guard let p = place(arg), marks.state(p.key).wished else { return false }
             await marks.unwish(p.key, name: p.name, who: src.who)
             return true

@@ -75,7 +75,7 @@ final class MarkStore {
         await seedDemoIfEmpty()
         #endif
         marks = (try? await store.all(account: account)) ?? [:]
-        markDates = (try? await store.markDates(account: account)) ?? []
+        markDates = ((try? await store.markDates(account: account)) ?? []) + Self.actDays(account)
         loaded = true
         await refreshCalendar()
     }
@@ -96,6 +96,34 @@ final class MarkStore {
 
     /// when each mark was made (the Streak counts weeks with one)
     private(set) var markDates: [Date] = []
+
+    /// THE STREAK'S DAYS, KEPT (critic 17 Dec: during a run every act counted, but at launch the weeks came from the
+    /// stamps' records alone; an unstamp deletes its record and a wish stamped moves its date, so "5 weeks" read 1 after
+    /// the app was killed): each day with an act, per account, in the app's defaults (cleared by Delete everything)
+    nonisolated private static func actKey(_ account: String) -> String { "wya.acts." + account }
+    nonisolated private static func dayWords(_ d: Date) -> String {
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+    nonisolated static func actDays(_ account: String) -> [Date] {
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
+        // (noon: never across a week's edge by a time zone)
+        return (UserDefaults.standard.stringArray(forKey: actKey(account)) ?? []).compactMap { f.date(from: $0)?.addingTimeInterval(12 * 3600) }
+    }
+    /// AN ACT: a stamp, a wish, and what else you make (pins, routes, drawings, lists) counts for the Streak today
+    func act(_ d: Date = Date()) {
+        markDates.append(d)
+        let key = Self.actKey(account), day = Self.dayWords(d)
+        var days = UserDefaults.standard.stringArray(forKey: key) ?? []
+        guard days.last != day, !days.contains(day) else { return }
+        days.append(day)
+        // (three years of days at most)
+        if days.count > 1100 { days.removeFirst(days.count - 1100) }
+        UserDefaults.standard.set(days, forKey: key)
+        onNewActDay?()
+    }
+    /// an act landed on a day that had none (the map's Streak is counted again)
+    @ObservationIgnored var onNewActDay: (() -> Void)?
 
     /// listen to every change; returns a token to stop
     @discardableResult
@@ -162,7 +190,7 @@ final class MarkStore {
         let acc = account
         guard let r = try? await store.importOld(book, account: acc) else { return 0 }
         apply(r, words: "\(r.changed.count) places from the old app", origin: nil, who: who)
-        markDates = (try? await store.markDates(account: acc)) ?? markDates
+        markDates = ((try? await store.markDates(account: acc)) ?? markDates) + Self.actDays(acc)
         return r.changed.count
     }
 
@@ -343,6 +371,8 @@ final class MarkStore {
         UploadState.shared.signedOut()
         let acc = account
         try? await store.empty(account: acc)
+        UserDefaults.standard.removeObject(forKey: Self.actKey(acc))
+        markDates = []
         let old = marks
         marks = [:]
         undoStack = []
@@ -410,6 +440,8 @@ final class MarkStore {
         undoStack.append(([], words, back, forth))
         undoSerial &+= 1
         redoStack = []
+        // (a pin, a route, a map, a drawing: something made counts for the Streak)
+        act()
         if undoStack.count > 20 { undoStack.removeFirst(undoStack.count - 20) }
         lastWords = words
         if rises { changes += 1 }
@@ -446,7 +478,7 @@ final class MarkStore {
         undoSerial &+= 1
         if grouping { groupSerial = undoSerial }
         redoStack = []
-        markDates.append(Date())
+        act()
         if undoStack.count > 20 { undoStack.removeFirst(undoStack.count - 20) }
         lastWords = words
         changes += 1

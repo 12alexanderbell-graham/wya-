@@ -185,6 +185,13 @@ struct ContentView: View {
                         .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil ? -(water.layout.headBottom + 24) : 0)
                         .animation(Motion.chrome, value: BadgeMoment.shared.showing != nil)
                         .onChange(of: head.searching, initial: true) { _, s in BadgeMoment.shared.searchOpen = s }
+                        // (put down: the moment rises once the tool's row has rolled away, not through it)
+                        .onChange(of: head.quickStamp || PinsDockState.shared.chosen != nil, initial: true) { _, b in
+                            if b { BadgeMoment.shared.busy = true; return }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                if !(head.quickStamp || PinsDockState.shared.chosen != nil) { BadgeMoment.shared.busy = false }
+                            }
+                        }
                 }
                 if side.on { SidewaysMarks(map: map, L: water.layout) }
                 // a badge earned: its moment over everything
@@ -1165,7 +1172,7 @@ struct ContentView: View {
         Passport.shared.close(instant: instant)
     }
 
-    /// A COUNTRY'S HOLD MENU (11.5): Stamp or Unstamp, Wish or Unwish, Lived here | Details, Verify | Open its page,
+    /// A COUNTRY'S HOLD MENU (11.5): Stamp or Unstamp, Wishlist or Remove from Wishlist, Lived here | Details, Verify | Open its page,
     /// Open its region map, Its places | Show in passport, Share. Rows that can't be used now are unavailable (Apple
     /// greys them in place). With a card, the book, Details or Verify up, or Map settings open, the hold only closes them
     /// (one press, one job; MapController.touchClosedAt). Add to a list and Add to a plan wait for Lists (20).
@@ -1239,7 +1246,7 @@ struct ContentView: View {
             let keep = UIAction(title: row.dropped ? "Keep" : "Drop", attributes: row.dropped ? [] : .destructive) { _ in
                 _ = u.tap(i)
             }
-            let dates = UIAction(title: "Its dates", attributes: row.trips.isEmpty ? .disabled : []) { _ in
+            let dates = UIAction(title: "Trip dates", attributes: row.trips.isEmpty ? .disabled : []) { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { u.showInList(row.id) }
             }
             let list = UIAction(title: "Show in the list") { _ in
@@ -1256,7 +1263,7 @@ struct ContentView: View {
         let stamp = UIAction(title: st.stamped ? "Unstamp" : "Stamp", attributes: st.stamped ? .destructive : []) { _ in
             quickStamp(i, map: map)
         }
-        let wish = UIAction(title: st.wished ? "Unwish" : "Wish", attributes: st.stamped ? .disabled : []) { _ in
+        let wish = UIAction(title: st.wished ? "Remove from Wishlist" : "Wishlist", attributes: st.stamped ? .disabled : []) { _ in
             Feel.tap()
             Task {
                 if st.wished { await MarkStore.shared.unwish(key, name: pl.n) } else { await MarkStore.shared.wish(key, name: pl.n) }
@@ -1291,24 +1298,24 @@ struct ContentView: View {
             }
         }
         // OPEN ITS PAGE (11.5, Part 16): the page grows from the country's box on screen (A16.1)
-        let page = UIAction(title: "Open its page") { _ in
+        let page = UIAction(title: "Open page") { _ in
             after { PlacePageState.shared.open(key, name: pl.n, country: pl.id, from: map.screenRect(of: i)) }
         }
         // OPEN ITS REGION MAP (11.5, A6.14): unavailable where the place has no regions
-        let regionMap = UIAction(title: "Open its region map",
+        let regionMap = UIAction(title: "Open region map",
                                  attributes: RegionCatalog.shared.first(pl.id.lowercased()) == nil ? .disabled : []) { _ in
             after { Self.openRegionMap(i, head: head) }
         }
         // ITS PLACES: Places with this country's map current (A11.2, 7.2)
-        let places = UIAction(title: "Its places") { _ in after { Self.openPlaces(.country(i), head: head, map: map) } }
+        let places = UIAction(title: "Places in " + pl.n) { _ in after { Self.openPlaces(.country(i), head: head, map: map) } }
         let passport = UIAction(title: "Show in passport", attributes: st.stamped ? [] : .disabled) { _ in
             after { BookState.shared.open(showing: pl.id) }
         }
         let share = UIAction(title: "Share") { _ in
             after {
-                // offline for now (no page links yet): the app's own link and the name (11.7)
+                // its name and an Apple Maps link, which opens for anyone (11.7)
                 var items: [Any] = [pl.n]
-                if let u = URL(string: "wya://country/\(pl.id)") { items.append(u) }
+                if let u = PlaceShare.url(name: pl.n, key: .country(pl.id), cc: "") { items.append(u) }
                 let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
                 let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
                 var top = root
@@ -1365,7 +1372,7 @@ struct ContentView: View {
                 }
             }
         }
-        let wish = UIAction(title: st.wished ? "Unwish" : "Wish", attributes: st.stamped ? .disabled : []) { _ in
+        let wish = UIAction(title: st.wished ? "Remove from Wishlist" : "Wishlist", attributes: st.stamped ? .disabled : []) { _ in
             Feel.tap()
             Task {
                 if st.wished { await MarkStore.shared.unwish(key, name: town.name) }
@@ -1387,7 +1394,7 @@ struct ContentView: View {
             }
         }
         // OPEN ITS PAGE (16): the town's own page, growing from its shape on screen (A16.1)
-        let page = UIAction(title: "Open its page") { _ in
+        let page = UIAction(title: "Open page") { _ in
             let from = map.townScenes[cc].flatMap { s in s.index[key.id].map { map.screenRect(s.box($0)) } } ?? map.screenRect(of: place)
             after { PlacePageState.shared.open(key, name: town.name, what: "Town in \(parents)", country: cc, from: from) }
         }
@@ -1409,7 +1416,7 @@ struct ContentView: View {
         }
         let share = UIAction(title: "Share") { _ in
             after {
-                let vc = UIActivityViewController(activityItems: ["\(town.name), \(country)"], applicationActivities: nil)
+                let vc = UIActivityViewController(activityItems: PlaceShare.items("\(town.name), \(country)"), applicationActivities: nil)
                 let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
                 var top = root
                 while let n = top?.presentedViewController { top = n }
@@ -1543,7 +1550,7 @@ struct ContentView: View {
         return UIMenu(title: map.world.map { $0.places[place].n } ?? "", children: [add, here, copy])
     }
 
-    /// A THING'S HOLD MENU (11.5's town or thing menu): Stamp or Unstamp, Wish or Unwish | Details, Verify | Open its
+    /// A THING'S HOLD MENU (11.5's town or thing menu): Stamp or Unstamp, Wishlist or Remove from Wishlist | Details, Verify | Open its
     /// page, Directions, Drop a pin here | Share, Report a wrong place
     @MainActor static func thingMenu(_ t: ThingStore.Thing, cc: String, place: Int, map: MapController, water: Water) -> UIMenu {
         let key = t.key
@@ -1559,7 +1566,7 @@ struct ContentView: View {
                 else { await TownStamps.stamp(key, name: t.name, cc: cc, source: .hand, place: place, at: t.at) }
             }
         }
-        let wish = UIAction(title: st.wished ? "Unwish" : "Wish", attributes: st.stamped ? .disabled : []) { _ in
+        let wish = UIAction(title: st.wished ? "Remove from Wishlist" : "Wishlist", attributes: st.stamped ? .disabled : []) { _ in
             Feel.tap()
             Task {
                 if st.wished { await MarkStore.shared.unwish(key, name: t.name) }
@@ -1579,7 +1586,7 @@ struct ContentView: View {
             }
         }
         // OPEN ITS PAGE (16): the thing's own page, growing from its mark (A16.1)
-        let page = UIAction(title: "Open its page") { _ in
+        let page = UIAction(title: "Open page") { _ in
             let from = map.thingFrames[t.id].map { CGRect(x: $0.minX, y: $0.midY - 22, width: 44, height: 44) } ?? map.screenRect(of: place)
             after { PlacePageState.shared.open(key, name: t.name, what: line, country: cc, from: from) }
         }
@@ -1598,7 +1605,7 @@ struct ContentView: View {
         }
         let share = UIAction(title: "Share") { _ in
             after {
-                let vc = UIActivityViewController(activityItems: ["\(t.name), \(country)"], applicationActivities: nil)
+                let vc = UIActivityViewController(activityItems: PlaceShare.items("\(t.name), \(country)"), applicationActivities: nil)
                 let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
                 var top = root
                 while let n = top?.presentedViewController { top = n }
@@ -1647,7 +1654,7 @@ struct ContentView: View {
                 else { await RegionStamps.stamp(u, in: sc, source: .hand) }
             }
         }
-        let wish = UIAction(title: st.wished ? "Unwish" : "Wish", attributes: st.stamped ? .disabled : []) { _ in
+        let wish = UIAction(title: st.wished ? "Remove from Wishlist" : "Wishlist", attributes: st.stamped ? .disabled : []) { _ in
             Feel.tap()
             Task {
                 if st.wished { await MarkStore.shared.unwish(key, name: name) }
@@ -1689,9 +1696,9 @@ struct ContentView: View {
             if let next { after { map.openRegions(sc.place, row: next) } }
         }
         // ITS PLACES: Places has no map of one region yet, so its country's (the region's own map waits for 7.2's areas)
-        let places = UIAction(title: "Its places") { _ in after { Self.openPlaces(.country(sc.place), head: head, map: map) } }
+        let places = UIAction(title: "Places in " + (map.world?.places[sc.place].n ?? "its country")) { _ in after { Self.openPlaces(.country(sc.place), head: head, map: map) } }
         // OPEN ITS PAGE (16): the region's own page, growing from its shape on screen
-        let page = UIAction(title: "Open its page") { _ in
+        let page = UIAction(title: "Open page") { _ in
             let from = sc.box(of: u).map { map.screenRect($0) } ?? map.screenRect(of: sc.place)
             let word = RegionCatalog.shared.used(sc.id).first { $0.row == sc.row }.map { RegionsMenuModel.word($0.level.one) } ?? "region"
             let code = RegionCatalog.shared.file(sc.id, row: sc.row)?.units.first { $0.id == key.id }?.code
@@ -1702,7 +1709,7 @@ struct ContentView: View {
         }
         let share = UIAction(title: "Share") { _ in
             after {
-                let vc = UIActivityViewController(activityItems: ["\(name), \(country)"], applicationActivities: nil)
+                let vc = UIActivityViewController(activityItems: PlaceShare.items("\(name), \(country)"), applicationActivities: nil)
                 let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
                 var top = root
                 while let n = top?.presentedViewController { top = n }

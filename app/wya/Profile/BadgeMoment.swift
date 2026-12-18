@@ -15,7 +15,7 @@ final class BadgeMoment {
     /// the passport is back in its circle, REBUILD/03 walk fault 15), nor while search is open (a pin dropped from a
     /// search brought one up over the results, whose list, taken up with the head, hung half over it, 11 Dec)
     var showing: Badge? {
-        guard !Passport.shared.shown, !searchOpen, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
+        guard !Passport.shared.shown, !searchOpen, !busy, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
         return b
     }
     /// the badges whose picture is drawn: a moment rises only with its picture (its name stood alone for a second
@@ -24,6 +24,10 @@ final class BadgeMoment {
     static func key(_ b: Badge) -> String { "\(b.id)|\(b.level)" }
     /// search is open (set by the screen, which holds the head's state)
     var searchOpen = false
+    /// the map is being worked: quick stamping on, or a Pins tool out (critic 17 Dec: a moment rose over the map in
+    /// the middle of quick stamping and took the next tap meant for a country). It waits, as the passport's does, and
+    /// rises when the work is put down
+    var busy = false
     private static let key = "wya.badges.seen"
     private static let whenKey = "wya.badges.when"
     /// the home base the last count measured from, and the badges measured from it

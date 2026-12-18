@@ -158,7 +158,7 @@ struct WaterView: View {
             ForEach(0 ..< 3, id: \.self) { i in
                 Button {
                     // (drawn in: a tap opens the capsule again, nothing else)
-                    if water.mini > 0.5 { Feel.tap(); withAnimation(Motion.chrome) { water.mini = 0 }; return }
+                    if water.mini > 0.5 { Feel.tap(); water.setMini(0); return }
                     if i == tab && i == 0 {
                         // the Map tab again resets, in one tap: the water to 25% and the map home, and what a reset
                         // closes (search, the tools, settings)
@@ -194,11 +194,15 @@ struct WaterView: View {
                 }
                 .accessibilityLabel(names[i])
                 .accessibilityAddTraits(i == tab ? .isSelected : [])
-                // (drawn in, the tab you are on goes to the circle's middle and the others go)
-                .opacity(i == tab ? 1 : Double(1 - water.mini))
+                // (drawn in: the three slide as one strip until the tab you are on is at the circle's middle, the
+                // others cut by the capsule's own edge as it draws in; critic 17 Dec: they faded)
                 .allowsHitTesting(i == tab || water.mini < 0.5)
-                .position(x: L.W / 2 + CGFloat(i - 1) * spacing * (i == tab ? 1 - water.mini : 1), y: L.capsule.midY)
+                .position(x: L.W / 2 + CGFloat(i - 1) * spacing - CGFloat(tab - 1) * spacing * water.mini, y: L.capsule.midY)
             }
+        }
+        .mask(alignment: .topLeading) {
+            let cap = L.capsule(mini: water.mini)
+            Capsule().frame(width: cap.width, height: cap.height).offset(x: cap.minX, y: cap.minY)
         }
     }
 }
@@ -490,7 +494,8 @@ struct SheetContent: View {
                             Button("Countries") { Task { await MapSettingsRows.set("count", "countries", map: map) } }
                                 .disabled(by == "countries")
                         }
-                        Button("Copy") { UIPasteboard.general.string = "\(count) of \(total)" }
+                        // (with what it counts and where: "34 of 195" alone said nothing once pasted, critic 17 Dec)
+                        Button("Copy") { UIPasteboard.general.string = "\(map.continent ?? "World"): \(count) of \(total) \(by == "countries" ? "countries" : "places")" }
                     }
                     .position(x: L.W / 2, y: captionY + 4)
             }

@@ -575,6 +575,10 @@ final class TestDriver {
                 // tutorial on|next|off: the tutorial from its first line, the next line, put away
                 case "tutorial": if a == "on" { Tutorial.shared.replay() } else if a == "next" { Tutorial.shared.next() } else { Tutorial.shared.stop() }
                 case "streak": map?.streakHeld = true; map?.streakWeeks = Int(a) ?? 0
+                // streaklog: the Streak as the store counts it, and its kept days
+                case "streaklog":
+                    NSLog("wya streaklog weeks %d dates %d kept %d", Streak.weeks(acts: MarkStore.shared.markDates),
+                          MarkStore.shared.markDates.count, MarkStore.actDays(MarkStore.shared.account).count)
                 case "sunpick": map?.sunPicked = a == "on"
                 case "settings": if a == "on" { head?.openSettings() } else { head?.closeSettings() }
                 // style <standard|satellite|hybrid>: the map's look, as Settings' Style row sets it

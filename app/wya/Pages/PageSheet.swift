@@ -82,7 +82,7 @@ struct PageSheet: View {
     @ViewBuilder private func list(_ page: PlacePageState.OnePage) -> some View {
         let key = page.key
         // Share: the system share sheet with the page's own link and its name
-        if let u = URL(string: "wya://page/\(key.description)") {
+        if let u = PlaceShare.url(name: page.name, key: key, cc: page.country) {
             ShareLink(item: u, subject: Text(page.name), message: Text(page.name)) { actionWords("Share", icon: "share") }
                 .buttonStyle(.plain)
                 .edgeRow()

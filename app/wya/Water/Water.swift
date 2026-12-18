@@ -286,7 +286,15 @@ final class Water {
     var pageSheet = false
     /// THE TABS MINIMISED (F141): a page scrolled down, the tab capsule draws in to a circle round the tab you are on,
     /// so it no longer sits over the page's rows; scrolled back up, or tapped, it is the whole capsule again. 0 to 1
-    var mini: CGFloat = 0
+    private(set) var mini: CGFloat = 0
+    /// the tabs drawn in (1) or out (0), moved as the water moves: stepped by its clock, so the glass, the tab icons and
+    /// the edge that cuts them are one value each frame (as a SwiftUI animation the glass's outline, worked out from the
+    /// end value, jumped to the circle in one frame while the icons eased behind it, 18 Dec)
+    func setMini(_ want: CGFloat) {
+        miniSpring.target = want * 100
+        if Motion.reduce { miniSpring.snap(); mini = want; return }
+        run()
+    }
     @ObservationIgnored var listFrom: Stop?
     func openList() {
         guard !stampedList, head?.mode != .pins else { return }
@@ -381,6 +389,9 @@ final class Water {
     /// where the water's top is going (its top now, once it has landed): what is framed above it is framed for this
     var goalTop: CGFloat { body.target }
     @ObservationIgnored private var dropSpring = Spring1(0, response: 0.3, damping: 1)
+    /// the tabs' drawing in, 0 to 100 (in hundredths, so its settling is as fine as the body's in points)
+    @ObservationIgnored private var miniSpring = Spring1(0, response: 0.38, damping: 1)
+    @ObservationIgnored private var pubMini: CGFloat = 0
 
     @ObservationIgnored private var grab: (level: CGFloat, y: CGFloat, from: Stop)?
     @ObservationIgnored private var fingerTop: CGFloat = 0
@@ -705,13 +716,15 @@ final class Water {
         dropSpring.response = grab != nil ? 0.06 : 0.28
         dropSpring.step(dt)
         if dropSpring.value < 0 { dropSpring.value = 0; dropSpring.velocity = max(0, dropSpring.velocity) }
-        let moving = grab != nil || !body.settled || !dropSpring.settled
+        miniSpring.step(dt)
+        let moving = grab != nil || !body.settled || !dropSpring.settled || !miniSpring.settled
         if !moving {
-            body.snap(); dropSpring.snap()
+            body.snap(); dropSpring.snap(); miniSpring.snap()
             if landingSpeed > 0 { Feel.land(speed: landingSpeed); landingSpeed = 0 }
         }
         pubLevel = body.value
         pubDrop = dropSpring.value
+        pubMini = min(1, max(0, miniSpring.value / 100))
 
         if !moving { running = false; publish() }
         return moving
@@ -720,6 +733,7 @@ final class Water {
     private func publish() {
         if level != pubLevel { level = pubLevel }
         if drop != pubDrop { drop = pubDrop }
+        if mini != pubMini { mini = pubMini }
     }
 }
 

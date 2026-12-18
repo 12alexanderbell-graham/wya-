@@ -465,6 +465,10 @@ final class MapController {
         takeMarks(marks)
         recount()
         marksListener = marks.listen { [weak self] _ in self?.takeMarks(MarkStore.shared); self?.takeRegionMarks(); self?.takeTownMarks() }
+        marks.onNewActDay = { [weak self] in
+            guard let self, !self.streakHeld else { return }
+            self.streakWeeks = Streak.weeks(acts: MarkStore.shared.markDates)
+        }
         homeX = Self.homeLongitudeX(w)
         takeShapes(w)
         goHome(animated: false)

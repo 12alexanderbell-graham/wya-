@@ -259,7 +259,7 @@ struct StampedList: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { BookState.shared.open(showing: r.placeID) }
                                 }
                             }
-                            Button("Open its page") { page(r) }
+                            Button("Open page") { page(r) }
                         }
                         Section {
                             Button("Details") { details(r) }
@@ -269,10 +269,9 @@ struct StampedList: View {
                                 }
                             }
                         }
-                        // offline for now: the app's own link and the name (11.7)
-                        ShareLink(item: URL(string: r.kind == .country ? "wya://country/\(r.placeID)" : "wya://page/\(r.key.description)")!,
-                                  subject: Text(r.name), message: Text(r.name)) {
-                            Text("Share")
+                        // its name and an Apple Maps link, which opens for anyone (11.7)
+                        if let u = PlaceShare.url(name: r.name, key: r.key, cc: r.kind == .country ? "" : String(r.key.id.prefix { $0 != "/" })) {
+                            ShareLink(item: u, subject: Text(r.name), message: Text(r.name)) { Text("Share") }
                         }
                         Button("Unstamp", role: .destructive) { unstamp(r) }
                     }

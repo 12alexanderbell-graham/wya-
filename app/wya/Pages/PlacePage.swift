@@ -3666,9 +3666,9 @@ private struct PageLayer: View {
         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
             guard top else { return }
             let want: CGFloat = new > 60 && new > old + 2 ? 1 : (new < old - 6 || new <= 60) ? 0 : water.mini
-            if want != water.mini { withAnimation(Motion.chrome) { water.mini = want } }
+            water.setMini(want)
         }
-        .onDisappear { if top, water.mini != 0 { withAnimation(Motion.chrome) { water.mini = 0 } } }
+        .onDisappear { if top { water.setMini(0) } }
         // THE TOP EDGE (Apple's scroll edge under a bar; the system's never reaches this page, laid out over the whole
         // screen): once words go up under the head they blur and fade into it, never read through its glass
         .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
@@ -3800,7 +3800,7 @@ private struct PageLayer: View {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { BookState.shared.open(showing: key.id) }
                             }
                         }
-                        if let u = URL(string: "wya://page/\(key.description)") {
+                        if let u = PlaceShare.url(name: page.name, key: key, cc: page.country) {
                             ShareLink(item: u, subject: Text(page.name), message: Text(page.name)) { Text("Share") }
                         }
                     }

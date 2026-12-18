@@ -639,9 +639,9 @@ struct BookOpenView: View {
             .scrollIndicators(.hidden)
             .onChange(of: sketching) { _, v in
                 let want: CGFloat = v == nil ? 0 : 1
-                if water.mini != want { withAnimation(Motion.chrome) { water.mini = want } }
+                water.setMini(want)
             }
-            .onDisappear { if water.mini != 0 { withAnimation(Motion.chrome) { water.mini = 0 } } }
+            .onDisappear { water.setMini(0) }
             // A BOOK OPENS WHERE YOU LEFT IT (as Apple's Books does): the page you were on, kept on the phone
             .onAppear { at = max(0, min(UserDefaults.standard.integer(forKey: "wya.bookAt." + id), b.pages.count - 1)) }
             .onChange(of: at) { _, v in UserDefaults.standard.set(v, forKey: "wya.bookAt." + id) }

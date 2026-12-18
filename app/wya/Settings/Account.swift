@@ -50,6 +50,9 @@ final class Account {
     /// DELETE: the lock screen's plan taken off, every file you made removed, and the same asked of the next launch
     func deleteEverything() {
         Self.ask()
+        // (Pins' tracking stopped first: it kept watching where you went and would have written a new Tracked map
+        // after the wipe, critic 17 Dec)
+        PinTracker.shared.follow("off")
         PlanLive.stop()
         Task { for a in Activity<PlanLiveAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
         Self.wipe()

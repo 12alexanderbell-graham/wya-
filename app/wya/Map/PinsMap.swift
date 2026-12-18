@@ -1971,7 +1971,7 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         let routeFrom = UIAction(title: "Route from here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.from, at: id) } }
         let routeTo = UIAction(title: "Route to here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.to, at: id) } }
         let open = PinStore.page(p, world: state.map?.world)
-        let page = UIAction(title: "Open its place’s page", attributes: open == nil ? .disabled : []) { _ in
+        let page = UIAction(title: "Open place page", attributes: open == nil ? .disabled : []) { _ in
             after { open?() }
         }
         let copy = UIAction(title: "Copy coordinates") { _ in

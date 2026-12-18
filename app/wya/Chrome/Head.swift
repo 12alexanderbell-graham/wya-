@@ -550,12 +550,12 @@ struct HeadView: View {
         #endif
     }
 
-    /// a page's Share: the system share sheet with its name and the page's link (16.6; `wya://page/<key>`)
+    /// a page's Share: the system share sheet with its name and an Apple Maps link to it (16.6; PlaceShare)
     private func sharePage() {
         let page = PlacePageState.shared
         guard let key = page.key else { return }
         var items: [Any] = [page.name]
-        if let u = URL(string: "wya://page/\(key.description)") { items.append(u) }
+        if let u = PlaceShare.url(name: page.name, key: key, cc: page.country) { items.append(u) }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         var top = root

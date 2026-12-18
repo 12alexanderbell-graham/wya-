@@ -435,7 +435,7 @@ final class Passport {
         let place = map?.world?.places.firstIndex { $0.id == sid }
         let name = placeName(sid)
         return [
-            StampMenuItem(title: "Open its page") {
+            StampMenuItem(title: "Open page") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                     let mid = CGPoint(x: (self?.map?.view.width ?? 0) / 2, y: (self?.map?.view.height ?? 0) / 2)
                     PlacePageState.shared.open(key, name: name, country: sid,

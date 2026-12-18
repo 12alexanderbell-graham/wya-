@@ -199,8 +199,8 @@ struct RegionsMenu: View {
         // Wish (the words of the country's own hold menu; Add to a list waits for Lists)
         .contextMenu {
             Section(r.name) {
-                Button("Open its region map") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { pick(r) } }
-                Button("Open its page") {
+                Button("Open region map") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { pick(r) } }
+                Button("Open page") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         // (out of its row: it grew from a square in the map's middle, 2 Dec)
                         PlacePageState.shared.open(.country(r.id), name: r.name, country: r.id,

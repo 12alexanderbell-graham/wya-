@@ -261,6 +261,8 @@ private struct SettingsList: View {
             } else {
                 RowWords(name: row.name, value: row.valueName(s))
                     .onTapGesture { tap(row, choices, s) }
+                    // (a button to VoiceOver, its name and value read as one, critic 17 Dec)
+                    .rowButton(row.name, value: row.valueName(s)) { tap(row, choices, s) }
                     // THE ROW'S HOLD MENU (5.3, Part 11): Reset to default, unavailable when it is already the default
                     .contextMenu {
                         if let d = row.defaultValue {
@@ -337,10 +339,23 @@ struct ChoiceRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
+        .rowButton(name, selected: picked, action: action)
         .task {
             try? await Task.sleep(for: .milliseconds(Int((0.12 + delay) * 1000)))
             ready = true
         }
+    }
+}
+
+/// A SETTINGS ROW TO VOICEOVER: one button, its name and value read from the row's own words (not the blanks it holds
+/// while rolling in), the one in use Selected
+extension View {
+    func rowButton(_ name: String, value: String = "", selected: Bool = false, action: @escaping () -> Void) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(value)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { action() }
     }
 }
 
@@ -433,10 +448,12 @@ private struct SettingsPage: View {
     }
     private func viewRow(_ name: String, _ key: String, _ current: String, flag: String? = nil) -> some View {
         RowWords(name: name, value: "", band: key == current, flag: flag)
-            .onTapGesture {
-                Feel.tap()
-                Task { await MapSettingsRows.set("borders", key, map: map) }
-            }
+            .onTapGesture { pickView(key) }
+            .rowButton(name, selected: key == current) { pickView(key) }
+    }
+    private func pickView(_ key: String) {
+        Feel.tap()
+        Task { await MapSettingsRows.set("borders", key, map: map) }
     }
 
     // 5.7: one row per disputed piece by its name; its side now as the value; tap opens its sides
@@ -447,10 +464,8 @@ private struct SettingsPage: View {
             VStack(spacing: 0) {
                 RowWords(name: d.name ?? d.id, value: sideName(side))
                     .id("dispute:" + d.id)
-                    .onTapGesture {
-                        Feel.tap()
-                        withAnimation(Motion.chrome) { open = open == d.id ? nil : d.id }
-                    }
+                    .onTapGesture { openRow(d.id) }
+                    .rowButton(d.name ?? d.id, value: sideName(side)) { openRow(d.id) }
                 if open == d.id {
                     let options = d.options.filter { $0 != "none" } + (d.options.contains("none") ? ["none"] : [])
                     ForEach(Array(options.enumerated()), id: \.element) { j, o in
@@ -466,6 +481,10 @@ private struct SettingsPage: View {
                 }
             }
         }
+    }
+    private func openRow(_ id: String) {
+        Feel.tap()
+        withAnimation(Motion.chrome) { open = open == id ? nil : id }
     }
     private func sideName(_ id: String) -> String {
         if id == "none" { return "Nobody" }
@@ -490,10 +509,8 @@ private struct SettingsPage: View {
                                           _ set: @escaping (String) -> Void) -> some View {
         VStack(spacing: 0) {
             RowWords(name: name, value: choices.first { $0.0 == current }?.1 ?? current)
-                .onTapGesture {
-                    Feel.tap()
-                    withAnimation(Motion.chrome) { open = open == id ? nil : id }
-                }
+                .onTapGesture { openRow(id) }
+                .rowButton(name, value: choices.first { $0.0 == current }?.1 ?? current) { openRow(id) }
             if open == id {
                 ForEach(Array(choices.enumerated()), id: \.element.0) { j, c in
                     ChoiceRow(name: c.1, picked: c.0 == current, delay: Double(j) * 0.05) {
