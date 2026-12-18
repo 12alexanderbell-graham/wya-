@@ -166,8 +166,12 @@ nonisolated struct PlanEvent: Equatable, Sendable {
     var place: String
     var link: String
     var note: String
-    init(day: String, at: String?, until: String? = nil, what: String, place: String = "", link: String = "", note: String = "") {
+    /// one of a repeating event's days (a weekly class, a birthday): never what sets a dateless plan's trip
+    var repeating = false
+    init(day: String, at: String?, until: String? = nil, what: String, place: String = "", link: String = "", note: String = "",
+         repeating: Bool = false) {
         self.day = day; self.at = at; self.until = until; self.what = what; self.place = place; self.link = link; self.note = note
+        self.repeating = repeating
     }
 }
 
@@ -192,13 +196,32 @@ nonisolated extension Plan {
     mutating func merge(_ evs: [PlanEvent], today: String = PlanDates.key(local: Date())) -> (added: Int, outside: Int, already: Int) {
         guard !evs.isEmpty else { return (0, 0, 0) }
         if start.isEmpty || end.isEmpty {
-            let ds = Array(Set(evs.map(\.day))).sorted()
-            var i = ds.firstIndex { $0 >= today } ?? 0
-            let first = ds[i]
-            while i + 1 < ds.count, PlanDates.length(ds[i], ds[i + 1]) - 1 <= 7, PlanDates.length(first, ds[i + 1]) <= 60 { i += 1 }
+            // THE TRIP IS THE BUSIEST RUN OF DAYS still to come (critic 18 Dec: the first event from today set it, so next
+            // week's dentist made a one-day plan and the trip a month later was "outside"): the file's days from today in
+            // runs (each within a week of the last, 60 days at most), the run with the most events, the earliest of
+            // equals; none to come, the busiest of all. A repeating event's days (a weekly class) set no run unless
+            // the file has nothing else
+            let once = evs.filter { !$0.repeating }
+            let from = once.isEmpty ? evs : once
+            // (the days from today, where the file has any: a trip to come starts today at the earliest)
+            let all = Array(Set(from.map(\.day))).sorted()
+            let ds = all.last.map { $0 >= today } == true ? all.filter { $0 >= today } : all
+            var runs: [(first: String, last: String, n: Int)] = []
+            var a = 0
+            while a < ds.count {
+                var b = a
+                while b + 1 < ds.count, PlanDates.length(ds[b], ds[b + 1]) - 1 <= 7, PlanDates.length(ds[a], ds[b + 1]) <= 60 { b += 1 }
+                let (f, l) = (ds[a], ds[b])
+                runs.append((f, l, from.filter { $0.day >= f && $0.day <= l }.count))
+                a = b + 1
+            }
+            let run = runs.reduce(nil as (first: String, last: String, n: Int)?) { best, r in
+                guard let best else { return r }
+                return r.n > best.n ? r : best
+            }!
             // (never fewer days than it has: a dateless plan of five days given a two-day file kept two and moved days 3
             // to 5 to Ideas with no word, critic 18 Dec)
-            start = first; end = max(ds[i], PlanDates.key(first, max(0, days.count - 1)))
+            start = run.first; end = max(run.last, PlanDates.key(run.first, max(0, days.count - 1)))
             fitDays()
         }
         var added = 0, outside = 0, already = 0
@@ -258,7 +281,99 @@ nonisolated enum PlanICS {
         return out.joined(separator: "\r\n")
     }
 
-    static func read(_ text: String, timeZone: TimeZone = .current) -> [PlanEvent] {
+    /// REPEATING EVENTS ON EACH OF THEIR DAYS (critic 17 Dec: a weekly class or a yearly birthday came in once, on its
+    /// first day, years back): an event with an RRULE becomes one per occurrence from a year before today to two years
+    /// after, its start and end moved together by whole days (the time of day kept, as Calendar keeps it). DAILY,
+    /// WEEKLY (on its BYDAY days), MONTHLY (its day of the month, a BYMONTHDAY, or a BYDAY such as 2MO or -1FR) and
+    /// YEARLY, with INTERVAL, COUNT and UNTIL; EXDATE days are left out, and an occurrence moved or cancelled on its own
+    /// (an event with the same UID and a RECURRENCE-ID) is that event instead
+    static func repeated(_ evs: [[String: String]], today: Date) -> [[String: String]] {
+        var g = Calendar(identifier: .gregorian); g.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ v: String) -> Date? {
+            let d = v.prefix(8)
+            guard d.count == 8, let y = Int(d.prefix(4)), let m = Int(d.dropFirst(4).prefix(2)), let dd = Int(d.suffix(2)) else { return nil }
+            return g.date(from: DateComponents(year: y, month: m, day: dd))
+        }
+        func ymd(_ d: Date) -> String { let c = g.dateComponents([.year, .month, .day], from: d); return String(format: "%04d%02d%02d", c.year!, c.month!, c.day!) }
+        let t0 = g.startOfDay(for: today)
+        let lo = g.date(byAdding: .day, value: -366, to: t0)!, hi = g.date(byAdding: .day, value: 731, to: t0)!
+        // the occurrences moved or cancelled on their own, by UID and day
+        var moved = Set<String>()
+        for e in evs { if let u = e["UID"], let r = e["RECURRENCE-ID"] { moved.insert(u + "|" + String(r.prefix(8))) } }
+        var out: [[String: String]] = []
+        let wd = ["SU": 1, "MO": 2, "TU": 3, "WE": 4, "TH": 5, "FR": 6, "SA": 7]
+        for e in evs {
+            if e["STATUS"]?.uppercased() == "CANCELLED" { continue }
+            guard let rule = e["RRULE"], e["RECURRENCE-ID"] == nil, let s0 = e["DTSTART"], let d0 = day(s0) else { out.append(e); continue }
+            var r: [String: String] = [:]
+            for kv in rule.split(separator: ";") { let p = kv.split(separator: "=", maxSplits: 1); if p.count == 2 { r[p[0].uppercased()] = String(p[1]).uppercased() } }
+            let step = max(1, Int(r["INTERVAL"] ?? "") ?? 1)
+            let count = Int(r["COUNT"] ?? "")
+            let until = r["UNTIL"].flatMap(day)
+            let skip = Set((e["EXDATE"] ?? "").split(separator: ",").map { String($0.prefix(8)) })
+            let uid = e["UID"] ?? ""
+            let byday = (r["BYDAY"] ?? "").split(separator: ",").map(String.init)
+            let bymd = (r["BYMONTHDAY"] ?? "").split(separator: ",").compactMap { Int($0) }
+            // each period's days, in order
+            func days(inPeriod k: Int) -> [Date] {
+                switch r["FREQ"] {
+                case "DAILY": return [g.date(byAdding: .day, value: k * step, to: d0)!]
+                case "WEEKLY":
+                    let w = g.date(byAdding: .day, value: 7 * k * step, to: d0)!
+                    guard !byday.isEmpty else { return [w] }
+                    let wk = g.component(.weekday, from: w)
+                    // the week as RFC 5545 counts it by default, from Monday
+                    let monday = g.date(byAdding: .day, value: -((wk + 5) % 7), to: w)!
+                    return byday.compactMap { wd[String($0.suffix(2))] }.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }
+                        .map { g.date(byAdding: .day, value: ($0 + 5) % 7, to: monday)! }
+                case "MONTHLY", "YEARLY":
+                    let unit: Calendar.Component = r["FREQ"] == "MONTHLY" ? .month : .year
+                    let first = g.date(byAdding: unit, value: k * step, to: g.date(from: g.dateComponents([.year, .month], from: d0))!)!
+                    let n = g.range(of: .day, in: .month, for: first)!.count
+                    if !bymd.isEmpty, unit == .month {
+                        return bymd.map { $0 > 0 ? $0 : n + 1 + $0 }.filter { $0 >= 1 && $0 <= n }.sorted()
+                            .map { g.date(byAdding: .day, value: $0 - 1, to: first)! }
+                    }
+                    if !byday.isEmpty, unit == .month {
+                        return byday.compactMap { b -> Date? in
+                            guard let w = wd[String(b.suffix(2))], let o = Int(b.dropLast(2)), o != 0 else { return nil }
+                            let all = (0..<n).map { g.date(byAdding: .day, value: $0, to: first)! }.filter { g.component(.weekday, from: $0) == w }
+                            let i = o > 0 ? o - 1 : all.count + o
+                            return all.indices.contains(i) ? all[i] : nil
+                        }.sorted()
+                    }
+                    // its own day of the month (a 31st or a 29 Feb skipped where there is none, as Calendar does; the
+                    // period counts from its own month, so a year on is the same month)
+                    let dd = g.component(.day, from: d0)
+                    return dd <= n ? [g.date(byAdding: .day, value: dd - 1, to: first)!] : []
+                default: return [d0]
+                }
+            }
+            guard ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].contains(r["FREQ"] ?? "") else { out.append(e); continue }
+            var made = 0, k = 0
+            periods: while k < 40000 {
+                for d in days(inPeriod: k) where d >= d0 {
+                    if let count, made >= count { break periods }
+                    if let until, d > until { break periods }
+                    if d > hi { break periods }
+                    made += 1
+                    let key = ymd(d)
+                    if d < lo || skip.contains(key) || moved.contains(uid + "|" + key) { continue }
+                    let shift = g.dateComponents([.day], from: d0, to: d).day!
+                    var x = e
+                    x["RRULE"] = nil; x["repeating"] = "1"
+                    for f in ["DTSTART", "DTEND"] {
+                        if let v = x[f], let dv = day(v) { x[f] = ymd(g.date(byAdding: .day, value: shift, to: dv)!) + v.dropFirst(8) }
+                    }
+                    out.append(x)
+                }
+                k += 1
+            }
+        }
+        return out
+    }
+
+    static func read(_ text: String, timeZone: TimeZone = .current, today: Date = Date()) -> [PlanEvent] {
         var lines: [String] = []
         for l in text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n") {
             if (l.hasPrefix(" ") || l.hasPrefix("\t")), !lines.isEmpty { lines[lines.count - 1] += String(l.dropFirst()) } else { lines.append(l) }
@@ -286,7 +401,8 @@ nonisolated enum PlanICS {
             let head = String(l[..<colon]), val = String(l[l.index(after: colon)...])
             let key = String(head.split(separator: ";").first ?? "").uppercased()
             switch key {
-            case "DTSTART", "DTEND": ev![key] = val.trimmingCharacters(in: .whitespaces)
+            case "DTSTART", "DTEND", "RRULE", "UID", "RECURRENCE-ID", "STATUS": ev![key] = val.trimmingCharacters(in: .whitespaces)
+            case "EXDATE": ev!["EXDATE", default: ""] += "," + val.trimmingCharacters(in: .whitespaces)
             case "SUMMARY": ev!["what"] = un(val)
             case "LOCATION": ev!["where"] = un(val)
             case "URL": ev!["link"] = val.trimmingCharacters(in: .whitespaces)
@@ -314,16 +430,17 @@ nonisolated enum PlanICS {
             }
             return (day, at)
         }
-        for e in evs {
+        for e in repeated(evs, today: today) {
             guard let s = e["DTSTART"], let p = parts(s) else { continue }
             let what = e["what"] ?? "", place = e["where"] ?? "", link = e["link"] ?? "", note = e["note"] ?? ""
+            let rep = e["repeating"] != nil
             if p[3] == nil {
                 let day = "\(p[0]!)-\(p[1]!)-\(p[2]!)"
                 var n = 1
                 if let ee = e["DTEND"], let q = parts(ee), q[3] == nil {
                     n = max(1, PlanDates.length(day, "\(q[0]!)-\(q[1]!)-\(q[2]!)") - 1)
                 }
-                for i in 0..<min(n, 60) { out.append(PlanEvent(day: PlanDates.key(day, i), at: nil, what: what, place: place, link: link, note: note)) }
+                for i in 0..<min(n, 60) { out.append(PlanEvent(day: PlanDates.key(day, i), at: nil, what: what, place: place, link: link, note: note, repeating: rep)) }
                 continue
             }
             let (day, at) = local(p)
@@ -335,15 +452,15 @@ nonisolated enum PlanICS {
                 let (d2, t2) = local(q)
                 if d2 == day { until = t2 > at ? t2 : nil } else if d2 > day { until = "23:59"; last = (d2, t2) }
             }
-            out.append(PlanEvent(day: day, at: at, until: until, what: what, place: place, link: link, note: note))
+            out.append(PlanEvent(day: day, at: at, until: until, what: what, place: place, link: link, note: note, repeating: rep))
             // OVER SEVERAL DAYS, ON EACH (critic 18 Dec: a stay from 15:00 to 11:00 two days later kept its first day only):
             // the days between all day, the last until its end
             if let (d2, t2) = last {
                 let n = min(PlanDates.length(day, d2), 60)
                 for i in 1..<max(1, n) {
                     let k = PlanDates.key(day, i)
-                    if k < d2 { out.append(PlanEvent(day: k, at: nil, what: what, place: place, link: link, note: note)) }
-                    else if t2 > "00:00" { out.append(PlanEvent(day: k, at: "00:00", until: t2, what: what, place: place, link: link, note: note)) }
+                    if k < d2 { out.append(PlanEvent(day: k, at: nil, what: what, place: place, link: link, note: note, repeating: rep)) }
+                    else if t2 > "00:00" { out.append(PlanEvent(day: k, at: "00:00", until: t2, what: what, place: place, link: link, note: note, repeating: rep)) }
                 }
             }
         }
