@@ -1721,7 +1721,7 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
         guard let c = controller, let w = c.world, !c.pinsMode, !c.regionsMenu, !PlacePageState.shared.isOpen else { return [] }
         let names = c.placesMode || c.regionTowns
             ? (townNames.nameFrames.keys.sorted() + townNames.thingNameFrames.keys.sorted()).joined(separator: "|").hashValue : 0
-        let key = [c.restVersion, MarkStore.shared.changes, Int(bounds.width), Int(bounds.height), w.places.count,
+        let key = [c.restVersion, MarkStore.shared.version, Int(bounds.width), Int(bounds.height), w.places.count,
                    c.drawnContinent?.hashValue ?? 0, c.regionScene.map { $0.place * 100 + $0.row } ?? -1, names,
                    c.placeOpen ?? -1, c.regionTowns ? 1 : 0, Int(c.sheetTop / 8), c.locked ? 1 : 0,
                    // (the camera, coarsely: it can move with no rest of its own, a sideways turn or a continent's follow)

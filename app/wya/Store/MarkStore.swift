@@ -29,6 +29,10 @@ final class MarkStore {
     private(set) var lastWords: String?
     /// counts every undoable write (not the undos): the undo drop rises when it changes
     private(set) var changes = 0
+    /// counts every change of the marks, undos and redos too: what views that show the marks redraw on (they read
+    /// `changes`, which an undo leaves alone, so after an Undo the map still said "Bulgaria, stamped, 5 times" to
+    /// VoiceOver, and region counts, stamp cards and the Stamped list stayed as before, 18 Dec)
+    private(set) var version = 0
 
     @ObservationIgnored private var store: TravelStore?
     /// (`run`: a change that is not a mark's, Pins' pins: its own way back, Part 3.10's one undo for everything)
@@ -154,13 +158,26 @@ final class MarkStore {
             let p = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
             cc = TownIndex.shared.country(of: t.id, lat: p.lat, lon: p.lon, file: cc)
         }
-        // (stamped again by hand after an unstamp that took something with it: it comes back whole, RECENTLY UNSTAMPED)
-        if source == .hand, day == nil, let snaps = takeUnstamped(key),
-           let r = try? await store.restore(snaps, account: acc), r.changed[key]?.new.stamped == true {
-            apply(r, words: "\(both(r, key, name)) stamped", origin: origin, who: who)
+        // (stamped again after an unstamp that took something with it: it comes back whole, RECENTLY UNSTAMPED)
+        let kept = day == nil && source != .imported && source != .demo ? readUnstamped() : [:]
+        guard let r = try? await store.stamp(key, account: acc, source: source, name: name, cc: cc, level: level, day: day) else { refused(); return }
+        // EACH PLACE THIS STAMP STAMPED that was kept takes its own record back, after the stamp's own rules have run (a
+        // kept Kyoto stamped again stamps Japan too), and only if nothing was made there since: a wish with its notes
+        // since the unstamp is the newer record (critic 18 Dec: the restore wrote back every record the unstamp had
+        // touched, whole, over Details written since, and skipped the stamp rules). One step, its undo the stamp's
+        let back = r.changed.compactMap { k, c -> TravelStore.Snapshot? in
+            guard !c.old.stamped, c.new.stamped, let s = kept["\(acc)|\(k)"]?.snaps.first(where: { $0.key == k }),
+                  !(r.undo.first(where: { $0.key == k }).map(Self.madeSince) ?? false) else { return nil }
+            return s
+        }
+        if !back.isEmpty, let r2 = try? await store.restore(back, account: acc) {
+            var m = r
+            for (k, c) in r2.changed { m.changed[k] = (m.changed[k]?.old ?? c.old, c.new) }
+            // (the visits that came back go again with its undo)
+            for s2 in r2.undo { if let a = s2.added, let i = m.undo.firstIndex(where: { $0.key == s2.key }) { m.undo[i].added = (m.undo[i].added ?? []) + a } }
+            apply(m, words: "\(both(r, key, name)) stamped, as it was", origin: origin, who: who)
             return
         }
-        guard let r = try? await store.stamp(key, account: acc, source: source, name: name, cc: cc, level: level, day: day) else { refused(); return }
         apply(r, words: "\(both(r, key, name)) stamped", origin: origin, who: who)
     }
 
@@ -193,17 +210,27 @@ final class MarkStore {
         return !(s.visits ?? []).isEmpty || v.times > 1 || v.lived || v.verification != nil
             || !v.note.isEmpty || !(v.how ?? "").isEmpty || StampDetails(json: v.details) != StampDetails(json: nil)
     }
-    private func keepUnstamped(_ key: PlaceKey, _ snaps: [TravelStore.Snapshot]) {
-        guard let s = snaps.first(where: { $0.key == key }), Self.held(s) else { return }
-        var all = readUnstamped()
-        all["\(account)|\(key)"] = Unstamped(at: Date(), snaps: snaps)
-        writeUnstamped(all)
+    /// something made on the place since it was unstamped (a wish, notes, words, proof): the newer record stays
+    private static func madeSince(_ s: TravelStore.Snapshot) -> Bool {
+        guard let v = s.values else { return false }
+        return v.wished || !v.note.isEmpty || !(v.how ?? "").isEmpty || v.verification != nil
+            || StampDetails(json: v.details) != StampDetails(json: nil) || !(v.wishDetails ?? Data()).isEmpty
     }
-    private func takeUnstamped(_ key: PlaceKey) -> [TravelStore.Snapshot]? {
+    /// EVERY WRITE, UNDO AND REDO KEEPS THE KEEP TRUE (critic 18 Dec: a bare unstamp left an older entry, so a deleted note
+    /// came back; a stamp and its Undo lost the record for good; a quick stamp left the old one to come back later): each
+    /// place a write took off that held anything is kept on its own, its own record only; each place it stamped or took
+    /// off bare lets go of what was kept
+    private func noteUnstamps(_ r: TravelStore.Result) {
+        let flips = r.changed.filter { $0.value.old.stamped != $0.value.new.stamped }
+        guard !flips.isEmpty else { return }
         var all = readUnstamped()
-        guard let u = all.removeValue(forKey: "\(account)|\(key)") else { return nil }
+        for (k, c) in flips {
+            all["\(account)|\(k)"] = nil
+            if c.old.stamped, let s = r.undo.first(where: { $0.key == k }), Self.held(s) {
+                all["\(account)|\(k)"] = Unstamped(at: Date(), snaps: [s])
+            }
+        }
         writeUnstamped(all)
-        return u.snaps
     }
 
     func unstamp(_ key: PlaceKey, name: String = "", who: Who = .you, origin: CGPoint? = nil) async {
@@ -212,7 +239,6 @@ final class MarkStore {
         guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.unstamp(key, account: acc) else { refused(); return }
-        keepUnstamped(key, r.undo)
         apply(r, words: "\(both(r, key, name)) unstamped", origin: origin, who: who)
     }
 
@@ -544,6 +570,8 @@ final class MarkStore {
 
     private func take(_ r: TravelStore.Result) {
         for (k, c) in r.changed { marks[k] = c.new == .none ? nil : c.new }
+        if !r.changed.isEmpty { version &+= 1 }
+        noteUnstamps(r)
     }
 
     private func emit(_ c: MarksChanged) {

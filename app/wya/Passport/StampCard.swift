@@ -270,7 +270,7 @@ struct StampCard: View {
             // the page as the passport is now: a stamp taken back by the undo drop (or put back) while the card is
             // open leaves or comes back on the page too, never a stamp drawn for a place no longer stamped
             // (keyed on this place's stamp as well: `changes` counts writes, not undos and redos)
-            .task(id: "\(marks.changes)|\(state.stamped)") {
+            .task(id: "\(marks.version)|\(state.stamped)") {
                 let now = await MarkStore.shared.passportOrder()
                 if !card.flying, now != card.order { card.order = now }
             }
@@ -460,7 +460,7 @@ struct StampCard: View {
                 .greysMap("card.verify", now: true, on: card.settled)
         }
         .buttonStyle(.plain)
-        .task(id: "\(key)-\(marks.changes)-\(s.stamped)") {
+        .task(id: "\(key)-\(marks.version)-\(s.stamped)") {
             proofWord = s.stamped ? (await MarkStore.shared.verification(key))?.word ?? "Verify?" : "Verify?"
         }
     }

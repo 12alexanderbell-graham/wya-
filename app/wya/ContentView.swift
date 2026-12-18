@@ -242,7 +242,7 @@ struct ContentView: View {
                         if head.history, map.placesMode, !map.historyOn() { head.history = false }
                     }
                     // a dated stamp made or undone while the journey is up joins or leaves the line (A13.6)
-                    .onChange(of: MarkStore.shared.changes) { _, _ in
+                    .onChange(of: MarkStore.shared.version) { _, _ in
                         if head.history { map.refreshHistory() }
                         map.needsFrame = true
                     }

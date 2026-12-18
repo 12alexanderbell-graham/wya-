@@ -455,13 +455,18 @@ struct ListsWater: View {
         // (a thing left with no words taken out once its page has gone: taken out at once, the page going out had nothing
         // left to show and went blank in one frame)
         let it = store.book.plans.first { $0.id == r.plan }?.days.flatMap(\.items).first { $0.id == r.item }
-        if it?.blank == true { leavingItem = r.item }
+        // (only the thing closed, and only as a tap on an hour made it: nothing in it but its start. Every blank thing
+        // in the plan went each time any thing was closed, a nameless 14:00 to 16:00 kept on purpose with them, critic
+        // 18 Dec; an end time is something put in)
+        let empty = it.map { $0.blank && $0.until == nil } ?? false
+        if empty { leavingItem = r.item }
         ListsPush.back({ editingItem = nil }) {
             leavingItem = nil
+            guard empty else { return }
             withAnimation(Motion.quick) {
                 // (only a thing with nothing in it at all: one with no title but a place, a note, a link or a time kept
-                // them and was taken out with them, data loss 2)
-                changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll(where: \.blank) } }
+                // them and was taken out with them, critic 17 Dec, data loss 2)
+                changePlan(r.plan) { pl in for k in pl.days.indices { pl.days[k].items.removeAll { $0.id == r.item && $0.blank && $0.until == nil } } }
             }
         }
     }
@@ -1911,6 +1916,20 @@ struct PlanItemRef: Identifiable, Hashable {
 
 /// A DAY'S ADD ROW: what you'll do (and, written first, its time:), kept on Return
 struct PlanAddRow: View {
+    /// a time typed at the start, as "HH:mm" and the words after it: "9:40 Museum", "09.40 Museum", and with AM or PM
+    /// ("2:30 PM Dinner", "2pm Dinner", "12 am Flight"): the hours show 12-hour on such a phone, and "2:30 PM Dinner" was
+    /// kept as 02:30 called "PM Dinner" (critic 18 Dec). Only a real time; not one, nil and the words stay whole
+    static func leadingTime(_ t: String) -> (String, String)? {
+        if let m = t.firstMatch(of: #/^(\d{1,2})(?:[:.](\d{2}))?\s*([AaPp])\.?\s?[Mm]\.?\s+/#) {
+            guard let h = Int(m.1), (1...12).contains(h) else { return nil }
+            let mi = m.2.flatMap { Int($0) } ?? 0
+            guard (0...59).contains(mi) else { return nil }
+            return (String(format: "%02d:%02d", h % 12 + (m.3.lowercased() == "p" ? 12 : 0), mi), String(t[m.range.upperBound...]))
+        }
+        guard let m = t.firstMatch(of: #/^(\d{1,2})[:.](\d{2})\s+/#), let h = Int(m.1), let mi = Int(m.2),
+              (0...23).contains(h), (0...59).contains(mi) else { return nil }
+        return (String(format: "%02d:%02d", h, mi), String(t[m.range.upperBound...]))
+    }
     let day: Int
     let add: (String?, String) -> Void
     @State private var text = ""
@@ -1929,12 +1948,7 @@ struct PlanAddRow: View {
                 var at: String?, what = t
                 // (only a real time: "25:99 Dinner" was kept as a time, shown in the list and nowhere in the hours,
                 // critic 17 Dec; not a time, the words stay whole)
-                if let r = t.range(of: #"^\d{1,2}[:.]\d{2}\s+"#, options: .regularExpression),
-                   case let raw = t[r].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ".", with: ":"),
-                   PlanItem.minutes(raw) != nil {
-                    at = raw.count == 4 ? "0" + raw : raw
-                    what = String(t[r.upperBound...])
-                }
+                if let (raw, rest) = PlanAddRow.leadingTime(t) { at = raw; what = rest }
                 Feel.tap()
                 add(at, what)
                 text = ""

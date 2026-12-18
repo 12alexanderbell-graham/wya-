@@ -458,7 +458,7 @@ struct PlacesRows: View {
     /// yours of a set and of how many it lists; the towns, yours only (no one holds a list of the world's towns);
     /// nothing while you have none of it. Worked out once per change of your stamps
     @MainActor private static func yours(_ id: String, map: MapController) -> String {
-        let changes = MarkStore.shared.changes
+        let changes = MarkStore.shared.version
         if seen != changes { counts = [:]; seen = changes }
         if let s = counts[id] { return s }
         let s: String

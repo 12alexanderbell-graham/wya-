@@ -81,7 +81,7 @@ struct RegionsMenu: View {
                 .frame(width: L.W, height: L.H, alignment: .topLeading)
         }
         .allowsHitTesting(water.menuShown)
-        .task(id: MarkStore.shared.changes) { await model.recount(map: map) }
+        .task(id: MarkStore.shared.version) { await model.recount(map: map) }
         .onAppear { model.build(map: map) }
         .accessibilityElement(children: .contain)
     }

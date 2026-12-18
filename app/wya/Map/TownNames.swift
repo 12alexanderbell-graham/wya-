@@ -137,7 +137,7 @@ final class TownNamesView: UIView {
             setMarkViews = [:]; setMarkKey = []
             return
         }
-        let key: [Double] = [m.c.x, m.c.y, m.k, Double(bounds.width), Double(MarkStore.shared.changes), Double(c.items.count),
+        let key: [Double] = [m.c.x, m.c.y, m.k, Double(bounds.width), Double(MarkStore.shared.version), Double(c.items.count),
                              Double(m.thingPressed?.hashValue ?? 0), Double(m.setMiddleNamed.count), Double(m.filter)]
         guard key != setMarkKey else { return }
         setMarkKey = key

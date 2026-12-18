@@ -185,7 +185,7 @@ final class CollectionStore {
     /// many Wikipedia languages write about a place) and every one that is yours; the same for every long list (fame 3
     /// alone left 450 World Heritage sites, still a blot). Kept per list and per change of marks
     func known(_ c: Collection) -> Collection {
-        let key = c.tag + "|known|\(MarkStore.shared.changes)"
+        let key = c.tag + "|known|\(MarkStore.shared.version)"
         if let k = knownCut, k.key == key { return k.list }
         let items = c.items.enumerated().filter { n, it in
             if n < Self.bestKnown { return true }

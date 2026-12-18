@@ -622,7 +622,7 @@ struct SheetContent: View {
     /// many it has there. The towns' set says its total only in a country (the world's towns are not a list anyone
     /// holds:).
     private var placesCaption: (name: String, count: Int, tail: String)? {
-        _ = map.townsVersion; _ = MarkStore.shared.changes; _ = CollectionStore.shared.ready; _ = map.continent
+        _ = map.townsVersion; _ = MarkStore.shared.version; _ = CollectionStore.shared.ready; _ = map.continent
         let place: String? = map.placeOpen.flatMap { i in map.world.map { $0.places[i].n } }
         // (no set picked yet: the menu's rows, and how many places are yours in all)
         guard map.placesPicked else { return nil }

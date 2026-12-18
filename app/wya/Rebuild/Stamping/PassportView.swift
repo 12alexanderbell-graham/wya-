@@ -191,7 +191,7 @@ struct PassportOverMap: View {
                 withAnimation(Motion.chrome) { lower = v ? 0 : (stamped || wished ? 1 : 0); upper = v ? 0 : 1 }
                 if v { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if details.isOpen || verify.isOpen { upperIn = true } } }
             }
-            .task(id: "\(id)|\(marks.changes)|\(state.stamped)") {
+            .task(id: "\(id)|\(marks.version)|\(state.stamped)") {
                 let proof = state.stamped ? await MarkStore.shared.verification(key) : nil
                 proofWord = proof?.word ?? "Verify?"
             }

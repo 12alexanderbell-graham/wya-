@@ -61,6 +61,7 @@ nonisolated extension Plan {
         if cut > 0 && !force { return .cuts(cut) }
         start = ""; end = ""
         while days.count < n { days.append(PlanDay()) }
+        putBack()
         cutDays(to: n)
         return .set
     }
@@ -69,7 +70,22 @@ nonisolated extension Plan {
         guard !start.isEmpty, !end.isEmpty else { return }
         let n = max(1, PlanDates.length(start, end))
         while days.count < n { days.append(PlanDay()) }
+        putBack()
         cutDays(to: n)
+    }
+
+    /// A LONGER PLAN AGAIN TAKES BACK WHAT ITS CUT MOVED (critic 18 Dec: To 5 Oct then 9 Oct left 8 and 9 Oct's things in
+    /// Ideas on a plan that covers those days again): the ideas still in Ideas go back to the day they were on, by time
+    private mutating func putBack() {
+        let have = Set(ideas.map(\.id))
+        cut = cut.filter { have.contains($0.key) }
+        let back = ideas.filter { cut[$0.id].map { $0 < days.count } ?? false }
+        guard !back.isEmpty else { return }
+        var touched = Set<Int>()
+        for it in back { if let k = cut[it.id] { days[k].items.append(it); touched.insert(k); cut[it.id] = nil } }
+        let ids = Set(back.map(\.id))
+        ideas.removeAll { ids.contains($0.id) }
+        for k in touched { sortDay(k) }
     }
 
     /// A SHORTER PLAN LOSES NOTHING (critic 17 Dec, data loss 1: the days past the new last day went with all their
@@ -78,6 +94,7 @@ nonisolated extension Plan {
     private mutating func cutDays(to n: Int) {
         guard days.count > n else { return }
         let gone = days[n...].flatMap(\.items)
+        for k in n..<days.count { for it in days[k].items where !ideas.contains(where: { $0.id == it.id }) { cut[it.id] = k } }
         days.removeLast(days.count - n)
         ideas.append(contentsOf: gone.filter { g in !ideas.contains { $0.id == g.id } })
     }
@@ -179,7 +196,9 @@ nonisolated extension Plan {
             var i = ds.firstIndex { $0 >= today } ?? 0
             let first = ds[i]
             while i + 1 < ds.count, PlanDates.length(ds[i], ds[i + 1]) - 1 <= 7, PlanDates.length(first, ds[i + 1]) <= 60 { i += 1 }
-            start = first; end = ds[i]
+            // (never fewer days than it has: a dateless plan of five days given a two-day file kept two and moved days 3
+            // to 5 to Ideas with no word, critic 18 Dec)
+            start = first; end = max(ds[i], PlanDates.key(first, max(0, days.count - 1)))
             fitDays()
         }
         var added = 0, outside = 0, already = 0
@@ -253,8 +272,14 @@ nonisolated enum PlanICS {
         }
         var evs: [[String: String]] = []
         var ev: [String: String]? = nil
+        // (the calendar's own zone, as Google writes it beside its UTC times: a Z time was moved to the phone's zone, so
+        // a Tokyo trip's 07:00 exported from Google came in on a Zurich phone at 23:00 the day before, critic 18 Dec)
+        var zone = timeZone
         for l in lines {
             let up = l.uppercased()
+            if ev == nil, up.hasPrefix("X-WR-TIMEZONE:"), let z = TimeZone(identifier: String(l.dropFirst(14)).trimmingCharacters(in: .whitespaces)) {
+                zone = z; continue
+            }
             if up.hasPrefix("BEGIN:VEVENT") { ev = [:]; continue }
             if up.hasPrefix("END:VEVENT") { if let e = ev { evs.append(e) }; ev = nil; continue }
             guard ev != nil, let colon = l.firstIndex(of: ":") else { continue }
@@ -275,13 +300,13 @@ nonisolated enum PlanICS {
             guard let m = re.firstMatch(in: v, range: NSRange(v.startIndex..., in: v)) else { return nil }
             return (1...7).map { i in Range(m.range(at: i), in: v).map { String(v[$0]) } }
         }
-        /// a timed DTSTART or DTEND as the day and time it is here (a Z time from UTC to the phone's zone)
+        /// a timed DTSTART or DTEND as the day and time it is there (a Z time from UTC to the calendar's zone, else the phone's)
         func local(_ p: [String?]) -> (day: String, at: String) {
             var day = "\(p[0]!)-\(p[1]!)-\(p[2]!)", at = "\(p[3]!):\(p[4]!)"
             if p[6] != nil {
                 var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
                 if let d = c.date(from: DateComponents(year: Int(p[0]!), month: Int(p[1]!), day: Int(p[2]!), hour: Int(p[3]!), minute: Int(p[4]!))) {
-                    var l = Calendar(identifier: .gregorian); l.timeZone = timeZone
+                    var l = Calendar(identifier: .gregorian); l.timeZone = zone
                     let x = l.dateComponents([.year, .month, .day, .hour, .minute], from: d)
                     day = String(format: "%04d-%02d-%02d", x.year!, x.month!, x.day!)
                     at = String(format: "%02d:%02d", x.hour!, x.minute!)
@@ -305,11 +330,22 @@ nonisolated enum PlanICS {
             // ITS END, kept (it was read and dropped, every import an hour long): the same day, after the start; ending on
             // a later day, it runs to the day's end
             var until: String?
+            var last: (String, String)?
             if let ee = e["DTEND"], let q = parts(ee), q[3] != nil {
                 let (d2, t2) = local(q)
-                if d2 == day { until = t2 > at ? t2 : nil } else if d2 > day { until = "23:59" }
+                if d2 == day { until = t2 > at ? t2 : nil } else if d2 > day { until = "23:59"; last = (d2, t2) }
             }
             out.append(PlanEvent(day: day, at: at, until: until, what: what, place: place, link: link, note: note))
+            // OVER SEVERAL DAYS, ON EACH (critic 18 Dec: a stay from 15:00 to 11:00 two days later kept its first day only):
+            // the days between all day, the last until its end
+            if let (d2, t2) = last {
+                let n = min(PlanDates.length(day, d2), 60)
+                for i in 1..<max(1, n) {
+                    let k = PlanDates.key(day, i)
+                    if k < d2 { out.append(PlanEvent(day: k, at: nil, what: what, place: place, link: link, note: note)) }
+                    else if t2 > "00:00" { out.append(PlanEvent(day: k, at: "00:00", until: t2, what: what, place: place, link: link, note: note)) }
+                }
+            }
         }
         return out
     }

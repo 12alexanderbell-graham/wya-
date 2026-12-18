@@ -304,7 +304,7 @@ struct StampedList: View {
         .contentMargins(.bottom, 8, for: .scrollContent)
         .scrollTargetBehavior(RowSnap(row: 56))
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 1 }) { _, v in scrolled = v }
-        .task(id: marks.changes) { info = await MarkStore.shared.listInfo() }
+        .task(id: marks.version) { info = await MarkStore.shared.listInfo() }
         .frame(width: L.W - 2 * L.sheetInset, height: vh)
         .position(x: L.W / 2, y: y0 + vh / 2)
         .allowsHitTesting(water.stampedList)

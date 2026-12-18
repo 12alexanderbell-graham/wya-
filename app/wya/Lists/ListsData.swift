@@ -399,6 +399,8 @@ nonisolated struct Plan: Codable, Equatable, Sendable, Identifiable {
     var note: String = ""
     /// IDEAS: things you might do on the trip, not on a day yet (audit D672-D688:); one is put on a day from its row
     var ideas: [PlanItem] = []
+    /// IDEAS THAT WERE ON A DAY: the day a shorter plan took each from (idea id to day), so a longer plan puts them back
+    var cut: [String: Int] = [:]
     init(id: String = "p-" + UUID().uuidString, name: String, start: String, end: String? = nil, days: [PlanDay],
                 cols: [String] = ["blue", "teal", "lime"], cov: String = "bands", pics: [String] = [],
                 arch: Bool = false, hid: Bool = false, ai: Bool = false, note: String = "") {
@@ -407,7 +409,7 @@ nonisolated struct Plan: Codable, Equatable, Sendable, Identifiable {
         self.cols = cols; self.cov = cov; self.pics = pics; self.arch = arch; self.hid = hid
         self.ai = ai; self.note = note
     }
-    enum CodingKeys: String, CodingKey { case id, name, start, end, days, cols, cov, pics, arch, hid, ai, note, ideas }
+    enum CodingKeys: String, CodingKey { case id, name, start, end, days, cols, cov, pics, arch, hid, ai, note, ideas, cut }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -424,6 +426,7 @@ nonisolated struct Plan: Codable, Equatable, Sendable, Identifiable {
         ai = try c.decodeIfPresent(Bool.self, forKey: .ai) ?? false
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         ideas = try c.decodeIfPresent([PlanItem].self, forKey: .ideas) ?? []
+        cut = (try? c.decodeIfPresent([String: Int].self, forKey: .cut)) ?? [:]
     }
 
     var count: Int { days.reduce(0) { $0 + $1.items.count } }
