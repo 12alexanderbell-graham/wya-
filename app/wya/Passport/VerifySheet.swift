@@ -98,7 +98,9 @@ struct VerifySheet: View {
 
     static let allWays: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
-        ("camera", "Camera"), ("documents", "Ticket"), ("other", "Review")]
+        ("camera", "Camera"), ("documents", "Ticket"), ("other", "In words")]
+    // ("In words", the app's name for writing it yourself, as a visit's rough time: "Review" read as something done to
+    // you, critic 17 Dec)
     /// the rows shown: all six work (10 Dec; Camera, Ticket and Review were greyed before)
     static var ways: [(id: String, name: String)] { allWays }
 
@@ -622,7 +624,7 @@ struct VerifySheet: View {
         Task {
             defer { busy.remove("ticket") }
             let text = await Task.detached(priority: .userInitiated) { TicketReader.text(u) }.value
-            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("No words on it"); return }
+            guard let text, !text.isEmpty else { Feel.refuse(); await sayTicket("Can't read this ticket"); return }
             var names = [name]
             if let cc, let towns = await TownStore.shared.towns(cc) {
                 names += towns.filter { $0.people >= 20_000 }.map(\.name)

@@ -45,6 +45,10 @@ final class Passport {
         }
     }
     var isOpen: Bool { (place != nil || browsing) && !closing }
+    /// the screen it covers, name to its lower pair (null when away): the map leaves what lies under it out of what
+    /// VoiceOver reads (the countries under the book were read and touched before its own buttons, Lesotho over
+    /// Verify?, Algeria over Stamp, 18 Dec)
+    @ObservationIgnored var covers: CGRect = .null
     /// where it flies from and back to: the tools circle's centre (set from the layout when it opens)
     private(set) var home: CGPoint = .zero
 
@@ -478,9 +482,13 @@ final class Passport {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { water.openList() }
                 }
             },
+            // (once the menu is gone, as the others: taken off under it, the menu's lifted stamp had nothing to go back
+            // to and slid off to the page's corner while the stamp itself was already half gone, film pp-unst3)
             StampMenuItem(title: "Unstamp", destructive: true) {
-                Feel.lift()
-                Task { await MarkStore.shared.unstamp(key, name: name) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGone) {
+                    Feel.lift()
+                    Task { await MarkStore.shared.unstamp(key, name: name) }
+                }
             },
         ]
     }

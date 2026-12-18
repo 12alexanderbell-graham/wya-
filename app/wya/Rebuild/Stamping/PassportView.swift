@@ -101,6 +101,10 @@ struct PassportOverMap: View {
             // (read from where the water's edge is in this frame, whatever raised it: keyed to Details being open it began
             // a few frames after the water, which sliced the passport's foot and its Details | Verify? for 0.1 s, 10 Dec 01:53)
             let fit: CGFloat = max(0.3, min(1, (waterTop - 12 - columnTop) / (foot - columnTop)))
+            // what it covers on the screen, its column scaled as it is drawn (for the map's VoiceOver)
+            let colW = max(g.bookW, g.half * 2 + 12)
+            let colFoot = (stamped || wished) && !up ? g.lowerY + 22 : foot
+            let covers = CGRect(x: L.W / 2 - colW * fit / 2, y: columnTop, width: colW * fit, height: (colFoot - columnTop) * fit)
             ZStack(alignment: .topLeading) {
                 Color.clear
                 GlassEffectContainer(spacing: 18) {
@@ -136,6 +140,8 @@ struct PassportOverMap: View {
             .ignoresSafeArea()
             // drawn in the circle: now it flies (Passport.appeared)
             .onAppear { pp.appeared() }
+            .onChange(of: covers, initial: true) { _, r in pp.covers = r }
+            .onDisappear { pp.covers = .null }
             // (nothing of it shows under the water: drawn only above the water's edge, as every map card)
             .mask(alignment: .top) { Rectangle().frame(height: max(0, waterTop)).ignoresSafeArea() }
             // (initial: with Reduce Motion the cover is open on the frame the passport appears, and the change was never
@@ -488,7 +494,8 @@ struct PassportOverMap: View {
                         start: CGSize(width: 56, height: 28), end: CGSize(width: at.size.width, height: at.size.height))
                 .allowsHitTesting(false)
         } else if let f = pp.liftingOff, let ui = StampArt.image(f), let n = pp.book.firstIndex(of: f) {
-            // pressed: the glass rises off the ink where it lies and goes
+            // pressed: the glass sinks into the ink where it lies, drawn in to its middle (it rose 8% and thinned to
+            // nothing, a fade after every stamp, critic 17 Dec; glass takes no opacity well either)
             let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
             let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
             let k = pp.liftOff
@@ -499,8 +506,7 @@ struct PassportOverMap: View {
                     .frame(width: at.size.width, height: at.size.height)
                     .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .rotationEffect(.degrees(at.turn))
-                    .scaleEffect(1 + 0.08 * k)
-                    .opacity(Double(1 - k))
+                    .scaleEffect(max(0.001, 1 - k))
                     .position(to)
             }
             .allowsHitTesting(false)

@@ -1889,8 +1889,11 @@ struct PlanAddRow: View {
                 guard !t.isEmpty else { return }
                 // a time at its start  is the time
                 var at: String?, what = t
-                if let r = t.range(of: #"^\d{1,2}[:.]\d{2}\s+"#, options: .regularExpression) {
-                    let raw = t[r].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ".", with: ":")
+                // (only a real time: "25:99 Dinner" was kept as a time, shown in the list and nowhere in the hours,
+                // critic 17 Dec; not a time, the words stay whole)
+                if let r = t.range(of: #"^\d{1,2}[:.]\d{2}\s+"#, options: .regularExpression),
+                   case let raw = t[r].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ".", with: ":"),
+                   PlanItem.minutes(raw) != nil {
                     at = raw.count == 4 ? "0" + raw : raw
                     what = String(t[r.upperBound...])
                 }

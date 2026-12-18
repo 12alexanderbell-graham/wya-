@@ -137,14 +137,21 @@ struct PassportLeaves: View {
                         .modifier(StampTap(act: still ? { pp.showOnMap(id) } : nil))
                         .position(at.center)
                         // (a stamp that comes with another's write is pressed on from above, the flight's own 1.18;
-                        // one that goes with a lifted stamp rises off the same way)
-                        .transition(.asymmetric(insertion: .scale(scale: 1.18).combined(with: .opacity),
-                                                removal: .scale(scale: 1.1).combined(with: .opacity)))
+                        // one taken off without a flight, its menu's Unstamp or with a lifted stamp, is drawn in to its
+                        // middle: it grew and faded, critic 17 Dec). Scaled about the stamp's own middle: placed, the view
+                        // is the whole page, and it went into the page's middle (film pp-unst, 18 Dec)
+                        .transition(.asymmetric(insertion: .scale(scale: 1.18, anchor: Self.anchor(at.center, size)).combined(with: .opacity),
+                                                removal: .scale(scale: 0.001, anchor: Self.anchor(at.center, size))))
                 }
             }
             ghost(on: n)
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// a point on the page as a unit point of it
+    static func anchor(_ p: CGPoint, _ size: CGSize) -> UnitPoint {
+        UnitPoint(x: p.x / max(1, size.width), y: p.y / max(1, size.height))
     }
 
     /// A WISH: the stamp itself, faint and blue, in the slot it would take. Drawn on its own page, so it turns with the

@@ -48,9 +48,25 @@ struct PlanItemSheet: View {
                     }
                     if let at = it.at {
                         HStack(spacing: 12) {
-                            timeBox(at) { v in change { $0.at = v } }
+                            // (as Calendar: the start moved takes the end with it, the same length; an end at or before
+                            // the start is refused, never kept: "14:00 to 10:00" was shown and read as an hour, critic 17 Dec)
+                            timeBox(at) { v in
+                                Feel.tap()
+                                change { p in
+                                    let a0 = PlanItem.minutes(p.at) ?? 0, a1 = PlanItem.minutes(v) ?? a0
+                                    if let b0 = PlanItem.minutes(p.until) {
+                                        let e = min(23 * 60 + 59, a1 + max(1, b0 - a0))
+                                        p.until = String(format: "%02d:%02d", e / 60, e % 60)
+                                    }
+                                    p.at = v
+                                }
+                            }
                             Text("to").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
-                            timeBox(it.until ?? Self.plusHour(at)) { v in change { $0.until = v } }
+                            timeBox(it.until ?? Self.plusHour(at), after: PlanItem.minutes(at)) { v in
+                                guard let e = PlanItem.minutes(v), let s0 = PlanItem.minutes(at), e > s0 else { Feel.refuse(); return }
+                                Feel.tap()
+                                change { $0.until = v }
+                            }
                             Spacer(minLength: 0)
                         }
                         .frame(minHeight: 52)
@@ -137,19 +153,22 @@ struct PlanItemSheet: View {
     }
 
     /// a time on Apple's own wheel, its words the time; the picker drawn clear over the words (as the plan's dates)
-    private func timeBox(_ t: String, set: @escaping (String) -> Void) -> some View {
+    /// a time in a capsule, Apple's wheels over it; `after`: the end's, its wheels held past the start (they spring back
+    /// from an earlier time as iOS's own; refused alone, the wheel stood at 08 under a capsule still saying 10:30)
+    private func timeBox(_ t: String, after: Int? = nil, set: @escaping (String) -> Void) -> some View {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
         let m = PlanItem.minutes(t) ?? 9 * 60
-        let d = cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+        let day = { (m: Int) in cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date() }
+        let d = day(m)
+        let range = day(min(23 * 60 + 59, (after ?? -1) + 1)) ... day(23 * 60 + 59)
         return Text(t).font(.body.monospacedDigit()).foregroundStyle(Palette.ink)
             .padding(.horizontal, 16).frame(height: 44)
             .glassEffect(PageGlass.control, in: .capsule)
             .overlay {
                 DatePicker("", selection: Binding(get: { d }, set: { nd in
                     let c = cal.dateComponents([.hour, .minute], from: nd)
-                    Feel.tap()
                     set(String(format: "%02d:%02d", c.hour ?? 9, c.minute ?? 0))
-                }), displayedComponents: .hourAndMinute)
+                }), in: range, displayedComponents: .hourAndMinute)
                 .labelsHidden()
                 .colorMultiply(.clear)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

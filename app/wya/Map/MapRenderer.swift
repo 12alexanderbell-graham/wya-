@@ -1726,12 +1726,15 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
                    c.placeOpen ?? -1, c.regionTowns ? 1 : 0, Int(c.sheetTop / 8), c.locked ? 1 : 0,
                    // (the camera, coarsely: it can move with no rest of its own, a sideways turn or a continent's follow)
                    Int(c.c.x), Int(c.c.y), Int(log(max(c.k, 1e-9)) * 40),
-                   c.historyTrack == nil ? 0 : 1, Int(c.historyShown * 4), c.placesMode ? OwnPlaces.shared.all.count : 0]
+                   c.historyTrack == nil ? 0 : 1, Int(c.historyShown * 4), c.placesMode ? OwnPlaces.shared.all.count : 0,
+                   Passport.shared.isOpen ? Int(Passport.shared.covers.minY) * 10_000 + Int(Passport.shared.covers.maxY) : -1]
         // the journey's capsules ride on top (they come and go with taps, so they are asked for each time)
         let caps: [Any] = historyLine.spokenCapsules(c)
         if key == axKey { return axCache + caps }
         axKey = key
         let seen = openMap(c)
+        // (under the passport: not read, and not found by a touch before the passport's own buttons)
+        let cover = Passport.shared.isOpen ? Passport.shared.covers : .null
         var used = Set<String>()
         defer { axPool = axPool.filter { used.contains($0.key) } }
         // a region map's towns level: its town names; a region map: its regions
@@ -1744,7 +1747,8 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
         for i in w.places.indices {
             if let k = c.drawnContinent, !w.inCont(i, k) { continue }
             guard let f = w.frame(of: i) else { continue }
-            let r = c.screenRect(f).intersection(seen)
+            var r = c.screenRect(f).intersection(seen)
+            if !r.isNull, !cover.isNull, r.intersects(cover) { r = Self.outside(r, cover) }
             guard !r.isNull, r.width >= 4, r.height >= 4 else { continue }
             found.append((r, i))
         }
@@ -1768,6 +1772,15 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
             return e
         }
         return axCache + caps
+    }
+
+    /// what of `r` lies outside `k`: the biggest of the strips beside it (an element is one rectangle)
+    private static func outside(_ r: CGRect, _ k: CGRect) -> CGRect {
+        let strips = [CGRect(x: r.minX, y: r.minY, width: max(0, k.minX - r.minX), height: r.height),
+                      CGRect(x: k.maxX, y: r.minY, width: max(0, r.maxX - k.maxX), height: r.height),
+                      CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, k.minY - r.minY)),
+                      CGRect(x: r.minX, y: k.maxY, width: r.width, height: max(0, r.maxY - k.maxY))]
+        return strips.max { $0.width * $0.height < $1.width * $1.height } ?? .null
     }
 
     private func nameElements(_ c: MapController, _ seen: CGRect, _ used: inout Set<String>) -> [PlaceElement] {

@@ -2128,11 +2128,13 @@ struct MonthField: View {
 struct RatingStar: View {
     var on: Bool
     var body: some View {
+        // (filled in one frame and emptied in one, as every filled thing in the app: the Wish page's stars crossfaded
+        // glass and yellow, half of each for a frame, critic 17 Dec; Rating's already changed at once)
         ZStack {
             Color.clear.glassEffect(Glass.see, in: Star()).opacity(on ? 0 : 1)
             Star().fill(Palette.yellow).opacity(on ? 1 : 0)
         }
-        .animation(.easeOut(duration: 0.15), value: on)
+        .transaction { $0.animation = nil }
     }
 }
 
@@ -2417,7 +2419,7 @@ struct DetailsTitle: View {
     var what: String? = nil
     var body: some View {
         let named = water.form().page > 0.5 || !(CardState.shared.isOpen || Passport.shared.isOpen || RegionCardState.shared.isOpen)
-        let head = named ? PlacePageState.curled(name) : (what ?? (wish ? "Wish details" : "Details"))
+        let head = named ? PlacePageState.curled(name) : (what ?? "Details")
         Text(blank ? Caption.blank(head, "\u{2002}") : head).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
             .lineLimit(1)
             .contentTransition(.numericText(value: out ? 0 : 1))

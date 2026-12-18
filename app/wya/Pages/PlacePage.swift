@@ -2626,7 +2626,7 @@ extension PlacePageState {
             return pool.filter { $0.year == newest }.map(\.n).max()
         }()
         if let n = visitors, n >= 1000 {
-            out.append(("Visitors a year", PlacePageState.big(n)))
+            out.append(("Yearly visitors", PlacePageState.big(n)))
         }
         // (its architect where Wikidata names one or two, or marks one or two first; not one picked from many: a cathedral
         // built over six centuries may list twenty)
