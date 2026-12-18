@@ -41,8 +41,9 @@ struct NextTripLine: View {
             let mins = (now.hour ?? 0) * 60 + (now.minute ?? 0)
             let items = p.days[d - 1].items.sorted { $0.startMinutes < $1.startMinutes }
             let next = items.first { $0.at == nil || $0.startMinutes >= mins } ?? items.last
-            guard let it = next, !it.what.trimmingCharacters(in: .whitespaces).isEmpty else { return head + inPlace }
-            return head + " · " + it.what
+            // (named as its row is: a thing named by its place showed on the lock screen and not here, critic 18 Dec)
+            guard let it = next, !it.named.isEmpty else { return head + inPlace }
+            return head + " · " + it.named
         case .after:
             return place.isEmpty ? "Make your trip's book" : "Make the \(place) book"
         }

@@ -178,7 +178,6 @@ nonisolated enum CoverColours {
 }
 
 nonisolated enum WhenWords {
-    static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     /// (said as the phone's region says a day, Dates: "13 Oct 2026", "Oct 13, 2026")
     static func day(_ d: String) -> String { Dates.day(d) }
     static func exact(from: String?, to: String?) -> String? {
@@ -284,6 +283,9 @@ nonisolated struct PlanItem: Codable, Equatable, Sendable, Identifiable {
         let n = note.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
         return n.isEmpty ? "Untitled" : n
     }
+    /// what it is called where words name it (undo words, the tab's line, a calendar): its title, nothing when it has
+    /// none of its own (critic 18 Dec: these read `what`, so a thing named by its place was "Removed" and missing)
+    var named: String { let t = title; return t == "Untitled" && what.isEmpty ? "" : t }
     /// nothing put in it: no words, place, link, note, colour or journey (a thing added and left as it came; its time
     /// alone is not something put in, as a tap on an hour makes a thing with that hour already set, critic 18 Dec;
     /// a colour is, critic 18 Dec)

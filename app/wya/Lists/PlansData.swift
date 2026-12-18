@@ -247,7 +247,7 @@ nonisolated enum PlanICS {
                     out.append("DTSTART;VALUE=DATE:" + ymd(day))
                     out.append("DTEND;VALUE=DATE:" + ymd(PlanDates.key(day, 1)))
                 }
-                out.append("SUMMARY:" + esc(it.what.isEmpty ? "Something" : it.what))
+                out.append("SUMMARY:" + esc(it.named.isEmpty ? "Something" : it.named))
                 if !it.place.isEmpty { out.append("LOCATION:" + esc(it.place)) }
                 if !it.link.isEmpty { out.append("URL:" + it.link.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")) }
                 if !it.note.isEmpty { out.append("DESCRIPTION:" + esc(it.note)) }

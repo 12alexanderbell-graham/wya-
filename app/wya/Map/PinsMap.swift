@@ -174,9 +174,11 @@ final class PinStore {
     }
     /// A FILE'S POINTS as pins, all at once (Files' Import): one save and no undo step of their own (the import is one
     /// step), never chosen
-    func bringIn(_ items: [(c: CLLocationCoordinate2D, named: String, country: (id: String, name: String)?)]) -> [Pin] {
-        let made = items.map { it -> Pin in
+    func bringIn(_ items: [(c: CLLocationCoordinate2D, named: String, country: (id: String, name: String)?)], notes: [String] = []) -> [Pin] {
+        let made = items.enumerated().map { i, it -> Pin in
             var p = Pin(lat: it.c.latitude, lon: it.c.longitude)
+            // (its note, as the file has it: our own file's notes were written out and never read back, critic 18 Dec)
+            if i < notes.count, !notes[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p.note = notes[i] }
             p.cc = it.country?.id
             p.map = PinMaps.shared.shown
             p.layer = PinMaps.shared.takeLayer()
@@ -445,12 +447,21 @@ enum DateLine {
     }
     /// a screen point kept within half a world (on screen, at this zoom) of the one before
     static func near(_ p: CGPoint, to q: CGPoint?, in v: MKMapView) -> CGPoint {
-        guard let q, v.visibleMapRect.width > 0 else { return p }
-        let world = CGFloat(MKMapSize.world.width / v.visibleMapRect.width) * v.bounds.width
-        var p = p
-        while p.x - q.x > world / 2 { p.x -= world }
-        while q.x - p.x > world / 2 { p.x += world }
-        return p
+        let r = v.visibleMapRect
+        guard let q, r.width > 0 else { return p }
+        // ONE WORLD EAST ON SCREEN, as a step with a direction: a short step east from the middle, scaled up (critic 18 Dec:
+        // it was the bounding box's width taken straight across, so on a turned map a London to Tokyo line drew to the
+        // wrong place)
+        let W = MKMapSize.world.width
+        let mid = MKMapPoint(x: r.midX.truncatingRemainder(dividingBy: W), y: r.midY)
+        let dx = min(r.width / 10, W / 8) * (mid.x + r.width / 10 < W ? 1 : -1)
+        let a = v.convert(mid.coordinate, toPointTo: v)
+        let b = v.convert(MKMapPoint(x: mid.x + dx, y: mid.y).coordinate, toPointTo: v)
+        let step = CGPoint(x: (b.x - a.x) * W / dx, y: (b.y - a.y) * W / dx)
+        let len2 = step.x * step.x + step.y * step.y
+        guard len2 > 1 else { return p }
+        let k = (((p.x - q.x) * step.x + (p.y - q.y) * step.y) / len2).rounded()
+        return CGPoint(x: p.x - k * step.x, y: p.y - k * step.y)
     }
 }
 

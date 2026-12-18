@@ -67,7 +67,7 @@ struct PlanIdeasSection: View {
                 Passport.afterMenu {
                     let before = ListsStore.shared.book
                     withAnimation(Motion.quick) { change { $0.ideas.removeAll { $0.id == it.id } } }
-                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)
                 }
             }
         }
@@ -134,7 +134,7 @@ private struct PlanSuggestions: View {
         for (i, d) in p.days.enumerated() where !d.items.isEmpty {
             out += " Day \(i + 1): " + d.items.map { $0.what + ($0.place.isEmpty ? "" : " (\($0.place))") }.joined(separator: ", ") + "."
         }
-        if !p.ideas.isEmpty { out += " Ideas, no day yet: " + p.ideas.map(\.what).joined(separator: ", ") + "." }
+        if !p.ideas.isEmpty { out += " Ideas, no day yet: " + p.ideas.map(\.title).joined(separator: ", ") + "." }
         return out
     }
 

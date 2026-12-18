@@ -189,7 +189,7 @@ struct ListInfoSheet: View {
                             Menu {
                                 Section("This can\u{2019}t be undone.") {
                                     // (a list with no name is "this list", never Delete "", critic 17 Dec)
-                                    Button(l.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Delete this list" : "Delete \u{201C}\(l.name)\u{201D}", role: .destructive) {
+                                    Button("Delete \u{201C}\(l.name.trimmingCharacters(in: .whitespaces).isEmpty ? "New list" : l.name)\u{201D}", role: .destructive) {
                                         Feel.lift()
                                         ListsStore.shared.change { $0.delete(id) }
                                         if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }

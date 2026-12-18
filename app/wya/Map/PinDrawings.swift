@@ -63,7 +63,9 @@ final class PinDrawings {
     /// `undoable`: false inside an import (the import is one undo step)
     /// `pen`: the pen's look as it is now; false (a file brought in): the plain line, black and whole, as the file never
     /// chose the pen that happened to be picked (critic 17 Dec: a whole track came in orange and dashed)
-    @discardableResult func add(_ kind: DrawTool.Kind, _ points: [DrawTool.Geo], undoable: Bool = true, pen: Bool = true) -> PinDrawing {
+    /// `file`: what a file said of it (its name, note and look), for one brought in
+    @discardableResult func add(_ kind: DrawTool.Kind, _ points: [DrawTool.Geo], undoable: Bool = true, pen: Bool = true,
+                                as file: PinFiles.Drawn? = nil) -> PinDrawing {
         var d = PinDrawing(kind: kind == .shape ? "shape" : "line", points: points.map { [$0.lat, $0.lon] })
         d.map = PinMaps.shared.shown
         d.layer = PinMaps.shared.takeLayer()
@@ -72,6 +74,12 @@ final class PinDrawings {
         d.width = Double(DrawingsLayer.width)
         d.dash = pen && PinsDockState.shared.penDash ? true : nil
         d.pick = pen ? PinsDockState.shared.penPick : nil
+        if let file {
+            d.name = file.name; d.note = file.note
+            if let w = file.width, w > 0, w < 20 { d.width = w }
+            d.dash = file.dash ? true : nil
+            d.pick = file.pick
+        }
         all.append(d)
         save()
         if undoable {

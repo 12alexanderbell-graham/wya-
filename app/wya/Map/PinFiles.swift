@@ -45,7 +45,12 @@ enum PinFiles {
         }
         for d in s.drawings {
             let line = d.points.map { [$0[1], $0[0]] }
-            features.append(["type": "Feature", "properties": ["name": d.name, "note": d.note],
+            // (its look goes with it, as it comes back: a drawing came back black, medium and whole, critic 18 Dec)
+            var props: [String: Any] = ["name": d.name, "note": d.note]
+            if let w = d.width { props["stroke-width"] = w }
+            if d.dash == true { props["dash"] = true }
+            if let c = d.pick { props["colour"] = ["hue": c.hue, "light": c.light, "strength": c.strength] }
+            features.append(["type": "Feature", "properties": props,
                              "geometry": d.isShape ? ["type": "Polygon", "coordinates": [line + (line.first.map { [$0] } ?? [])]]
                                                    : ["type": "LineString", "coordinates": line]])
         }
@@ -68,10 +73,12 @@ enum PinFiles {
         }
         for d in s.drawings {
             let c = d.points.map { "\($0[1]),\($0[0]),0" }
+            // (dashed said in KML's own extra data; it came back whole, 18 Dec)
+            let x = d.dash == true ? "<ExtendedData><Data name=\"dash\"><value>1</value></Data></ExtendedData>" : ""
             if d.isShape {
-                o += "<Placemark><name>\(esc(d.name))</name><Polygon><outerBoundaryIs><LinearRing><coordinates>\((c + c.prefix(1)).joined(separator: " "))</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n"
+                o += "<Placemark><name>\(esc(d.name))</name><description>\(esc(d.note))</description>\(x)<Polygon><outerBoundaryIs><LinearRing><coordinates>\((c + c.prefix(1)).joined(separator: " "))</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n"
             } else {
-                o += "<Placemark><name>\(esc(d.name))</name><LineString><coordinates>\(c.joined(separator: " "))</coordinates></LineString></Placemark>\n"
+                o += "<Placemark><name>\(esc(d.name))</name><description>\(esc(d.note))</description>\(x)<LineString><coordinates>\(c.joined(separator: " "))</coordinates></LineString></Placemark>\n"
             }
         }
         return Data((o + "</Document></kml>\n").utf8)
@@ -80,13 +87,17 @@ enum PinFiles {
     static func gpx() -> Data {
         let s = shown()
         var o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"wya?!\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<metadata><name>\(esc(name))</name></metadata>\n"
-        for p in s.pins { o += "<wpt lat=\"\(p.lat)\" lon=\"\(p.lon)\"><name>\(esc(p.title))</name></wpt>\n" }
+        for p in s.pins {
+            let desc = (p.note ?? "").isEmpty ? "" : "<desc>\(esc(p.note ?? ""))</desc>"
+            o += "<wpt lat=\"\(p.lat)\" lon=\"\(p.lon)\"><name>\(esc(p.title))</name>\(desc)</wpt>\n"
+        }
         for r in s.routes {
             o += "<rte><name>Route</name>\(r.points.map { "<rtept lat=\"\($0[0])\" lon=\"\($0[1])\"/>" }.joined())</rte>\n"
         }
         for d in s.drawings {
             let pts = d.isShape ? d.points + d.points.prefix(1) : d.points
-            o += "<trk><name>\(esc(d.name))</name><trkseg>\(pts.map { "<trkpt lat=\"\($0[0])\" lon=\"\($0[1])\"/>" }.joined())</trkseg></trk>\n"
+            let desc = d.note.isEmpty ? "" : "<desc>\(esc(d.note))</desc>"
+            o += "<trk><name>\(esc(d.name))</name>\(desc)\(d.dash == true ? "<type>dashed</type>" : "")<trkseg>\(pts.map { "<trkpt lat=\"\($0[0])\" lon=\"\($0[1])\"/>" }.joined())</trkseg></trk>\n"
         }
         return Data((o + "</gpx>\n").utf8)
     }
@@ -111,10 +122,21 @@ enum PinFiles {
     // MARK: in
 
     nonisolated struct Found: Sendable {
-        var points: [(name: String, lat: Double, lon: Double)] = []
+        var points: [(name: String, note: String, lat: Double, lon: Double)] = []
         var routes: [[DrawTool.Geo]] = []
-        var lines: [[DrawTool.Geo]] = []
-        var shapes: [[DrawTool.Geo]] = []
+        var lines: [Drawn] = []
+        var shapes: [Drawn] = []
+    }
+    /// A LINE OR SHAPE READ with what the file says of it (critic 18 Dec: names, notes and looks were dropped on the way
+    /// in, so our own file brought back gave nameless black lines)
+    nonisolated struct Drawn: Sendable {
+        var pts: [DrawTool.Geo]
+        var name = ""
+        var note = ""
+        var width: Double? = nil
+        var dash = false
+        var pick: ColourPick? = nil
+        var count: Int { pts.count }
     }
 
     /// a file read into pins, routes and drawings in the map shown: how many came in (0: nothing could be used)
@@ -131,11 +153,12 @@ enum PinFiles {
         if !f.routes.isEmpty { for _ in 0 ..< 30 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) } }
         // (all of it at once and one undo step for the whole file: a 500-point GPX made 500 steps and 500 saves)
         var pts: [(c: CLLocationCoordinate2D, named: String, country: (id: String, name: String)?)] = []
+        var notes: [String] = []
         for p in f.points {
             let c = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)
-            if CLLocationCoordinate2DIsValid(c) { pts.append((c: c, named: p.name, country: country(c))) }
+            if CLLocationCoordinate2DIsValid(c) { pts.append((c: c, named: p.name, country: country(c))); notes.append(p.note) }
         }
-        let pins = PinStore.shared.bringIn(pts)
+        let pins = PinStore.shared.bringIn(pts, notes: notes)
         var routeIDs: [UUID] = []
         for r in f.routes where r.count >= 2 {
             // (its ends named as a route drawn here names them, the town there first: every route brought in read
@@ -146,10 +169,12 @@ enum PinFiles {
         }
         var drawings: [PinDrawing] = []
         // (thinned to 5 m, finer than a phone's GPS can tell apart)
-        for l in f.lines where l.count >= 2 { drawings.append(PinDrawings.shared.add(.line, DrawTool.thin(l, metres: 5), undoable: false, pen: false)) }
+        for l in f.lines where l.count >= 2 {
+            drawings.append(PinDrawings.shared.add(.line, DrawTool.thin(l.pts, metres: 5), undoable: false, pen: false, as: l))
+        }
         for s in f.shapes where s.count >= 3 {
-            let t = DrawTool.thin(s, metres: 5)
-            drawings.append(PinDrawings.shared.add(.shape, t.count >= 3 ? t : s, undoable: false, pen: false))
+            let t = DrawTool.thin(s.pts, metres: 5)
+            drawings.append(PinDrawings.shared.add(.shape, t.count >= 3 ? t : s.pts, undoable: false, pen: false, as: s))
         }
         let routes = PinRoutes.shared.routes.filter { routeIDs.contains($0.id) }
         let n = pins.count + routes.count + drawings.count
@@ -211,18 +236,30 @@ enum PinFiles {
 
     nonisolated static func fromGeoJSON(_ j: Any) -> Found {
         var f = Found()
-        func geometry(_ g: [String: Any], name: String, route: Bool = false) {
+        func geometry(_ g: [String: Any], name: String, props: [String: Any]?, route: Bool = false) {
             let c = g["coordinates"]
+            // (a note under "note" as ours write it, or "description" as Google's and others' do)
+            let note = (props?["note"] as? String) ?? (props?["description"] as? String) ?? ""
+            func drawn(_ pts: [DrawTool.Geo]) -> Drawn {
+                var d = Drawn(pts: pts, name: name, note: note)
+                d.width = (props?["stroke-width"] as? NSNumber)?.doubleValue
+                d.dash = props?["dash"] as? Bool ?? false
+                if let k = props?["colour"] as? [String: Any], let h = (k["hue"] as? NSNumber)?.doubleValue,
+                   let l = (k["light"] as? NSNumber)?.doubleValue, let st = (k["strength"] as? NSNumber)?.doubleValue {
+                    d.pick = ColourPick(hue: h, light: l, strength: st)
+                }
+                return d
+            }
             switch g["type"] as? String {
-            case "Point": if let p = c.flatMap(geo) { f.points.append((name, p.lat, p.lon)) }
-            case "MultiPoint": for p in (c as? [Any] ?? []).compactMap(geo) { f.points.append((name, p.lat, p.lon)) }
+            case "Point": if let p = c.flatMap(geo) { f.points.append((name, note, p.lat, p.lon)) }
+            case "MultiPoint": for p in (c as? [Any] ?? []).compactMap(geo) { f.points.append((name, note, p.lat, p.lon)) }
             case "LineString":
                 let l = (c as? [Any] ?? []).compactMap(geo)
-                if route { f.routes.append(l) } else { f.lines.append(l) }
-            case "MultiLineString": for l in c as? [Any] ?? [] { f.lines.append((l as? [Any] ?? []).compactMap(geo)) }
-            case "Polygon": if let r = (c as? [Any])?.first { f.shapes.append(Array((r as? [Any] ?? []).compactMap(geo).dropLast())) }
-            case "MultiPolygon": for poly in c as? [Any] ?? [] { if let r = (poly as? [Any])?.first { f.shapes.append(Array((r as? [Any] ?? []).compactMap(geo).dropLast())) } }
-            case "GeometryCollection": for g2 in g["geometries"] as? [[String: Any]] ?? [] { geometry(g2, name: name) }
+                if route { f.routes.append(l) } else { f.lines.append(drawn(l)) }
+            case "MultiLineString": for l in c as? [Any] ?? [] { f.lines.append(drawn((l as? [Any] ?? []).compactMap(geo))) }
+            case "Polygon": if let r = (c as? [Any])?.first { f.shapes.append(drawn(Array((r as? [Any] ?? []).compactMap(geo).dropLast()))) }
+            case "MultiPolygon": for poly in c as? [Any] ?? [] { if let r = (poly as? [Any])?.first { f.shapes.append(drawn(Array((r as? [Any] ?? []).compactMap(geo).dropLast()))) } }
+            case "GeometryCollection": for g2 in g["geometries"] as? [[String: Any]] ?? [] { geometry(g2, name: name, props: props) }
             default: break
             }
         }
@@ -231,9 +268,9 @@ enum PinFiles {
         for ft in features {
             let props = ft["properties"] as? [String: Any]
             let name = (props?["name"] as? String) ?? ""
-            if let g = ft["geometry"] as? [String: Any] { geometry(g, name: name, route: props?["kind"] as? String == "route") }
+            if let g = ft["geometry"] as? [String: Any] { geometry(g, name: name, props: props, route: props?["kind"] as? String == "route") }
         }
-        if features.isEmpty, o["coordinates"] != nil { geometry(o, name: "") }
+        if features.isEmpty, o["coordinates"] != nil { geometry(o, name: "", props: nil) }
         return f
     }
 }
@@ -244,12 +281,21 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
     var found = PinFiles.Found()
     private var text = ""
     private var name = ""
+    /// KML's description, GPX's desc
+    private var note = ""
     private var inPlacemark = false
+    /// a GPX track's name and desc, for its segments
+    private var trkName = ""
+    private var trkNote = ""
     private var kind = ""
     /// inside a polygon's hole (KML's innerBoundaryIs): its ring is no shape of its own
     private var inHole = false
     private var gpxPoints: [DrawTool.Geo] = []
     private var wpt: DrawTool.Geo?
+    private var inTrk = false
+    private var dash = false
+    private var trkDash = false
+    private var dataName = ""
 
     static func read(_ d: Data) -> PinFiles.Found {
         let r = XMLRead()
@@ -269,16 +315,18 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
         text = ""
         switch e {
-        case "Placemark": inPlacemark = true; name = ""; kind = ""
+        case "Placemark": inPlacemark = true; name = ""; note = ""; kind = ""; dash = false
+        case "Data": dataName = a["name"] ?? ""
         // (each geometry its own kind: in a MultiGeometry a point after a polygon was read as a polygon)
         case "Point", "LineString", "Polygon": kind = e
         // (a park's lake came in as a second filled shape on the park, critic 17 Dec: a hole is left out)
         case "innerBoundaryIs": inHole = true
         case "wpt", "rtept", "trkpt":
             if let la = a["lat"].flatMap(Double.init), let lo = a["lon"].flatMap(Double.init) {
-                if e == "wpt" { wpt = DrawTool.Geo(lat: la, lon: lo); name = "" } else { gpxPoints.append(DrawTool.Geo(lat: la, lon: lo)) }
+                if e == "wpt" { wpt = DrawTool.Geo(lat: la, lon: lo); name = ""; note = "" } else { gpxPoints.append(DrawTool.Geo(lat: la, lon: lo)) }
             }
         case "rte", "trkseg": gpxPoints = []
+        case "trk": trkName = ""; trkNote = ""; trkDash = false; inTrk = true
         default: break
         }
     }
@@ -288,20 +336,32 @@ nonisolated private final class XMLRead: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch e {
-        case "name": if inPlacemark || wpt != nil { name = t }
+        case "name": if inPlacemark || wpt != nil { name = t } else if inTrk { trkName = t }
+        case "description", "desc": if inPlacemark || wpt != nil { note = t } else if inTrk { trkNote = t }
+        case "value": if inPlacemark, dataName == "dash" { dash = t == "1" || t == "true" }
+        case "type": if inTrk, wpt == nil { trkDash = t == "dashed" }
         case "innerBoundaryIs": inHole = false
         case "coordinates" where inPlacemark && !inHole:
             let c = Self.coords(t)
             switch kind {
-            case "Point": if let p = c.first { found.points.append((name, p.lat, p.lon)) }
-            case "Polygon": found.shapes.append(c.count > 1 && c.first == c.last ? Array(c.dropLast()) : c)
+            case "Point": if let p = c.first { found.points.append((name, note, p.lat, p.lon)) }
+            case "Polygon": found.shapes.append(PinFiles.Drawn(pts: c.count > 1 && c.first == c.last ? Array(c.dropLast()) : c, name: name, note: note, dash: dash))
             // (a placemark named Route is one the Files circle sent out)
-            default: if name == "Route" { found.routes.append(c) } else { found.lines.append(c) }
+            default: if name == "Route" { found.routes.append(c) } else { found.lines.append(PinFiles.Drawn(pts: c, name: name, note: note, dash: dash)) }
             }
         case "Placemark": inPlacemark = false
-        case "wpt": if let w = wpt { found.points.append((name, w.lat, w.lon)) }; wpt = nil
+        case "wpt": if let w = wpt { found.points.append((name, note, w.lat, w.lon)) }; wpt = nil
         case "rte": if gpxPoints.count >= 2 { found.routes.append(gpxPoints) }; gpxPoints = []
-        case "trkseg": if gpxPoints.count >= 2 { found.lines.append(gpxPoints) }; gpxPoints = []
+        // (a track that ends where it began, four corners or more, is a shape: GPX has no shapes, and ours went out as
+        // closed tracks and came back as lines, critic 18 Dec)
+        case "trkseg":
+            if gpxPoints.count >= 2 {
+                let d = PinFiles.Drawn(pts: gpxPoints, name: trkName, note: trkNote, dash: trkDash)
+                if gpxPoints.count >= 4, gpxPoints.first == gpxPoints.last { found.shapes.append(PinFiles.Drawn(pts: Array(gpxPoints.dropLast()), name: trkName, note: trkNote, dash: trkDash)) }
+                else { found.lines.append(d) }
+            }
+            gpxPoints = []
+        case "trk": inTrk = false
         default: break
         }
         text = ""

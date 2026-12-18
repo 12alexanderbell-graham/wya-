@@ -1277,7 +1277,8 @@ struct ListsWater: View {
                     })
                     // (no hold menu: holding lifts the row to move it; taking out is the swipe, with Undo)
                     .accessibilityElement(children: .combine)
-                    .accessibilityAction(named: "Take out") { if editable { removeThing(t.id) } }
+                    // (Remove, the one verb, as its hold menu says it, critic 18 Dec)
+                    .accessibilityAction(named: "Remove") { if editable { removeThing(t.id) } }
                     // (moved without a drag, as VoiceOver can: the rows moved only by holding and dragging, restudy 17 Dec)
                     .accessibilityActions {
                         if editable, let k = things.firstIndex(where: { $0.id == t.id }) {
@@ -1694,7 +1695,7 @@ struct ListsWater: View {
                                 Passport.afterMenu {
                                     let before = ListsStore.shared.book
                                     withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
-                                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                                    ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)
                                 }
                             }
                         }
@@ -1705,7 +1706,7 @@ struct ListsWater: View {
                         .accessibilityAction(named: "Remove") {
                             let before = ListsStore.shared.book
                             withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
-                            ListsStore.shared.offerUndo(ListsStore.removedWords(it.what), before: before)
+                            ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)
                         }
                         // (gone in one frame, and back in one with Undo: faded, its words stood under the Add row
                         // sliding up through them, filmed 18 Dec)
@@ -1867,8 +1868,8 @@ struct ListsWater: View {
 
 extension ListsState {
     /// ADD TO LIST (the hold menus of a country, a town and a thing): your lists that don't hold the place yet; then
-    /// New list, which makes one holding the place and opens it in the Lists tab with its name being typed; then each
-    /// list that holds it (no ticks: a tick is only for approving)
+    /// New list, which makes one holding the place and opens it in the Lists tab with its name being typed; then "Remove
+    /// from" each list that holds it (no ticks: a tick is only for approving)
     static func menu(name: String, cc: String?) -> UIMenu {
         let item = ListItem(n: name, cc: cc?.lowercased())
         let lists = ListsStore.shared.book.lists.filter { !$0.wish && !$0.arch && !$0.name.isEmpty }
@@ -1893,12 +1894,15 @@ extension ListsState {
         })
         if !holding.isEmpty {
             children.append(UIMenu(options: .displayInline, children: holding.map { l in
-                UIAction(title: "Take out of \(l.name)", attributes: .destructive) { _ in
+                // (Remove, the one verb, with its undo as every remove has: "Take out of" with none, critic 18 Dec)
+                UIAction(title: "Remove from \(l.name.isEmpty ? "New list" : l.name)", attributes: .destructive) { _ in
                     Feel.lift()
+                    let before = ListsStore.shared.book
                     ListsStore.shared.change { b in
                         guard let i = b.lists.firstIndex(where: { $0.id == l.id }) else { return }
                         b.lists[i].items.removeAll { $0.same(item) }
                     }
+                    ListsStore.shared.offerUndo(ListsStore.removedWords(item.n), before: before)
                 }
             }))
         }
