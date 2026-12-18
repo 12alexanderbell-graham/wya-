@@ -2,11 +2,28 @@ import SwiftUI
 import Vision
 import simd
 import MapKit
+import Network
 
 /// A PLACE'S PAGE (Part 16), first build: a country's page from the data server's country facts (D9 as it is on the
-/// server: `country/<cc>.json`), any other place with what the app carries (16.2: the top, the marking block, your
-/// record). It grows out of what opened it (A16.1: one rounded rectangle from the origin's frame to the screen, its
-/// corners always rounded, nothing fading) under the head, and goes back into it by a drag down on its top.
+/// server: `country/<cc>.json`), any other place with what the app carries (16.2 "No page yet": the top, the marking
+/// block, your record). It grows out of what opened it (A16.1: one rounded rectangle from the origin's frame to the
+/// screen, its corners always rounded, nothing fading) under the head, and goes back into it by a drag down on its top.
+/// WHETHER THE PHONE HAS A NETWORK now (a page that got no words while it had none says it could not load, 18 Dec)
+@MainActor
+@Observable
+final class Online {
+    static let shared = Online()
+    private(set) var up = true
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    private init() {
+        monitor.pathUpdateHandler = { path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in if Online.shared.up != ok { Online.shared.up = ok } }
+        }
+        monitor.start(queue: DispatchQueue(label: "wya.online"))
+    }
+}
+
 @MainActor
 @Observable
 final class PlacePageState {
@@ -3715,23 +3732,7 @@ private struct PageLayer: View {
                     VStack(alignment: .leading, spacing: 32) {
                         // (NOTHING CAME: said, with another try; a failed load was a name, Stamp | Wishlist and empty
                         // ground, critic 17 Dec, where Apple Maps says it is offline and offers again)
-                        if page.settled, page.photo == nil, page.facts.map({ $0.prose.isEmpty && $0.photo == nil && $0.rows.isEmpty
-                            && $0.activities.isEmpty && $0.highlights.isEmpty }) ?? true {
-                            HStack(spacing: 12) {
-                                Text("Can’t load this page").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Button {
-                                    Feel.tap()
-                                    page.settled = false
-                                    page.load()
-                                } label: {
-                                    Text("Try again").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                                        .padding(.horizontal, 20).frame(height: 44)
-                                        .glassEffect(PageGlass.control.interactive(), in: .capsule)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                        CantLoadRow(page: page)
                         if MarkStore.shared.state(key).stamped { record(key) }
                         // (only when the page drew on something: a page whose facts came back empty, offline or
                         // unknown to the server, showed a lone "Sources" over nothing)
@@ -5165,5 +5166,46 @@ extension ThingStore.Thing {
         return kindName == "water"
             && line.range(of: #"\b(river|bight|inland waterway)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
             && line.range(of: #"\b(lake|lagoon|waterfalls?|falls|reservoir|canal)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
+    }
+}
+
+/// "CAN'T LOAD THIS PAGE" and Try again, at a page's end (critic 17 Dec: a failed load was a name, Stamp | Wishlist and
+/// empty ground). Shown once the page has settled with no words, and either nothing else came or the phone has no
+/// network (critic 18 Dec: a page pushed from a card always came with its photo, and a sight's Where and Height are
+/// worked out on the phone, so it never showed for them). Try again keeps the row, saying it is trying, until the page
+/// has settled again, and cannot be tapped twice.
+private struct CantLoadRow: View {
+    let page: PlacePageState.OnePage
+    @State private var retrying = false
+
+    private var cantLoad: Bool {
+        guard page.settled else { return false }
+        guard let f = page.facts else { return true }
+        if !f.prose.isEmpty { return false }
+        if !Online.shared.up { return true }
+        let nothing: Bool = f.photo == nil && page.photo == nil && f.rows.isEmpty
+        return nothing && f.activities.isEmpty && f.highlights.isEmpty
+    }
+
+    var body: some View {
+        if retrying || cantLoad {
+            HStack(spacing: 12) {
+                Text(retrying ? "Trying again" : "Can’t load this page").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    Feel.tap()
+                    retrying = true
+                    page.settled = false
+                    page.load()
+                } label: {
+                    Text("Try again").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 20).frame(height: 44)
+                        .glassEffect(PageGlass.control.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .disabled(retrying)
+            }
+            .onChange(of: page.settled) { _, now in if now { retrying = false } }
+        }
     }
 }
