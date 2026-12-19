@@ -115,16 +115,20 @@ struct PassportLeaves: View {
                 if id != pp.flying, !pp.held.contains(id), let ui = StampArt.image(id) {
                     let at = Self.placement(id, slot: k, size: size, image: ui.size)
                     let still = pp.turnTo == nil && pp.flying == nil
-                    // (inked again with a new day: the picture alone dissolves into the new one, its hold and tap stay.
-                    // The two are added in one layer, old x (1 - t) + new x t, so the lines both share keep their ink
-                    // all the way: a plain cross-fade thinned them 10% halfway, the new over the old darkened them
-                    // 11% and showed both days printed over each other, 10 Dec 06:05)
+                    // (inked again with a new day: the new ink rolls on across the stamp from its left, the old going
+                    // behind the same straight edge, so every line is the one ink or the other and the lines both
+                    // share keep their ink all the way; its hold and tap stay. It dissolved, old x (1 - t) + new x t,
+                    // a fade, 19 Dec; a plain cross-fade before that thinned the shared lines, 10 Dec 06:05)
                     ZStack {
                         Image(uiImage: ui)
                             .resizable()
+                            // (added, in the stamp's one layer: the two inks' soft edge pixels along the seam make one
+                            // whole pixel, never a pale hairline)
                             .blendMode(.plusLighter)
                             .id(pp.inked[id] ?? 0)
-                            .transition(.opacity)
+                            .transition(.asymmetric(
+                                insertion: .modifier(active: InkWipe(cut: 0, keepLeading: true), identity: InkWipe(cut: 1, keepLeading: true)),
+                                removal: .modifier(active: InkWipe(cut: 1, keepLeading: false), identity: InkWipe(cut: 0, keepLeading: false))))
                     }
                     .compositingGroup()
                         .frame(width: at.size.width, height: at.size.height)
@@ -143,7 +147,8 @@ struct PassportLeaves: View {
                         // (pressed on whole, its ink there from the first frame: it faded in too, critic 18 Dec, against
                         // his rule that nothing fades)
                         .transition(.asymmetric(insertion: .scale(scale: 1.18, anchor: Self.anchor(at.center, size)),
-                                                removal: .scale(scale: 0.001, anchor: Self.anchor(at.center, size))))
+                                                removal: .modifier(active: PageWipe(cut: 1, center: at.center, size: at.size, turn: at.turn),
+                                                                   identity: PageWipe(cut: 0, center: at.center, size: at.size, turn: at.turn))))
                 }
             }
             ghost(on: n)
@@ -411,5 +416,51 @@ enum StampOutline {
         for i in 0 ..< n { path.addQuadCurve(to: mid(u[i], u[(i + 1) % n]), control: u[i]) }
         path.closeSubpath()
         return path
+    }
+}
+
+/// A STAMP'S INK GOING ON OR OFF ALONG ONE STRAIGHT EDGE, from its left: `keepLeading` shows the part left of the edge
+/// (the ink coming), else the part right of it (the ink going); `cut` is the edge's place, 0 at the left, 1 at the right
+struct InkWipe: ViewModifier, Animatable {
+    var cut: CGFloat
+    let keepLeading: Bool
+    var animatableData: CGFloat {
+        get { cut }
+        set { cut = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.mask {
+            GeometryReader { g in
+                let w = g.size.width
+                let x0 = keepLeading ? 0 : w * cut, x1 = keepLeading ? w * cut : w
+                Rectangle().frame(width: max(0, x1 - x0), height: g.size.height * 2).position(x: (x0 + x1) / 2, y: g.size.height / 2)
+            }
+        }
+    }
+}
+
+/// A STAMP WIPED FROM ITS PAGE: the page-sized view of one stamp, shown only right of an edge that crosses the stamp
+/// from its left along its own turn
+struct PageWipe: ViewModifier, Animatable {
+    var cut: CGFloat
+    let center: CGPoint
+    let size: CGSize
+    let turn: Double
+    var animatableData: CGFloat {
+        get { cut }
+        set { cut = newValue }
+    }
+    func body(content: Content) -> some View {
+        // (a little past the stamp all round: its ink and its turn's corners stay inside the kept part)
+        let w = size.width * 1.2, h = size.height * 1.6
+        let x0 = -w / 2 + w * cut
+        content.mask {
+            Rectangle()
+                .frame(width: max(0, w / 2 - x0), height: h)
+                .offset(x: (x0 + w / 2) / 2)
+                .frame(width: w, height: h)
+                .rotationEffect(.degrees(turn))
+                .position(center)
+        }
     }
 }

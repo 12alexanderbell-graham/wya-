@@ -1046,6 +1046,10 @@ final class TestDriver {
                 case "session": if a == "cold" { coldStart?() } else { restoreSession?() }
                 // storeshut: "Can’t open your stamps" as at a launch whose store would not open (its tap tries again)
                 case "storeshut": water?.standStoreShut()
+                // dropsay <words…>: the drop says these words and stays up (a wait's words), dropsay off: taken back
+                case "dropsay":
+                    let w = p.dropFirst().joined(separator: " ")
+                    if w == "off" { water?.stand(nil) } else { water?.stand(w) }
                 // refusefiles <path prefix> | refusefiles off: those data files answered as with no connection
                 case "refusefiles": DevDataClient.refused = a == "off" || a.isEmpty ? nil : a
                 case "waterhint": water?.hint()
@@ -1431,6 +1435,9 @@ final class TestDriver {
                 // (for a test phone the simulator panel cannot tap)
                 case "pp":
                     let pp = Passport.shared
+                    // pp day <id> <yyyy-mm-dd>: that stamp shown with a new day, as an open Details' picked day; pp days: logged
+                    if a == "day", p.count > 3 { pp.showDay(p[2], p[3]); break }
+                    if a == "days" { NSLog("wya pp days %@", pp.order.prefix(8).map { "\($0)=\(StampArt.days[$0] ?? "-")" }.joined(separator: " ")); break }
                     if a == "stamp" { if pp.shownStamped(pp.id) { pp.lift() } else { pp.stamp() } } else if a == "wish" { pp.wish() }
                 case "book":
                     // book off: put away if out (a reset's step)

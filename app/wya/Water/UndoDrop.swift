@@ -61,27 +61,36 @@ struct UndoDrop: View {
             Task { await MarkStore.shared.undo(pins: k) }
             sink()
         } label: {
-            HStack(spacing: notice ? 0 : 8) {
-                // the icon and words show only above the water's edge (the mask below)
+            // ONE LAYOUT WIDTH, THE GLASS DRAWN ROUND THE WORDS: the label is always laid out at the widest pill's
+            // width and only the capsule drawn on it changes, from its middle. Laid out at each words' own width, every
+            // word kept its distance from the pill's left edge while the width moved (the text's place slides, its size
+            // jumps), so new words were cut on the right and the old ones rode the narrowing edge, filmed 19 Dec
+            ZStack {
                 // the undo mark (never an SF Symbol): the set's share arrow turned to point back, on the 8 by 8 grid
-                // (IconsDrawn "undo"; the hand-drawn bow before it had a bent head)
+                // (IconsDrawn "undo"; the hand-drawn bow before it had a bent head), 8 pt before the words
                 Icon5Still(key: "undo", progress: 0, ink: Palette.ink, size: 15)
                     .opacity(notice ? 0 : 1)
-                    // (a notice has no undo: its slot goes too, so its words stand centred, 10 Dec)
-                    .frame(width: notice ? 0 : nil)
+                    // (a notice has no undo: its words stand centred, 10 Dec)
+                    .offset(x: -text / 2 - 4)
                     // (it moves with the drop: with its animation taken away it jumped to the drop's end place while
                     // the rest moved, onto the I of the words on the rise and into the water first on the sink, 121)
-                Text(words)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    // (8 Nov: nothing held it to the capsule, so a long town's words ran off both edges) cut in the
-                    // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
-                    .truncationMode(.middle)
-                    // (new words in a drop that is up roll in, as the app's changing words do; they faded out and in,
-                    // and nothing in the app fades away, 18 Dec)
-                    .contentTransition(.numericText())
-                    .frame(width: text)
+                // new words in a drop that is up roll in: the old ones go up out of the pill's top, the new come up
+                // from its foot, both cut by the capsule (they faded out and in, restudy 18 Dec; then .numericText()
+                // blurred them letter by letter and mixed the two, "Can't find you are", filmed 19 Dec)
+                ZStack {
+                    Text(words)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        // (8 Nov: nothing held it to the capsule, so a long town's words ran off both edges) cut in the
+                        // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)
+                        .truncationMode(.middle)
+                        .frame(width: text)
+                        .id(words)
+                        .transition(.asymmetric(insertion: .offset(y: 30), removal: .offset(y: -30)))
+                }
+                .frame(width: Self.most(L) - 28 - 23)
+                .offset(x: notice ? 0 : 11.5)
             }
             // the words and the icon are cut at the water's edge: they come up out of the water with the drop and go
             // back down into it as it sinks (they switched on whole at the first frame of the rise, so for 4 frames
@@ -91,25 +100,21 @@ struct UndoDrop: View {
             // (and with the drop sunk for a page or the water at full: its words stood over the tab capsule on France's
             // page, filmed 19 Dec, for the drop's glass is the water's and its own opacity is not what hides it)
             .mask { Rectangle().frame(height: 400).offset(y: (up && !(atFull || water.pageUp) ? 30 : -22) - 200) }
-            // (its own size, always: offered the narrow width, the row squeezed the icon away first, 120)
-            .fixedSize()
+            .frame(width: Self.most(L), height: 36)
             // the words keep their width; only the glass narrows round them as the drop goes into a shut capsule, and
-            // cuts their ends (laid out at the narrow width they were cut in the middle for the sink's frames)
-            .frame(width: inner)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .clipShape(.capsule)
+            // cuts their ends (laid out at the narrow width they read "Isle of Man an…gdom" for the sink's frames, 119)
             // as wide as its words + 28 pt (the icon's 23 pt too), up to the screen less 24 pt a side
-            .fixedSize()
+            .clipShape(CentredCapsule(width: inner + 28))
             // its words at the standard sizes only: the pill is 36 pt high
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             // the water's own kind of glass (clear, as the water is since 25 Nov), so inside the water it merges
             // away (a different glass stood in the water as a second shape, 12 Nov, 14 Nov and 25 Nov)
             // (the water's own glass, whichever it is: clear drop in the page sheet's frost showed as a pale capsule)
-            .glassEffect(water.pageSheet || WaterView.frostTrial(water) || frosted ? PageGlass.surface : Glass.see, in: .capsule)
-            // touched over 44 pt (the pill is drawn 36 pt high)
+            .glassEffect(water.pageSheet || WaterView.frostTrial(water) || frosted ? PageGlass.surface : Glass.see,
+                         in: CentredCapsule(width: inner + 28))
+            // touched over 44 pt (the pill is drawn 36 pt high), on the drawn pill only
             .frame(minHeight: 44)
-            .contentShape(Capsule())
+            .contentShape(CentredCapsule(width: inner + 28))
         }
         .buttonStyle(.plain)
         // rises out of the edge: from wholly inside it (its 36 pt merged into the water's glass, so nothing shows; at
@@ -249,6 +254,19 @@ struct UndoDrop: View {
         withAnimation(Motion.chrome) { up = false }
         // (words that stand till the trouble is over rise again once this has gone down)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !up { water.standAgain() } }
+    }
+}
+
+/// a capsule of a given width round the middle of its frame, its width moving smoothly (the drop's glass)
+struct CentredCapsule: Shape {
+    var width: CGFloat
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+    func path(in r: CGRect) -> Path {
+        let w = min(width, r.width)
+        return Capsule().path(in: CGRect(x: r.midX - w / 2, y: r.minY, width: w, height: r.height))
     }
 }
 
