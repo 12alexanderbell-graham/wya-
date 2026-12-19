@@ -1478,7 +1478,7 @@ struct ListsWater: View {
         if !p.start.isEmpty, p.count > 0 {
             ShareLink(item: PlanCalendarFile(plan: p), preview: SharePreview(Self.icsName(p))) {
                 Text("Add to Calendar").font(.body).foregroundStyle(Palette.ink)
-                    .frame(width: half, height: 44)
+                    .frame(width: half).frame(minHeight: 44)
                     .glassEffect(PageGlass.control, in: .capsule)
             }
             .buttonStyle(.plain)
@@ -1497,7 +1497,7 @@ struct ListsWater: View {
                 Text(addWords ?? "Add to Calendar").font(.body).foregroundStyle(Palette.ink.opacity(addWords == nil ? 0.5 : 1))
                     .lineLimit(1)
                     .contentTransition(.numericText())
-                    .frame(width: half, height: 44)
+                    .frame(width: half).frame(minHeight: 44)
                     .glassEffect(PageGlass.control, in: .capsule)
             }
             .buttonStyle(.plain)
@@ -1516,7 +1516,7 @@ struct ListsWater: View {
             Text(icsWords ?? "Import Calendar").font(.body).foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .contentTransition(.numericText())
-                .frame(width: half, height: 44)
+                .frame(width: half).frame(minHeight: 44)
                 .glassEffect(PageGlass.control, in: .capsule)
         }
         .buttonStyle(.plain)
@@ -1573,10 +1573,14 @@ struct ListsWater: View {
                 // (an undated plan has no Add to Calendar: its Import went alone on a second row at half width, 26 Nov;
                 // then the three share one row, a third each)
                 // (one grid in every state, two by two: Add to Calendar dimmed until it can act)
-                let half = (w - 12) / 2
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) { datePills(p, half: half); Spacer(minLength: 0) }.padding(.vertical, 6).frame(minHeight: 56)
-                    HStack(spacing: 12) { calendarPills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
+                // (one to a row, the row's width, at the accessibility sizes: half a row each cut them to "26 D...",
+                // "Add to...", AX5 19 Dec)
+                let ax = typeSize.isAccessibilitySize
+                let half = ax ? w : (w - 12) / 2
+                let pair = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+                VStack(alignment: .leading, spacing: ax ? 8 : 0) {
+                    pair { datePills(p, half: half); Spacer(minLength: 0) }.padding(.vertical, 6).frame(minHeight: 56)
+                    pair { calendarPills(p, half: half); Spacer(minLength: 0) }.frame(minHeight: 56)
                 }
                 // A DATED PLAN AS ITS CALENDAR: a plan day tapped opens it hour by hour (and the page goes to it); a day
                 // just outside makes the plan reach to it

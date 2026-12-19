@@ -73,6 +73,7 @@ struct VisitCalendar: View {
                     // white on its black)
                     .foregroundStyle(end || inside ? Palette.white : Palette.ink.opacity(later ? 0.5 : 1))
                     .monospacedDigit()
+                    .dynamicTypeSize(...DayCap.most)
             }
             .frame(maxWidth: .infinity).frame(height: 44)
             .contentShape(Rectangle())
@@ -183,12 +184,19 @@ struct VisitCalendar: View {
 
 /// THE WEEK'S LETTERS, from the phone's first day (Week), as every calendar in the app shows them (a visit's days in Details and the
 /// upload's found days are one calendar: the same letters, month names, day numbers and spoken dates)
+/// A CALENDAR'S DAYS STOP GROWING AT THE LARGEST STANDARD SIZE, as Apple's own month grids do: seven to a row, a
+/// two-figure day at the accessibility sizes read "..." in every cell from the 10th on, AX5 19 Dec
+enum DayCap { static let most = DynamicTypeSize.xxxLarge }
+
 struct WeekLetters: View {
     var spacing: CGFloat = 0
     var body: some View {
         HStack(spacing: spacing) {
             ForEach(Array(Week.letters.enumerated()), id: \.offset) { _, w in
-                Text(w).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).frame(maxWidth: .infinity)
+                Text(w).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                    // (a seventh of the row each, as the days under them: no larger than the days, see DayCap)
+                    .dynamicTypeSize(...DayCap.most)
+                    .frame(maxWidth: .infinity)
             }
         }
         .accessibilityHidden(true)

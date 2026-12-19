@@ -62,6 +62,7 @@ final class VerifyState {
 /// place and from your location history file; the other three ways are in the "not yet" look and refuse.
 /// Remove the stamp works. Not here yet: the logo sphere while it waits (plain words for now), icons.
 struct VerifySheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let water: Water
     let map: MapController
     let form: Water.Form
@@ -175,10 +176,13 @@ struct VerifySheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .clipShape(SideOpenRect())
+                    // (one to a row at the accessibility sizes: two by two their words broke, "Loca-tion", "Cam-era",
+                    // AX5 19 Dec)
+                    let across = typeSize.isAccessibilitySize ? 1 : 2
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                        ForEach(0 ..< (Self.ways.count + 1) / 2, id: \.self) { r in
+                        ForEach(0 ..< (Self.ways.count + across - 1) / across, id: \.self) { r in
                             GridRow {
-                                ForEach(Self.ways[(r * 2) ..< min(r * 2 + 2, Self.ways.count)], id: \.id) { w in
+                                ForEach(Self.ways[(r * across) ..< min(r * across + across, Self.ways.count)], id: \.id) { w in
                                     wayRow(w.id, w.name, tile: true)
                                 }
                             }
