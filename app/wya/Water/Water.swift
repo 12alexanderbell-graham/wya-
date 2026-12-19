@@ -326,6 +326,10 @@ final class Water {
     /// 5 s or until the first touch on the map
     var credit = false
     @ObservationIgnored private(set) var creditDone = false
+    #if DEBUG
+    /// (the test driver's: shown again, as at a cold launch)
+    func creditAgain() { creditDone = false; showCredit() }
+    #endif
     func showCredit() {
         guard !creditDone else { return }
         credit = true

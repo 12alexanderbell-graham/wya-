@@ -145,7 +145,7 @@ struct PassportLeaves: View {
                         // middle: it grew and faded, critic 17 Dec). Scaled about the stamp's own middle: placed, the view
                         // is the whole page, and it went into the page's middle (film pp-unst, 18 Dec)
                         // (pressed on whole, its ink there from the first frame: it faded in too, critic 18 Dec, against
-                        // his rule that nothing fades)
+                        // the rule that nothing fades)
                         .transition(.asymmetric(insertion: .scale(scale: 1.18, anchor: Self.anchor(at.center, size)),
                                                 removal: .modifier(active: PageWipe(cut: 1, center: at.center, size: at.size, turn: at.turn),
                                                                    identity: PageWipe(cut: 0, center: at.center, size: at.size, turn: at.turn))))

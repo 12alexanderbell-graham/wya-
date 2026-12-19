@@ -956,6 +956,7 @@ struct Caption: View {
 /// own; in and out by the text roll like every word; at each cold launch until 5 s or the first touch on the map,
 /// while the water is low enough for its caption.
 struct StartCredit: View {
+    static func ink(_ plain: Color) -> Color { plain == Palette.white ? Palette.white : Palette.ink.opacity(0.5) }
     let water: Water
     let map: MapController
     let form: Water.Form
@@ -969,8 +970,9 @@ struct StartCredit: View {
             // (a credit, not reading matter: at the largest text sizes it grew to some 60 pt across the World
             // capsule, 10 Dec 06:13)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            // (plain words on the map: white over its night, as every plain word on it, critic 17 Dec)
-            .foregroundStyle(map.plainInk(at: CGPoint(x: L.sheetInset + 70, y: form.top - 12)).opacity(0.5))
+            // (plain words on the map: white over its night, as every plain word on it, critic 17 Dec; plain white
+            // there, the one 50% black by day: white at 50% was a second translucent ink, critic 19 Dec)
+            .foregroundStyle(Self.ink(map.plainInk(at: CGPoint(x: L.sheetInset + 70, y: form.top - 12))))
             .contentTransition(.identity)
             .fixedSize()
             .padding(.leading, L.sheetInset + 16)

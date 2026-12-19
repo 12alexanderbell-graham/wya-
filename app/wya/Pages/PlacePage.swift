@@ -161,9 +161,11 @@ final class PlacePageState {
                 return word + parts.joined(separator: ", ")
             }
             // (a thing's own line from its data starts lower case:)
-            let w: String = what.prefix(1).uppercased() + what.dropFirst()
-            return Units.us ? Self.inFeet(w) : w
+            return what.prefix(1).uppercased() + what.dropFirst()
         }
+        /// its line as shown: its heights in the phone's units, read each time it is drawn (made once at its start, a
+        /// line set later, a mountain's own, stayed in metres on a US phone, critic 19 Dec)
+        var shownWhat: String { Units.us ? Self.inFeet(what) : what }
         /// a line's heights in the phone's units: "4,478 m" under a grid in feet read in two systems on a US phone,
         /// critic 18 Dec (never m², never a word that starts with m)
         static func inFeet(_ s: String) -> String {
@@ -938,6 +940,9 @@ extension PlacePageState.OnePage {
             let all = PlacePageState.withoutDistricts(all0)
             if all.contains(where: { $0["gid"] == nil }) {
                 TownIndex.shared.load()
+                // (waited on a moment first, as a page holds till its facts are in: keyed by name and keyed again later,
+                // a stamped city's row stood unstamped, then flipped in place, critic 19 Dec; past 3 s, keyed again)
+                for _ in 0 ..< 30 where !TownIndex.shared.ready && TownIndex.shared.loading { try? await Task.sleep(for: .milliseconds(100)) }
                 keyedByName = !TownIndex.shared.ready
             }
             // (each city's photo tried once, away from the screen: the long pattern that turns away maps and flags,
@@ -3867,7 +3872,7 @@ private struct PageLayer: View {
                     Text(PlacePageState.curled(page.name)).font(.largeTitle.weight(.bold)).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     if !page.what.isEmpty {
-                        Text(PlacePageState.curled(page.what)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                        Text(PlacePageState.curled(page.shownWhat)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -3978,7 +3983,7 @@ private struct PageLayer: View {
                 }
             if !page.what.isEmpty {
                 // (centred under the centred name: a long line wrapped left-aligned under it, 26 Nov)
-                Text(PlacePageState.curled(page.what)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                Text(PlacePageState.curled(page.shownWhat)).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -1046,6 +1046,8 @@ final class TestDriver {
                 case "session": if a == "cold" { coldStart?() } else { restoreSession?() }
                 // storeshut: "Can’t open your stamps" as at a launch whose store would not open (its tap tries again)
                 case "storeshut": water?.standStoreShut()
+                // credit: the start credit shown again for its 5 s, as at a cold launch
+                case "credit": water?.creditAgain()
                 // dropsay <words…>: the drop says these words and stays up (a wait's words), dropsay off: taken back
                 case "dropsay":
                     let w = p.dropFirst().joined(separator: " ")
