@@ -416,14 +416,16 @@ struct HeadView: View {
                         head.submitAsked += 1
                     }
                     .padding(.leading, 44)
-                    .padding(.trailing, head.searching && !head.query.isEmpty ? 44 : 14)
+                    .padding(.trailing, !head.query.isEmpty ? 44 : 14)
                     .frame(width: fieldW, height: 44, alignment: .leading)
                     .allowsHitTesting(head.searching)
             }
             // THE CLEAR BUTTON (critic 17 Dec: the only cross closed search, and a long name was backspaced letter by
             // letter; every Apple search field has one): the app's cross in the one grey, at the field's end while it
-            // holds words, there at once as Apple's is (no fade)
-            if head.searching, !head.query.isEmpty {
+            // holds words, there at once as Apple's is (no fade). Search closed with words in it, the cross stays and the
+            // shrinking capsule covers it as it covers the words (critic 19 Dec: it went in the first frame and the words'
+            // end snapped from 44 to 14 under the capsule)
+            if p > 0.001 || head.searching, !head.query.isEmpty {
                 Button {
                     Feel.tap()
                     head.query = ""
@@ -434,6 +436,8 @@ struct HeadView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear text")
+                .allowsHitTesting(head.searching)
+                .accessibilityHidden(!head.searching)
                 .frame(width: fieldW, height: 44, alignment: .trailing)
                 .transition(.identity)
             }
@@ -1588,7 +1592,18 @@ struct SearchResults: View {
         let contOn: Bool = onCountries && typed && contFold.count >= 3 && !map.appleChosen
         let contNames: [String] = contOn ? Self.continentNames.filter { (c: String) -> Bool in c.townFolded.hasPrefix(contFold) && map.world?.contViews[c] != nil } : []
         let continents: [ResultKey] = contNames.map { ResultKey.continent($0) }
-        let found2: [ResultKey] = continents.isEmpty ? found : continents + found.filter { $0 != .miss }
+        // (after the countries whose names it begins, the closer and more particular match, as Apple's Maps ranks: "nor"
+        // put North America above Norway and the Search key opened the continent, and at "norw" its row went and every
+        // row under it jumped up, critic 19 Dec; first where no country starts so, or the name is typed whole)
+        let foundOn: [ResultKey] = found.filter { $0 != .miss }
+        let leadN: Int = foundOn.prefix { k in
+            guard case .place(let i) = k, let w = map.world, i < w.places.count else { return false }
+            return w.places[i].n.townFolded.hasPrefix(contFold)
+        }.count
+        let whole: Bool = contNames.contains { $0.townFolded == contFold }
+        let found2: [ResultKey] = continents.isEmpty ? found
+            : whole || leadN == 0 ? continents + foundOn
+            : Array(foundOn.prefix(leadN)) + continents + foundOn.dropFirst(leadN)
         // each result once: a region or a thing found by two of its names is one key, and a key twice in the rows drew
         // one of them blank (8 Nov)
         var seen = Set<ResultKey>()

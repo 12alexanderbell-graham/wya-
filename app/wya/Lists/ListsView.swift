@@ -128,6 +128,8 @@ struct ListsWater: View {
     @State private var editingItem: PlanItemRef?
     /// a blank thing being put away: off the plan's page from the Back tap, out of the plan once its page has gone
     @State private var leavingItem: String?
+    /// the left circle's glyph: 0 search, 1 back (a list, a plan, its page or the archive open)
+    @State private var backP: CGFloat = 0
     /// the plan thing going to another day this moment (it travels there, rather than going and coming)
     @State private var movingItem: String?
     @Namespace private var planThings
@@ -540,7 +542,9 @@ struct ListsWater: View {
                             // (open, the glyph is the field's own: it puts the keyboard back)
                             else { typing = true }
                         } label: {
-                            Icon5(key: shut ? "back" : "search", ink: Palette.ink, size: 22)
+                            // (search rolls down out of the circle as back comes in from the top, as the map's head
+                            // swaps its glyphs: it changed in one frame as a list or the archive opened, film back 19 Dec)
+                            Animated(p: backP) { q in IconRoll(from: "search", to: "back", p: q, ink: Palette.ink) }
                                 .frame(width: 44, height: 44)
                                 .contentShape(Circle())
                         }
@@ -555,7 +559,9 @@ struct ListsWater: View {
                 // the plus makes one of the kind the wheel is on (books' making comes with their page); with search open
                 // it is the cross, as the map's three dots are
                 if let key = rightKey {
-                    circle(s.searching ? "cross" : key) {
+                    // (the plus turns a quarter into the cross as the field grows, and back, as the map's plus turns
+                    // into its cross: it changed in one frame)
+                    circle(key, turn: searchP) {
                         Feel.tap()
                         if s.searching { s.searching = false; s.query = ""; return }
                         withAnimation(Motion.quick) { [s.newList, s.newPlan, s.newTier, s.newBook][min(s.kind, 3)]() }
@@ -571,6 +577,8 @@ struct ListsWater: View {
             }
         }
         .frame(width: w, height: 44)
+        .onAppear { backP = shut ? 1 : 0 }
+        .onChange(of: shut) { _, on in withAnimation(Motion.quick) { backP = on ? 1 : 0 } }
         .onChange(of: s.searching && !shut) { _, on in
             if on {
                 withAnimation(Motion.tight) { wheelAway = true }
@@ -588,9 +596,10 @@ struct ListsWater: View {
         .onAppear { ThingIndex.shared.load(); TownIndex.shared.load() }
     }
 
-    private func circle(_ key: String, dim: Bool = false, _ act: @escaping () -> Void) -> some View {
+    private func circle(_ key: String, dim: Bool = false, turn: CGFloat = 0, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Icon5(key: key, ink: dim ? Palette.ink.opacity(0.5) : Palette.ink, size: 22)
+                .rotationEffect(.degrees(45 * turn))
                 .frame(width: 44, height: 44)
                 .glassEffect(PageGlass.head.interactive(), in: .circle)
         }
