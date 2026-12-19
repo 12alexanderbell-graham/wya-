@@ -683,7 +683,10 @@ struct DetailsSheet: View {
                 }
                 .frame(minHeight: 44).edgeRow()
             }
-            HStack(spacing: 12) {
+            // (at the accessibility sizes the word over its date, as every row's name over its value: beside it the
+            // date broke in two inside its capsule, "9 Dec" over "2026", AX5 19 Dec)
+            let ax = typeSize.isAccessibilitySize
+            (ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
                 Text(gone ? Caption.blank("When", "\u{2002}") : "When").font(.body).foregroundStyle(Palette.ink)
                     .contentTransition(rollT(gone))
                     // (VoiceOver: the date button is named When; the word was read once more before it)
@@ -744,6 +747,7 @@ struct DetailsSheet: View {
                 .accessibilityValue(w)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Opens the calendar")
+                .frame(maxWidth: ax ? .infinity : nil, alignment: .trailing)
             }
             .frame(minHeight: 52).edgeRow()
             // THE CALENDAR OPENS AS A DRAWER (21 Nov): it stood whole at once over How long, How and Why while
@@ -1084,7 +1088,12 @@ struct DetailsSheet: View {
                 let xGone = gone || (t.count == 2 && t.contains { arriving.contains($0.0) || leaving.contains($0.0) })
                 // (the months in columns of one width, 10 Dec 06:50: two columns sharing what the length left
                 // moved Now 74 pt left the moment a month was typed and the length came; the length takes the rest)
-                HStack(spacing: 12) {
+                // (at the accessibility sizes one under another, as a row's name over its value: side by side the two
+                // months were about 570 pt, and as these rows are built even while shut, every row of the sheet was
+                // laid that wide and cut at both edges, AX5 19 Dec)
+                let lay = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                lay {
                     Group {
                     if plain {
                         monthWords(stay.from, empty: "Moved in", gone: gone)
@@ -1921,10 +1930,12 @@ struct DetailsSheet: View {
     /// the stepper's one capsule: clear glass round minus, value, plus (36 pt drawn in a 44 pt row)
     private func stepperGlass<V: View>(blank: Bool, @ViewBuilder _ c: () -> V) -> some View {
         HStack(spacing: 0) { c() }
-            .frame(height: 36)
+            // (36 at the least, taller with its words: at the accessibility sizes the number stood out over the
+            // capsule's top and foot, AX5 19 Dec)
+            .frame(minHeight: 36)
             .glassEffect(blank ? .identity : Glass.see, in: .capsule)
             .greysMap(on: !blank)
-            .frame(height: 44)
+            .frame(minHeight: 44)
     }
     /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch
     /// `what`: what it takes away, as VoiceOver says it ("Remove visit 2", "Remove Paris")
@@ -2234,11 +2245,17 @@ struct FlowLayout: SwiftUI.Layout {
     /// the gap between lines, the same as between things unless asked (wrapped lines sat touching, 25 Nov)
     var lineSpacing: CGFloat? = nil
     private var lineGap: CGFloat { lineSpacing ?? spacing }
+    /// a thing at its own width, or the line's where it is wider (its words wrap inside it): "Family and friends" at
+    /// the largest type ran past the screen's edge, AX5 19 Dec
+    private func size(_ v: LayoutSubview, in w: CGFloat) -> CGSize {
+        let s = v.sizeThatFits(.unspecified)
+        return s.width > w ? v.sizeThatFits(ProposedViewSize(width: w, height: nil)) : s
+    }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = size(v, in: w)
             if x > 0, x + s.width > w { y += row + lineGap; x = 0; row = 0 }
             x += s.width + spacing; row = max(row, s.height); widest = max(widest, x - spacing)
         }
@@ -2247,7 +2264,7 @@ struct FlowLayout: SwiftUI.Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = b.minX, y = b.minY, row: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = size(v, in: b.width)
             if x > b.minX, x + s.width > b.maxX { y += row + lineGap; x = b.minX; row = 0 }
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + spacing; row = max(row, s.height)
