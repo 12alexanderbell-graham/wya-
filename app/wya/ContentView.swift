@@ -603,6 +603,8 @@ struct ContentView: View {
                     water.showCredit()
                     // the first-time hints, once nothing has been touched for 1.2 s (A3.15)
                     Hints.shared.start(water: water, head: head)
+                    // the keyboard made ready unseen, at the first still moment
+                    KeysWarm.soon()
                 }
             }
             withAnimation(.easeInOut(duration: landing ? 0.38 : 0.5)) { launch.reveal = 1 } completion: {

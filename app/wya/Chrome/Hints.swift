@@ -44,6 +44,8 @@ final class Hints {
         return t == 0 || Date().timeIntervalSince1970 - t > 30 * 24 * 3600
     }
 
+    /// nothing touched for this long, and no hint moving (for work that may hold the screen a moment, KeysWarm)
+    var quietFor: TimeInterval { playing ? 0 : Date().timeIntervalSince(lastTouch) }
     /// a touch anywhere: a hint playing stops where it is and goes back
     func touched() {
         lastTouch = Date()

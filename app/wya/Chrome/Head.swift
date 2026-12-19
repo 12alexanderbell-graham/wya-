@@ -346,13 +346,27 @@ struct HeadView: View {
                 }
                 dotInIsland = true
             }
-            withAnimation(Motion.chrome) { searchP = v ? 1 : 0 } completion: {
-                if !head.searching {
-                    dotInIsland = false
-                    // settings still open: the dot out of the island becomes the gear again
-                    if head.settingsOpen { withAnimation(Motion.quick) { head.gear = 1 } }
+            let grow = {
+                withAnimation(Motion.chrome) { searchP = v ? 1 : 0 } completion: {
+                    if !head.searching {
+                        dotInIsland = false
+                        // settings still open: the dot out of the island becomes the gear again
+                        if head.settingsOpen { withAnimation(Motion.quick) { head.gear = 1 } }
+                    }
                 }
             }
+            // OPENING, THE GROW STARTS ONCE ITS VIEWS ARE BUILT (19 Dec, traced): the results are made only once the
+            // grow is past 0.001, and their first build with the field taking the keys held the main thread for 80 to
+            // 125 ms; begun before them, the grow's clock ran on unseen, so the first search after a launch stood as a
+            // square at the circle and then jumped to two thirds of its width. Now the open is set just past that
+            // point at once, with no animation (still the circle: the field circle-wide in the head's glass, the box
+            // behind it), its views built in that frame, and the grow plays whole from there two turns later (the keys
+            // asked for in the first, openSearch); the cross is the tap's answer meanwhile, with the tap's feel
+            if v, searchP < 0.002 {
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { searchP = 0.002 }
+                DispatchQueue.main.async { DispatchQueue.main.async { if head.searching { grow() } } }
+            } else { grow() }
         }
         .onChange(of: head.toolsOpen) { _, v in
             if v { putAIBack() }
@@ -1125,6 +1139,26 @@ struct ResultSlot {
 
 /// The search results: the places whose name, formal name, other names or the names people type match. The box is the
 /// field's own width, under it.
+private struct ResultMenu: View {
+    let i: Int
+    let id: String?
+    let map: MapController
+    let head: HeadState
+
+    var body: some View {
+        if let water = head.water, let id {
+            let r = map.screenRect(of: i)
+            if let m = ContentView.countryMenu(i, at: CGPoint(x: r.midX, y: r.midY), map: map, water: water, head: head,
+                                               fromSearch: true) {
+                MenuBridge(menu: m, before: { title in
+                    if !["Stamp", "Unstamp", "Wish", "Unwish", "Share"].contains(title) { head.searching = false }
+                })
+                .id(id)
+            }
+        }
+    }
+}
+
 struct SearchResults: View {
     let map: MapController
     @Bindable var head: HeadState
@@ -1983,18 +2017,9 @@ struct SearchResults: View {
         .buttonStyle(.plain)
         // A RESULT HELD (11.5): the menu of what it is, the country's own (the same rows as a hold on the map);
         // a row that goes somewhere closes search first, Stamp, Wish and Share are done where you are
-        .contextMenu {
-            if let water = head.water, let pl {
-                let r = map.screenRect(of: i)
-                if let m = ContentView.countryMenu(i, at: CGPoint(x: r.midX, y: r.midY), map: map, water: water, head: head,
-                                                   fromSearch: true) {
-                    MenuBridge(menu: m, before: { title in
-                        if !["Stamp", "Unstamp", "Wish", "Unwish", "Share"].contains(title) { head.searching = false }
-                    })
-                    .id(pl.id)
-                }
-            }
-        }
+        // (its own view, made when the menu is: built in the row, the whole menu was made again for every row on
+        // every frame of search opening and of each letter typed, 19 Dec trace)
+        .contextMenu { ResultMenu(i: i, id: pl?.id, map: map, head: head) }
     }
 
     /// a region found on a region map: its name and what it is; a tap closes search and shows it there
