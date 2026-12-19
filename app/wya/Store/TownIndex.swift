@@ -24,6 +24,8 @@ final class TownIndex {
     private(set) var ready = false
     /// being read now (a page waiting for the index stops waiting once this ends without it: offline, 18 Dec critic)
     @ObservationIgnored private(set) var loading = false
+    /// the last load came back empty (its file not reached): the next `load()` tries again
+    @ObservationIgnored private(set) var failed = false
     @ObservationIgnored private var rows: [(folded: String, hit: Hit)] = []
     /// each row's other names folded, ("" for none), read after the index
     @ObservationIgnored private var alt: [String] = []
@@ -122,6 +124,7 @@ final class TownIndex {
                 (me.altBytes, me.altStart) = others
                 me.loading = false
                 me.ready = !out.isEmpty
+                me.failed = out.isEmpty
                 #if DEBUG
                 NSLog("wya town index: %d towns", out.count)
                 #endif

@@ -20,6 +20,8 @@ final class ThingIndex {
     }
     private(set) var ready = false
     @ObservationIgnored private var loading = false
+    /// the last load came back empty (its file not reached): the next `load()` tries again
+    @ObservationIgnored private(set) var failed = false
     @ObservationIgnored private var rows: [(folded: String, codes: [String], hit: Hit, alt: Bool)] = []
     /// THE SHORTER NAME PEOPLE KNOW, for a long formal one: a thing's own name of 32 letters or more gives way to its
     /// other name when that is at most six tenths as long (98 things). A short own name always stays (Bozcaada is not
@@ -102,6 +104,7 @@ final class ThingIndex {
                 (me.nameBytes, me.nameStart, me.anyCodes) = (bytes, start, coded)
                 me.loading = false
                 me.ready = !out.isEmpty
+                me.failed = out.isEmpty
             }
         }
     }

@@ -25,10 +25,13 @@ nonisolated struct DevDataClient: DataClient {
     #if DEBUG
     /// TEST ONLY, the driver's phonelike switch: read nothing but the app's own pack, as a phone with no host would
     nonisolated(unsafe) static var phoneLike = false
+    nonisolated(unsafe) static var refused: String? = ProcessInfo.processInfo.environment["WYA_REFUSE_FILES"]
     #endif
 
     func file(_ path: String) async -> ServerAnswer<Data> {
         #if DEBUG
+        // (the test driver's `refusefiles <prefix>`: those files answered as with no connection)
+        if let r = Self.refused, path.hasPrefix(r) { return .offline }
         if Self.phoneLike {
             if let d = DataPack.core.file(path) { return .ok(d) }
             NSLog("wya phonelike miss %@", path)

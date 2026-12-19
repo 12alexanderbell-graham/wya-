@@ -254,7 +254,7 @@ struct VerifySheet: View {
                     switch inside(EqualEarth.project(lon: pt.lon, lat: pt.lat)) {
                     case .yes: s.consent = "library"; Feel.land(speed: 0)
                     case .no(let w): Feel.refuse(); await say("Taken in \(w)")
-                    case .unknown: Feel.refuse(); await say(Self.notYet)
+                    case .unknown: Feel.refuse(); await say(notYetWords)
                     }
                 }
             }
@@ -471,9 +471,10 @@ struct VerifySheet: View {
                     if s.hereWord?.hasPrefix("You’re in") == true { s.hereWord = nil }
                 case .unknown:
                     Feel.refuse()
-                    s.hereWord = Self.notYet
+                    let w = notYetWords
+                    s.hereWord = w
                     try? await Task.sleep(for: .seconds(2.5))
-                    if s.hereWord == Self.notYet { s.hereWord = nil }
+                    if s.hereWord == w { s.hereWord = nil }
                 }
             }
         }
@@ -502,7 +503,7 @@ struct VerifySheet: View {
                 Feel.refuse()
                 await say("Taken in \(elsewhere)")
             case .unknown:
-                Feel.refuse(); await say(Self.notYet)
+                Feel.refuse(); await say(notYetWords)
             }
         }
     }
@@ -610,7 +611,7 @@ struct VerifySheet: View {
                     proofImage = UIImage(data: d)?.preparingThumbnail(of: CGSize(width: 132, height: 132))
                     s.consent = "camera"; Feel.land(speed: 0)
                 case .no(let w): Feel.refuse(); await sayCamera("You’re in \(w)")
-                case .unknown: Feel.refuse(); await sayCamera(Self.notYet)
+                case .unknown: Feel.refuse(); await sayCamera(notYetWords)
                 }
             }
         }
@@ -661,6 +662,15 @@ struct VerifySheet: View {
     private enum Inside { case yes, no(String), unknown }
     /// a town's or a sight's own point not read yet (its file still coming, or no network): no test, never its country's
     static let notYet = "Try again in a moment"
+    /// THE WORDS FOR A POINT NOT READ: a moment while its list comes; its list not reached, said so (every check said
+    /// "Try again in a moment" for ever once the town list failed, as it was asked for once only, critic 19 Dec; each
+    /// check now asks again, so a later one can pass)
+    private var notYetWords: String {
+        // (one line in its tile: "Can’t reach the town list" took two and the sheet grew under it, filmed 19 Dec)
+        if s.key?.kind == .town, TownIndex.shared.failed { return "No connection" }
+        if s.key?.kind == .thing, ThingIndex.shared.failed { return "No connection" }
+        return Self.notYet
+    }
     /// the stamp's own point is read (a country or a region is its shape, always there)
     private var pointKnown: Bool {
         guard let key = s.key else { return true }
@@ -702,7 +712,10 @@ struct VerifySheet: View {
             }
             // (its point not read yet: never the country's test. A town the read index does not hold, and a sight of
             // the old app's own sources, which no file here holds, keep their country's)
-            if (key.kind == .town && !TownIndex.shared.ready) || (key.id.hasPrefix("wd:") && !ThingIndex.shared.ready) { return .unknown }
+            if (key.kind == .town && !TownIndex.shared.ready) || (key.id.hasPrefix("wd:") && !ThingIndex.shared.ready) {
+                if key.kind == .town { TownIndex.shared.load() } else { ThingIndex.shared.load() }
+                return .unknown
+            }
         }
         let at = land(w, p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")

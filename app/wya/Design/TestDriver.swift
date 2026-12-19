@@ -1046,6 +1046,8 @@ final class TestDriver {
                 case "session": if a == "cold" { coldStart?() } else { restoreSession?() }
                 // storeshut: "Can’t open your stamps" as at a launch whose store would not open (its tap tries again)
                 case "storeshut": water?.standStoreShut()
+                // refusefiles <path prefix> | refusefiles off: those data files answered as with no connection
+                case "refusefiles": DevDataClient.refused = a == "off" || a.isEmpty ? nil : a
                 case "waterhint": water?.hint()
                 // lock on | off | press: the zoom column's lock, and a press on the locked map (A1.9)
                 case "lock": if a == "press" { Feel.refuse(); map?.lockedPress() } else { map?.locked = a == "on" }
@@ -1451,6 +1453,17 @@ final class TestDriver {
                         RegionCardState.shared.open(key, name: t.name, parents: w.places[place].n, place: place, map: m)
                         try? await Task.sleep(for: .milliseconds(450))
                         VerifyState.shared.open(key, name: t.name, place: place, water: water)
+                    }
+                // verifystamped: the first stamped town's Verify opened by its key alone (no town list asked for: with
+                // `refusefiles native/towns` it is the list not reached)
+                case "verifystamped":
+                    if let m = map, let w = m.world, let water,
+                       let (k, _) = MarkStore.shared.marks.first(where: { $0.key.kind == .town && $0.value.stamped }),
+                       let cc = k.id.split(separator: "/").first, let i = w.placeIndex[String(cc)] ?? w.placeIndex[String(cc).uppercased()] {
+                        NSLog("wya verifystamped %@", k.description)
+                        // (a point handed over as Details' Use to verify does: `verifystamped <lat> <lon>`)
+                        if p.count > 2, let la = Double(p[1]), let lo = Double(p[2]) { VerifyState.shared.pendingPoint = (la, lo) }
+                        VerifyState.shared.open(k, name: String(k.id.split(separator: "/").last ?? ""), place: i, water: water)
                     }
                 // verifything <lat> <lon> <words>: the first sight found stamped (if it is not), then its Verify opened
                 // with that point as Details' Use to verify hands it over (its country's sights not read first)

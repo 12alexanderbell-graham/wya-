@@ -15,8 +15,13 @@ final class BadgeMoment {
     /// the passport is back in its circle, REBUILD/03 walk fault 15), nor while search is open (a pin dropped from a
     /// search brought one up over the results, whose list, taken up with the head, hung half over it, 11 Dec)
     var showing: Badge? {
-        guard !Passport.shared.shown, !searchOpen, !busy, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
+        guard !Passport.shared.shown, !searchOpen, !busy, !over, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
         return b
+    }
+    /// a card, Details or Verify is up: the moment waits for it to close (it rose over an open Verify, its name across
+    /// the Location and History tiles and its solid over the sheet's top, filmed 19 Dec), as it waits for the passport
+    private var over: Bool {
+        VerifyState.shared.isOpen || DetailsState.shared.isOpen || CardState.shared.place != nil || RegionCardState.shared.place != nil
     }
     /// the badges whose picture is drawn: a moment rises only with its picture (its name stood alone for a second
     /// where the picture would be, then dropped 190 pt as the picture came in one frame, filmed 11 Dec)
