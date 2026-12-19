@@ -761,7 +761,7 @@ struct ListsWater: View {
             if !ordered.isEmpty {
                 // (a tile archived, hidden or deleted goes in one frame as the others slide over, as a colour swatch: it
                 // faded where it stood while the next tile slid in under it, filmed 18 Dec)
-                LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: shelfColumns, alignment: .leading, spacing: 20) {
                     ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn().transition(Self.tileGoes) }
                 }
                 .padding(.top, 4)
@@ -775,7 +775,7 @@ struct ListsWater: View {
             let plans = store.book.inOrder(store.book.plans.filter { !$0.arch && !$0.hid && !$0.ai && match($0.name) }, name: { $0.name.isEmpty ? "New plan" : $0.name })
             if plans.isEmpty { if q.isEmpty { none("No plans yet", "Plan a trip day by day.\nTap + to start one.") } else { noResults } }
             if !plans.isEmpty {
-                LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: shelfColumns, alignment: .leading, spacing: 20) {
                     ForEach(plans) { p in
                         let (ccs2, spots2) = Self.planCover(p)
                         tile(p.id, name: p.name.isEmpty ? "New plan" : p.name, dim: p.name.isEmpty, count: p.count, ccs: ccs2,
@@ -790,7 +790,7 @@ struct ListsWater: View {
             let tiers = store.book.inOrder(store.book.tiers.filter { !$0.arch && !$0.hid && match($0.name) }, name: { $0.name.isEmpty ? "New tier list" : $0.name })
             if tiers.isEmpty { if q.isEmpty { none("No tier lists yet", "Rank places from best to worst.\nTap + to start one.") } else { noResults } }
             if !tiers.isEmpty {
-                LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: shelfColumns, alignment: .leading, spacing: 20) {
                     ForEach(tiers) { t in
                         tile(t.id, name: t.name.isEmpty ? "New tier list" : t.name, dim: t.name.isEmpty, count: t.count, ccs: [],
                              cover: AnyView(TierBandsCover(tiers: t)),
@@ -809,7 +809,7 @@ struct ListsWater: View {
             let passportShown = q.isEmpty || match("Passport")
             if books.isEmpty && !passportShown { noResults }
             if !books.isEmpty || passportShown {
-                LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: shelfColumns, alignment: .leading, spacing: 20) {
                     if passportShown {
                         tile("passport", name: "Passport", dim: false, count: map.stamped.count, ccs: [],
                              cover: AnyView(PassportCover()),
@@ -934,6 +934,11 @@ struct ListsWater: View {
     /// the shelves' two columns, each tile from the top (3 Dec: a name on two lines, at a larger text size or a long
     /// name, centred its neighbour, so the two covers stood 24 pt apart in height)
     static let shelf = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
+    /// (one tile to a row at the accessibility sizes, as Photos and Files give fewer columns: two across, a name broke
+    /// in its middle, "Beach-es", AX5 19 Dec)
+    private var shelfColumns: [GridItem] {
+        typeSize.isAccessibilitySize ? [GridItem(.flexible(), spacing: 12, alignment: .top)] : Self.shelf
+    }
 
     /// A PLAN'S COVER'S PLACES: its countries (the first four) and its things where they are; with no places yet, the
     /// town its name says  or the country; none, its little calendar
