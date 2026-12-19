@@ -2069,7 +2069,10 @@ struct MonthField: View {
         // (the empty words in the one soft ink, 50% black: the system's placeholder grey was paler than any we use)
         let on = focus.wrappedValue == id
         let shown = digits.isEmpty ? yearOnly ?? "" : Self.show(digits)
-        TextField("", text: Binding(get: { digits }, set: { take($0) }),
+        // (a year standing alone is one unseen letter in the field: an empty field sends no backspace, so "2019" could
+        // not be cleared, critic 18 Dec; the year itself as the field's text was kept there after the clear, and the
+        // next keys added to it, "20105")
+        TextField("", text: Binding(get: { yearOnly == nil ? digits : Self.held }, set: { take($0) }),
                   prompt: Text(yearOnly == nil ? empty : "").foregroundStyle(Palette.ink.opacity(0.5)))
         .keyboardType(.numberPad)
         .font(.body)
@@ -2093,6 +2096,8 @@ struct MonthField: View {
         }
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).edgeRow()
         .focused(focus, equals: id)
+        // (VoiceOver reads the month as it is drawn: the field's own digits, or nothing for the year alone)
+        .accessibilityValue(Text(shown.isEmpty ? empty : shown))
         .id(id)
         .onAppear {
             let p = value.split(separator: "-")
@@ -2101,10 +2106,17 @@ struct MonthField: View {
         }
     }
 
-    private func take(_ v: String) {
+    private func take(_ v0: String) {
+        var v = v0
+        // the year standing alone: a backspace clears the month whole; a digit typed after it starts a new one
+        if yearOnly != nil {
+            guard v != Self.held else { return }
+            yearOnly = nil
+            v = v.replacingOccurrences(of: Self.held, with: "")
+            if v.filter(\.isNumber).isEmpty { digits = ""; bad = false; set(""); return }
+        }
         let d = String(v.filter(\.isNumber).prefix(6))
         guard d != digits else { return }
-        yearOnly = nil
         digits = d
         guard d.count == 6, let m = Int(d.prefix(2)), let y = Int(d.suffix(4)) else {
             bad = false; if d.isEmpty { set("") }; return
@@ -2125,6 +2137,8 @@ struct MonthField: View {
         }
         if bad { Feel.refuse() }
     }
+    /// the unseen letter that stands in the field for a year alone
+    static let held = "\u{200B}"
     static func show(_ d: String) -> String {
         d.count <= 2 ? d : d.prefix(2) + " / " + d.dropFirst(2)
     }

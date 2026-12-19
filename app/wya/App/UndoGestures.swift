@@ -76,6 +76,8 @@ enum ThreeFingerSwipes {
 enum UndoTab {
     static var lists = false
     static var profile = false
+    /// Pins is the map on screen: the map's undo takes back Pins' own steps there, and the other maps' elsewhere
+    static var pins = false
 }
 
 /// the gestures handled once for the whole app

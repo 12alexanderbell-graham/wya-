@@ -10,7 +10,7 @@ final class HeadState {
         var name: String { ["Countries", "Regions", "Places", "Pins"][rawValue] }
         var key: String { ["map-countries", "map-regions", "map-places", "map-pins"][rawValue] }
     }
-    var mode: Mode = .countries
+    var mode: Mode = .countries { didSet { UndoTab.pins = mode == .pins } }
     var searching = false {
         // any other close (a result, the ×, a mode's change) forgets the map close's text: it is that close's only
         didSet { if oldValue, !searching, !closingFromMap { mapClosedSearchAt = 0 } }
