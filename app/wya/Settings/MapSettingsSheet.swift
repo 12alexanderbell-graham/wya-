@@ -161,7 +161,10 @@ private struct SettingsList: View {
         // three choices are out at once, the current one on the black band as every choice
         ScrollView(.vertical) {
         VStack(spacing: 0) {
+            // (the three choices' heading: VoiceOver's rotor goes to it as to every page's name, critic 19 Dec)
             RowWords(name: "Map", value: "")
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
             ForEach(looks, id: \.0) { l in
                 ChoiceRow(name: l.1, picked: now == l.1, delay: 0) {
                     guard now != l.1 else { return }

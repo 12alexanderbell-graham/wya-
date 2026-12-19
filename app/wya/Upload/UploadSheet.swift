@@ -1035,10 +1035,11 @@ final class UploadState {
         return days.isEmpty ? nil : CalendarEdit(days: days, crossed: crossed)
     }
     /// the places kept that the calendar never shows (another's days, or home): Stamp N keeps them
-    func calendarAlso(_ e: CalendarEdit) -> Int {
-        guard let w = map?.world else { return 0 }
-        let shown = Set(e.days.values)
-        return order.filter { !dropped.contains($0) && !shown.contains(w.places[$0].id) }.count
+    /// the places the review keeps, by id: the calendar counts those no day of it shows itself, in the same frame as
+    /// its own days (counted here, a frame later, "Stamp 2" rolled to 1 and back on every fill, filmed 19 Dec)
+    func calendarListed() -> Set<String> {
+        guard let w = map?.world else { return [] }
+        return Set(order.filter { !dropped.contains($0) }.map { w.places[$0].id })
     }
     /// THE CALENDAR AS YOU LEFT IT: its × put it away and every edit with it, unasked (critic 17 Dec). Now its edits
     /// wait while it is away; open again, it is as you left it. A change at the review (a place or trip dropped or
@@ -1525,7 +1526,7 @@ struct UploadSheet: View {
         .accessibilityAction(named: "Back") { u.back() }
         .fullScreenCover(isPresented: $u.calendarOpen) {
             if let e = u.calendarKept {
-                UploadCalendar(edit: e, close: { u.calendarOpen = false }, add: { u.addFromCalendar($0) }, also: u.calendarAlso(e))
+                UploadCalendar(edit: e, close: { u.calendarOpen = false }, add: { u.addFromCalendar($0) }, listed: u.calendarListed())
             }
         }
     }

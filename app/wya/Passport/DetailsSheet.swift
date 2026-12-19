@@ -1411,7 +1411,7 @@ struct DetailsSheet: View {
                     xCircle(p.n) { if let j = placeIDs.firstIndex(of: k) { removePlace(j) } }
                     // (there in the frame the words start to roll in, gone in the frame they start to roll out: it stood
                     // whole two frames before the words began, film 222; then it grew out of a point, A4.14, against
-                    // his 30 Oct "stop making every single animation circles increasing and decreasing in size"; then
+                    // the rule that nothing grows from a point or shrinks to one; then
                     // in one frame, a cut, critic 19 Dec: it rolls with the words now)
                     .modifier(RollsWith(out: gone))
                 }
@@ -1449,8 +1449,8 @@ struct DetailsSheet: View {
                         .onTapGesture { addPlace() }
                         .accessibilityAddTraits(.isButton)
                         // (there in one frame, as the place row's ×: it faded and grew from 85%, then grew out of a
-                        // point, restudy 17 and 18 Dec, his 30 Oct "stop making every single animation circles increasing
-                        // and decreasing in size"; then cut in one frame, critic 19 Dec: it rolls up into its place
+                        // point, restudy 17 and 18 Dec, against the rule that nothing grows from a point; then cut in
+                        // one frame, critic 19 Dec: it rolls up into its place
                         // and down out of it, as the words do)
                         .transition(.modifier(active: RollsWith(out: true), identity: RollsWith(out: false)))
                 }

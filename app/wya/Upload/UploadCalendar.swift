@@ -126,9 +126,10 @@ struct UploadCalendar: View {
     @State var edit: CalendarEdit
     let close: () -> Void
     let add: ([String: [LocalDay]]) -> Void
-    /// places kept that the calendar does not show (each day is one place's: a day trip inside a longer stay, and home),
-    /// stamped with the rest, so counted on the button
-    var also = 0
+    /// the review's kept places: those the calendar does not show (each day is one place's: a day trip inside a longer
+    /// stay, and home) are stamped with the rest, so counted on the button
+    var listed: Set<String> = []
+    private var also: Int { listed.subtracting(edit.days.values).count }
     /// where each day's cell is in the calendar's space (the fill finds the day under the finger)
     @State private var cells: [LocalDay: CGRect] = [:]
     @State private var pos = ScrollPosition(edge: .top)
@@ -251,13 +252,18 @@ struct UploadCalendar: View {
         // (the places it stamps that no day here shows said above it: "Stamp 5" over four places drawn left the fifth
         // nowhere to be seen, critic 18 Dec; they are the review's, kept there)
         return VStack(spacing: 8) {
+            // (it comes and goes as days are painted: up from under its own line and down out of it, its number
+            // counting, so Stamp moves with it and never jumps, critic 19 Dec; as Details' circles)
             if also > 0 {
                 Text(also == 1 ? "And 1 more from the list" : "And \(also) more from the list")
                     .font(.subheadline)
                     .foregroundStyle(Palette.ink.opacity(0.5))
+                    .contentTransition(.numericText(value: Double(also)))
+                    .transition(.modifier(active: DetailsSheet.RollsWith(out: true), identity: DetailsSheet.RollsWith(out: false)))
             }
             stampButton(n)
         }
+        .animation(Motion.quick, value: also)
     }
     private func stampButton(_ n: Int) -> some View {
         Button {
