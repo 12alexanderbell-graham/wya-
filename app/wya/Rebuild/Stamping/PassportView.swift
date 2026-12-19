@@ -388,7 +388,8 @@ struct PassportOverMap: View {
             PassportLeaves(size: r.size, corner: g.corner)
             // the leaves turned so far, a line along the spine that thickens page by page (never gone into nothing)
             if pp.cover > 1 {
-                Rectangle().fill(Palette.ink.opacity(0.25))
+                // (the app's one grey, 50%: at 25% it was a second grey, critic 19 Dec)
+                Rectangle().fill(Palette.ink.opacity(0.5))
                     .frame(width: min(3, 0.5 * CGFloat((pp.turnTo ?? pp.page) + 1)), height: r.height)
                     .allowsHitTesting(false)
             }

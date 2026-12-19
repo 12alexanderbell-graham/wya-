@@ -13,6 +13,9 @@ struct UndoDrop: View {
     var frosted = false
     @State private var marks = MarkStore.shared
     @State private var up = false
+    /// a page up or the water at full: the drop sinks into the edge as it does at its 4 s, and only once inside the
+    /// glass is it taken from sight (it faded there, against his rule that nothing fades, critic 19 Dec); the water
+    /// back down, it rises out of the edge again
     @State private var words = ""
     @State private var hide: DispatchWorkItem?
     /// the drop carrying Not kept (a write the store refused): no undo in it; a tap tries the write again
@@ -88,7 +91,9 @@ struct UndoDrop: View {
             // they were written over the tab icons inside the capsule, 10 Dec film 118; and they went blank on the
             // first frame of the sink). The mask's foot is the edge, in the label's own space: 30 pt under its middle
             // while up, 22 pt above it while in, moved with the same animation as the drop
-            .mask { Rectangle().frame(height: 400).offset(y: (up ? 30 : -22) - 200) }
+            // (and with the drop sunk for a page or the water at full: its words stood over the tab capsule on France's
+            // page, filmed 19 Dec, for the drop's glass is the water's and its own opacity is not what hides it)
+            .mask { Rectangle().frame(height: 400).offset(y: (up && !(atFull || water.pageUp) ? 30 : -22) - 200) }
             // (its own size, always: offered the narrow width, the row squeezed the icon away first, 120)
             .fixedSize()
             // the words keep their width; only the glass narrows round them as the drop goes into a shut capsule, and
@@ -111,10 +116,14 @@ struct UndoDrop: View {
         }
         .buttonStyle(.plain)
         // rises out of the edge: from wholly inside it (its 36 pt merged into the water's glass, so nothing shows; at
-        // edge + 4 its top stuck 14 pt out as a bump on every sheet, 30 Oct) to 30 pt above it
-        .position(x: L.W / 2, y: up ? edge - 30 : edge + 22)
-        // (not over a place's page: the page is the screen, 8 Nov: a Canada drop sat on France's page)
+        // edge + 4 its top stuck 14 pt out as a bump on every sheet, his 30 Oct 10:59) to 30 pt above it
+        .position(x: L.W / 2, y: up && !(atFull || water.pageUp) ? edge - 30 : edge + 22)
+        .animation(Motion.quick, value: atFull || water.pageUp)
+        // (not over a place's page: the page is the screen, 8 Nov: "Canada stamped" sat on France's page)
+        // (taken from sight in one step once it is inside the glass, never a fade; back at once as it rises again. A
+        // timer and a flag left its words over the tab capsule on France's page, filmed 19 Dec)
         .opacity(atFull || water.pageUp ? 0 : 1)
+        .animation((atFull || water.pageUp) ? .linear(duration: 0.01).delay(0.3) : nil, value: atFull || water.pageUp)
         .allowsHitTesting(up && !atFull && !water.pageUp)
         .accessibilityLabel(notice ? words : "Undo \(words)")
         .accessibilityHint(plain && act != nil ? (words == water.standingWords ? "Tries again" : "Opens Settings") : "")

@@ -1865,7 +1865,8 @@ struct DetailsSheet: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("How long")
-        .accessibilityValue(n.map { "\($0) days" } ?? "Not set")
+        // (as its words: VoiceOver said "1 days", critic 19 Dec)
+        .accessibilityValue(n.map { $0 == 1 ? "1 day" : "\($0) days" } ?? "Not set")
         .accessibilityAdjustableAction { dir in
             if dir == .increment { s.d[keyPath: k] = String((n ?? 0) + 1) } else if let n { s.d[keyPath: k] = n > 1 ? String(n - 1) : nil }
         }
