@@ -2477,7 +2477,9 @@ extension PlacePageState {
     nonisolated static let zoneMark = "\u{1}tz:"
     /// the time in that zone, the phone's own way (12 or 24 hours)
     nonisolated static func clock(_ tz: TimeZone, at d: Date) -> String {
-        let f = DateFormatter(); f.timeZone = tz; f.locale = .current; f.setLocalizedDateFormatFromTemplate("jmm")
+        // (in the app's language with the phone's clock, as every time in it: the phone's own words, "2:00 午後", stood
+        // among English facts, 19 Dec)
+        let f = DateFormatter(); f.timeZone = tz; f.locale = Dates.locale; f.setLocalizedDateFormatFromTemplate("jmm")
         return f.string(from: d)
     }
     /// A BIG CITY'S OWN DISTRICTS OUT (26 Nov walk: Île-de-France's cities were Paris, then "Paris 15 Vaugirard" and

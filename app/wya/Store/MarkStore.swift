@@ -672,7 +672,10 @@ final class MarkStore {
     /// stamps the United Kingdom with it: the words named only the first, and an undo took back both)
     private func both(_ r: TravelStore.Result, _ key: PlaceKey, _ name: String) -> String {
         guard let c = r.changed.keys.first(where: { $0.kind == .country && $0 != key }) else { return label(key, name) }
-        let country = Locale.current.localizedString(forRegionCode: c.id.uppercased()) ?? c.id.uppercased()
+        // (by the map's own name, as every country in the app: the phone's language said "Isle of Man and Vereinigtes
+        // Königreich stamped", 19 Dec)
+        let n = PlacePageState.countryName(c.id)
+        let country = n.isEmpty ? c.id.uppercased() : n
         return "\(label(key, name)) and \(country)"
     }
 

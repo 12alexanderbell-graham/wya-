@@ -50,6 +50,9 @@ struct PinRoute: Codable, Identifiable, Hashable {
         let f = DateComponentsFormatter()
         f.allowedUnits = time >= 3600 ? [.hour, .minute] : [.minute]
         f.unitsStyle = .abbreviated
+        // (its "hr" and "min" in the app's language, as its dates: it took the phone's, "1 Std., 5 Min." after English
+        // words, 19 Dec)
+        var cal = Calendar.current; cal.locale = Dates.locale; f.calendar = cal
         return "\(d) · \(f.string(from: time) ?? "")"
     }
 }
