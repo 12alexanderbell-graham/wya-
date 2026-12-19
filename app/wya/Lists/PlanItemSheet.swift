@@ -155,6 +155,8 @@ struct PlanItemSheet: View {
             .font(.body).foregroundStyle(Palette.ink)
             .keyboardType(keyboard)
             .textInputAutocapitalization(keyboard == .URL ? .never : .sentences)
+            // (a place's name and a link as typed, never the keyboard's word: Details' "Rila" came in as "Rola", 19 Dec)
+            .autocorrectionDisabled(label == "Where" || keyboard == .URL)
             .frame(minHeight: 48)
     }
 

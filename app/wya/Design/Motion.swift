@@ -14,9 +14,12 @@ import SwiftUI
 @MainActor
 enum Motion {
     static var reduce: Bool { UIAccessibility.isReduceMotionEnabled }
-    static var chrome: Animation { reduce ? tight : .smooth(duration: 0.38) }
-    static var quick: Animation { reduce ? tight : .smooth(duration: 0.26) }
-    static var settle: Animation { reduce ? tight : .smooth(duration: 0.42) }
+    /// how many times slower the app's three motions run (the test driver's `slowmo N`, for watching middle frames on a
+    /// loaded Mac whose recorder drops frames; always 1 outside test builds)
+    nonisolated(unsafe) static var slow: Double = 1
+    static var chrome: Animation { reduce ? tight : .smooth(duration: 0.38 * slow) }
+    static var quick: Animation { reduce ? tight : .smooth(duration: 0.26 * slow) }
+    static var settle: Animation { reduce ? tight : .smooth(duration: 0.42 * slow) }
     static let tight = Animation.smooth(duration: 0.2)
     /// the camera curve at t (0...1 of the move's own time): the old app's critically damped 0.44 s curve stretched to
     /// the move (0.67 / 0.94 / 0.99 / 1 at 25 / 50 / 75 / 100%)

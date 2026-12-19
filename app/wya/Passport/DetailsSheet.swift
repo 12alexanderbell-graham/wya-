@@ -677,7 +677,7 @@ struct DetailsSheet: View {
                     Spacer(minLength: 8)
                     xCircle("visit \(i + 1)") { removeTrip(k) }
                         // (there or not, in the frame its words start to roll: never growing out of a point)
-                        .opacity(gone ? 0 : 1).animation(nil, value: gone)
+                        .modifier(RollsWith(out: gone))
                         // (no -8 here: the circle already stands on the rows' edge in its 44, and with it the visit's ×
                         // stood 8 pt past every capsule and plus, film 218)
                 }
@@ -1130,8 +1130,8 @@ struct DetailsSheet: View {
                         xCircle("lived time \(i + 1)") { removeLived(i) }
                             // the first row's × comes and goes with the second row, in one frame: never a fade, never
                             // growing out of a point
-                            .opacity(xGone ? 0 : 1).animation(nil, value: xGone)
-                            .transition(.identity)
+                            .modifier(RollsWith(out: xGone))
+                            .transition(.modifier(active: RollsWith(out: true), identity: RollsWith(out: false)))
                     }
                 }
             }
@@ -1410,8 +1410,10 @@ struct DetailsSheet: View {
                         .contentTransition(rollT(gone))
                     xCircle(p.n) { if let j = placeIDs.firstIndex(of: k) { removePlace(j) } }
                     // (there in the frame the words start to roll in, gone in the frame they start to roll out: it stood
-                    // whole two frames before the words began; never growing out of a point)
-                    .opacity(gone ? 0 : 1).animation(nil, value: gone)
+                    // whole two frames before the words began, film 222; then it grew out of a point, A4.14, against
+                    // his 30 Oct "stop making every single animation circles increasing and decreasing in size"; then
+                    // in one frame, a cut, critic 19 Dec: it rolls with the words now)
+                    .modifier(RollsWith(out: gone))
                 }
                 .frame(minHeight: 52).edgeRow()
             }
@@ -1425,6 +1427,8 @@ struct DetailsSheet: View {
                     } else { placeName = v }
                 }), prompt: Text("Add a place").foregroundStyle(Palette.ink.opacity(0.5)))
                 .accessibilityLabel("Add a place")
+                // (a place's own name, never the keyboard's word: "Rila" came in as "Rola", filmed 19 Dec; as search's field)
+                .autocorrectionDisabled()
                 .font(.body).foregroundStyle(Palette.ink)
                 .boxed(true, gone: false) { typing = "place" }
                 .focused($typing, equals: "place").id("place")
@@ -1444,8 +1448,11 @@ struct DetailsSheet: View {
                         .frame(minHeight: 44).contentShape(Rectangle()).edgeRow()
                         .onTapGesture { addPlace() }
                         .accessibilityAddTraits(.isButton)
-                        // (there in one frame, as the place row's ×: never a fade, never growing out of a point)
-                        .transition(.identity)
+                        // (there in one frame, as the place row's ×: it faded and grew from 85%, then grew out of a
+                        // point, restudy 17 and 18 Dec, his 30 Oct "stop making every single animation circles increasing
+                        // and decreasing in size"; then cut in one frame, critic 19 Dec: it rolls up into its place
+                        // and down out of it, as the words do)
+                        .transition(.modifier(active: RollsWith(out: true), identity: RollsWith(out: false)))
                 }
             }
             .frame(minHeight: 52).edgeRow()
@@ -1919,7 +1926,21 @@ struct DetailsSheet: View {
             .frame(height: 44)
     }
     /// × on a row (only where there is more than one): solid black, white ×, 24 pt drawn, 44 pt touch
-    /// `what`: what it takes away, as VoiceOver says it ()
+    /// `what`: what it takes away, as VoiceOver says it ("Remove visit 2", "Remove Paris")
+    /// A × OR ADD ROLLING WITH THE WORDS BESIDE IT (critic 19 Dec: they were there or gone in one frame while the words
+    /// rolled): it comes up into its own bounds from under them and goes down out of them, as the words' digits do, cut
+    /// only by its own edges; never a fade, never a growth (his 30 Oct)
+    struct RollsWith: ViewModifier {
+        let out: Bool
+        func body(content: Content) -> some View {
+            content
+                .offset(y: out && !Motion.reduce ? 40 : 0)
+                .opacity(out && Motion.reduce ? 0 : 1)
+                .clipped()
+                .allowsHitTesting(!out)
+                .animation(Motion.reduce ? nil : Motion.quick, value: out)
+        }
+    }
     private func xCircle(_ what: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Icon5Still(key: "cross", progress: 0, ink: Palette.ink, size: 12)
