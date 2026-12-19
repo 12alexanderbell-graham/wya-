@@ -1782,9 +1782,12 @@ struct ListsWater: View {
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
             guard let d = try? Data(contentsOf: url), let t = String(data: d, encoding: .utf8) else { said("Can’t read this file"); Feel.refuse(); return }
-            let evs = PlanICS.read(t)
+            let evs = PlanICS.read(t, from: p.start, to: p.end)
             var res = (added: 0, outside: 0, already: 0)
+            let before = ListsStore.shared.book
             withAnimation(Motion.chrome) { changePlan(p.id) { res = $0.merge(evs) } }
+            // (an import is taken back as any change of a plan is, critic 19 Dec: none was offered)
+            if res.added > 0 { ListsStore.shared.offerUndo("\(res.added) added", before: before) }
             // (critic 17 Dec: "Not on its days", "Nothing in it", "Can't read it")
             if res.added > 0 { Feel.notch() } else { Feel.refuse() }
             said(res.added > 0 ? "\(res.added) added" : res.already > 0 ? "Already in this plan"

@@ -55,7 +55,9 @@ struct PlanItemSheet: View {
                                 change { p in
                                     let a0 = PlanItem.minutes(p.at) ?? 0, a1 = PlanItem.minutes(v) ?? a0
                                     if let b0 = PlanItem.minutes(p.until) {
-                                        let e = min(23 * 60 + 59, a1 + max(1, b0 - a0))
+                                        // (a thing past midnight keeps its length and stays past midnight)
+                                        let len = b0 > a0 ? b0 - a0 : b0 + 24 * 60 - a0
+                                        let e = b0 > a0 ? min(23 * 60 + 59, a1 + len) : (a1 + len) % (24 * 60)
                                         p.until = String(format: "%02d:%02d", e / 60, e % 60)
                                     }
                                     p.at = v

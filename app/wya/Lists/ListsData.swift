@@ -301,9 +301,9 @@ nonisolated struct PlanItem: Codable, Equatable, Sendable, Identifiable {
     }
     var span: (Int, Int)? {
         guard let a = PlanItem.minutes(at) else { return nil }
-        var b = PlanItem.minutes(until) ?? a + 60
-        if b <= a { b = a + 60 }
-        return (a, min(b, 24 * 60))
+        // (an end before its start is the next morning: it runs to the day's end here)
+        guard let b = PlanItem.minutes(until) else { return (a, min(a + 60, 24 * 60)) }
+        return (a, b > a ? b : 24 * 60)
     }
 }
 
