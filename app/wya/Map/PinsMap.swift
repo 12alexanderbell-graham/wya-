@@ -2349,7 +2349,8 @@ struct PinsList: View {
                             if !on, naming == m.id { if name.isBlank { maps.rename(m.id, to: nameWas) }; naming = nil }
                         }
                 } else {
-                    Text(m?.name ?? "All pins").font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(1)
+                    Text(m?.name ?? "All pins").font(.body.weight(.semibold)).foregroundStyle(ink).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !places.isEmpty {
                     Text(places).font(.subheadline).foregroundStyle(ink.opacity(0.5)).lineLimit(1)
@@ -2593,7 +2594,10 @@ struct PinsList: View {
                 .scaleEffect(0.8)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.shownTitle.isEmpty ? " " : p.shownTitle).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+                // (two lines, as a route's and a drawing's name: on one, at the largest type, every ocean pin read
+                // "South Atlanti...", AX5 19 Dec)
+                Text(p.shownTitle.isEmpty ? " " : p.shownTitle).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(p.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 0)
