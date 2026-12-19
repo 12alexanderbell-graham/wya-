@@ -1023,10 +1023,10 @@ struct ListsWater: View {
             // (never the wishlist: it is the map's own)
             if id != "wish", !(store.book.lists.first(where: { $0.id == id })?.wish ?? false), let a = store.book.awayState(id) {
                 Button(a.arch ? "Take out of the archive" : "Archive") {
-                    Feel.tap(); Passport.afterMenu { withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } } }
+                    Passport.afterMenu { Feel.tap(); withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } } }
                 }
                 Button(a.hid ? "Show again" : "Hide") {
-                    Feel.tap(); Passport.afterMenu { withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } } }
+                    Passport.afterMenu { Feel.tap(); withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } } }
                 }
                 // (DELETE, ASKED ONCE, the one way the app asks: a menu of its own
                 // with its name in red and that it can't be undone)
@@ -1400,7 +1400,7 @@ struct ListsWater: View {
         p.start.isEmpty ? "Someday" : WhenWords.exact(from: p.start, to: p.end) ?? ""
     }
     /// A SHELF TILE LEAVING OR COMING BACK (critic 19 Dec: archived, hidden or taken out of the archive, it went in one
-    /// frame, his 23 Oct "no cut"): it fades where it stands, and once it has gone the tiles after it slide over into its
+    /// frame): it fades where it stands, and once it has gone the tiles after it slide over into its
     /// place (sliding over it while it faded, its calendar and name showed through their white, filmed arch); back, it
     /// fades in once the others have made its room
     static let tileGoes: AnyTransition = .asymmetric(
@@ -1420,7 +1420,7 @@ struct ListsWater: View {
     private func moveItem(_ p: Plan, _ id: String, from i: Int, to j: Int) {
         Feel.notch()
         // (it travels from its day to the other, as one thing: it cut out of the first and faded in on the other, critic
-        // 19 Dec, his 23 Oct "from point A to point B smoothly")
+        // 19 Dec)
         movingItem = id
         defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if movingItem == id { movingItem = nil } } }
         withAnimation(Motion.chrome) {
@@ -1496,7 +1496,8 @@ struct ListsWater: View {
             // words are for the eye, critic 18 Dec)
             .disabled(voiceOver)
             .accessibilityLabel("Add to Calendar")
-            .accessibilityHint(p.start.isEmpty ? "Pick the plan’s days first" : "Put something on the plan first")
+            // (the tap's own words, never other words for the same thing, critic 19 Dec)
+            .accessibilityHint(p.start.isEmpty ? "Pick its days" : "Add something first")
         }
         // (what an import did is said in its own button for a moment, "3 added", then "Import" again: a line of words
         // under the pills pushed the whole page down)
@@ -1716,9 +1717,10 @@ struct ListsWater: View {
                                 }
                             }
                             Button("Remove", role: .destructive) {
-                                Feel.lift()
-                                // (as Move to: once the menu has gone, never its plate empty over the gap)
+                                // (as Move to: once the menu has gone, never its plate empty over the gap; the feel
+                                // with it, never a quarter second before, critic 19 Dec)
                                 Passport.afterMenu {
+                                    Feel.lift()
                                     let before = ListsStore.shared.book
                                     withAnimation(Motion.quick) { changePlan(p.id) { $0.days[i].items.removeAll { $0.id == it.id } } }
                                     ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)

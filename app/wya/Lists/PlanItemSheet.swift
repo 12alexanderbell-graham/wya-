@@ -95,7 +95,7 @@ struct PlanItemSheet: View {
                     Button {
                         Feel.lift()
                         let before = ListsStore.shared.book
-                        let name = before.plans.first { $0.id == planID }.flatMap { p in p.days.indices.contains(day) ? p.days[day].items.first { $0.id == itemID }?.what : nil } ?? ""
+                        let name = before.plans.first { $0.id == planID }.flatMap { p in p.days.indices.contains(day) ? p.days[day].items.first { $0.id == itemID }?.named : nil } ?? ""
                         ListsStore.shared.change { b in
                             guard let pi = b.plans.firstIndex(where: { $0.id == planID }), b.plans[pi].days.indices.contains(day) else { return }
                             b.plans[pi].days[day].items.removeAll { $0.id == itemID }
@@ -103,7 +103,8 @@ struct PlanItemSheet: View {
                         close()
                         ListsStore.shared.offerUndo(ListsStore.removedWords(name), before: before)
                     } label: {
-                        Text("Remove").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
+                        // (red, as Remove tier and every Remove in a hold menu: at 50% it read as switched off, critic 19 Dec)
+                        Text("Remove").font(.body).foregroundStyle(Palette.red)
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .contentShape(Rectangle())
                     }

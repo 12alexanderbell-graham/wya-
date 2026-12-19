@@ -523,11 +523,13 @@ struct BookOpenView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { Feel.tap(); at = i; withAnimation(Motion.quick) { overview = false } }
                                 .contextMenu {
-                                    if i > 0 { Button("Move earlier") { Passport.afterMenu { move(pg.id, by: -1) } } }
-                                    if i < b.pages.count - 1 { Button("Move later") { Passport.afterMenu { move(pg.id, by: 1) } } }
+                                    // (MOVE TO and where, as a plan's days and a tier list's tiers say it: "Move earlier" was a verb of its own, critic
+                                    // 19 Dec)
+                                    if i > 0 { Button("Move to page \(i)") { Passport.afterMenu { move(pg.id, by: -1) } } }
+                                    if i < b.pages.count - 1 { Button("Move to page \(i + 2)") { Passport.afterMenu { move(pg.id, by: 1) } } }
                                     Button("Remove page", role: .destructive) {
-                                        Feel.lift()
                                         Passport.afterMenu {
+                                            Feel.lift()
                                             let before = ListsStore.shared.book
                                             withAnimation(Motion.quick) { change { $0.pages.removeAll { $0.id == pg.id } } }
                                             at = max(0, min(at, b.pages.count - 2))

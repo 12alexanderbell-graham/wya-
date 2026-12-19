@@ -312,7 +312,7 @@ struct ColourPicker: View {
             }
             ForEach(mine, id: \.self) { c in
                 swatch(c)
-                    .contextMenu { Button("Remove", role: .destructive) { Feel.lift(); Passport.afterMenu { withAnimation(Motion.quick) { store.remove(c) } } } }
+                    .contextMenu { Button("Remove", role: .destructive) { Passport.afterMenu { Feel.lift(); withAnimation(Motion.quick) { store.remove(c) } } } }
                     .transition(.identity)
             }
         }

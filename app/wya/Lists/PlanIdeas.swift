@@ -63,8 +63,9 @@ struct PlanIdeasSection: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button("Remove", role: .destructive) {
-                Feel.lift()
+                // (the feel with the change, once the menu has gone: it came a quarter second before, critic 19 Dec)
                 Passport.afterMenu {
+                    Feel.lift()
                     let before = ListsStore.shared.book
                     withAnimation(Motion.quick) { change { $0.ideas.removeAll { $0.id == it.id } } }
                     ListsStore.shared.offerUndo(ListsStore.removedWords(it.named), before: before)
