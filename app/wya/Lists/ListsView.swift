@@ -128,6 +128,9 @@ struct ListsWater: View {
     @State private var editingItem: PlanItemRef?
     /// a blank thing being put away: off the plan's page from the Back tap, out of the plan once its page has gone
     @State private var leavingItem: String?
+    /// the plan thing going to another day this moment (it travels there, rather than going and coming)
+    @State private var movingItem: String?
+    @Namespace private var planThings
     /// where the open plan is scrolled to: another plan opened starts at its top
     @State private var planPos = ScrollPosition(edge: .top)
     /// the days open hour by hour
@@ -338,7 +341,7 @@ struct ListsWater: View {
     private func delete(_ id: String) {
         Feel.lift()
         let files = store.book.books.first { $0.id == id }?.files ?? []
-        withAnimation(Motion.quick) { ListsStore.shared.change { $0.delete(id) } }
+        withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.delete(id) } }
         if let u = ListCoverPhotos.url(id) { try? FileManager.default.removeItem(at: u) }
         for f in files { if let u = BookPhotos.url(f) { try? FileManager.default.removeItem(at: u) } }
         if s.open == id { s.open = nil }
@@ -750,7 +753,7 @@ struct ListsWater: View {
                 // (a tile archived, hidden or deleted goes in one frame as the others slide over, as a colour swatch: it
                 // faded where it stood while the next tile slid in under it, filmed 18 Dec)
                 LazyVGrid(columns: Self.shelf, alignment: .leading, spacing: 20) {
-                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn().transition(.identity) }
+                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn().transition(Self.tileGoes) }
                 }
                 .padding(.top, 4)
             }
@@ -768,7 +771,7 @@ struct ListsWater: View {
                         let (ccs2, spots2) = Self.planCover(p)
                         tile(p.id, name: p.name.isEmpty ? "New plan" : p.name, dim: p.name.isEmpty, count: p.count, ccs: ccs2,
                              cover: ccs2.isEmpty ? AnyView(PlanCalendarCover(plan: p)) : nil, words: note ?? Self.shortWhen(p), spots: spots2)
-                            .settlesIn().transition(.identity)
+                            .settlesIn().transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -783,7 +786,7 @@ struct ListsWater: View {
                         tile(t.id, name: t.name.isEmpty ? "New tier list" : t.name, dim: t.name.isEmpty, count: t.count, ccs: [],
                              cover: AnyView(TierBandsCover(tiers: t)),
                              words: note ?? (t.count == 0 ? "" : "\(t.count) ranked"))
-                            .settlesIn().transition(.identity)
+                            .settlesIn().transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -808,14 +811,14 @@ struct ListsWater: View {
                                  NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
                                  Task { try? await Task.sleep(for: .milliseconds(450)); BookState.shared.open() }
                              })
-                            .settlesIn().transition(.identity)
+                            .settlesIn().transition(Self.tileGoes)
                     }
                     ForEach(books) { b in
                         tile(b.id, name: b.name.isEmpty ? "New book" : b.name, dim: b.name.isEmpty, count: b.pages.count, ccs: [],
                              cover: AnyView(BookCover(book: b)),
-                             // (empty, nothing under its name, as an empty list's tile, 26 Sep)
+                             // (empty, nothing under its name, as an empty list's tile: no "nothing yet" words, 26 Sep)
                              words: note ?? (b.pages.isEmpty ? "" : "\(b.pages.count) " + (b.pages.count == 1 ? "page" : "pages")))
-                            .settlesIn().transition(.identity)
+                            .settlesIn().transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -1020,10 +1023,10 @@ struct ListsWater: View {
             // (never the wishlist: it is the map's own)
             if id != "wish", !(store.book.lists.first(where: { $0.id == id })?.wish ?? false), let a = store.book.awayState(id) {
                 Button(a.arch ? "Take out of the archive" : "Archive") {
-                    Feel.tap(); Passport.afterMenu { withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } } }
+                    Feel.tap(); Passport.afterMenu { withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, arch: !a.arch) } } }
                 }
                 Button(a.hid ? "Show again" : "Hide") {
-                    Feel.tap(); Passport.afterMenu { withAnimation(Motion.quick) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } } }
+                    Feel.tap(); Passport.afterMenu { withAnimation(Self.shelfGo) { ListsStore.shared.change { $0.setAway(id, hid: !a.hid) } } }
                 }
                 // (DELETE, ASKED ONCE, the one way the app asks: a menu of its own
                 // with its name in red and that it can't be undone)
@@ -1396,13 +1399,31 @@ struct ListsWater: View {
     static func when(_ p: Plan) -> String {
         p.start.isEmpty ? "Someday" : WhenWords.exact(from: p.start, to: p.end) ?? ""
     }
+    /// A SHELF TILE LEAVING OR COMING BACK (critic 19 Dec: archived, hidden or taken out of the archive, it went in one
+    /// frame, his 23 Oct "no cut"): it fades where it stands, and once it has gone the tiles after it slide over into its
+    /// place (sliding over it while it faded, its calendar and name showed through their white, filmed arch); back, it
+    /// fades in once the others have made its room
+    static let tileGoes: AnyTransition = .asymmetric(
+        insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
+        removal: .opacity.animation(Motion.reduce ? nil : .easeOut(duration: 0.12))
+            .combined(with: .modifier(active: Behind(on: true), identity: Behind(on: false))))
+    /// the shelf closing its gap: after a leaving tile's fade
+    static var shelfGo: Animation { Motion.reduce ? Motion.quick : Motion.quick.delay(0.12) }
+    struct Behind: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View { content.zIndex(on ? -1 : 0) }
+    }
     private func changePlan(_ id: String, _ f: (inout Plan) -> Void) {
         ListsStore.shared.change { b in if let i = b.plans.firstIndex(where: { $0.id == id }) { f(&b.plans[i]) } }
     }
     /// a plan's thing taken to another of its days, in among that day's things by its time (said, for VoiceOver)
     private func moveItem(_ p: Plan, _ id: String, from i: Int, to j: Int) {
         Feel.notch()
-        withAnimation(Motion.quick) {
+        // (it travels from its day to the other, as one thing: it cut out of the first and faded in on the other, critic
+        // 19 Dec, his 23 Oct "from point A to point B smoothly")
+        movingItem = id
+        defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if movingItem == id { movingItem = nil } } }
+        withAnimation(Motion.chrome) {
             changePlan(p.id) { q in
                 guard q.days.indices.contains(i), q.days.indices.contains(j),
                       let k = q.days[i].items.firstIndex(where: { $0.id == id }) else { return }
@@ -1717,8 +1738,13 @@ struct ListsWater: View {
                         // words stood under the Add row sliding up through them, filmed 18 Dec, and a quicker fade still
                         // held them solid three frames. Back with Undo it fades in once the rows have made room, as a
                         // list's row: it cut back in, critic 18 Dec; filmed pundo)
-                        .transition(.asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
-                                                removal: .identity))
+                        // MOVED TO ANOTHER DAY it travels there (the same thing, from its old place to its new); TAKEN OUT it
+                        // slides away off the page's leading edge as the rows under it come up (critic 19 Dec: it went in
+                        // one frame; a fade left its words under the rows sliding up through them, 18 Dec)
+                        .matchedGeometryEffect(id: it.id, in: planThings)
+                        .transition(movingItem == it.id ? .identity
+                                    : .asymmetric(insertion: .opacity.animation(Motion.reduce ? nil : .smooth(duration: 0.2).delay(0.14)),
+                                                  removal: Motion.reduce ? .identity : .move(edge: .leading)))
                         // MADE BY THE AI, NOT KEPT YET: each thing on lime glass until Keep
                         .padding(.leading, p.ai ? 14 : 0)
                         .glassEffect(p.ai ? Glass.see.tint(Palette.lime.opacity(0.55)) : .identity,
