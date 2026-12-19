@@ -755,7 +755,7 @@ final class UploadState {
                 if order.allSatisfy({ dropped.contains($0) }) { m.found = []; forget() } else { save() }
                 UIAccessibility.post(notification: .announcement, argument: "\(p.n) stamped")
             } else {
-                Feel.refuse()
+                // (the store says it: "Not kept" in the drop, with its one buzz)
                 if !finds.contains(where: { $0.place == p.id }) { finds.append(f) }
                 if !order.contains(i) { order.append(i) }
                 if !off.isEmpty { droppedTrips[p.id] = off }
@@ -1131,8 +1131,8 @@ final class UploadState {
         Task {
             let ok = await MarkStore.shared.importFinds(rows, source: src, words: "\(n) \(n == 1 ? "place" : "places") from your \(src == .photos ? "photos" : "history")")
             guard ok else {
-                // the store refused the write: nothing was stamped, the finds stay and the review comes back
-                Feel.refuse()
+                // the store refused the write: nothing was stamped, the finds stay and the review comes back (the
+                // store says "Not kept" in the drop, with its one buzz)
                 busy = false
                 withAnimation(Motion.quick) { captionIn = true; goIn = true }
                 return
@@ -1217,7 +1217,6 @@ final class UploadState {
         if w.stop != .quarter { w.go(.quarter) }
         Task {
             guard await Self.importRegions(keep, source: src, places: MarkStore.shared.undoSerial == roundSerial ? roundJoins : 0) else {
-                Feel.refuse()
                 busy = false
                 withAnimation(Motion.quick) { captionIn = true; goIn = true }
                 return

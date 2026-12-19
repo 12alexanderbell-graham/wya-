@@ -279,9 +279,14 @@ final class MarkStore {
     /// `join`: this write joins the last undo step instead of making its own (an import's second round: one undo takes
     /// the whole import back, its countries and its regions), the step taking the new words
     func importFinds(_ finds: [TravelStore.Found], source: MarkSource, words: String, join: Bool = false) async -> Bool {
-        guard let store else { return false }
+        // (refused, it is said as every refused write is, "Not kept" in the drop: Upload put its review back with a
+        // buzz and no word, the finds ticked as if nothing had happened, 11 Dec)
+        guard let store else { refused(); return false }
         let acc = account
-        guard let r = try? await store.importFinds(finds, account: acc, source: source) else { return false }
+        #if DEBUG
+        if failWrites { refused(); return false }
+        #endif
+        guard let r = try? await store.importFinds(finds, account: acc, source: source) else { refused(); return false }
         if join, !r.changed.isEmpty, let last = undoStack.last, last.run == nil {
             undoStack[undoStack.count - 1] = (last.snaps + r.undo, words, nil, nil, last.pins)
             undoSerial &+= 1
