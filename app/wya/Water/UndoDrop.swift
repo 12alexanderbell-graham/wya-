@@ -164,7 +164,10 @@ struct UndoDrop: View {
         }
         // THE LISTS' UNDO (a thing taken out, a bulk add, a shorter plan): the same drop, out of the tab capsule
         .onChange(of: lists.undo?.id) { _, id in
-            if id != nil, let u = lists.undo, water.lists { rise(undo: u.words) }
+            // (and on the map, where a place's hold menu has "Remove from <list>": its undo was offered and never
+            // shown, VoiceOver alone said it, critic 19 Dec)
+            let onMap = !water.profile && form.page <= 0.5 && !(card.isOpen || regionCard.isOpen || passport.shown)
+            if id != nil, let u = lists.undo, water.lists || onMap { rise(undo: u.words) }
             else if id == nil, owned, up { sink() }
         }
         // (the Lists' write refused: said in the drop, a tap writes again; refused while another tab is in front, it

@@ -1306,7 +1306,9 @@ struct PinsMapView: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             // A TAP OFF A NAME BEING TYPED puts the keys away and keeps the name, as Files and Notes do; nothing else
             // (a map or layer named in the list stayed in its field until Return, 18 Dec)
-            if g.view?.window?.endEditing(true) == true { return }
+            // (only while a field is being typed in: endEditing says true with nothing typed, so every tap on the map
+            // ended here, the Pin tool placed nothing, critic 19 Dec, seen on the sim)
+            if Typing.now { g.view?.window?.endEditing(true); return }
             // a tap that takes What's here? away, or stops the map, does only that
             if WhatsHere.shared.isOpen { WhatsHere.shared.close(); return }
             if closedThisTouch { return }

@@ -828,11 +828,15 @@ extension PlacePageState.OnePage {
         // (read before the page's top shows: read after, "For you" came in under a page already up and pushed all below
         // it down, critic 18 Dec; the README's rule, a pushed page holds until its facts are in)
         let name = (f["name"] as? String) ?? (j["name"] as? String) ?? ""
-        let nats = (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).filter { $0 != cc }
+        var partial = false
+        // (your own country is never a visa line: England, Scotland, Wales and Northern Ireland are Britain's, so a UK
+        // passport on Scotland read "No entry", critic 19 Dec; the data's -1 is its own country, never a refusal)
+        let own = PlacePageState.visaName[cc] ?? cc
+        let nats = (UserDefaults.standard.stringArray(forKey: MapController.nationalitiesKey) ?? []).filter { $0 != cc && (PlacePageState.visaName[$0] ?? $0) != own }
         for n in nats {
-            guard case .ok(let nd) = await Servers.data.file("country/\(n).json"),
-                  let nj = try? JSONSerialization.jsonObject(with: nd) as? [String: Any],
-                  let v = (nj["visaFromHere"] as? [String: Any])?[PlacePageState.visaName[cc] ?? name] as? String else { continue }
+            guard case .ok(let nd) = await Servers.data.file("country/\(n).json") else { partial = true; continue }
+            guard let nj = try? JSONSerialization.jsonObject(with: nd) as? [String: Any],
+                  let v = (nj["visaFromHere"] as? [String: Any])?[PlacePageState.visaName[cc] ?? name] as? String, v != "-1" else { continue }
             let who = ((nj["facts"] as? [String: Any])?["name"] as? String) ?? (nj["name"] as? String) ?? n.uppercased()
             out.visa.append(PlacePageState.visa(v, to: cc) + "\n" + "With your passport from \(PlacePageState.countryInSentence(who))")
         }
@@ -1206,7 +1210,9 @@ extension PlacePageState.OnePage {
             facts = f
             keyedByName = false
         }
-        if key.id.lowercased() == cc, !keyedByName, let facts { PlacePageState.kept[cc] = (natsKey, facts) }
+        // (a page worked out with a passport's file missing is not kept: Monaco opened while the data was slow had no
+        // "For you" for the rest of the session, 19 Dec)
+        if key.id.lowercased() == cc, !keyedByName, !partial, let facts { PlacePageState.kept[cc] = (natsKey, facts) }
     }
 
     /// A TOWN'S FACTS (16.4.5: People, Height, Local time, Climate) from the server's cities (D9 as it is), by its
@@ -2335,8 +2341,9 @@ extension PlacePageState {
         default: return v.prefix(1).uppercased() + v.dropFirst()
         }
     }
-    /// the Schengen area, where a stay is counted as 90 days in any 180
-    static let schengen: Set<String> = ["at", "be", "bg", "ch", "cz", "de", "dk", "ee", "es", "fi", "fr", "gr", "hr", "hu", "is", "it",
+    /// the Schengen area, where a stay is counted as 90 days in any 180 (Monaco, San Marino and the Vatican are entered
+    /// through it and counted in it, critic 19 Dec)
+    static let schengen: Set<String> = ["mc", "sm", "va", "at", "be", "bg", "ch", "cz", "de", "dk", "ee", "es", "fi", "fr", "gr", "hr", "hu", "is", "it",
                                         "li", "lt", "lu", "lv", "mt", "nl", "no", "pl", "pt", "ro", "se", "si", "sk"]
     /// THE VISA DATA'S OWN NAME for a country where it is not the page's (critic 18 Dec: the US, the UK, Korea, Czechia,
     /// Ivory Coast, both Congos, the Vatican and others had no visa line, looked up by a name the data does not use)
