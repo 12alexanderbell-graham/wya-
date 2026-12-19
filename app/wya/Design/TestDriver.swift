@@ -1044,6 +1044,8 @@ final class TestDriver {
                 // drows <addtime | removelived N | addplace <kind> <name> | removeplace N>: Details' rows (A4.14 / A4.15)
                 case "drows": DetailsSheet.test?(Array(p.dropFirst()))
                 case "session": if a == "cold" { coldStart?() } else { restoreSession?() }
+                // storeshut: "Can’t open your stamps" as at a launch whose store would not open (its tap tries again)
+                case "storeshut": water?.standStoreShut()
                 case "waterhint": water?.hint()
                 // lock on | off | press: the zoom column's lock, and a press on the locked map (A1.9)
                 case "lock": if a == "press" { Feel.refuse(); map?.lockedPress() } else { map?.locked = a == "on" }

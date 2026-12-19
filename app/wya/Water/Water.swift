@@ -580,7 +580,7 @@ final class Water {
         refusal = words
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
             guard let self, me == self.refusalJob else { return }
-            self.refusal = self.standing
+            self.refusal = nil
         }
     }
 
@@ -590,12 +590,16 @@ final class Water {
         if !captionDrawn() { ask(words ?? "", act: nil, stays: words != nil); return }
         refusalJob += 1
         if let w = words { UIAccessibility.post(notification: .announcement, argument: w) }
-        refusal = words ?? standing
+        refusal = words
     }
 
     /// words that stay until the trouble is over ("Can’t open your stamps"): a refusal said over them rolls back to
     /// them, not to nothing (critic 18 Dec: the first refused tap's timer wiped the line meant to stay)
+    /// (in the drop on every screen, its tap the way out: in the caption's tail it read "World 0 Can't open your
+    /// stamps" as if a count, and a tap on it did nothing, critic 19 Dec)
     @ObservationIgnored private var standing: String? = nil
+    @ObservationIgnored private var standingAct: (() -> Void)? = nil
+    var standingWords: String? { standing }
     /// the caption is on screen now (set once by the screen, with the caption's own rule)
     @ObservationIgnored var captionDrawn: () -> Bool = { true }
     /// WORDS FOR THE DROP: the undo drop rises with them (no undo in it; a tap does `act` if there is one, else only
@@ -620,15 +624,29 @@ final class Water {
         dropWords = (words, act, stays)
         dropAsks &+= 1
     }
-    func stand(_ words: String?) {
+    func stand(_ words: String?, act: (() -> Void)? = nil) {
+        let old = standing
         standing = words
-        waiting(words)
+        standingAct = act
+        if let words {
+            UIAccessibility.post(notification: .announcement, argument: words)
+            ask(words, act: act, stays: true)
+        } else if let old, dropWords.words == old { ask("", act: nil) }
     }
-    /// the standing words said again in the drop once another drop's words have sunk, where the caption is not drawn
+    /// "Can’t open your stamps", its tap trying the store again: opened, the words go and the map reads the stamps;
+    /// not, a buzz and the words rise again (the drop sank at the tap)
+    func standStoreShut() {
+        stand("Can’t open your stamps", act: { [weak self] in
+            Task { @MainActor in
+                if await MarkStore.shared.reopen() { self?.stand(nil) } else { Feel.refuse() }
+            }
+        })
+    }
+    /// the standing words said again in the drop once another drop’s words have sunk, on every screen
     /// (Pins, a region map: the next drop replaced "Can't open your stamps" for good, critic 18 Dec)
     func standAgain() {
-        guard let w = standing, !captionDrawn(), dropWords.words != w else { return }
-        ask(w, act: nil, stays: true)
+        guard let w = standing, dropWords.words != w else { return }
+        ask(w, act: standingAct, stays: true)
     }
 
     func hint() {

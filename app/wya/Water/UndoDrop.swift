@@ -117,7 +117,7 @@ struct UndoDrop: View {
         .opacity(atFull || water.pageUp ? 0 : 1)
         .allowsHitTesting(up && !atFull && !water.pageUp)
         .accessibilityLabel(notice ? words : "Undo \(words)")
-        .accessibilityHint(plain && act != nil ? "Opens Settings" : "")
+        .accessibilityHint(plain && act != nil ? (words == water.standingWords ? "Tries again" : "Opens Settings") : "")
         .accessibilityHidden(!up)
         // with a stamping card up the drop waits and rises as the card closes (4.2.3), so it never sits on the card's Details | Verify?
         // (a region's, town's or thing's card the same: its Details | Verify? row is where the drop rises)

@@ -544,7 +544,7 @@ struct ContentView: View {
             FieldView.prewarm()
             await map.load()
             // (the store would not open: said, and left said, never a map that looks as if every stamp were gone)
-            if MarkStore.shared.unopened { water.stand("Can’t open your stamps") }
+            if MarkStore.shared.unopened { water.standStoreShut() }
             // (Details left open when iOS ended the app: written now, as closing it would have)
             await DetailsState.keepDraft()
             // a tutorial begun at an earlier open and left before its end: again, once the map has settled

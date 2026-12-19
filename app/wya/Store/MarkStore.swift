@@ -82,6 +82,16 @@ final class MarkStore {
         unopened = container == nil
     }
 
+    /// THE STORE TRIED AGAIN, from "Can’t open your stamps": opened now, the marks are read and every listener told
+    /// (the map takes them as after any change); still shut, false
+    func reopen() async -> Bool {
+        guard unopened else { return true }
+        await load()
+        guard !unopened else { return false }
+        emit(MarksChanged(changed: [:], origin: nil, who: .importer))
+        return true
+    }
+
     /// read every mark (once, at launch, off the main thread)
     func load() async {
         if store == nil { open() }
