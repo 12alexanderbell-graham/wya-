@@ -136,14 +136,19 @@ struct LegalPage: View {
 
     /// (only what is true of this build: the data server named only once the app asks one, and the phone's own backups
     /// named, restudy 17 Dec)
+    /// (the AI's part only in a build that has it on: the first release has none, and its page said nothing of what a
+    /// question sends when it is on, critic 18 Dec; a taken-off stamp's 30 days said, as Keep it does them)
     private static var privacy: [Part] { [
-        (nil, "Last changed 18 December 2026."),
+        (nil, "Last changed 19 December 2026."),
         ("Your things stay on your phone", "Your stamps, wishes, visits, lists, plans, pins, routes, drawings, photos and profile are kept on this phone, and in the phone’s own backups if you have them on (iCloud or your computer, which are yours). We have no server that holds them, and we never see them."),
         ("Signing in with Apple", "Apple gives the app your name, which becomes the name on your profile, and an id that stays on this phone so the app knows you signed in. We keep no account. You can sign out, or stop using Apple’s sign-in for wya in your phone’s Apple Account settings."),
         ("Your location", "Used on the phone to show where you are on the map and, if you turn on Pins’ tracking, to drop pins where you go. It is never sent to us."),
         ("What the app asks other services for", "Pictures of places come from Wikimedia Commons; facts and short descriptions from Wikidata and Wikipedia; the Apple map and place search from Apple\(DevDataClient.hosted == nil ? "" : "; and place data the app does not carry from wya’s own data server, run on Cloudflare, which keeps no record of who asked"). Your phone asks them as any browser would, so they see the request and your phone’s internet address, never your stamps or anything you made. Their own privacy policies apply."),
         ("No ads, no tracking", "There are no ads, no analytics and nothing that follows you between apps."),
-        ("Keeping a copy, deleting it all", "Settings, Export saves everything you made as one file wherever you choose. Settings, Delete account (Delete, when you are not signed in) deletes all of it from this phone. It cannot be undone."),
+    ] + (FirstRelease.ai && AIService.connected ? [
+        ("Asking the AI", "When you ask wya something through Siri, your question goes to Anthropic’s Claude, which answers it, with what it needs to: the countries you stamped, lived in and wish to visit, your nationality, your name and what is on the screen. Nothing is sent until you ask. Anthropic’s own privacy policy applies."),
+    ] : []) + [
+        ("Keeping a copy, deleting it all", "Settings, Export saves everything you made as one file wherever you choose. A stamp you take off keeps what you wrote about it on this phone for 30 days, so stamping it again brings it all back; then it is deleted. Settings, Delete account (Delete, when you are not signed in) deletes all of it from this phone at once. It cannot be undone."),
     ] }
 
     private static let terms: [Part] = [
