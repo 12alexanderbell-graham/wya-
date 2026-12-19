@@ -1737,17 +1737,22 @@ final class TestDriver {
                     } else if a == "roundtrip3", let m = PinsMapState.shared.map {
                         // draw roundtrip3: the shown map out as GeoJSON, KML and GPX, each brought back and undone; what each
                         // drawing and pin note was and came back as, logged (nothing kept)
-                        // (the first line named, noted and dashed, and a named shape added, to see them come back; the
-                        // test data is restored after)
-                        if var d = PinDrawings.shared.all.first {
+                        // (the first line named, noted and dashed, and a named shape added, to see them come back; each
+                        // put back as it was at the end, and each import undone only when it added something and only
+                        // as a pins step: it renamed a real drawing, kept the shape and a pin's new note, and its undo took
+                        // back an unrelated step when nothing came in, critic 19 Dec)
+                        let d0 = PinDrawings.shared.all.first, k0 = 0
+                        if var d = d0 {
                             PinDrawings.shared.remove(d.id, undoable: false)
                             d.name = "Pier walk"; d.note = "Out and back"; d.dash = true
                             PinDrawings.shared.put(d)
                         }
+                        let p0 = PinStore.shared.pins.first(where: { PinMaps.shared.shows(pin: $0.map) })
+                        let note0 = p0?.note
                         var sh = PinDrawing(kind: "shape", points: [[46, 7], [46, 8], [47, 8], [47, 7]])
                         sh.name = "Lake"; sh.note = "Swim here"; sh.map = PinMaps.shared.shown
                         PinDrawings.shared.put(sh)
-                        if let p0 = PinStore.shared.pins.first(where: { PinMaps.shared.shows(pin: $0.map) }) { PinStore.shared.note(p0.id, "Ferry at 9") }
+                        if let p0 { PinStore.shared.note(p0.id, "Ferry at 9") }
                         let was = PinDrawings.shared.all.map { "\($0.kind):\($0.name)|\($0.note)|\($0.dash == true)" }.sorted()
                         let notes = PinStore.shared.pins.compactMap(\.note).filter { !$0.isEmpty }.sorted()
                         NSLog("wya roundtrip3 WAS %@ NOTES %@", was.joined(separator: " ; "), notes.joined(separator: " ; "))
@@ -1759,8 +1764,13 @@ final class TestDriver {
                             let back = PinDrawings.shared.all.filter { !hadD.contains($0.id) }.map { "\($0.kind):\($0.name)|\($0.note)|\($0.dash == true)" }.sorted()
                             let bn = PinStore.shared.pins.filter { !hadP.contains($0.id) }.compactMap(\.note).filter { !$0.isEmpty }.sorted()
                             NSLog("wya roundtrip3 %@ %d in, drawings same %d, notes same %d BACK %@", ext, n, back == was ? 1 : 0, bn == notes ? 1 : 0, back.joined(separator: " ; "))
-                            await MarkStore.shared.undo()
+                            if n > 0 { await MarkStore.shared.undo(pins: true) }
                         }
+                        // everything as it was
+                        PinDrawings.shared.remove(sh.id, undoable: false)
+                        if let d0 { PinDrawings.shared.remove(d0.id, undoable: false); PinDrawings.shared.put(d0, at: k0) }
+                        if let p0 { PinStore.shared.note(p0.id, note0 ?? "") }
+                        NSLog("wya roundtrip3 restored: drawings %d", PinDrawings.shared.all.count)
                     } else if a == "roundtrip", let m = PinsMapState.shared.map {
                         // draw roundtrip: the shown map written out as GeoJSON and brought back in; each pin's title and
                         // name as it was and as it came back, each route's title, logged; then undone (nothing kept)
