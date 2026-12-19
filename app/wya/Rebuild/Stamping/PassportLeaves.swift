@@ -140,7 +140,9 @@ struct PassportLeaves: View {
                         // one taken off without a flight, its menu's Unstamp or with a lifted stamp, is drawn in to its
                         // middle: it grew and faded, critic 17 Dec). Scaled about the stamp's own middle: placed, the view
                         // is the whole page, and it went into the page's middle (film pp-unst, 18 Dec)
-                        .transition(.asymmetric(insertion: .scale(scale: 1.18, anchor: Self.anchor(at.center, size)).combined(with: .opacity),
+                        // (pressed on whole, its ink there from the first frame: it faded in too, critic 18 Dec, against
+                        // his rule that nothing fades)
+                        .transition(.asymmetric(insertion: .scale(scale: 1.18, anchor: Self.anchor(at.center, size)),
                                                 removal: .scale(scale: 0.001, anchor: Self.anchor(at.center, size))))
                 }
             }
