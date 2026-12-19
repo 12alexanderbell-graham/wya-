@@ -1670,9 +1670,12 @@ struct ListsWater: View {
                     }
                     ForEach(hourly ? [] : d.items) { it in
                         HStack(spacing: 12) {
-                            // its colour, a short bar at its start
-                            if !it.c.isEmpty {
-                                Capsule().fill(PlanItemSheet.colour(it.c)).frame(width: 4, height: 24)
+                            // its colour, a short bar at its start; on a day where any thing has one, every row keeps
+                            // the bar's place, so the times and the words stand in one column each (a coloured row's
+                            // words started 26 pt right of a plain one's, 19 Dec)
+                            if !it.c.isEmpty || d.items.contains(where: { !$0.c.isEmpty }) {
+                                Capsule().fill(it.c.isEmpty ? Color.clear : PlanItemSheet.colour(it.c)).frame(width: 4, height: 24)
+                                    .accessibilityHidden(it.c.isEmpty)
                             }
                             if timed {
                                 // (a thing with no time on a day with times says so, as Apple's calendar does, never a gap)

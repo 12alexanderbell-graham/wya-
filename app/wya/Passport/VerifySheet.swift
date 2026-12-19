@@ -748,7 +748,9 @@ struct VerifySheet: View {
     private func send(_ how: String) {
         guard let key = s.key else { return }
         Feel.tap()
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        // (a kept key, never the phone's calendar: a Thai phone saved "2569-12-19", critic 19 Dec)
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy-MM-dd"
         var v = Verification(how: how, state: "waiting", when: f.string(from: Date()))
         if how == "other" {
             let t = reviewText.trimmingCharacters(in: .whitespacesAndNewlines)

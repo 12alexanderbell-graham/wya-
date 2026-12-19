@@ -227,19 +227,17 @@ nonisolated enum Week {
 }
 
 /// TIMES AS THE PHONE SAYS THEM (critic 17 Dec: always "14:00", even on a 12-hour phone): kept as "14:00", said "14:00"
-/// or "2:00 PM" by the phone's own setting
+/// or "2:00 PM" by the phone's own setting, in the app's language as its dates are (critic 19 Dec: the phone's own
+/// "午後" stood after English dates, and typing knew only "PM")
 nonisolated enum TimeWords {
     static var twelve: Bool { (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a") }
     static func words(_ t: String) -> String { PlanItem.minutes(t).map(words) ?? t }
     static func words(_ m: Int) -> String {
-        let h = m / 60, mm = String(format: "%02d", m % 60)
-        guard twelve else { return String(format: "%02d", h) + ":" + mm }
-        return "\(h % 12 == 0 ? 12 : h % 12):\(mm)\u{00A0}" + (h < 12 ? Calendar.current.amSymbol : Calendar.current.pmSymbol)
+        Dates.held(Dates.f(twelve ? "hmma" : "HHmm").string(from: Date(timeIntervalSince1970: TimeInterval(m * 60))))
     }
     /// an hour's mark: "14:00", or "2 PM"
     static func hour(_ h: Int) -> String {
-        guard twelve else { return String(format: "%02d:00", h) }
-        return "\(h % 12 == 0 ? 12 : h % 12)\u{00A0}" + (h < 12 ? Calendar.current.amSymbol : Calendar.current.pmSymbol)
+        Dates.held(Dates.f(twelve ? "ha" : "HHmm").string(from: Date(timeIntervalSince1970: TimeInterval(h * 3600))))
     }
 }
 

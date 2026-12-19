@@ -13,9 +13,6 @@ struct UndoDrop: View {
     var frosted = false
     @State private var marks = MarkStore.shared
     @State private var up = false
-    /// a page up or the water at full: the drop sinks into the edge as it does at its 4 s, and only once inside the
-    /// glass is it taken from sight (it faded there, against his rule that nothing fades, critic 19 Dec); the water
-    /// back down, it rises out of the edge again
     @State private var words = ""
     @State private var hide: DispatchWorkItem?
     /// the drop carrying Not kept (a write the store refused): no undo in it; a tap tries the write again
@@ -116,7 +113,9 @@ struct UndoDrop: View {
         }
         .buttonStyle(.plain)
         // rises out of the edge: from wholly inside it (its 36 pt merged into the water's glass, so nothing shows; at
-        // edge + 4 its top stuck 14 pt out as a bump on every sheet, his 30 Oct 10:59) to 30 pt above it
+        // edge + 4 its top stuck 14 pt out as a bump on every sheet, 30 Oct) to 30 pt above it
+        // (a page up or the water at full: it sinks into the edge as at its 4 s and rises out again after; it faded
+        // there, critic 19 Dec)
         .position(x: L.W / 2, y: up && !(atFull || water.pageUp) ? edge - 30 : edge + 22)
         .animation(Motion.quick, value: atFull || water.pageUp)
         // (not over a place's page: the page is the screen, 8 Nov: "Canada stamped" sat on France's page)

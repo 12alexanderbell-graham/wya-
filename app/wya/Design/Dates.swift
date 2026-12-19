@@ -6,11 +6,20 @@ import Foundation
 /// region, as Apple's own apps write it: "10 Dec 2026" in Britain, "Dec 10, 2026" in the US, "Thu 10 Dec" and
 /// "Thu, Dec 10", "13 – 20 Oct" and "Oct 13 – 20". When the app speaks more languages, they follow by themselves.
 nonisolated enum Dates {
-    /// the app's language with the phone's region ("en_US", "en_GB", "en_DE")
+    /// the app's language with everything else the phone's own: its region ("en_US", "en_GB", "en_DE"), its calendar,
+    /// its 12- or 24-hour clock, its first day of the week (critic 19 Dec: built as "en_" and the region alone, it
+    /// dropped the phone's calendar and clock, and the times beside the dates spoke the phone's language, "2:00 午後")
     static let locale: Locale = {
         let lang = Bundle.main.preferredLocalizations.first.map { String($0.prefix(while: { $0 != "-" && $0 != "_" })) } ?? "en"
-        guard let region = Locale.current.region?.identifier else { return Locale(identifier: lang) }
-        return Locale(identifier: "\(lang)_\(region)")
+        let phone = Locale.current
+        var c = Locale.Components(locale: phone)
+        c.languageComponents = Locale.Language.Components(languageCode: Locale.LanguageCode(lang), script: nil, region: phone.region)
+        c.region = phone.region
+        // (the phone's calendar where its months are the Gregorian ones, "11 Dec 2569 BE" in Thailand: every month grid
+        // here is laid out in Gregorian months, and a lunar calendar's names would head the wrong days)
+        let same: Set<Calendar.Identifier> = [.gregorian, .buddhist, .japanese, .republicOfChina, .iso8601]
+        c.calendar = same.contains(phone.calendar.identifier) ? phone.calendar.identifier : .gregorian
+        return Locale(components: c)
     }()
 
     private static let lock = NSLock()
@@ -76,5 +85,5 @@ nonisolated enum Dates {
         return date(y: p[0], m: p[1], d: p[2])
     }
     /// its plain spaces made unbreakable: "Dec 10, 2026" never splits; the thin spaces round a range's dash still can
-    private static func held(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "\u{00A0}") }
+    static func held(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "\u{00A0}") }
 }
