@@ -2169,8 +2169,16 @@ struct PinsList: View {
     /// the name as it was when naming began: a name emptied goes back to it once the field is left (critic 18 Dec: kept
     /// as typed, an emptied "Map 3" stayed "M", its last letter, since an empty name is never kept)
     @State private var nameWas = ""
-    /// the layer whose name is being typed
+    /// the layer whose name is being typed, and its map
     @State private var namingLayer: UUID?
+    @State private var namingLayerIn: UUID?
+    /// (one name typed at a time: the map's and a layer's share the words, so a rename begun while the other's field
+    /// is open leaves that one first, its name back as it was if it was emptied, critic 19 Dec)
+    private func leaveNaming() {
+        if let id = naming, name.isBlank { PinMaps.shared.rename(id, to: nameWas) }
+        if let l = namingLayer, let m = namingLayerIn, name.isBlank { PinMaps.shared.renameLayer(l, in: m, to: nameWas) }
+        naming = nil; namingLayer = nil
+    }
     @FocusState private var typing: Bool
 
     static let rowH: CGFloat = 72
@@ -2364,7 +2372,7 @@ struct PinsList: View {
         }
         .contextMenu {
             if let m {
-                Button("Rename") { name = m.name; naming = m.id; typing = true }
+                Button("Rename") { leaveNaming(); name = m.name; naming = m.id; typing = true }
                 Button("Delete map", role: .destructive) { Feel.lift(); maps.remove(m.id) }
             }
         }
@@ -2387,7 +2395,7 @@ struct PinsList: View {
             Feel.tap()
             let n = PinMaps.shared.all.count + 1
             let m = PinMaps.shared.make("Map \(n)", rises: false)
-            name = m.name; naming = m.id
+            leaveNaming(); name = m.name; naming = m.id
             // (the keys once its row is there: the list is a new one with the map, and a field asked before it stood
             // took nothing, "Map 1" shown as a name with no keys)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { typing = true }
@@ -2428,7 +2436,7 @@ struct PinsList: View {
         .contentShape(Rectangle())
         .onTapGesture { Feel.tap(); maps.pick(l.id, in: m.id) }
         .contextMenu {
-            Button("Rename") { name = l.name; namingLayer = l.id; typing = true }
+            Button("Rename") { leaveNaming(); name = l.name; namingLayer = l.id; namingLayerIn = m.id; typing = true }
             Button(l.hidden ? "Show" : "Hide") { Feel.tap(); maps.setHidden(l.id, in: m.id, !l.hidden) }
             if !first || !last {
                 Section {
