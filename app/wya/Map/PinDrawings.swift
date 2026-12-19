@@ -83,7 +83,7 @@ final class PinDrawings {
         all.append(d)
         save()
         if undoable {
-            MarkStore.shared.did(d.isShape ? "Shape drawn" : "Line drawn",
+            MarkStore.shared.didPin(d.isShape ? "Shape drawn" : "Line drawn",
                                  back: { [weak self] in self?.remove(d.id, undoable: false) },
                                  forth: { [weak self] in self?.put(d) })
         }
@@ -94,7 +94,7 @@ final class PinDrawings {
         let d = all.remove(at: k)
         save()
         if undoable {
-            MarkStore.shared.did(d.isShape ? "Shape deleted" : "Line deleted", made: false, back: { [weak self] in self?.put(d, at: k) },
+            MarkStore.shared.didPin(d.isShape ? "Shape deleted" : "Line deleted", made: false, back: { [weak self] in self?.put(d, at: k) },
                                  forth: { [weak self] in self?.remove(d.id, undoable: false) })
         }
     }
@@ -133,7 +133,7 @@ final class PinDrawings {
                 let new = String((a?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
                 guard let self, new != d.name else { return }
                 self.set(id) { $0.name = new }
-                MarkStore.shared.did(new.isEmpty ? "Name taken off" : "Renamed \(new)", back: { [weak self] in self?.set(id) { $0.name = d.name } },
+                MarkStore.shared.didPin(new.isEmpty ? "Name taken off" : "Renamed \(new)", back: { [weak self] in self?.set(id) { $0.name = d.name } },
                                      forth: { [weak self] in self?.set(id) { $0.name = new } })
             })
             var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
@@ -158,7 +158,7 @@ final class PinDrawings {
                 finish: { [weak self] _, points in
                     let new = points.map { [$0.lat, $0.lon] }
                     self?.set(id) { $0.points = new }
-                    MarkStore.shared.did(d.isShape ? "Shape redrawn" : "Line redrawn", back: { [weak self] in self?.set(id) { $0.points = d.points } },
+                    MarkStore.shared.didPin(d.isShape ? "Shape redrawn" : "Line redrawn", back: { [weak self] in self?.set(id) { $0.points = d.points } },
                                          forth: { [weak self] in self?.set(id) { $0.points = new } })
                 })
         }
@@ -192,7 +192,7 @@ final class PinDrawings {
         colourWas = nil
         guard let d = drawing(was.id), d.pick != was.pick else { return }
         let now = d.pick, id = was.id
-        MarkStore.shared.did(d.isShape ? "Shape colour changed" : "Line colour changed",
+        MarkStore.shared.didPin(d.isShape ? "Shape colour changed" : "Line colour changed",
                              back: { [weak self] in self?.colour(id, was.pick) }, forth: { [weak self] in self?.colour(id, now) })
     }
     /// live while the finger moves in the picker; written to the file when it lifts, on Reset and when the sheet goes
@@ -244,7 +244,7 @@ final class PinDrawings {
         let made = sitting
         sitting = []
         guard !made.isEmpty else { return }
-        MarkStore.shared.did(made.count == 1 ? "Line drawn" : "Drawing",
+        MarkStore.shared.didPin(made.count == 1 ? "Line drawn" : "Drawing",
                              back: { [weak self] in for d in made { self?.remove(d.id, undoable: false) } },
                              forth: { [weak self] in for d in made { self?.put(d) } })
     }

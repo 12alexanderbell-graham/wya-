@@ -229,7 +229,7 @@ final class PinStore {
     /// a dropped pin's undo takes it away; its redo puts it back as it was then (named, coloured, routes with it)
     private func undoableDrop(_ id: UUID) {
         let box = UndoBox<(Pin, Int, [PinRoute])>()
-        MarkStore.shared.did("Pin dropped", back: { [weak self] in
+        MarkStore.shared.didPin("Pin dropped", back: { [weak self] in
             guard let self, let k = self.pins.firstIndex(where: { $0.id == id }) else { return }
             let p = self.pins[k]
             box.value = (p, k, self.remove(id, undoable: false))
@@ -247,7 +247,7 @@ final class PinStore {
         let routes = PinRoutes.shared.pinGone(id)
         save()
         if undoable {
-            MarkStore.shared.did("\(gone.title) deleted", made: false, back: { [weak self] in
+            MarkStore.shared.didPin("\(gone.title) deleted", made: false, back: { [weak self] in
                 guard let self, self.pin(id) == nil else { return }
                 self.pins.insert(gone, at: min(k, self.pins.count)); self.save()
                 PinRoutes.shared.restore(routes)
@@ -265,7 +265,7 @@ final class PinStore {
         pins[k].cc = country?.id
         save()
         let box = UndoBox<Pin>()
-        MarkStore.shared.did("\(was.title) moved", back: { [weak self] in
+        MarkStore.shared.didPin("\(was.title) moved", back: { [weak self] in
             guard let self, let j = self.pins.firstIndex(where: { $0.id == id }) else { return }
             box.value = self.pins[j]
             self.pins[j].lat = was.lat; self.pins[j].lon = was.lon; self.pins[j].cc = was.cc; self.pins[j].place = was.place
@@ -303,7 +303,7 @@ final class PinStore {
         colourWas = nil
         guard let p = pin(was.id), p.pick != was.pick else { return }
         let now = p.pick, id = was.id
-        MarkStore.shared.did("\(p.title) colour changed", back: { [weak self] in self?.colour(id, was.pick) },
+        MarkStore.shared.didPin("\(p.title) colour changed", back: { [weak self] in self?.colour(id, was.pick) },
                              forth: { [weak self] in self?.colour(id, now) })
     }
     func note(_ id: UUID, _ n: String) {

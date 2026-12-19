@@ -153,7 +153,7 @@ final class PinMaps {
             PinsMapState.shared.redrawRoutes()
         }
         put()
-        MarkStore.shared.did("Layer added", back: takeBack, forth: put)
+        MarkStore.shared.didPin("Layer added", back: takeBack, forth: put)
         return l
     }
     /// PINS, ROUTES AND DRAWINGS MOVED INTO ANOTHER LAYER of their map (an item's hold menu, Move to layer); one undo
@@ -181,7 +181,7 @@ final class PinMaps {
             PinsMapState.shared.redrawRoutes()
         }
         put()
-        MarkStore.shared.did("Moved to \(name)", back: back, forth: put)
+        MarkStore.shared.didPin("Moved to \(name)", back: back, forth: put)
     }
     /// the pin or route open on the map closed when its layer is hidden (it isn't drawn)
     func closeHidden(in id: UUID) {
@@ -286,7 +286,7 @@ final class PinMaps {
             PinsMapState.shared.redrawRoutes()
         }
         take()
-        MarkStore.shared.did("Layer deleted", made: false, back: putBack, forth: take)
+        MarkStore.shared.didPin("Layer deleted", made: false, back: putBack, forth: take)
     }
 
     /// the map named again (an empty name keeps the old one)
@@ -303,7 +303,7 @@ final class PinMaps {
         all.remove(at: k)
         if shown == id { shown = nil; inside = false }
         save()
-        MarkStore.shared.did("Map deleted", made: false, back: { [weak self] in
+        MarkStore.shared.didPin("Map deleted", made: false, back: { [weak self] in
             guard let self, !self.all.contains(where: { $0.id == m.id }) else { return }
             self.all.insert(m, at: min(k, self.all.count)); self.save(); self.shown = was
         }, forth: { [weak self] in
@@ -318,7 +318,7 @@ final class PinMaps {
         all.append(m)
         save()
         shown = m.id
-        MarkStore.shared.did("Map made", rises: rises, back: { [weak self] in
+        MarkStore.shared.didPin("Map made", rises: rises, back: { [weak self] in
             self?.all.removeAll { $0.id == m.id }; self?.save(); self?.shown = was
         }, forth: { [weak self] in
             guard let self, !self.all.contains(where: { $0.id == m.id }) else { return }

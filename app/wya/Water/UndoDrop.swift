@@ -22,6 +22,11 @@ struct UndoDrop: View {
     @State private var act: (() -> Void)?
     /// the drop carrying the Lists' undo (ListsStore.undo): its words and the undo mark, a tap undoes there
     @State private var owned = false
+    /// which history the drop's undo takes from: Pins' things or the marks (the change it rose for, or the shake's
+    /// screen). A pin dropped from a town's menu on Countries rose as "Pin dropped" and its tap took back a stamp
+    @State private var kind = false
+    /// a shake waiting for a card: it offers the screen's kind (nil: a change's drop, the newest step's)
+    @State private var pendingKind: Bool?
     @State private var lists = ListsStore.shared
 
     var body: some View {
@@ -52,7 +57,8 @@ struct UndoDrop: View {
                 return
             }
             Feel.tap()
-            Task { await MarkStore.shared.undo() }
+            let k = kind
+            Task { await MarkStore.shared.undo(pins: k) }
             sink()
         } label: {
             HStack(spacing: notice ? 0 : 8) {
@@ -115,14 +121,14 @@ struct UndoDrop: View {
         .accessibilityHidden(!up)
         // with a stamping card up the drop waits and rises as the card closes (4.2.3), so it never sits on the card's Details | Verify?
         // (a region's, town's or thing's card the same: its Details | Verify? row is where the drop rises)
-        .onChange(of: marks.changes) { _, _ in if card.isOpen || regionCard.isOpen || passport.shown { pending = true } else { rise() } }
+        .onChange(of: marks.changes) { _, _ in if card.isOpen || regionCard.isOpen || passport.shown { pendingKind = nil; pending = true } else { rise() } }
         // Not kept waits for the card the same way (10 Dec film: it rose over the book's Details | Verify? row, glass on
         // glass, the row's words through it); what was not kept stays in memory meanwhile
         .onChange(of: marks.notKept) { _, _ in if card.isOpen || regionCard.isOpen || passport.shown { pendingNotice = true } else { riseNotKept() } }
         .onChange(of: card.isOpen || regionCard.isOpen || passport.shown) { _, open in
             guard !open else { return }
             if pendingNotice { pendingNotice = false; pending = false; riseNotKept() }
-            else if pending { pending = false; rise() }
+            else if pending { pending = false; rise(kind: pendingKind) }
         }
         // (14 Nov: a Pins map's drop stayed up over Countries after a switch, a tap there undoing a Pins step
         // from another map) a change of map or tab sinks it; the step stays, for a shake
@@ -147,9 +153,9 @@ struct UndoDrop: View {
             guard !water.profile else { return }
             guard marks.canUndo else { return }
             guard form.page <= 0.5 else { return }
-            if card.isOpen || regionCard.isOpen || passport.shown { Feel.tap(); pending = true; return }
+            if card.isOpen || regionCard.isOpen || passport.shown { Feel.tap(); pendingKind = UndoTab.pins; pending = true; return }
             UIAccessibility.post(notification: .announcement, argument: "Undo \(marks.lastWords ?? "the last change")?")
-            rise()
+            rise(kind: UndoTab.pins)
         }
         // a swipe's undo or redo, said (no undo in it: a tap only sinks it)
         .onReceive(NotificationCenter.default.publisher(for: .wyaUndone)) { n in
@@ -194,12 +200,14 @@ struct UndoDrop: View {
     }
 
     private func rise(notice say: String? = nil, plain isPlain: Bool = false, act a: (() -> Void)? = nil, stays: Bool = false,
-                      undo own: String? = nil) {
+                      undo own: String? = nil, kind k: Bool? = nil) {
         plain = isPlain
         act = a
         owned = own != nil
         notice = say != nil
-        let said = own ?? say ?? marks.lastWords ?? ""
+        // (a change's drop offers that change, whichever kind it was; a shake, the screen's)
+        kind = k ?? marks.newestPins ?? UndoTab.pins
+        let said = own ?? say ?? marks.words(pins: kind) ?? ""
         // (a drop that is up given new words, "Finding you" to "Can't find you", "Louvre removed" to "Uffizi removed":
         // the pill grows to them with the drop's own motion and the words roll over, never a cut)
         // (10 Dec-style middle frames, 18 Dec: the new words drawn at once were cut by the still-narrow pill for ten

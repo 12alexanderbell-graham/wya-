@@ -187,7 +187,7 @@ final class PinRoutes {
         colourWas = nil
         guard let r = routes.first(where: { $0.id == was.id }), r.pick != was.pick else { return }
         let now = r.pick, id = was.id
-        MarkStore.shared.did("Route colour changed", back: { [weak self] in self?.colour(id, was.pick) },
+        MarkStore.shared.didPin("Route colour changed", back: { [weak self] in self?.colour(id, was.pick) },
                              forth: { [weak self] in self?.colour(id, now) })
     }
     /// words a route shows for 2 s in place of its distance, on the map and in the list
@@ -369,7 +369,7 @@ final class PinRoutes {
         let id = new.id
         guard undoable else { PinsMapState.shared.redrawRoutes(); return id }
         let box = UndoBox<(PinRoute, Int)>()
-        MarkStore.shared.did("Route added", back: { [weak self] in
+        MarkStore.shared.didPin("Route added", back: { [weak self] in
             guard let self, let k = self.routes.firstIndex(where: { $0.id == id }) else { return }
             box.value = (self.routes[k], k)
             self.remove(id, undoable: false)
@@ -454,7 +454,7 @@ final class PinRoutes {
         save()
         let id = new.id
         let box = UndoBox<(PinRoute, Int)>()
-        MarkStore.shared.did("Route added", back: { [weak self] in
+        MarkStore.shared.didPin("Route added", back: { [weak self] in
             guard let self, let k = self.routes.firstIndex(where: { $0.id == id }) else { return }
             box.value = (self.routes[k], k)
             self.remove(id, undoable: false)
@@ -498,7 +498,7 @@ final class PinRoutes {
             save()
             let id = new.id
             let box = UndoBox<(PinRoute, Int)>()
-            MarkStore.shared.did("Route added", back: { [weak self] in
+            MarkStore.shared.didPin("Route added", back: { [weak self] in
                 guard let self, let k = self.routes.firstIndex(where: { $0.id == id }) else { return }
                 box.value = (self.routes[k], k)
                 self.remove(id, undoable: false)
@@ -523,7 +523,7 @@ final class PinRoutes {
     /// a route's way changed: one undo takes it back to `was`, its redo makes it as it is now again
     private func changed(_ id: UUID, was: PinRoute.Way) {
         guard let now = routes.first(where: { $0.id == id })?.way else { return }
-        MarkStore.shared.did("Route changed", back: { [weak self] in
+        MarkStore.shared.didPin("Route changed", back: { [weak self] in
             guard let self, let j = self.routes.firstIndex(where: { $0.id == id }) else { return }
             self.routes[j].way = was; self.save(); self.undone(id)
         }, forth: { [weak self] in
@@ -566,7 +566,7 @@ final class PinRoutes {
         save()
         PinsMapState.shared.redrawRoutes()
         if undoable {
-            MarkStore.shared.did("Route deleted", made: false, back: { [weak self] in
+            MarkStore.shared.didPin("Route deleted", made: false, back: { [weak self] in
                 guard let self, !self.routes.contains(where: { $0.id == id }) else { return }
                 self.routes.insert(gone, at: min(k, self.routes.count)); self.save(); PinsMapState.shared.redrawRoutes()
             }, forth: { [weak self] in self?.remove(id, undoable: false) })

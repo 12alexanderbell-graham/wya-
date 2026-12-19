@@ -26,8 +26,12 @@ final class MarkStore {
     /// the account the records belong to ("": no account, Part 20.10)
     private(set) var account = ""
     /// the words of the last change, for the undo drop
-    /// the words of the step an undo here would take back (the newest made on the map on screen: UndoTab.pins)
-    var lastWords: String? { undoStack.last(where: { $0.pins == UndoTab.pins })?.words }
+    /// the words of the step an undo here would take back (the newest of the things on screen: UndoTab.pins)
+    var lastWords: String? { words(pins: UndoTab.pins) }
+    /// the newest step of one kind's words (Pins' own things, or the marks and your own places)
+    func words(pins: Bool) -> String? { undoStack.last(where: { $0.pins == pins })?.words }
+    /// the kind of the newest step of all (what the drop rising after a change offers: that very change)
+    var newestPins: Bool? { undoStack.last?.pins }
     /// counts every undoable write (not the undos): the undo drop rises when it changes
     private(set) var changes = 0
     /// counts every change of the marks, undos and redos too: what views that show the marks redraw on (they read
@@ -38,9 +42,12 @@ final class MarkStore {
     @ObservationIgnored private var store: TravelStore?
     /// (`run`: a change that is not a mark's, Pins' pins: its own way back, Part 3.10's one undo for everything)
     /// (`forth`: that change made again, for redo; a step with `run` and no `forth` cannot be redone)
-    /// (`pins`: made with Pins on screen. UNDO TAKES BACK WHAT YOU DID ON THE MAP IN FRONT OF YOU, critic 18 Dec: from
-    /// Countries a shake offered Pins' "Map made" and took away a map not on screen; each map's steps are its own, as
-    /// Lists' are)
+    /// (`pins`: a change of Pins' own things, a pin, a route, a drawing, a map, wherever it was made. UNDO TAKES BACK
+    /// THE THINGS IN FRONT OF YOU, critic 18 Dec: from Countries a shake offered Pins' "Map made" and took away a map
+    /// not on screen. Tagged first by the screen it was made on, critic 19 Dec: a stamp made on Pins could not be
+    /// undone from Countries, a pin dropped from a town's menu on Countries was a Countries step, and two stamp steps
+    /// undone out of order brought a place back bare. By kind, each history is in order and is its own: the marks'
+    /// snapshots never mix with Pins' steps)
     @ObservationIgnored private var undoStack: [(snaps: [TravelStore.Snapshot], words: String, run: (@MainActor () -> Void)?, forth: (@MainActor () -> Void)?, pins: Bool)] = []
     /// what undo took back, for a three-finger swipe right (Part 3.10, proposal); any new change empties it
     @ObservationIgnored private var redoStack: [(snaps: [TravelStore.Snapshot], words: String, run: (@MainActor () -> Void)?, back: (@MainActor () -> Void)?, pins: Bool)] = []
@@ -164,7 +171,19 @@ final class MarkStore {
         }
         // (stamped again after an unstamp that took something with it: it comes back whole, RECENTLY UNSTAMPED)
         let kept = day == nil && source != .imported && source != .demo ? readUnstamped() : [:]
-        guard let r = try? await store.stamp(key, account: acc, source: source, name: name, cc: cc, level: level, day: day) else { refused(); return }
+        // (a dated or imported stamp of a kept place: the record back first, the new day on top, critic 19 Dec: it came
+        // back bare, the kept record gone for good)
+        let first = (day != nil || source == .imported) && source != .demo
+            ? await bringBack([key] + (cc.isEmpty ? [] : [PlaceKey.country(cc.lowercased())]), acc: acc) : nil
+        guard let r0 = try? await store.stamp(key, account: acc, source: source, name: name, cc: cc, level: level, day: day) else {
+            if let first { _ = try? await store.restore(first.undo, account: acc) }
+            refused(); return
+        }
+        if let first {
+            apply(Self.joined(first, r0), words: "\(both(r0, key, name)) stamped, as it was", origin: origin, who: who)
+            return
+        }
+        let r = r0
         // EACH PLACE THIS STAMP STAMPED that was kept takes its own record back, after the stamp's own rules have run (a
         // kept Kyoto stamped again stamps Japan too), and only if nothing was made there since: a wish with its notes
         // since the unstamp is the newer record (critic 18 Dec: the restore wrote back every record the unstamp had
@@ -206,6 +225,26 @@ final class MarkStore {
         try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
         if all.isEmpty { try? FileManager.default.removeItem(at: u); return }
         try? JSONEncoder().encode(all).write(to: u, options: .atomic)
+    }
+    /// THE KEPT RECORDS OF THESE PLACES PUT BACK (an import or a dated stamp about to stamp them), unless the place is
+    /// stamped or wished now (a wish since is the newer record); nil when none was kept
+    private func bringBack(_ keys: [PlaceKey], acc: String) async -> TravelStore.Result? {
+        guard let store else { return nil }
+        let kept = readUnstamped()
+        var seen = Set<PlaceKey>()
+        let snaps = keys.compactMap { k -> TravelStore.Snapshot? in
+            guard seen.insert(k).inserted, marks[k]?.stamped != true, marks[k]?.wished != true else { return nil }
+            return kept["\(acc)|\(k)"]?.snaps.first { $0.key == k }
+        }
+        guard !snaps.isEmpty, let r = try? await store.restore(snaps, account: acc), !r.changed.isEmpty else { return nil }
+        return r
+    }
+    /// two writes as one step: the first's old states, the second's new, both undone (the second first)
+    private static func joined(_ a: TravelStore.Result, _ b: TravelStore.Result) -> TravelStore.Result {
+        var m = b
+        for (k, c) in a.changed { m.changed[k] = (c.old, b.changed[k]?.new ?? c.new) }
+        m.undo = a.undo + b.undo
+        return m
     }
     /// did the stamp hold anything beyond being stamped (words, stars, photos, places, visits, more times, a lived stay,
     /// proof): a bare stamp stamps fresh
@@ -286,12 +325,18 @@ final class MarkStore {
         #if DEBUG
         if failWrites { refused(); return false }
         #endif
-        guard let r = try? await store.importFinds(finds, account: acc, source: source) else { refused(); return false }
+        // (a kept place found again: its record back first, the trips on top, critic 19 Dec)
+        let first = source != .demo ? await bringBack(finds.map(\.key), acc: acc) : nil
+        guard let r0 = try? await store.importFinds(finds, account: acc, source: source) else {
+            if let first { _ = try? await store.restore(first.undo, account: acc) }
+            refused(); return false
+        }
+        let r = first.map { Self.joined($0, r0) } ?? r0
         if join, !r.changed.isEmpty, let last = undoStack.last, last.run == nil {
             undoStack[undoStack.count - 1] = (last.snaps + r.undo, words, nil, nil, last.pins)
             undoSerial &+= 1
             take(r)
-            redoStack = []
+            redoStack.removeAll { !$0.pins }
             changes += 1
             emit(MarksChanged(changed: r.changed, origin: nil, who: .importer))
             return true
@@ -414,8 +459,9 @@ final class MarkStore {
     /// UNDO the last write (the drop, a shake, a three-finger swipe left; Part 3.10)
     /// false when nothing was undone (the step back failed to write: nothing is said as undone, critic 18 Dec)
     @discardableResult
-    func undo() async -> Bool {
-        guard let store, let at = undoStack.lastIndex(where: { $0.pins == UndoTab.pins }) else { return false }
+    func undo(pins kind: Bool? = nil) async -> Bool {
+        let k = kind ?? UndoTab.pins
+        guard let store, let at = undoStack.lastIndex(where: { $0.pins == k }) else { return false }
         let last = undoStack.remove(at: at)
         undoSerial &+= 1
         if let run = last.run {
@@ -423,7 +469,7 @@ final class MarkStore {
             // a change of Pins' made again by redo when it says how (8 Nov: pin and route steps had no redo)
             if let forth = last.forth {
                 redoStack.append(([], last.words, forth, run, last.pins))
-                if redoStack.count > 20 { redoStack.removeFirst(redoStack.count - 20) }
+                capRedo(last.pins)
             }
             return true
         }
@@ -432,7 +478,7 @@ final class MarkStore {
         guard let r = try? await store.restore(last.snaps, account: acc) else { undoStack.insert(last, at: min(at, undoStack.count)); return false }
         take(r)
         redoStack.append((r.undo, last.words, nil, nil, last.pins))
-        if redoStack.count > 20 { redoStack.removeFirst(redoStack.count - 20) }
+        capRedo(last.pins)
         emit(MarksChanged(changed: r.changed, origin: nil, who: .undo))
         return true
     }
@@ -448,12 +494,14 @@ final class MarkStore {
         if let run = last.run {
             run()
             undoStack.append(([], last.words, last.back, run, last.pins))
+            capUndo(last.pins)
             return true
         }
         let acc = account
         guard let r = try? await store.restore(last.snaps, account: acc) else { redoStack.insert(last, at: min(at, redoStack.count)); return false }
         take(r)
         undoStack.append((r.undo, last.words, nil, nil, last.pins))
+        capUndo(last.pins)
         emit(MarksChanged(changed: r.changed, origin: nil, who: .undo))
         return true
     }
@@ -533,14 +581,26 @@ final class MarkStore {
 
     /// `made`: false for a deletion (critic 18 Dec: "Pin deleted" counted as a Streak day; the Streak counts what you
     /// make, his 17 Sep)
-    func did(_ words: String, made: Bool = true, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
-        undoStack.append(([], words, back, forth, UndoTab.pins))
+    func did(_ words: String, pins: Bool = false, made: Bool = true, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
+        undoStack.append(([], words, back, forth, pins))
         undoSerial &+= 1
-        redoStack = []
+        // (a new change empties its own kind's redo only: a stamp no longer takes away Pins' redo)
+        redoStack.removeAll { $0.pins == pins }
         // (a pin, a route, a map, a drawing: something made counts for the Streak, his 17 Sep)
         if made { act() }
-        if undoStack.count > 20 { undoStack.removeFirst(undoStack.count - 20) }
+        capUndo(pins)
         if rises { changes += 1 }
+    }
+    /// a change of Pins' own things (a pin, a route, a drawing, a map), wherever it was made
+    func didPin(_ words: String, made: Bool = true, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
+        did(words, pins: true, made: made, rises: rises, back: back, forth: forth)
+    }
+    /// twenty steps a kind (a shared twenty let twenty stamps push out every Pins step, critic 19 Dec)
+    private func capUndo(_ pins: Bool) {
+        while undoStack.filter({ $0.pins == pins }).count > 20, let i = undoStack.firstIndex(where: { $0.pins == pins }) { undoStack.remove(at: i) }
+    }
+    private func capRedo(_ pins: Bool) {
+        while redoStack.filter({ $0.pins == pins }).count > 20, let i = redoStack.firstIndex(where: { $0.pins == pins }) { redoStack.remove(at: i) }
     }
 
     /// ONE UNDO FOR ONE TAP: the writes made inside `body` (a region and the parents it stamps, a town and its region
@@ -565,17 +625,17 @@ final class MarkStore {
             undoStack[undoStack.count - 1] = (last.snaps + r.undo, last.words, nil, nil, last.pins)
             undoSerial &+= 1
             groupSerial = undoSerial
-            redoStack = []
+            redoStack.removeAll { !$0.pins }
             changes += 1
             emit(MarksChanged(changed: r.changed, origin: origin, who: who))
             return
         }
-        undoStack.append((r.undo, words, nil, nil, UndoTab.pins))
+        undoStack.append((r.undo, words, nil, nil, false))
         undoSerial &+= 1
         if grouping { groupSerial = undoSerial }
-        redoStack = []
+        redoStack.removeAll { !$0.pins }
         act()
-        if undoStack.count > 20 { undoStack.removeFirst(undoStack.count - 20) }
+        capUndo(false)
         changes += 1
         emit(MarksChanged(changed: r.changed, origin: origin, who: who))
     }

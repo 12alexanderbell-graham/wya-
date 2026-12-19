@@ -179,7 +179,7 @@ enum PinFiles {
         let routes = PinRoutes.shared.routes.filter { routeIDs.contains($0.id) }
         let n = pins.count + routes.count + drawings.count
         guard n > 0 else { return 0 }
-        MarkStore.shared.did("\(n) brought in", back: {
+        MarkStore.shared.didPin("\(n) brought in", back: {
             PinStore.shared.takeAway(Set(pins.map { (p: Pin) in p.id }))
             for r in routes { PinRoutes.shared.remove(r.id, undoable: false) }
             for d in drawings { PinDrawings.shared.remove(d.id, undoable: false) }
