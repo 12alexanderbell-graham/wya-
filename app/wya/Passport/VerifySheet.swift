@@ -665,7 +665,12 @@ struct VerifySheet: View {
     private var pointKnown: Bool {
         guard let key = s.key else { return true }
         if key.kind == .town { return TownIndex.shared.hit(key.id) != nil || TownIndex.shared.ready }
-        if key.kind == .thing, key.id.hasPrefix("wd:") { return ThingStore.shared.thing(key.id) != nil }
+        // (a sight is known by its file, or by the search index, which holds every sight: one filed under another
+        // country than its record's never came, and Verify said "Try again in a moment" for ever, critic 18 Dec)
+        if key.kind == .thing, key.id.hasPrefix("wd:") {
+            ThingIndex.shared.load()
+            return ThingStore.shared.thing(key.id) != nil || ThingIndex.shared.ready
+        }
         return true
     }
     /// a point inside the stamp's place: a region by its own shape on its region map (4.5), else the country
@@ -687,6 +692,8 @@ struct VerifySheet: View {
                 let q = EqualEarth.unproject(SIMD2(Double(t.at.x), Double(t.at.y)))
                 let small = ["landmark", "stay", "station", "spot"].contains(t.kindName)
                 centre = (q.lat, q.lon, small ? 12 : 20)
+            } else if key.kind == .thing, let h = ThingIndex.shared.hit(key.id) {
+                centre = (h.lat, h.lon, 20)
             }
             if let c = centre {
                 if Self.km(here.lat, here.lon, c.lat, c.lon) <= c.km { return .yes }
@@ -695,7 +702,7 @@ struct VerifySheet: View {
             }
             // (its point not read yet: never the country's test. A town the read index does not hold, and a sight of
             // the old app's own sources, which no file here holds, keep their country's)
-            if (key.kind == .town && !TownIndex.shared.ready) || key.id.hasPrefix("wd:") { return .unknown }
+            if (key.kind == .town && !TownIndex.shared.ready) || (key.id.hasPrefix("wd:") && !ThingIndex.shared.ready) { return .unknown }
         }
         let at = land(w, p)
         return at == i ? .yes : .no(at.map { w.places[$0].n } ?? "the sea")
