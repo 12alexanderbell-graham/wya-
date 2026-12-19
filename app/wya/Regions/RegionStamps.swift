@@ -112,6 +112,8 @@ enum RegionStamps {
 
     /// a region stamped through a town in it (the town's region chain): held only through the town
     @MainActor static func heldThrough(_ id: String) { remember(id) }
+    /// a region stamped or unstamped any way: no longer held through others (MarkStore's stamp and unstamp)
+    @MainActor static func touched(_ id: String) { forget(id) }
     /// a region stamped only through a town, given back with the town: it and each parent held only through it, by the
     /// unstamp rule; one stamped by hand since (no longer held through) stays
     @MainActor

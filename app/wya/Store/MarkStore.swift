@@ -153,6 +153,10 @@ final class MarkStore {
 
     func stamp(_ key: PlaceKey, name: String = "", cc: String = "", level: Int = 0, source: MarkSource = .hand,
                who: Who = .you, origin: CGPoint? = nil, day: String? = nil) async {
+        // a region stamped any way (its page, its card, search) is no longer held only through a child; the chain that
+        // stamps a parent marks it held again straight after (critic 19 Dec: one stamped by hand on its page went with
+        // the child that had stamped it before)
+        if key.kind == .region { RegionStamps.touched(key.id) }
         guard let store else { refused(); return }
         let acc = account
         // a territory stamps its country with it (Territories:, the default)
@@ -279,6 +283,7 @@ final class MarkStore {
     func unstamp(_ key: PlaceKey, name: String = "", who: Who = .you, origin: CGPoint? = nil) async {
         // a country unstamped any way is no longer "stamped only through a town" (7.4's unstamp rule)
         if key.kind == .country { TownStamps.forget(key.id) }
+        if key.kind == .region { RegionStamps.touched(key.id) }
         guard let store else { refused(); return }
         let acc = account
         guard let r = try? await store.unstamp(key, account: acc) else { refused(); return }

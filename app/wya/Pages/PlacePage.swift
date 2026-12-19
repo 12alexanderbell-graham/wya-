@@ -112,7 +112,9 @@ final class PlacePageState {
         var facts: Facts?
         /// everything it asks for has come (or given up): the page shows only then, so nothing arrives after it and
         /// moves what is already there
-        var settled = false
+        var settled = false { didSet { if settled { offline = !Online.shared.up } } }
+        /// the phone had no network when the page last settled (its Can't load row goes by this, not the live network)
+        var offline = false
         /// (a thing's page waits ONCE for the towns' index and its neighbours' sights, then is made once: it was made,
         /// shown, and made again when they came, its text gone and back, Matterhorn, Niagara, Iguazu, critic 17 Dec)
         @ObservationIgnored var waitedTowns = false
@@ -5231,7 +5233,9 @@ private struct CantLoadRow: View {
         guard page.settled else { return false }
         guard let f = page.facts else { return true }
         if !f.prose.isEmpty { return false }
-        if !Online.shared.up { return true }
+        // (the network as it was when the page settled, critic 19 Dec: read live, the row came on a page that had
+        // loaded the moment the phone went offline, and went with nothing reloaded the moment it came back)
+        if page.offline { return true }
         let nothing: Bool = f.photo == nil && page.photo == nil && f.rows.isEmpty
         return nothing && f.activities.isEmpty && f.highlights.isEmpty
     }
@@ -5243,9 +5247,7 @@ private struct CantLoadRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     Feel.tap()
-                    retrying = true
-                    page.settled = false
-                    page.load()
+                    retry()
                 } label: {
                     Text("Try again").font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                         .padding(.horizontal, 20).frame(height: 44)
@@ -5254,7 +5256,15 @@ private struct CantLoadRow: View {
                 .buttonStyle(.plain)
                 .disabled(retrying)
             }
+            .accessibilityElement(children: .combine)
             .onChange(of: page.settled) { _, now in if now { retrying = false } }
+            // (the network back with the row up: the page tries again by itself, as Safari's does)
+            .onChange(of: Online.shared.up) { _, up in if up, cantLoad, !retrying { retry() } }
         }
+    }
+    private func retry() {
+        retrying = true
+        page.settled = false
+        page.load()
     }
 }
