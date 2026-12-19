@@ -286,7 +286,7 @@ final class PinMaps {
             PinsMapState.shared.redrawRoutes()
         }
         take()
-        MarkStore.shared.did("Layer deleted", back: putBack, forth: take)
+        MarkStore.shared.did("Layer deleted", made: false, back: putBack, forth: take)
     }
 
     /// the map named again (an empty name keeps the old one)
@@ -303,7 +303,7 @@ final class PinMaps {
         all.remove(at: k)
         if shown == id { shown = nil; inside = false }
         save()
-        MarkStore.shared.did("Map deleted", back: { [weak self] in
+        MarkStore.shared.did("Map deleted", made: false, back: { [weak self] in
             guard let self, !self.all.contains(where: { $0.id == m.id }) else { return }
             self.all.insert(m, at: min(k, self.all.count)); self.save(); self.shown = was
         }, forth: { [weak self] in

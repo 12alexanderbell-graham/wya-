@@ -73,24 +73,28 @@ final class ListsStore {
     /// Lists tab, a tap writing the book again. Written off the main thread, the latest book only, one write at a time
     /// (critic 17 Dec: the whole file was written on the main thread at every keystroke of a name)
     private(set) var notKept = 0
-    @ObservationIgnored private var pending: Data?
+    // (encoded off the main thread too, critic 18 Dec: the whole book was still encoded at every keystroke)
+    @ObservationIgnored private var pending: ListsBook?
     @ObservationIgnored private var writing = false
+    /// the test driver's "failwrites on": every write refused, to see Not kept
+    @ObservationIgnored var failWrites = false
     private func write(_ b: ListsBook) {
         guard Self.url != nil else { return }
-        guard let d = try? JSONEncoder().encode(b) else { notKept += 1; return }
-        pending = d
+        pending = b
         if !writing { flush() }
     }
     private func flush() {
-        guard let u = Self.url, let d = pending else { writing = false; return }
+        guard let u = Self.url, let b = pending else { writing = false; return }
         pending = nil
         writing = true
+        let fail = failWrites
         Task.detached(priority: .utility) {
-            var ok = true
-            do {
+            var ok = !fail
+            if ok { do {
+                let d = try JSONEncoder().encode(b)
                 try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try d.write(to: u, options: .atomic)
-            } catch { ok = false }
+            } catch { ok = false } }
             await MainActor.run {
                 if !ok { ListsStore.shared.notKept += 1 }
                 ListsStore.shared.flush()

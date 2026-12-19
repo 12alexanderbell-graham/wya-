@@ -247,7 +247,7 @@ final class PinStore {
         let routes = PinRoutes.shared.pinGone(id)
         save()
         if undoable {
-            MarkStore.shared.did("\(gone.title) deleted", back: { [weak self] in
+            MarkStore.shared.did("\(gone.title) deleted", made: false, back: { [weak self] in
                 guard let self, self.pin(id) == nil else { return }
                 self.pins.insert(gone, at: min(k, self.pins.count)); self.save()
                 PinRoutes.shared.restore(routes)

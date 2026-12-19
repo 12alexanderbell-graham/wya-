@@ -104,7 +104,10 @@ final class DetailsState {
     /// differs from what was there when Details opened
     private func settled() -> (StampDetails, Bool) {
         var dd = d
-        for (k, m) in limits {
+        for (k, m0) in limits {
+            // (never shorter than it opened: a wish's notes joined into a stamp's can pass 2000 letters, and were cut
+            // in silence by the next change of anything else, critic 18 Dec)
+            let m = max(m0, (start?.0[keyPath: k] ?? "").count)
             guard let v = dd[keyPath: k], v.count > m else { continue }
             var cut = String(v.prefix(m))
             // links keep their whole lines: an address cut in half is no link
@@ -580,8 +583,10 @@ struct DetailsSheet: View {
     private func wishField(_ empty: String, id: String, max: Int, lines: Bool = false,
                            _ k: WritableKeyPath<WishDetails, String?>) -> some View {
         TextField(empty, text: Binding(get: { s.wd[keyPath: k] ?? "" }, set: { v in
-            if v.count > max { Feel.refuse() }
-            let c = String(v.prefix(max))
+            // (a note already longer, its why joined in, is never cut by the next key: only kept from growing)
+            let lim = Swift.max(max, (s.wd[keyPath: k] ?? "").count)
+            if v.count > lim { Feel.refuse() }
+            let c = String(v.prefix(lim))
             s.wd[keyPath: k] = c.isEmpty ? nil : c
         }), prompt: Text(empty).foregroundStyle(Palette.ink.opacity(0.5)), axis: lines ? .vertical : .horizontal)
         .font(.body)

@@ -526,12 +526,14 @@ final class MarkStore {
         for (_, again) in waiting { _ = await again() }
     }
 
-    func did(_ words: String, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
+    /// `made`: false for a deletion (critic 18 Dec: "Pin deleted" counted as a Streak day; the Streak counts what you
+    /// make, his 17 Sep)
+    func did(_ words: String, made: Bool = true, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
         undoStack.append(([], words, back, forth, UndoTab.pins))
         undoSerial &+= 1
         redoStack = []
         // (a pin, a route, a map, a drawing: something made counts for the Streak, his 17 Sep)
-        act()
+        if made { act() }
         if undoStack.count > 20 { undoStack.removeFirst(undoStack.count - 20) }
         if rises { changes += 1 }
     }

@@ -566,7 +566,7 @@ final class PinRoutes {
         save()
         PinsMapState.shared.redrawRoutes()
         if undoable {
-            MarkStore.shared.did("Route deleted", back: { [weak self] in
+            MarkStore.shared.did("Route deleted", made: false, back: { [weak self] in
                 guard let self, !self.routes.contains(where: { $0.id == id }) else { return }
                 self.routes.insert(gone, at: min(k, self.routes.count)); self.save(); PinsMapState.shared.redrawRoutes()
             }, forth: { [weak self] in self?.remove(id, undoable: false) })

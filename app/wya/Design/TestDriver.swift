@@ -311,7 +311,7 @@ final class TestDriver {
                     VerifyState.shared.hereWord = a == "off" ? nil : p.dropFirst().joined(separator: " ")
                 // failwrites on|off: every Details, wish or proof write refused (Not kept, try again)
                 case "failwrites":
-                    MarkStore.shared.failWrites = a == "on"
+                    MarkStore.shared.failWrites = a == "on"; ListsStore.shared.failWrites = a == "on"
                 case "placetap":
                     if let m = map, let i = m.world?.placeIndex[a] { let r = m.screenRect(of: i); m.onPlaceTap?(i, CGPoint(x: r.midX, y: r.midY)) }
                 // whatshere x y | whatshere off: What's here? at that screen point (A11.4), or taken away

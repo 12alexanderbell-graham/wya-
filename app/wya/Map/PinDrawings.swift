@@ -94,7 +94,7 @@ final class PinDrawings {
         let d = all.remove(at: k)
         save()
         if undoable {
-            MarkStore.shared.did(d.isShape ? "Shape deleted" : "Line deleted", back: { [weak self] in self?.put(d, at: k) },
+            MarkStore.shared.did(d.isShape ? "Shape deleted" : "Line deleted", made: false, back: { [weak self] in self?.put(d, at: k) },
                                  forth: { [weak self] in self?.remove(d.id, undoable: false) })
         }
     }

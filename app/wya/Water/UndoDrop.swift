@@ -161,10 +161,14 @@ struct UndoDrop: View {
             if id != nil, let u = lists.undo, water.lists { rise(undo: u.words) }
             else if id == nil, owned, up { sink() }
         }
-        .onChange(of: water.lists) { _, _ in if owned, up { sink() } }
-        // (the Lists' write refused: said in the drop, a tap writes again)
+        // (the Lists' write refused: said in the drop, a tap writes again; refused while another tab is in front, it
+        // waits for Lists, as the map's waits for a card: a quick switch of tab hid it for good, critic 18 Dec)
+        .onChange(of: water.lists) { _, on in
+            if owned, up { sink() }
+            if on, listsNotKept { listsNotKept = false; riseListsNotKept() }
+        }
         .onChange(of: lists.notKept) { _, _ in
-            if water.lists { rise(notice: "Not kept, try again", plain: true, act: { ListsStore.shared.tryAgain() }) }
+            if water.lists { riseListsNotKept() } else { listsNotKept = true }
         }
         .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
@@ -176,6 +180,8 @@ struct UndoDrop: View {
     private static let hasIcon = IC5.all[icon] != nil || IC5.drawn[icon] != nil
     @State private var pending = false
     @State private var pendingNotice = false
+    @State private var listsNotKept = false
+    private func riseListsNotKept() { rise(notice: "Not kept, try again", plain: true, act: { ListsStore.shared.tryAgain() }) }
     private func riseNotKept() { rise(notice: marks.canTryAgain ? "Not kept, try again" : "Not kept") }
     /// the widest the pill may be: the screen less 24 pt a side (it was the tab capsule's ~275 pt, and a territory's
     /// words, two names and the verb, were cut in the middle)

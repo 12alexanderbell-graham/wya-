@@ -222,7 +222,9 @@ actor TravelStore {
             guard let k = PlaceKey(r.key), r.details != nil else { continue }
             let d = StampDetails(json: r.details)
             for st in d.stays ?? [] where !st.from.isEmpty {
-                out.append(CalendarIndex.Row(key: k, arrived: st.from, left: st.to.isEmpty ? nil : st.to, rough: nil, lived: true, source: r.source))
+                // (typed in Details: by hand, whatever brought the stamp, critic 18 Dec: a stamp from History had its typed
+                // days read as History, and Verify's History line could show one)
+                out.append(CalendarIndex.Row(key: k, arrived: st.from, left: st.to.isEmpty ? nil : st.to, rough: nil, lived: true, source: MarkSource.hand.rawValue))
             }
             // THE VISITS' DAYS PICKED IN DETAILS (18 Dec, critic: History said "No dated stamps yet" for a stamp whose
             // Details had 12 to 20 Mar, and only its ink read them): each visit of the stamp with a day, or its words
@@ -231,9 +233,9 @@ actor TravelStore {
                 let t = d[trip: i]
                 if let a = t.from, !a.isEmpty {
                     guard !out.contains(where: { $0.key == k && !$0.lived && $0.arrived == a }) else { continue }
-                    out.append(CalendarIndex.Row(key: k, arrived: a, left: (t.to ?? "").isEmpty ? nil : t.to, rough: nil, lived: false, source: r.source))
+                    out.append(CalendarIndex.Row(key: k, arrived: a, left: (t.to ?? "").isEmpty ? nil : t.to, rough: nil, lived: false, source: MarkSource.hand.rawValue))
                 } else if let w = t.whenRough, !w.isEmpty {
-                    out.append(CalendarIndex.Row(key: k, arrived: nil, left: nil, rough: w, lived: false, source: r.source))
+                    out.append(CalendarIndex.Row(key: k, arrived: nil, left: nil, rough: w, lived: false, source: MarkSource.hand.rawValue))
                 }
             }
         }
