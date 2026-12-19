@@ -14,6 +14,8 @@ struct CosmosView: View {
     /// each planet's own turn so far (only the chosen one turns by itself), frozen where it was when it stopped
     @State private var ownSpin = Array(repeating: 0.0, count: 8)
     @State private var spinSince = Date()
+    /// when the timeline was stilled (Reduce Motion at rest); nil while it runs
+    @State private var stillSince: Date?
     // the orbits going round at full
     @State private var fullSince: Date?
     @State private var orbitFrozen = Array(repeating: 0.0, count: 8)
@@ -270,6 +272,17 @@ struct CosmosView: View {
                 try? await Task.sleep(for: .milliseconds(16))
             }
             if !moonHeld { moonAngle = base }
+        }
+        // (the chosen planet's turn and the sun's plasma are read off the clock: woken after a Reduce Motion rest,
+        // they jumped by all the time it stood, Earth about 82 degrees after 10 s, critic 19 Dec. Their clocks are
+        // moved on by the rest, so they go on from where they stood)
+        .onChange(of: Motion.reduce && !busy && fullSince == nil) { _, now in
+            let t = Date()
+            if now { stillSince = t }
+            else if let s = stillSince {
+                let d = t.timeIntervalSince(s)
+                spinSince += d; start += d; stillSince = nil
+            }
         }
         .onChange(of: moonHeld) { _, on in
             if on { Hints.shared.usedMoon() }
