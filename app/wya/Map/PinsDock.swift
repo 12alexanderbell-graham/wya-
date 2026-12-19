@@ -379,7 +379,9 @@ struct ToolSwitch: View {
     }
 }
 
-/// A TOOL'S CHOICES: words side by side, the one in use under a black pill with its word white (as the tools' row)
+/// A TOOL'S CHOICES: words side by side, the one in use under a black pill with its word white (as the tools' row).
+/// The pill slides from word to word and a finger can run along the row, as on the tools' row over it (it jumped in one
+/// frame and took taps only, critic 19 Dec); it comes and goes in one frame, as a fill does
 struct Choices: View {
     struct Item {
         let word: String
@@ -387,26 +389,90 @@ struct Choices: View {
         let act: () -> Void
     }
     let items: [Item]
+    /// where each word's pill sits, in the row
+    @State private var frames: [Int: CGRect] = [:]
+    /// the word under a running finger
+    @State private var over: Int?
+    private static let space = "choices"
+
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                Button { if !it.on { Feel.tap(); it.act() } } label: {
-                    Text(it.word)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(it.on ? Palette.white : Palette.ink)
-                        .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background { if it.on { Capsule().fill(Palette.ink) } }
-                        .animation(nil, value: it.on)
-                        .frame(height: PinsDock.rowH)
-                        .contentShape(Rectangle())
+        let chosen = items.firstIndex { $0.on }
+        let at = over ?? chosen
+        ZStack(alignment: .topLeading) {
+            words(Palette.ink, measure: true)
+            if let at, let r = frames[at] {
+                ZStack(alignment: .topLeading) {
+                    pill(r).foregroundStyle(Palette.ink)
+                    words(Palette.white, measure: false)
+                        .mask(alignment: .topLeading) { pill(r) }
                 }
-                .buttonStyle(.press)
-                .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
+                .allowsHitTesting(false)
+                .transition(.identity)
+                .animation(Motion.quick, value: at)
+            }
+        }
+        .coordinateSpace(.named(Self.space))
+        .onPreferenceChange(ChoiceFrames.self) { frames = $0 }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                guard over != nil || abs(v.translation.width) > 8 else { return }
+                let k = index(at: v.location.x)
+                if k != over { if over != nil || k != chosen { Feel.tick() }; over = k }
+            }
+            .onEnded { v in
+                let k = over ?? index(at: v.location.x)
+                let ran = over != nil
+                over = nil
+                // (a finger that went up or down off the row is no tap, as on the tools' row)
+                guard ran || abs(v.translation.height) < 24, let k, !items[k].on else { return }
+                if !ran { Feel.tap() }
+                items[k].act()
+            })
+        .accessibilityRepresentation {
+            HStack {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                    Button(it.word) { if !it.on { it.act() } }
+                        .accessibilityAddTraits(it.on ? .isSelected : [])
+                }
             }
         }
     }
+
+    private func pill(_ r: CGRect) -> some View {
+        Capsule().frame(width: r.width, height: 30).offset(x: r.minX, y: (PinsDock.rowH - 30) / 2)
+    }
+
+    private func words(_ ink: Color, measure: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                Text(it.word)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 12)
+                    .frame(height: PinsDock.rowH)
+                    .background {
+                        if measure {
+                            GeometryReader { g in
+                                Color.clear.preference(key: ChoiceFrames.self, value: [i: g.frame(in: .named(Self.space))])
+                            }
+                        }
+                    }
+            }
+        }
+    }
+
+    /// the word under x: the one it is in, else the nearest
+    private func index(at x: CGFloat) -> Int? {
+        if let hit = frames.first(where: { $0.value.minX <= x && x <= $0.value.maxX })?.key { return hit }
+        return frames.min { abs($0.value.midX - x) < abs($1.value.midX - x) }?.key
+    }
+}
+
+private struct ChoiceFrames: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) { value.merge(nextValue()) { $1 } }
 }
 
 /// Undo or Done at the end of a tool's row: our own mark, 44 pt to press; Done that can finish a black disc with the

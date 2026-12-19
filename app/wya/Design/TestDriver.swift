@@ -1361,6 +1361,8 @@ final class TestDriver {
                 case "picker":
                     let t = PickerTest.shared
                     if a == "on" { t.on = true } else if a == "off" { t.on = false }
+                    // picker black: Pins' black picked (the wheel at its floor, the marker on it)
+                    else if a == "black" { t.colour = PinSheet.nearBlack }
                     else if a == "at", p.count > 3, let x = Double(p[2]), let y = Double(p[3]) {
                         t.colour = ColourPick.at(CGPoint(x: x, y: y), strength: t.colour.strength); ColourStore.shared.add(t.colour)
                     } else if a == "strength", p.count > 2, let v = Double(p[2]) {

@@ -181,7 +181,7 @@ struct ColourPicker: View {
             if suggested != nil || !store.recent.isEmpty { row.padding(.top, 16) }
         }
         .frame(width: width)
-        .task(id: Int(colour.light * 40)) { await redraw() }
+        .task(id: Int(wheelLight * 40)) { await redraw() }
     }
 
     // MARK: the wheel
@@ -190,6 +190,13 @@ struct ColourPicker: View {
     static var wheelD: CGFloat { 156 }
     /// the light-to-deep bar beside it
     static let barW: CGFloat = 32
+    /// THE WHEEL NEVER DARKER THAN THIS (critic 19 Dec: with Black picked it was all near black, the black marker lost
+    /// in its middle and every drag a near-black hue): drawn at the colour's lightness or this, whichever is lighter,
+    /// and a touch on it takes a deeper colour up to it, so what is under the finger is what you get; the bar under it
+    /// still takes it deeper
+    /// (the bar's middle: at 0.4 the wheel was murky, filmed 19 Dec)
+    static let wheelFloor = (ColourPick.lightTop + ColourPick.lightBottom) / 2
+    private var wheelLight: Double { max(colour.light, Self.wheelFloor) }
 
     private var field: some View {
         let d = wheel, r = d / 2
@@ -203,7 +210,7 @@ struct ColourPicker: View {
                 // of a second as its sheet came up, then all its colours at once; now a small one, quick to draw,
                 // stands in its place until the full one is ready (soft, then sharp; never empty, then full)
                 if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high) }
-                else if let quick = Self.quickWheel(colour.light) { Image(decorative: quick, scale: 1).resizable().interpolation(.high) }
+                else if let quick = Self.quickWheel(wheelLight) { Image(decorative: quick, scale: 1).resizable().interpolation(.high) }
                 else { Color.clear }
             }
             .frame(width: d, height: d)
@@ -228,7 +235,7 @@ struct ColourPicker: View {
                 let end = s >= 1 ? 1 : 0
                 if end != 0, end != lastEnd { Feel.tick() }
                 lastEnd = end
-                colour = ColourPick(hue: hue, light: colour.light, strength: s)
+                colour = ColourPick(hue: hue, light: wheelLight, strength: s)
             }
             .onEnded { _ in
                 finger = nil
@@ -351,7 +358,7 @@ struct ColourPicker: View {
     }
 
     private func redraw() async {
-        let l = colour.light
+        let l = wheelLight
         guard abs(l - imageStrength) > 0.02 || image == nil else { return }
         // (drawn at three times the points: the wheel's edge soft at less)
         let d = Int((Self.wheelD * 3).rounded())
