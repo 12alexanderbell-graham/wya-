@@ -843,12 +843,35 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         var greys: [SIMD4<Float>] = []
         // (only those on the screen, the highest first: Details' rows laid out below the screen filled the 24 places
         // in no order, and the passport's page and the head's circles over the map went without their grey, 11 Dec)
-        let screen = CGRect(origin: .zero, size: view.bounds.size).insetBy(dx: -4, dy: -4)
+        // THE SPOTS ARE THE UPRIGHT SCREEN'S: while the map turns for full screen its view is the larger square turned
+        // about the screen's middle, so each spot is turned back into the view's own frame (laid as they were, the head's
+        // circles and capsules greyed round patches into the map: a pale one on Algeria's lime, a dark one on the sea off
+        // Liberia, for the half second of every turn, 18 Dec). Upright controls over a turned map no longer line up with
+        // its axes, so their grey goes as the map turns away (gone by about a third of the way)
+        let side = Sideways.shared
+        let turnR = side.angle * .pi / 180
+        let upright = Float(pow(max(0, cos(turnR)), 8))
+        let L = controller.layout
+        let vb = view.bounds.size
+        func inView(_ r: CGRect) -> CGRect {
+            guard side.on || side.square else { return r }
+            let vx = Double(r.midX - L.W / 2), vy = Double(r.midY - L.H / 2)
+            let ux = vx * cos(turnR) + vy * sin(turnR) + Double(vb.width) / 2
+            let uy = -vx * sin(turnR) + vy * cos(turnR) + Double(vb.height) / 2
+            return CGRect(x: ux - Double(r.width) / 2, y: uy - Double(r.height) / 2, width: Double(r.width), height: Double(r.height))
+        }
+        let screen = CGRect(origin: .zero, size: vb).insetBy(dx: -4, dy: -4)
         // (a carried group's spots where its carrier has them now: GreyUnder.placed)
         let placedSpots = GreyUnder.shared.spots.map { ($0.key, GreyUnder.shared.placed($0.key, $0.value)) }
-        for (id, sp) in placedSpots.filter({ $0.1.rect.intersects(screen) }).sorted(by: { $0.1.rect.minY < $1.1.rect.minY }) {
-            let a = GreyUnder.shared.amount(id, now: now)
-            if a < 1 { controller.needsFrame = true }
+        for (id, sp0) in placedSpots.sorted(by: { $0.1.rect.minY < $1.1.rect.minY }) {
+            var sp = sp0
+            sp.rect = inView(sp0.rect)
+            guard sp.rect.intersects(screen) else { continue }
+            let own = GreyUnder.shared.amount(id, now: now)
+            // (only the grey's own coming and going asks for frames: the turn draws its own, and at rest sideways a grey
+            // of 0 must not keep the map drawing)
+            if own < 1 { controller.needsFrame = true }
+            let a = own * upright
             guard a > 0.001, greys.count < 2 * 32 else { continue }
             greys.append(SIMD4(Float(sp.rect.minX), Float(sp.rect.minY), Float(sp.rect.width), Float(sp.rect.height)))
             greys.append(SIMD4(Float(sp.radius), a, Float(sp.left ?? sp.radius), 0))
