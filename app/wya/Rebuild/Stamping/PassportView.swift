@@ -351,6 +351,9 @@ struct PassportOverMap: View {
     private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
         Button(action: act) { capsuleFace(word, w: w, tint: tint, ink: ink, out: out, filled: filled) }
         .buttonStyle(.plain)
+        // (its words stop growing at xLarge: at the accessibility sizes a hold shows them in Apple's Large Content
+        // Viewer, as a tab bar's, critic 18 Dec)
+        .largeWords("passport.\(word)", word, on: out > 0.99, act: act)
     }
     private func capsuleFace(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false) -> some View {
         Group {

@@ -147,6 +147,20 @@ struct WaterView: View {
     /// that stored the test's choice forgets it
     @AppStorage("tabIconsLogical2") private var logicalTabs = false
 
+    /// a tab tapped (or picked in the Large Content Viewer)
+    private func pick(_ i: Int) {
+        // (drawn in: a tap opens the capsule again, nothing else)
+        if water.mini > 0.5 { Feel.tap(); water.setMini(0); return }
+        if i == tab && i == 0 {
+            // the Map tab again resets, in one tap: the water to 25% and the map home, and what a reset
+            // closes (search, the tools, settings)
+            Self.mapAgain(water: water, map: map)
+        }
+        if i != tab { water.arriveFresh = AppSettings.tabsReset; water.onTabChange?() }
+        tab = i
+        Feel.tap()
+    }
+
     private func tabs(_ L: Layout) -> some View {
         // the logical icons while they are tried (TabIconsTest.swift); off = the circle, square and triangle
         let keys = logicalTabs ? ["tab-map", "tab-lists-b", "tab-profile-b"] : ["tab-map", "tab-lists", "tab-profile"]
@@ -156,18 +170,7 @@ struct WaterView: View {
         let ink: Color = map.chromeNight(water.form().page, water) ? Palette.white : Palette.ink
         return ZStack(alignment: .topLeading) {
             ForEach(0 ..< 3, id: \.self) { i in
-                Button {
-                    // (drawn in: a tap opens the capsule again, nothing else)
-                    if water.mini > 0.5 { Feel.tap(); water.setMini(0); return }
-                    if i == tab && i == 0 {
-                        // the Map tab again resets, in one tap: the water to 25% and the map home, and what a reset
-                        // closes (search, the tools, settings)
-                        Self.mapAgain(water: water, map: map)
-                    }
-                    if i != tab { water.arriveFresh = AppSettings.tabsReset; water.onTabChange?() }
-                    tab = i
-                    Feel.tap()
-                } label: {
+                Button { pick(i) } label: {
                     Icon5(key: keys[i], on: i == tab, ink: i == tab ? ink : ink.opacity(0.5), size: 24)
                         .frame(width: spacing, height: 54)
                         .contentShape(Rectangle())
@@ -194,6 +197,10 @@ struct WaterView: View {
                 }
                 .accessibilityLabel(names[i])
                 .accessibilityAddTraits(i == tab ? .isSelected : [])
+                // (glyphs that never grow: at the accessibility sizes a hold shows the tab's name in Apple's Large
+                // Content Viewer, as a tab bar's, and lifting there picks it. Not the Map tab: its hold is the modes'
+                // menu, whose words grow; with both, the viewer showed "Map" and the menu took it over)
+                .largeWords("tab.\(i)", names[i], on: i != 0 && (i == tab || water.mini < 0.5)) { pick(i) }
                 // (drawn in: the three slide as one strip until the tab you are on is at the circle's middle, the
                 // others cut by the capsule's own edge as it draws in; critic 17 Dec: they faded)
                 .allowsHitTesting(i == tab || water.mini < 0.5)
