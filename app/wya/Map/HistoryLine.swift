@@ -362,7 +362,7 @@ final class HistoryLineView: UIView {
     private static func openPage(_ s: HistoryTrack.Stop, _ m: MapController, from: CGRect? = nil) {
         guard let u = URL(string: "wya://page/\(s.key.description)") else { return }
         Task { @MainActor in
-            if !(await DeepLink.open(u, map: m, from: from, close: {})) { Feel.refuse() }
+            if !(await DeepLink.open(u, map: m, from: from, close: {})) { Water.refuse("No page for it yet") }
         }
     }
     /// SHARE THIS JOURNEY: a square picture (no rounded corners) of the map as it is now, the line and its capsules on it,

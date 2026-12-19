@@ -65,7 +65,8 @@ struct PlanItemSheet: View {
                             }
                             Text("to").font(.body).foregroundStyle(Palette.ink.opacity(0.5))
                             timeBox(it.until ?? Self.plusHour(at), after: PlanItem.minutes(at)) { v in
-                                guard let e = PlanItem.minutes(v), let s0 = PlanItem.minutes(at), e > s0 else { Feel.refuse(); return }
+                                // (said: an end before its start snapped back with a buzz alone, 19 Dec)
+                                guard let e = PlanItem.minutes(v), let s0 = PlanItem.minutes(at), e > s0 else { Water.refuse("Ends after it starts"); return }
                                 Feel.tap()
                                 change { $0.until = v }
                             }

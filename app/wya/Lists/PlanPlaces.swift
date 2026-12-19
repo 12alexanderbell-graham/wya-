@@ -56,7 +56,7 @@ enum PlanPlaces {
             if url == nil, let cc, !cc.isEmpty {
                 url = URL(string: "wya://page/" + (PlaceKey(.country, cc.lowercased()).description.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""))
             }
-            guard let u = url else { Feel.refuse(); return }
+            guard let u = url else { Water.refuse("No page for it yet"); return }
             // (the list as it is now: going to the Map puts it away when the tabs start over, so the way back holds it)
             let ls = ListsState.shared
             let was = (kind: ls.kind, open: ls.open, parents: ls.parents, day: ls.showDay)

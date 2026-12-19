@@ -218,7 +218,7 @@ struct ListInfoSheet: View {
             Task {
                 if let d = try? await it.loadTransferable(type: Data.self), ListCoverPhotos.save(d, for: id) {
                     Feel.tap(); change { $0.cov = "photo" }
-                } else { Feel.refuse() }
+                } else { Water.refuse("Can’t read this photo") }
                 picked = nil
             }
         }

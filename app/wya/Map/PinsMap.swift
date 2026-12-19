@@ -1344,7 +1344,8 @@ struct PinsMapView: UIViewRepresentable {
             // a chip waiting: a tap on land fills it with that spot (8.6); at sea there is nothing to route to
             if PinRoutes.shared.waiting != nil {
                 let c = v.convert(p, toCoordinateFrom: v)
-                if let land = Self.country(map, c) { _ = PinRoutes.shared.landTapped(c, country: land.name) } else { Feel.refuse() }
+                // (said, not a buzz alone: a route's end tapped on the sea read as a dead map, 19 Dec)
+                if let land = Self.country(map, c) { _ = PinRoutes.shared.landTapped(c, country: land.name) } else { Water.refuse("Pick a spot on land") }
             }
         }
         /// a point's distance to a line on the map, in points (worked in Apple's map points, a line whose box is farther

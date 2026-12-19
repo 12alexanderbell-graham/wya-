@@ -49,7 +49,7 @@ final class ListsStore {
     func undoLast() {
         guard let u = undo else { return }
         undo = nil
-        guard book == u.after else { Feel.refuse(); return }
+        guard book == u.after else { Water.refuse("Changed since, can’t undo"); return }
         withAnimation(Motion.quick) { change { $0 = u.before } }
     }
 

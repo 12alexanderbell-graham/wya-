@@ -400,7 +400,7 @@ struct BookOpenView: View {
                                 if let d = try? await it.loadTransferable(type: Data.self), let n = BookPhotos.save(d) {
                                     Feel.tap()
                                     withAnimation(Motion.quick) { change { $0.cover = n } }
-                                } else { Feel.refuse() }
+                                } else { Water.refuse("Can’t read this photo") }
                                 coverItem = nil
                             }
                         }
@@ -686,7 +686,8 @@ struct BookOpenView: View {
                     picked = []
                     let photoPlace = if let photoAt { await BookPhotos.placeName(lat: photoAt.lat, lon: photoAt.lon) } else { String?.none }
                     let new = (names.isEmpty ? [] : [BookPage(photos: names, place: photoPlace)]) + videos
-                    guard !new.isEmpty else { Feel.refuse(); return }
+                    // (said: the picker closed and no page came, an iCloud photo not yet on the phone, 19 Dec)
+                    guard !new.isEmpty else { Water.refuse("Can’t read these photos"); return }
                     Feel.tap()
                     withAnimation(Motion.quick) { change { $0.pages.append(contentsOf: new) } }
                     at = (book?.pages.count ?? 1) - new.count

@@ -113,7 +113,7 @@ enum PinFiles {
             let u = dir.appendingPathComponent("\(base).\(ext)")
             if (try? d.write(to: u, options: .atomic)) != nil { urls.append(u) }
         }
-        guard !urls.isEmpty else { Feel.refuse(); return }
+        guard !urls.isEmpty else { Water.refuse("Can’t make the file"); return }
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         while let next = top?.presentedViewController { top = next }
         top?.present(UIActivityViewController(activityItems: urls, applicationActivities: nil), animated: true)

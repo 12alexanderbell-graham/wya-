@@ -91,7 +91,7 @@ final class DetailsState {
                 wd.why = nil
                 wishStart = (wd, want)
                 wish = true
-            } else { Feel.refuse(); return }
+            } else { Water.refuse("Can’t open its details"); return }
             self.name = name
             self.key = key
             VerifyState.shared.leaveWater()
@@ -1342,7 +1342,8 @@ struct DetailsSheet: View {
                 }
                 picked = []
                 guard s.key == forKey, s.key != nil else { return }
-                guard !add.isEmpty else { Feel.refuse(); return }
+                // (said, not a buzz alone: the picker closed and nothing came, an iCloud photo not yet on the phone, 19 Dec)
+                guard !add.isEmpty else { Water.refuse(items.count == 1 ? "Can’t read this photo" : "Can’t read these photos"); return }
                 addPhotos(add)
             }
         }
@@ -1361,7 +1362,7 @@ struct DetailsSheet: View {
             if cc == nil, key.kind == .thing { cc = ThingStore.shared.thing(key.id)?.cc }
             if cc == nil, key.kind == .yours { cc = OwnPlaces.shared.place(key.id)?.cc }
             guard let cc, let i = w.places.firstIndex(where: { $0.id.lowercased() == cc.lowercased() }) else {
-                Feel.refuse(); return
+                Water.refuse("Can’t verify this place"); return
             }
             Feel.tap()
             s.close(water: water)

@@ -231,7 +231,8 @@ struct ContentView: View {
                     .onChange(of: head.history) { _, on in
                         // Pins: the line through your pins on Apple's map (no range bar: pins have one day each)
                         if map.pinsMode {
-                            if !PinsMapState.shared.history(on) { Feel.refuse(); head.history = false }
+                            // (said, as Countries' "No dated stamps yet": a buzz alone with fewer than two pins, 19 Dec)
+                            if !PinsMapState.shared.history(on) { water.refuse("Needs two pins or more"); head.history = false }
                             return
                         }
                         if on {

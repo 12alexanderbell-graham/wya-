@@ -17,7 +17,7 @@ enum DataExport {
         Task { @MainActor in
             let places = await MarkStore.shared.exportCSV()
             let zip = await Task.detached(priority: .userInitiated) { make(group: group, places: places) }.value
-            guard let zip else { done(); Feel.refuse(); return }
+            guard let zip else { done(); Water.refuse("Can’t make the export"); return }
             let vc = UIActivityViewController(activityItems: [zip], applicationActivities: nil)
             let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
             var top = root

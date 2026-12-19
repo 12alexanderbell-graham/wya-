@@ -668,7 +668,8 @@ struct ListsWater: View {
     static func openLink(_ s: String) {
         var t = s.trimmingCharacters(in: .whitespaces)
         if !t.lowercased().hasPrefix("http") { t = "https://" + t }
-        guard let u = URL(string: t) else { Feel.refuse(); return }
+        // (said, as every refusal: a link that is no address was a buzz alone, 19 Dec)
+        guard let u = URL(string: t) else { Water.refuse("Can’t open this link"); return }
         Feel.tap()
         UIApplication.shared.open(u)
     }

@@ -89,29 +89,31 @@ struct ShakeToUndo: ViewModifier {
                 // (on Lists: the Lists' last change; on the Profile: nothing to undo)
                 if UndoTab.lists {
                     let l = ListsStore.shared
-                    guard let u = l.undo, l.book == u.after else { Feel.refuse(); return }
+                    // (said, as iOS's own undo says it: the swipe with nothing to undo was a buzz alone, 19 Dec)
+                    guard let u = l.undo else { Water.refuse("Nothing to undo"); return }
+                    guard l.book == u.after else { Water.refuse("Changed since, can’t undo"); return }
                     Feel.tap()
                     l.undoLast()
                     Self.say("Undone: \(u.words)")
                     return
                 }
-                guard !UndoTab.profile else { Feel.refuse(); return }
+                guard !UndoTab.profile else { Water.refuse("Nothing to undo"); return }
                 let m = MarkStore.shared
-                guard m.canUndo else { Feel.refuse(); return }
+                guard m.canUndo else { Water.refuse("Nothing to undo"); return }
                 let words = m.lastWords
                 Feel.tap()
                 Task {
                     // (said only when it was undone: "Undone: X" came though the step back failed, critic 18 Dec)
-                    if await m.undo() { Self.say(words.map { "Undone: \($0)" } ?? "Undone") } else { Feel.refuse() }
+                    if await m.undo() { Self.say(words.map { "Undone: \($0)" } ?? "Undone") } else { Water.refuse("Can’t undo") }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .wyaRedo)) { _ in
-                guard !UndoTab.lists, !UndoTab.profile else { Feel.refuse(); return }
+                guard !UndoTab.lists, !UndoTab.profile else { Water.refuse("Nothing to redo"); return }
                 let m = MarkStore.shared
-                guard m.canRedo else { Feel.refuse(); return }
+                guard m.canRedo else { Water.refuse("Nothing to redo"); return }
                 Feel.tap()
                 Task {
-                    if await m.redo() { Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone") } else { Feel.refuse() }
+                    if await m.redo() { Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone") } else { Water.refuse("Can’t redo") }
                 }
             }
             .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install() } }
