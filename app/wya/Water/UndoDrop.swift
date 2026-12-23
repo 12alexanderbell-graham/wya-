@@ -13,6 +13,9 @@ struct UndoDrop: View {
     var frosted = false
     @State private var marks = MarkStore.shared
     @State private var up = false
+    /// wholly sunk, its sink finished: it has no glass (a sunk drop was hidden only by melting into the water's glass,
+    /// and the water falling from full to a quarter left it behind as a pill dropping through the map, 19 Dec film)
+    @State private var away = true
     @State private var words = ""
     @State private var hide: DispatchWorkItem?
     /// the drop carrying Not kept (a write the store refused): no undo in it; a tap tries the write again
@@ -110,7 +113,8 @@ struct UndoDrop: View {
             // the water's own kind of glass (clear, as the water is since 25 Nov), so inside the water it merges
             // away (a different glass stood in the water as a second shape, 12 Nov, 14 Nov and 25 Nov)
             // (the water's own glass, whichever it is: clear drop in the page sheet's frost showed as a pale capsule)
-            .glassEffect(water.pageSheet || WaterView.frostTrial(water) || frosted ? PageGlass.surface : Glass.see,
+            // (wholly sunk, no glass at all: inside the water's container an opacity does not hide glass)
+            .glassEffect(away ? .identity : water.pageSheet || WaterView.frostTrial(water) || frosted ? PageGlass.surface : Glass.see,
                          in: CentredCapsule(width: inner + 28))
             // touched over 44 pt (the pill is drawn 36 pt high), on the drawn pill only
             .frame(minHeight: 44)
@@ -237,6 +241,7 @@ struct UndoDrop: View {
             // (a refusal has buzzed already and a wait is no event: the pour after it made two haptics for one thing,
             // critic 18 Dec; the pour is a change's, the step you can undo)
             if !plain { Feel.pour() }
+            away = false
             withAnimation(Motion.chrome) { up = true }
         }
         hide?.cancel()
@@ -251,7 +256,7 @@ struct UndoDrop: View {
     private func sink() {
         hide?.cancel()
         UndoDropSpot.shared.up = false
-        withAnimation(Motion.chrome) { up = false }
+        withAnimation(Motion.chrome) { up = false } completion: { if !up { away = true } }
         // (words that stand till the trouble is over rise again once this has gone down)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !up { water.standAgain() } }
     }
