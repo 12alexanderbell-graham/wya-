@@ -733,12 +733,9 @@ struct LateTint: ViewModifier, Animatable {
     let tint: Color?
     let filled: Bool
     var clear: ClearOfBook? = nil
-    /// the cover's angle (0 shut, 90 open), its own swing frame by frame
+    /// the cover's angle (0 shut, 90 open)
     var cover: Double = 90
-    var animatableData: AnimatablePair<CGFloat, Double> {
-        get { AnimatablePair(k, cover) }
-        set { k = newValue.first; cover = newValue.second }
-    }
+    var animatableData: CGFloat { get { k } set { k = newValue } }
     func body(content: Content) -> some View {
         let a = Double(max(0, min(1, (k - 0.5) / 0.5)))
         let glass = tint.map { a > 0.999 ? Glass.see.tint($0) : Glass.see.tint($0.opacity(a)) } ?? Glass.see
@@ -746,7 +743,7 @@ struct LateTint: ViewModifier, Animatable {
             .background {
                 if filled {
                     Capsule().fill(Palette.ink)
-                        .mask { ClearShape(clear: clear, k: k, cover: cover) }
+                        .mask { ClearCut(clear: clear, k: k, cover: cover) }
                         // (Reduce Motion: it fades with its word, in its place)
                         .opacity(Motion.reduce ? Double(k) : 1)
                         .transition(.identity)
@@ -766,6 +763,15 @@ struct ClearOfBook {
     let from: CGFloat, to: CGFloat, left: CGFloat
     /// out past the book's top edge, or its foot
     let above: Bool
+}
+/// (the cover's swing on its own clock: animated as a pair with `k`, the cover's animation took `k` with it, and the
+/// black was sized and cut ahead of where it stood, 5 pt inside the page on its way out, 23 Dec)
+private struct ClearCut: View, Animatable {
+    let clear: ClearOfBook?
+    let k: CGFloat
+    var cover: Double
+    var animatableData: Double { get { cover } set { cover = newValue } }
+    var body: some View { ClearShape(clear: clear, k: k, cover: cover) }
 }
 private struct ClearShape: Shape {
     let clear: ClearOfBook?

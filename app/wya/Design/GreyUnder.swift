@@ -41,7 +41,7 @@ import SwiftUI
         guard let l = leaving[id] else { return Float(come) * k }
         // (going: it fades out over the same 0.2 s, never the map's colour back in one frame under a page still there)
         let go = 1 - (now - l) / (sentAway.contains(id) ? Self.awayFade : Self.fade)
-        if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; sentAway.remove(id); return 0 }
+        if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; steps[id] = nil; sentAway.remove(id); return 0 }
         return Float(min(come, go)) * k
     }
     /// A GROUP CARRIED (the country card on its arc): SwiftUI gives a view's frame where its animation ends, so the
@@ -131,7 +131,7 @@ import SwiftUI
             spots[id] = s
         } else {
             guard spots[id] != nil, leaving[id] == nil else { return }
-            if spots[id]?.quick == true { spots[id] = nil; moved[id] = nil; map?.needsFrame = true; return }
+            if spots[id]?.quick == true { spots[id] = nil; moved[id] = nil; steps[id] = nil; map?.needsFrame = true; return }
             leaving[id] = CACurrentMediaTime()
         }
         map?.needsFrame = true
