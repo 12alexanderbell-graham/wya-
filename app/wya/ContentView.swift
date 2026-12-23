@@ -116,7 +116,9 @@ struct ContentView: View {
                         // a card or the passport book up: the column is not drawn over its page (it sat on the card's right
                         // edge); it goes off the right edge as the card comes and back when they go (it was simply not
                         // there from one frame to the next, the Andes' card filmed 2 Dec: nothing teleports)
-                        .offset(x: 90 * off)
+                        // (Reduce Motion: it fades where it stands, and is past the edge only once it cannot be seen)
+                        .opacity(Motion.reduce ? 1 - off : 1)
+                        .offset(x: Motion.reduce ? (off > 0.99 ? 90 : 0) : 90 * off)
                         .allowsHitTesting(!columnOff)
                         .transaction { $0.animation = nil }
                     }

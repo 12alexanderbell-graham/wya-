@@ -139,7 +139,8 @@ struct TutorialBox: View {
                 .accessibilityHint(tutorial.step == .tabs ? "Ends the tips" : "Shows the next tip")
                 // (out from under the head row: moved its own height and the gap, cut at the row's foot; exactly
                 // that, not 120: a 60 pt box moved 120 was gone before half its way and left in a frame, film 181)
-                .transition(.offset(y: -(boxH + 8)))
+                // (Reduce Motion: it fades where it stands, as the cards do)
+                .transition(Motion.reduce ? .opacity : .offset(y: -(boxH + 8)))
             }
         }
         // (its grey is there only while it stands: told only where the box ends up, never where it is on the way, the grey
