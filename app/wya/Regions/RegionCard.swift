@@ -19,7 +19,9 @@ final class RegionCardState {
     @ObservationIgnored var closedAt: CFTimeInterval = 0
     @ObservationIgnored private var closing = false
     /// open and still: the map grey under its glass (GreyUnder) goes off the moment it starts to fold
-    var settled: Bool { p > 0.999 && !closing }
+    /// (once it has landed, never by a time guessed for it: `p` says 1 from the first frame of its rise)
+    var settled: Bool { landed && !closing }
+    private var landed = false
     /// the water the card stands on (set once by the screen)
     @ObservationIgnored weak var water: Water?
     var isOpen: Bool { key != nil }
@@ -31,6 +33,7 @@ final class RegionCardState {
         guard self.key == nil, CACurrentMediaTime() - closedAt > 0.4 else { return }
         self.key = key; self.name = name; self.parents = parents; self.place = place; self.day = day
         stampedHere = false
+        landed = false
         map.kept = place
         // (the map never moves as the card rises, A6.11; the lean, 25 Nov, taken out)
         p = 0
@@ -46,7 +49,9 @@ final class RegionCardState {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, self.key == key else { return }
             self.shown = true
-            withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.42, dampingFraction: 1)) { self.p = 1 }
+            withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.42 * Motion.slow, dampingFraction: 1)) { self.p = 1 } completion: { [weak self] in
+                if let self, self.key == key, self.p > 0.99 { self.landed = true }
+            }
         }
     }
     /// back into the water, every change kept
@@ -69,7 +74,7 @@ final class RegionCardState {
         guard !closing else { return }
         closing = true
         closedAt = CACurrentMediaTime()
-        withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.30, dampingFraction: 1)) { p = 0 } completion: { [weak self] in
+        withAnimation(Motion.reduce ? Motion.tight : .spring(response: 0.30 * Motion.slow, dampingFraction: 1)) { p = 0 } completion: { [weak self] in
             guard let self else { return }
             self.closing = false
             guard self.closedAt > 0, self.p < 0.01 else { return }
@@ -81,9 +86,10 @@ final class RegionCardState {
 }
 
 /// THE REGION CARD (6.7): Part 4.2's card without the book, standing on the 25% water: from the water's top up 12 pt,
-/// Details | Verify?, 12 pt, Stamp | Wishlist, 12 pt, the name with its parents' line under it. Each piece comes up out
-/// of the glass under it and goes back down into it (the fallback of A6.11: each grows from its own bottom edge, the
-/// lowest first), its words rolling in once it stands; the column is Part 4.2's book width.
+/// Details | Verify?, 12 pt, Stamp | Wishlist, 12 pt, the name with its parents' line under it. It comes up out of the
+/// water whole, at its own size with its words on it, from behind the water's top edge, and goes back down behind it
+/// (23 Dec; it grew out of a dot and shrank into one, its words beside their middles all the way: nothing here grows
+/// from a point); the column is Part 4.2's book width.
 struct RegionCard: View {
     let map: MapController
     let water: Water
@@ -103,41 +109,42 @@ struct RegionCard: View {
             // (over the water at history height when the journey is up, never on it)
             let base = (water.historyUp ? water.restTop(.quarter) : L.top(.quarter)) - 12 - Self.lift(map)
             let p = card.p
-            // each piece's own share of the opening, lowest first (0.4 of the way apart)
-            let a = Self.part(p, 0), b = Self.part(p, 1), c = Self.part(p, 2)
-            // UNDER DETAILS OR VERIFY (the country card's A4.8): the water rising past its 25% top takes Details |
-            // Verify? down into it over its first 56 pt; past that the name and Stamp | Wishlist ride up on it, 12 pt
+            // UNDER DETAILS OR VERIFY (the country card's A4.8): the water rising past its 25% top rises over Details |
+            // Verify? in its first 56 pt; past that the name and Stamp | Wishlist ride up on it, 12 pt
             // over it, until the name is 12 pt under the head, and then the water rises over them. The card stood
             // still and the sheet covered it, the town's name and its lime Stamped showing through the glass (10 Dec)
             // (the water itself, never whether a sheet is open: closing Verify dropped the card back under the still
             // high glass for 0.3 s; 2 pt of give for the water's spring at rest)
-            let rise = max(0, base + 12 - water.form().top - 2)
-            let r = min(1, rise / 56)
+            let waterTop = water.form().top
+            let rise = max(0, base + 12 - waterTop - 2)
             let nameTop = base - 2 * (44 + 12) - 8 - nameFrame.height
             let up = min(max(0, rise - 56), max(0, nameTop - L.headBottom - 12))
+            // how far down it all stands under the water's edge (Reduce Motion: in its place, fading)
+            let sunk = Motion.reduce ? 0 : (1 - p) * (L.top(.quarter) - nameTop + 16)
             // (its words straight on the map: white where the map under them is in night)
             let nameInk = map.plainInk(at: CGPoint(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 24 - up))
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
-                    button(details.isOpen ? " " : "Details", grey: "region.details", w: half, live: s.stamped || s.wished, words: a > 0.95 && r < 0.01) {
+                    button("Details", grey: "region.details", w: half, live: s.stamped || s.wished) {
                         guard s.stamped || s.wished else { Feel.refuse(); return }
                         Feel.tap()
                         details.open(key, name: card.name, water: water)
                     }
                     // VERIFY (4.5): a region by its shape; live once it is stamped
-                    button("Verify?", grey: "region.verify", w: half, live: s.stamped, words: a > 0.95 && r < 0.01) {
+                    button("Verify?", grey: "region.verify", w: half, live: s.stamped) {
                         guard s.stamped, let place = card.place else { Feel.refuse(); return }
                         Feel.tap()
                         VerifyState.shared.open(key, name: card.name, place: place, water: water)
                     }
                 }
-                .scaleEffect(max(0.001, a * (1 - r)), anchor: .bottom)
                 .position(x: L.W / 2, y: base - 22)
+                // (their grey goes as the water takes them: it stayed on the map and showed through behind Details' rows
+                // as two pink bands, 23 Dec)
+                .environment(\.greyAway, rise > 1)
                 HStack(spacing: 12) {
-                    stampButton(s, key: key, w: half, words: b > 0.95)
-                    wishButton(s, key: key, w: half, words: b > 0.95)
+                    stampButton(s, key: key, w: half)
+                    wishButton(s, key: key, w: half)
                 }
-                .scaleEffect(max(0.001, b), anchor: .bottom)
                 .position(x: L.W / 2, y: base - 44 - 12 - 22 - up)
                 // (two lines each at most, held by their bottom over Stamp | Wishlist: a big type size grows them up,
                 // never down over the buttons)
@@ -168,10 +175,13 @@ struct RegionCard: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nameFrame = $0 }
                 .onTapGesture { openPage(key) }
                 .frame(width: w + 32, height: 160, alignment: .bottom)
-                .scaleEffect(max(0.001, c), anchor: .bottom)
                 .position(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 80 - up)
             }
             .frame(width: L.W, height: L.H, alignment: .topLeading)
+            .offset(y: sunk)
+            .opacity(Motion.reduce ? Double(p) : 1)
+            // (nothing of it shows under the water: drawn only above the water's edge, as the passport)
+            .mask(alignment: .top) { Rectangle().frame(height: max(0, waterTop)).ignoresSafeArea() }
             // (up and down with Apple's map as the camera flies, never a jump)
             .animation(Motion.quick, value: map.onApple)
             // the card's words up to the size its 44 pt buttons still hold on one line
@@ -186,24 +196,17 @@ struct RegionCard: View {
     /// Details | Verify? stood on them, Legal half hidden; the card stands that much higher there, nothing over the credit
     static func lift(_ map: MapController) -> CGFloat { map.onApple ? 22 : 0 }
 
-    /// piece n's progress inside the card's (each starts 0.3 of the way after the one under it)
-    static func part(_ p: CGFloat, _ n: Int) -> CGFloat {
-        let start = 0.3 * CGFloat(n)
-        return max(0, min(1, (p - start) / (1 - 0.6)))
-    }
-
-    private func button(_ word: String, grey: String, w: CGFloat, live: Bool, words: Bool, act: @escaping () -> Void) -> some View {
+    private func button(_ word: String, grey: String, w: CGFloat, live: Bool, act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(words ? word : " ")
+            Text(word)
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(map.wordsInk.opacity(live ? 1 : 0.5))
                 .contentTransition(.identity)
-                .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect(Glass.see.interactive(), in: .capsule)
                 // (Details and Verify? bent a stamped neighbour's lime into themselves, as on the country card, 11 Dec)
-                .greysMap(grey, on: card.settled, quick: true)
+                .greysMap(grey, now: true, on: card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }
@@ -229,7 +232,7 @@ struct RegionCard: View {
         PlacePageState.shared.open(key, name: card.name, what: what, country: cc, from: nameFrame)
     }
 
-    private func stampButton(_ s: MarkState, key: PlaceKey, w: CGFloat, words: Bool) -> some View {
+    private func stampButton(_ s: MarkState, key: PlaceKey, w: CGFloat) -> some View {
         Button {
             // a quick second tap is the same press (it used to stamp and take the stamp off again)
             guard CACurrentMediaTime() - tapAt > 0.35 else { return }
@@ -271,23 +274,22 @@ struct RegionCard: View {
                 }
             }
         } label: {
-            Text(words ? (s.stamped ? "Stamped" : "Stamp") : " ")
+            Text(s.stamped ? "Stamped" : "Stamp")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(s.stamped ? Palette.white : map.wordsInk)
                 .contentTransition(.identity)
-                .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
-                // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against his rule that what fills
+                // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against the rule that what fills
                 // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
                 .animation(nil) { $0.background { Capsule().fill(s.stamped ? Palette.ink : .clear) } }
                 .glassEffect(Glass.see.interactive(), in: .capsule)
-                .greysMap("region.stamp", on: !s.stamped && card.settled, quick: true)
+                .greysMap("region.stamp", now: true, on: !s.stamped && card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }
 
-    private func wishButton(_ s: MarkState, key: PlaceKey, w: CGFloat, words: Bool) -> some View {
+    private func wishButton(_ s: MarkState, key: PlaceKey, w: CGFloat) -> some View {
         // a place you have been is never on your wishlist (Q4.4), the same on every card
         let blocked = s.stamped
         return Button {
@@ -304,15 +306,14 @@ struct RegionCard: View {
                 }
             }
         } label: {
-            Text(words ? "Wishlist" : " ")
+            Text("Wishlist")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(s.wished ? Color.white : blocked ? map.wordsInk.opacity(0.5) : map.wordsInk)
                 .contentTransition(.identity)
-                .animation(Motion.quick, value: words)
                 .frame(width: w, height: 44)
                 .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)
-                .greysMap("region.wish", on: !s.wished && card.settled, quick: true)
+                .greysMap("region.wish", now: true, on: !s.wished && card.settled, quick: true)
         }
         .buttonStyle(.plain)
     }

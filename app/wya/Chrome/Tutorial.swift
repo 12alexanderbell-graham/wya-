@@ -86,6 +86,9 @@ struct TutorialBox: View {
     @State private var passport = Passport.shared
     /// the box's height, for how far it slides back under the head row
     @State private var boxH: CGFloat = 52
+    @Environment(\.greyAway) private var away
+    /// it has come all the way out from under the head
+    @State private var landed = false
 
     var body: some View {
         let L = layout
@@ -95,6 +98,7 @@ struct TutorialBox: View {
         // (the passport is a country's card now: out, the box steps back as for a card; left up, "Tap a country to open
         // it" stood over the open passport's name and never went, as only the old card counted as opened, 10 Dec)
         let shown = on && !card.isOpen && !region.isOpen && !passport.shown && (tutorial.step != .card || tapOpens)
+        let up = shown && tutorial.step != nil
         ZStack(alignment: .top) {
             if shown, let s = tutorial.step {
                 Button {
@@ -137,6 +141,14 @@ struct TutorialBox: View {
                 // that, not 120: a 60 pt box moved 120 was gone before half its way and left in a frame, film 181)
                 .transition(.offset(y: -(boxH + 8)))
             }
+        }
+        // (its grey is there only while it stands: told only where the box ends up, never where it is on the way, the grey
+        // stood behind the head row as a bar all the while the box stepped back, and lay below it as it came out, 23 Dec)
+        .environment(\.greyAway, away || !up || !landed)
+        .task(id: up) {
+            landed = false
+            guard up, (try? await Task.sleep(for: .seconds(0.38 * Motion.slow))) != nil else { return }
+            landed = true
         }
         .frame(width: L.W, height: 140, alignment: .top)
         .clipped()

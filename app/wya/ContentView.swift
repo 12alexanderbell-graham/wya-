@@ -104,7 +104,9 @@ struct ContentView: View {
                     if !side.landscape {
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
                                away: columnOff || water.regions || side.chromeOut || pageStack.isOpen)
-                        .environment(\.greyAway, side.chromeOut)
+                        // (its grey goes as it sets off for a card and is back once it stands: it trailed a step behind the
+                        // column, a strip on the sea, each time a card opened, 23 Dec film)
+                        .environment(\.greyAway, side.chromeOut || columnOff || off > 0.01)
                         .offset(x: side.chromeOut ? 90 : 0)
                         .offset(x: 90 * (1 - ease))
                         // no zoom column under Regions' menu (6.3): off the right edge while the menu is up (no slide on a
