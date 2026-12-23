@@ -890,7 +890,9 @@ struct Caption: View {
     var maxNameWidth: CGFloat = 360
     /// history: the name and one plain line, no big number
     var compact = false
-    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 64
+    /// (one size at every text size: grown to 75 at the largest, it pushed "of 263" into the fade over the tabs, 23 Dec;
+    /// the words round it grow)
+    private let big: CGFloat = 64
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -926,7 +928,7 @@ struct Caption: View {
         }
         .multilineTextAlignment(.center)
         .fixedSize()
-        // Apple's text styles (Part 0.8: title2 22, headline 17, the number 64 scaled with largeTitle), up to the
+        // Apple's text styles (Part 0.8: title2 22, headline 17, the number 64), up to the
         // largest standard size: past it the caption would not fit above the capsule at 25% (the AX sizes are Part 19)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .ignore)
@@ -935,16 +937,14 @@ struct Caption: View {
     }
 
     /// how much lower the caption's foot is than at the default type size (it is set on its middle, so half of what its
-    /// three lines grew; capped at the largest standard size as the caption is): what is laid under it moves down by
+    /// words grew, the number having one size; capped at the largest standard size as the caption is): what is laid under it moves down by
     /// this (at the largest size Places' first row stood on its count line with no gap)
     static func footGrowth(_ type: DynamicTypeSize) -> CGFloat {
         func height(_ t: DynamicTypeSize) -> CGFloat {
             let tc = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(t, .xxxLarge)))
             let name = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: tc).lineHeight
-            let size = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 64, compatibleWith: tc)
-            let number = UIFont.systemFont(ofSize: size, weight: .semibold).lineHeight
             let tail = UIFont.preferredFont(forTextStyle: .body, compatibleWith: tc).lineHeight
-            return name + number + tail
+            return name + tail
         }
         return max(0, (height(type) - height(.large)) / 2)
     }

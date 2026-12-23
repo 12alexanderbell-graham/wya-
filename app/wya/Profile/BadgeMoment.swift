@@ -15,7 +15,7 @@ final class BadgeMoment {
     /// the passport is back in its circle, REBUILD/03 walk fault 15), nor while search is open (a pin dropped from a
     /// search brought one up over the results, whose list, taken up with the head, hung half over it, 11 Dec)
     var showing: Badge? {
-        guard !Passport.shared.shown, !searchOpen, !busy, !over, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
+        guard !Passport.shared.shown, !searchOpen, !busy, !raised, !over, let b = queue.first, drawn.contains(Self.key(b)) else { return nil }
         return b
     }
     /// a card, Details or Verify is up: the moment waits for it to close (it rose over an open Verify, its name across
@@ -35,6 +35,9 @@ final class BadgeMoment {
     /// the middle of quick stamping and took the next tap meant for a country). It waits, as the passport's does, and
     /// rises when the work is put down
     var busy = false
+    /// on the Map tab with the water up at half or full: the moment waits until it is down (its name stood straight over
+    /// "34 of 263" and the rows, seen 23 Dec). Lists and the Profile, whole pages of their own, keep it as it was
+    var raised = false
     private static let key = "wya.badges.seen"
     private static let whenKey = "wya.badges.when"
     /// the home base the last count measured from, and the badges measured from it
@@ -149,7 +152,9 @@ struct BadgeMomentView: View {
                 // blur; the badge and its name rise over the app as it is)
                 page(b)
                     .id(b.id)
-                    .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .identity))
+                    // (sent away, it has gone into the triangle and nothing is left to move; put off, a page or the water
+                    // coming up, it goes down the way it came: it was whole in one frame and gone in the next, 23 Dec)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom), removal: leaving ? .identity : .move(edge: .bottom)))
             }
         }
         .animation(Motion.chrome, value: moment.showing?.id)
@@ -197,7 +202,12 @@ struct BadgeMomentView: View {
                 }
                 Text(PlacePageState.curled(b.name)).font(.title.weight(.semibold))
                     .foregroundStyle(nameInk(CGPoint(x: mid.x, y: mid.y + size / 2 + 16 + 18)))
-                    .multilineTextAlignment(.center).padding(.top, 16)
+                    .multilineTextAlignment(.center)
+                    // (clear of the map's tools at the side, on both sides alike: at the largest text size "Switzerland’s"
+                    // ran over the full screen button, 23 Dec; it stops growing where a long word still fits between)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                    .frame(maxWidth: L.W - 2 * (L.side + 52))
+                    .padding(.top, 16)
                 // (no level word under it: the badge's own look says its level, 10 Oct)
             }
             .frame(width: w)

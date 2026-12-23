@@ -130,7 +130,10 @@ struct ContentView: View {
                 // (gone while full screen is at rest: its glass, though put away, left a grey copy across the turned map)
                 if !side.landscape {
                 TutorialBox(layout: water.layout,
-                            on: tab == 0 && onboarding.done && !head.searching && !head.settingsOpen && water.stop != .full
+                            on: tab == 0 && onboarding.done && !head.searching && !head.settingsOpen
+                                // (nor at half: the map's tools stand right under the head there, and a line of two rows
+                                // covered the plus, 23 Dec; it waits for the water to go down)
+                                && water.stop != .full && water.stop != .half
                                 && !pageStack.isOpen && !water.upload
                                 // (Regions' list of countries fills the screen: the box waits for the map)
                                 && !water.menuShown,
@@ -197,6 +200,9 @@ struct ContentView: View {
                         .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil ? -(water.layout.headBottom + 24) : 0)
                         .animation(Motion.chrome, value: BadgeMoment.shared.showing != nil)
                         .onChange(of: head.searching, initial: true) { _, s in BadgeMoment.shared.searchOpen = s }
+                        .onChange(of: !water.lists && !water.profile && (water.stop == .half || water.stop == .full), initial: true) { _, r in
+                            BadgeMoment.shared.raised = r
+                        }
                         // (put down: the moment rises once the tool's row has rolled away, not through it)
                         .onChange(of: head.quickStamp || PinsDockState.shared.chosen != nil, initial: true) { _, b in
                             if b { BadgeMoment.shared.busy = true; return }
