@@ -104,6 +104,7 @@ struct ContentView: View {
                     if !side.landscape {
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
                                away: columnOff || water.regions || side.chromeOut || pageStack.isOpen)
+                        .environment(\.greyAway, side.chromeOut)
                         .offset(x: side.chromeOut ? 90 : 0)
                         .offset(x: 90 * (1 - ease))
                         // no zoom column under Regions' menu (6.3): off the right edge while the menu is up (no slide on a
@@ -141,6 +142,7 @@ struct ContentView: View {
                             tapOpens: head.mode == .countries || head.mode == .regions)
                     // (full screen is the map alone: the box goes up past the top edge with the head, in the same move;
                     // folded back under a head that was itself leaving, its rim stayed as a white line, 18 Dec film)
+                    .environment(\.greyAway, side.chromeOut)
                     .offset(y: side.chromeOut ? -(water.layout.headBottom + 24 + 60) : 0)
                 }
                 // the stamping card: over the map, under the sheet's glass and the head (Part 4.2)
@@ -165,6 +167,7 @@ struct ContentView: View {
                     if tab == 1 { ListsWater(water: water, map: map) }
 
                     WaterView(water: water, map: map, tab: $tab)
+                        .environment(\.greyAway, side.chromeOut)
                         .offset(y: side.chromeOut ? water.layout.H - water.restTop(water.stop) + 24 : 0)
                         // (the first open's pages over the map hold its card in the sheet's very place; the sheet is
                         // there the moment they are over, no fade)
@@ -197,6 +200,7 @@ struct ContentView: View {
                             if case .success(let urls) = r { UploadState.shared.beginFile(urls, water: water, map: map) }
                         }
                         // (and while a badge's moment is up: its glass never lies over the head's circles)
+                        .environment(\.greyAway, side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil)
                         .offset(y: side.chromeOut || !onboarding.done || BadgeMoment.shared.showing != nil ? -(water.layout.headBottom + 24) : 0)
                         .animation(Motion.chrome, value: BadgeMoment.shared.showing != nil)
                         .onChange(of: head.searching, initial: true) { _, s in BadgeMoment.shared.searchOpen = s }

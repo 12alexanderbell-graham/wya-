@@ -64,7 +64,7 @@ final class Sideways {
         runTurn(step: { [weak self] p in
             self?.flipAt = p
             if let m, let at, let L {
-                m.turnCamera(from: at, to: at, p: p, deg: 90 * (from + (d - from) * p), screen: CGSize(width: L.W, height: L.H))
+                m.turnCamera(from: at, to: at, p: p, deg: 90 * (from + (d - from) * p), end: 90 * d, screen: CGSize(width: L.W, height: L.H))
             }
         }, end: { [weak self] in
             guard let self, me == self.job else { return }
@@ -111,7 +111,7 @@ final class Sideways {
         turnAt = 0
         runTurn(step: { [weak self] p in
             self?.turnAt = p
-            m.turnCamera(from: from, to: to, p: p, deg: a + (90 * d - a) * p, screen: portrait)
+            m.turnCamera(from: from, to: to, p: p, deg: a + (90 * d - a) * p, end: 90 * d, screen: portrait)
         }, end: end)
     }
     @ObservationIgnored private var link: CADisplayLink?
@@ -134,6 +134,7 @@ final class Sideways {
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         l.add(to: .main, forMode: .common)
         link = l
+        MapLayer.turn(true)
         tick()
     }
     private func tick() {
@@ -141,13 +142,17 @@ final class Sideways {
         // ease in and out (a smooth start and a calm landing)
         let p = x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
         turnStep?(p)
+        // (the map in the same transaction as its angle: MapLayer.turn)
+        MapLayer.drawTurn()
         if x >= 1 {
+            MapLayer.turn(false)
             link?.invalidate(); link = nil; linkTarget = nil
             let e = turnEnd; turnStep = nil; turnEnd = nil
             e?()
         }
     }
     private func stopTurn() {
+        MapLayer.turn(false)
         link?.invalidate(); link = nil; linkTarget = nil; turnStep = nil; turnEnd = nil
     }
     @ObservationIgnored private var job = 0
@@ -205,7 +210,7 @@ final class Sideways {
             enterEnd = end
             runTurn(step: { [self] p in
                 turnAt = p
-                m.turnCamera(from: from, to: to, p: p, deg: 90 * dir * p, screen: portrait)
+                m.turnCamera(from: from, to: to, p: p, deg: 90 * dir * p, end: 90, screen: portrait)
             }, end: end)
         }
         watch()
@@ -272,7 +277,7 @@ final class Sideways {
             var chromeBack = false
             runTurn(step: { [self] p in
                 turnAt = from1 * (1 - p)
-                m.turnCamera(from: from, to: to, p: p, deg: 90 * from1 * (1 - p), screen: portrait)
+                m.turnCamera(from: from, to: to, p: p, deg: 90 * from1 * (1 - p), end: 0, screen: portrait)
                 // the head, the column and the sheet (its words in it) come back with the turn, landing as it lands:
                 // one move, never the map first and the chrome after
                 if p >= 0.15, !chromeBack {

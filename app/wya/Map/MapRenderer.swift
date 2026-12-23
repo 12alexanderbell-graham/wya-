@@ -2281,11 +2281,28 @@ struct MapLayer: UIViewRepresentable {
     /// drawing under it, 30 times a second, for nothing; it stops once the other tab is up and starts again as the Map
     /// tab comes back (its last picture is there until the next is drawn)
     /// the map at rest now (or not there)
-    @MainActor static var resting: Bool { view?.isPaused ?? true }
+    @MainActor static var resting: Bool { view == nil || asleep }
+    @MainActor private static var asleep = false
     @MainActor static func rest(_ on: Bool) {
-        guard let v = view, v.isPaused != on else { return }
-        v.isPaused = on
+        guard let v = view, asleep != on else { return }
+        asleep = on
+        v.isPaused = asleep || turning
         if !on { v.controller?.needsFrame = true }
+    }
+    /// DRAWN BY THE TURN (23 Dec): full screen's turn sets the map's angle on its own clock while the map drew on
+    /// another, so a late picture stood at a newer angle, framed for the older one: past the world's top edge, a blue
+    /// arc over Siberia, for a frame. While it turns the map's own clock rests and the turn draws each frame itself,
+    /// right after its angle and its camera, so the three reach the screen in one transaction
+    @MainActor private static var turning = false
+    @MainActor static func turn(_ on: Bool) {
+        guard turning != on else { return }
+        turning = on
+        view?.isPaused = asleep || turning
+        if !on { view?.controller?.needsFrame = true }
+    }
+    @MainActor static func drawTurn() {
+        guard turning, !asleep else { return }
+        view?.draw()
     }
 }
 

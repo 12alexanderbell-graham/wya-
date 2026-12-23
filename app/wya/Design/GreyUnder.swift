@@ -40,8 +40,8 @@ import SwiftUI
         let k = (spots[id]?.strength ?? 1) * group(id)
         guard let l = leaving[id] else { return Float(come) * k }
         // (going: it fades out over the same 0.2 s, never the map's colour back in one frame under a page still there)
-        let go = 1 - (now - l) / Self.fade
-        if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; return 0 }
+        let go = 1 - (now - l) / (sentAway.contains(id) ? Self.awayFade : Self.fade)
+        if go <= 0 { spots[id] = nil; moved[id] = nil; leaving[id] = nil; sentAway.remove(id); return 0 }
         return Float(min(come, go)) * k
     }
     /// A GROUP CARRIED (the country card on its arc): SwiftUI gives a view's frame where its animation ends, so the
@@ -86,7 +86,12 @@ import SwiftUI
     /// the map that draws them (set by it each frame), asked for a frame when they move
     weak var map: MapController?
 
-    func set(_ id: String, _ s: Spot?) {
+    /// going because its group was sent off the screen (greyAway): gone in 0.08 s, before the map has begun to turn
+    private var sentAway: Set<String> = []
+    static let awayFade = 0.08
+
+    func set(_ id: String, _ s: Spot?, away: Bool = false) {
+        if s == nil, away { sentAway.insert(id) } else if s != nil { sentAway.remove(id) }
         // (only a control that has just come waits: one scrolled or carried by the water reports where it truly is)
         if let s {
             if spots[id] == nil { moved[id] = CACurrentMediaTime() }
@@ -132,6 +137,18 @@ private struct GreyClipped: ViewModifier {
     }
 }
 
+/// CONTROLS SENT OFF THE SCREEN AS A GROUP (23 Dec): a control reports where it will stand, not where it is while its
+/// group slides, so in full screen's turns the tools' grey stayed behind and turned with the map (a brown bar across the
+/// Indian Ocean), and coming back it lay on Germany ahead of the tips box. What slides a group away says so here, beside
+/// its offset: the grey goes at once, and comes back as for a control that has just come
+private struct GreyAwayKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var greyAway: Bool {
+        get { self[GreyAwayKey.self] }
+        set { self[GreyAwayKey.self] = newValue }
+    }
+}
+
 private struct GreysMap: ViewModifier {
     let given: String?
     let radius: CGFloat?
@@ -146,11 +163,12 @@ private struct GreysMap: ViewModifier {
     /// where it stands (kept for when it is turned on standing still)
     @State private var at: CGRect = .zero
     @Environment(\.greyClip) private var clip
+    @Environment(\.greyAway) private var away
     private func spot(_ r: CGRect, _ o: Bool) -> GreyUnder.Spot? {
         let whole = radius ?? min(r.width, r.height) / 2
         var r = r
         if let clip { r = r.intersection(clip); if r.isNull || r.height < 1 { return nil } }
-        return o && r.width > 1 ? .init(rect: r, radius: min(whole, r.height / 2), left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength), quick: quick) : nil
+        return o && !away && r.width > 1 ? .init(rect: r, radius: min(whole, r.height / 2), left: left, hidesMarks: hidesMarks, now: now, strength: Float(strength), quick: quick) : nil
     }
     func body(content: Content) -> some View {
         let id = given ?? own
@@ -160,6 +178,7 @@ private struct GreysMap: ViewModifier {
                 GreyUnder.shared.set(id, spot(r, on))
             }
             .onChange(of: on) { _, o in GreyUnder.shared.set(id, spot(at, o)) }
+            .onChange(of: away) { _, a in GreyUnder.shared.set(id, spot(at, on), away: a) }
             .onChange(of: clip) { _, _ in GreyUnder.shared.set(id, spot(at, on)) }
             .onChange(of: strength) { _, _ in GreyUnder.shared.set(id, spot(at, on)) }
             .onDisappear { GreyUnder.shared.set(id, nil) }

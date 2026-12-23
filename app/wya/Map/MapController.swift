@@ -2035,7 +2035,7 @@ final class MapController {
     /// `screen`) turned `deg` from upright; while it turns the screen never shows past the world's top or bottom edge
     /// (no sea under Antarctica or over the Arctic): zoomed in just enough for its height across the map at that angle
     func turnCamera(from a: (c: SIMD2<Double>, k: Double), to b: (c: SIMD2<Double>, k: Double), p: Double, deg: Double,
-                    screen: CGSize) {
+                    end: Double, screen: CGSize) {
         flight = nil; afterFlight = nil
         if p >= 1 { c = b.c; k = b.k; updateHome(); needsFrame = true; return }
         var nk = exp(log(a.k) + (log(b.k) - log(a.k)) * p)
@@ -2051,7 +2051,12 @@ final class MapController {
         nc.y = min(max(nc.y, Self.north + hh), south - hh)
         // a continent framed past the world's edge on purpose (its flat blue): the hold lets go toward the end, so the
         // turn lands on its framing without a jump
-        let w = b.k * worldH >= tall - 0.5 ? 0 : p * p * p
+        // (asked at the angle the turn ends at, `end`: asked at the angle of the moment, the sideways framing was always
+        // too far out for the upright middle of the turn, so every turn let go and showed under Antarctica, 23 Dec)
+        let e = end * .pi / 180
+        let endTall = Double(screen.width) * abs(sin(e)) + Double(screen.height) * abs(cos(e))
+        let endH = worldBottom + (Self.southSideways - worldBottom) * abs(sin(e)) - Self.north
+        let w = b.k * endH >= endTall - 0.5 ? 0 : p * p * p
         c = nc + (free.c - nc) * w
         k = exp(log(nk) + (log(free.k) - log(nk)) * w)
         needsFrame = true
