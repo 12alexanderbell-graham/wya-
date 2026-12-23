@@ -337,6 +337,8 @@ struct DetailsSheet: View {
             }
             .buttonStyle(.plain)
         }
+        // (a bar's words, as the app's other bars: at the largest sizes Done filled its 44 pt capsule top to bottom, 23 Dec)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var aThing: Bool { s.key?.kind == .thing || s.key?.kind == .yours }
@@ -1187,7 +1189,9 @@ struct DetailsSheet: View {
     private var regionsBlock: some View {
         let on = Set(regionUnits.map(\.id).filter { marks.state(PlaceKey(.region, $0)).stamped })
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            // (at the accessibility sizes the count under the name, as every row's value: beside it "Governorates" broke
+            // in two, 23 Dec)
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())) {
                 Text(out ? Caption.blank(regionLevel?.name ?? "", "\u{2002}") : regionLevel?.name ?? "")
                     .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                     .contentTransition(.identity)
@@ -1730,14 +1734,18 @@ struct DetailsSheet: View {
         }
             .foregroundStyle(on ? .white : Palette.ink)
             // (the words 16 in from the rows' edge, on and off: they never move as it turns)
-            .padding(.horizontal, 16)
+            // (and 8 over and under them: nothing at the standard sizes, whose row is taller; at the largest the capsule
+            // grows round its words, which touched its top and bottom, 23 Dec)
+            .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: sub == nil ? 52 : 60, alignment: .leading)
             // OFF, A CLEAR GLASS CAPSULE THE ROWS' WIDTH (10 Dec 15:59: off it was plain words, nothing to say it could
             // be pressed, as every other choice here is a glass capsule); on, the black band
             .background {
-                Capsule().fill(.clear).frame(height: 44)
+                Capsule().fill(.clear)
                     .glassEffect(on || blank ? .identity : Glass.see, in: .capsule)
                     .greysMap(on: !(on || blank))
+                    // (outside the glass: inside it, the glass took the padding too and stood 52 high)
+                    .padding(.vertical, sub == nil ? 4 : 8)
             }
             .edgeRow()
             // edge to edge of the screen, no gap at the sides

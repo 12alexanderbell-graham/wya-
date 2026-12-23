@@ -3552,8 +3552,8 @@ private struct PageLayer: View {
     /// words have gone up under the head (the top edge's blur is on)
     @State private var under = false
     /// THE PAGE'S LOADING: the page shows once its facts and its top photo are both in (the facts waited for up to 8
-    /// s, the photo up to 2.5 s after them), all at once; until then the ground and the logo. The logo only after a
-    /// quarter second, so a quick page never flashes it.
+    /// s, the photo up to 2.5 s after them), all at once; until then the ground and the logo. The logo only a
+    /// quarter second after the page has grown, so a quick page never flashes it.
     @State private var shown = false
     @State private var waited = false
     /// where the name stands on the photo's dissolve (in the page's own space)
@@ -3934,9 +3934,12 @@ private struct PageLayer: View {
             withTransaction(t) { shown = true }
         }
         .task {
+            await page.grown()
             try? await Task.sleep(for: .milliseconds(250))
             waited = true
-            try? await Task.sleep(for: .milliseconds(7750))
+            // (a page whose facts never come is shown as it is after 8 s; at 2.5 s a slow answer came after the page
+            // was up and filled it in front of the eye, 15 Nov)
+            try? await Task.sleep(for: .milliseconds(7200))
             if !shown { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shown = true } }
         }
         // THE GROUND: the app's moving gradient behind the whole page, in the flag's or the photo's colours, still

@@ -143,6 +143,8 @@ struct VerifySheet: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // (a bar's words, as Details' head row, 23 Dec)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.bottom, 12)
                 if let p = s.proof, p.state != "notAccepted" {
                     // the stamp's state as the sheet's top line (4.5.4)
