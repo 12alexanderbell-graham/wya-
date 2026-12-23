@@ -102,7 +102,14 @@ final class MarkStore {
         marks = (try? await store.all(account: account)) ?? [:]
         markDates = ((try? await store.markDates(account: account)) ?? []) + Self.actDays(account)
         loaded = true
+        for f in whenLoaded { f() }
+        whenLoaded = []
         await refreshCalendar()
+    }
+    /// told once, when the marks have been read (at once if they have been)
+    @ObservationIgnored private var whenLoaded: [() -> Void] = []
+    func afterLoad(_ f: @escaping () -> Void) {
+        if loaded { f() } else { whenLoaded.append(f) }
     }
 
     /// THE CALENDAR BASE (Part 9.9), rebuilt after every change (a write, an undo, a sign out) and at launch; the

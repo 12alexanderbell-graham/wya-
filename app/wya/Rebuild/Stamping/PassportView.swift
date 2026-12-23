@@ -109,9 +109,16 @@ struct PassportOverMap: View {
                         Color.clear
                         if !pp.browsing || country > 0 {
                             catcher(g)
+                            // (their greys go as the book starts back: they stayed on the map as pale capsules and one
+                            // was carried across DR Congo behind the flying book, 23 Dec)
                             nameCapsule(g, key: key, id: id)
-                            if !upperIn { pair(g, stamped: stamped, wished: wished) }
-                            lowerPair(g, key: key, stamped: stamped, wished: wished)
+                                .environment(\.greyAway, pp.closing)
+                            Group {
+                                if !upperIn { pair(g, stamped: stamped, wished: wished) }
+                                lowerPair(g, key: key, stamped: stamped, wished: wished)
+                            }
+                            // (and the pairs' as they go back into the page for Details or Verify)
+                            .environment(\.greyAway, pp.closing || up)
                         }
                         book(g)
                         flightGlass(g)
@@ -226,12 +233,6 @@ struct PassportOverMap: View {
 
     // MARK: the controls (each 44 high, clear glass; they come out of the page's glass and go back into it)
 
-    /// where a control is: from inside the book's top band (0) to its own place (1)
-    /// (Reduce Motion: a control is in its place from the start and only fades, nothing moves)
-    private func emerge(_ y: CGFloat, from edge: CGFloat, _ k: CGFloat) -> CGFloat { Motion.reduce ? y : edge + (y - edge) * k }
-    private func grown(_ k: CGFloat) -> CGFloat { Motion.reduce ? 1 : 0.5 + 0.5 * k }
-    private func faded(_ k: CGFloat) -> Double { Motion.reduce ? Double(k) : 1 }
-
     private func nameCapsule(_ g: PassportGeometry, key: PlaceKey, id: String) -> some View {
         let k = out
         return Text(pp.name)
@@ -253,6 +254,7 @@ struct PassportOverMap: View {
             .padding(.vertical, 4)
             .frame(minHeight: 44)
             // one line: the 44 capsule (radius 22, round ends as Capsule draws them); two: the same ends on a taller pill
+            .modifier(SizedInGlass(k: k))
             .glassEffect(Glass.see.interactive(), in: .rect(cornerRadius: 22, style: .circular))
             .greysMap(radius: 22)
             // (its laid-out height, which the scale while it comes out does not change: the column makes room for it)
@@ -270,12 +272,11 @@ struct PassportOverMap: View {
             }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Opens its page")
-            .scaleEffect(grown(k))
-            .opacity(faded(k))
             // the name's width is the screen's less 16 a side; its foot stays where a one-line name's is, 12 over Stamp |
             // Wishlist, so a second line grows up into the map and never onto the pair
-            .frame(width: water.layout.W - 32, height: 200, alignment: .bottom)
-            .position(x: g.mid.x, y: emerge(g.nameY, from: g.bookRect.minY + 22, k) + 22 - 100)
+            // (frame by frame, as the pairs)
+            .modifier(DropOut(k: k, x: g.mid.x, y: g.nameY, from: g.bookRect.minY + 22, reduce: Motion.reduce,
+                              room: CGSize(width: water.layout.W - 32, height: 200)))
             .allowsHitTesting(k > 0.99)
     }
 
@@ -289,7 +290,8 @@ struct PassportOverMap: View {
             // (MarkStore, recently unstamped)
             // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against his rule that what fills
             // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
-            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : Palette.ink, out: k, filled: stamped) {
+            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : Palette.ink, out: k, filled: stamped,
+                    clear: ClearOfBook(book: g.bookRect, from: g.bookRect.minY + 22, to: g.pairY, left: (g.half + 12) / 2, above: true)) {
                 if stamped { pp.lift() } else { pp.stamp() }
             }
             .accessibilityAddTraits(stamped ? .isSelected : [])
@@ -304,9 +306,8 @@ struct PassportOverMap: View {
             .accessibilityAddTraits(wished ? .isSelected : [])
         }
         .fixedSize()
-        .scaleEffect(grown(k))
-        .opacity(faded(k))
-        .position(x: g.mid.x, y: emerge(g.pairY, from: g.bookRect.minY + 22, k))
+        // (frame by frame, as the lower pair)
+        .modifier(DropOut(k: k, x: g.mid.x, y: g.pairY, from: g.bookRect.minY + 22, reduce: Motion.reduce))
         .allowsHitTesting(k > 0.99)
     }
 
@@ -322,7 +323,8 @@ struct PassportOverMap: View {
         if !Motion.reduce || k > 0.01 {
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
-            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved) {
+            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : Palette.ink, out: k, filled: saved,
+                    clear: ClearOfBook(book: g.bookRect, from: g.bookRect.maxY - 22, to: g.lowerY, left: both ? (g.half + 12) / 2 : 0, above: false)) {
                 guard !pp.closing else { return }
                 details.open(key, name: pp.name, water: water)
             }
@@ -348,14 +350,14 @@ struct PassportOverMap: View {
         }
     }
 
-    private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, act: @escaping () -> Void) -> some View {
-        Button(action: act) { capsuleFace(word, w: w, tint: tint, ink: ink, out: out, filled: filled) }
+    private func capsule(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, clear: ClearOfBook? = nil, act: @escaping () -> Void) -> some View {
+        Button(action: act) { capsuleFace(word, w: w, tint: tint, ink: ink, out: out, filled: filled, clear: clear) }
         .buttonStyle(.plain)
         // (its words stop growing at xLarge: at the accessibility sizes a hold shows them in Apple's Large Content
         // Viewer, as a tab bar's, critic 18 Dec)
         .largeWords("passport.\(word)", word, on: out > 0.99, act: act)
     }
-    private func capsuleFace(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false) -> some View {
+    private func capsuleFace(_ word: String, w: CGFloat, tint: Color?, ink: Color, out: CGFloat = 1, filled: Bool = false, clear: ClearOfBook? = nil) -> some View {
         Group {
             // (In process stays words alone: the spec's turning mark to its left needs about 132 pt and the capsule is
             // half the book, 118 on a 6.9 inch phone; the words ran into its end, 10 Dec. An open choice: an uneven pair)
@@ -372,8 +374,7 @@ struct PassportOverMap: View {
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
                 // (filled: the app's black for what is done, in one frame and out in one, never a fade)
-                .animation(nil) { $0.background { Capsule().fill(filled ? Palette.ink : .clear) } }
-                .modifier(LateTint(k: out, tint: tint, filled: filled))
+                .modifier(LateTint(k: out, tint: tint, filled: filled, clear: clear, cover: pp.cover))
                 .greysMap(on: !filled)
                 // (no glass appearing effect of its own: Details | Verify? are made as they drop out of the book, and
                 // the glass's own materialising blurred their words for five frames, film 184; the drop is the motion)
@@ -709,28 +710,98 @@ struct DropOut: ViewModifier, Animatable {
     let y: CGFloat
     let from: CGFloat
     let reduce: Bool
+    /// what it may fill, standing on its foot (a name of one line or two): `y` is the middle of one 44 pt line
+    var room: CGSize? = nil
     var animatableData: CGFloat { get { k } set { k = newValue } }
     func body(content: Content) -> some View {
         content
             .scaleEffect(k <= 0.01 ? 0.001 : (reduce ? 1 : 0.5 + 0.5 * k))
             .opacity(reduce ? Double(k) : 1)
-            .position(x: x, y: reduce ? y : from + (y - from) * k)
+            .frame(width: room?.width, height: room?.height, alignment: room == nil ? .center : .bottom)
+            .position(x: x, y: (reduce ? y : from + (y - from) * k) + (room.map { 22 - $0.height / 2 } ?? 0))
     }
 }
 
-/// A TINTED CAPSULE'S COLOUR GOES WITH IT INTO THE PAGE (11 Dec): Stamped's lime, sinking back into the book as
-/// Verify opened, melted into the page's glass with it (one glass group) and stood on the page as a lime blob for
-/// 0.4 s. Its colour now leaves as it sinks, gone by the time it meets the page, and comes back as it drops out of
-/// it. At rest (k 1) the glass is exactly as it was
+/// A TINTED CAPSULE'S COLOUR GOES WITH IT INTO THE PAGE (11 Dec): a tint sinking back into the book as Verify opened
+/// melted into the page's glass with it (one glass group) and stood on the page as a blob for 0.4 s. Its colour leaves
+/// as it sinks, gone by the time it meets the page, and comes back as it drops out of it. At rest (k 1) the glass is
+/// exactly as it was. A black fill is paint, not glass: see ClearOfBook
 struct LateTint: ViewModifier, Animatable {
     var k: CGFloat
     let tint: Color?
     let filled: Bool
-    var animatableData: CGFloat { get { k } set { k = newValue } }
+    var clear: ClearOfBook? = nil
+    /// the cover's angle (0 shut, 90 open), its own swing frame by frame
+    var cover: Double = 90
+    var animatableData: AnimatablePair<CGFloat, Double> {
+        get { AnimatablePair(k, cover) }
+        set { k = newValue.first; cover = newValue.second }
+    }
     func body(content: Content) -> some View {
         let a = Double(max(0, min(1, (k - 0.5) / 0.5)))
         let glass = tint.map { a > 0.999 ? Glass.see.tint($0) : Glass.see.tint($0.opacity(a)) } ?? Glass.see
-        content.glassEffect(filled ? .identity : glass.interactive(), in: .capsule)
+        content
+            .background {
+                if filled {
+                    Capsule().fill(Palette.ink)
+                        .mask { ClearShape(clear: clear, k: k, cover: cover) }
+                        .transition(.identity)
+                }
+            }
+            .modifier(SizedInGlass(k: k))
+            .glassEffect(filled ? .identity : glass.interactive(), in: .capsule)
+    }
+}
+
+/// THE BLACK SHOWS ONLY CLEAR OF THE BOOK (23 Dec): paint lies over the page and the cover where glass melts into them (a
+/// black pill over "REPUBLIC OF" all the way out and back). It slides out from under the book's edge and back under it:
+/// the page's edge, and while the cover swings, the cover's own, which stands past the page's in perspective
+struct ClearOfBook {
+    let book: CGRect
+    /// the capsule's middle, tucked in and in its place, and how far left of the book's middle it is at full size
+    let from: CGFloat, to: CGFloat, left: CGFloat
+    /// out past the book's top edge, or its foot
+    let above: Bool
+}
+private struct ClearShape: Shape {
+    let clear: ClearOfBook?
+    let k: CGFloat, cover: Double
+    func path(in r: CGRect) -> Path {
+        guard let c = clear, !Motion.reduce else { return Path(r) }
+        let size = 0.5 + 0.5 * k
+        let mid = CGPoint(x: c.book.midX - c.left * size, y: c.from + (c.to - c.from) * k)
+        let edge = c.above ? c.book.minY : c.book.maxY, out: CGFloat = c.above ? -1 : 1
+        // the cover's free edge on the screen: where it is, and how far past the page's edge
+        let d = PassportLeaves.eye(c.book.width)
+        let x = PassportLeaves.edgeX(width: c.book.width, angle: cover, d: d)
+        let near = 1 / max(0.2, 1 - c.book.width * CGFloat(sin(cover * .pi / 180)) / d)
+        let past = x > 0 ? c.book.height / 2 * (near - 1) : 0
+        func at(_ px: CGFloat, _ py: CGFloat) -> CGPoint {
+            CGPoint(x: r.midX + (px - mid.x) / size, y: r.midY + (py - mid.y) / size)
+        }
+        let spine = c.book.minX, far = edge + out * 400
+        var p = Path()
+        p.move(to: at(spine - 200, far))
+        p.addLine(to: at(spine - 200, edge))
+        p.addLine(to: at(spine, edge))
+        p.addLine(to: at(spine + x, edge + out * past))
+        p.addLine(to: at(spine + x, edge))
+        p.addLine(to: at(c.book.maxX + 200, edge))
+        p.addLine(to: at(c.book.maxX + 200, far))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// WHAT A GLASS HOLDS, AT ITS GLASS'S SIZE (23 Dec, filmed at a fifth of the speed): in a GlassEffectContainer SwiftUI scales
+/// a view's glass and moves what is in it, but draws that at full size from the glass's top left corner: "Spain" hung out
+/// of the right of its capsule on its way up, and Stamped's black stood taller than Wishlist's glass. So the content
+/// takes DropOut's scale itself, inside the glass, from that corner
+struct SizedInGlass: ViewModifier, Animatable {
+    var k: CGFloat
+    var animatableData: CGFloat { get { k } set { k = newValue } }
+    func body(content: Content) -> some View {
+        content.scaleEffect(Motion.reduce ? 1 : 0.5 + 0.5 * k, anchor: .topLeading)
     }
 }
 

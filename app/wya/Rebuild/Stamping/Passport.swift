@@ -106,10 +106,13 @@ final class Passport {
     func prepare() {
         guard listening == nil else { return }
         listening = MarkStore.shared.listen { [weak self] change in
-            guard let self, change.changed.keys.contains(where: { $0.kind == .country }) else { return }
+            // (a change with no keys: the store opened late, everything in it is new to the book)
+            guard let self, change.changed.isEmpty || change.changed.keys.contains(where: { $0.kind == .country }) else { return }
             Task { await self.reread() }
         }
-        Task { await reread() }
+        // once the marks are read, never before: asked at launch the store could still be shut or empty, and the book
+        // then stood blank, page 1 of 1, under a country that said Stamped, until the next stamp (23 Dec)
+        MarkStore.shared.afterLoad { [weak self] in Task { await self?.reread() } }
     }
     /// the days shown from an open Details, not yet written (DetailsState.showDay)
     @ObservationIgnored private var shownDays: [String: String] = [:]
