@@ -71,9 +71,39 @@ import SwiftUI
         return groups[String(id[..<dot])]
     }
     private func group(_ id: String) -> Float { carry(id)?.k ?? 1 }
+    /// A SPOT ON THE MOVE IS DRAWN ONE STEP AHEAD (23 Dec), as a carried group is: the map draws before the control's
+    /// frame lands, so the passport's grey trailed its page as Details came and went, and DR Congo's lime and the sea's
+    /// blue showed through the page's foot. Only while it keeps moving in small steps, each no longer than the last (a
+    /// single jump is no motion, and a long step guessed on stood as grey outside the page as it stopped); once it stands
+    /// the grey is exactly under it
+    private struct Step { var from: CGRect; var at: CFTimeInterval; var took: CFTimeInterval; var slowing: CGFloat = 1 }
+    private static func far(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        max(abs(a.minX - b.minX), abs(a.maxX - b.maxX), abs(a.minY - b.minY), abs(a.maxY - b.maxY))
+    }
+    private var steps: [String: Step] = [:]
+    private func step(_ id: String, from old: CGRect, to new: CGRect) {
+        guard old != new else { return }
+        let t = CACurrentMediaTime()
+        guard let l = steps[id], t - l.at < 0.15 else { steps[id] = Step(from: new, at: t, took: 0); return }
+        // (told twice in one frame: still the one step)
+        if t - l.at < 0.004 { steps[id]?.at = t; return }
+        let was = Self.far(l.from, old)
+        steps[id] = Step(from: old, at: t, took: t - l.at, slowing: l.took > 0 && was > 0.01 ? min(1, Self.far(old, new) / was) : 1)
+    }
+    private func ahead(_ id: String, _ r: CGRect) -> CGRect {
+        guard let l = steps[id], l.took > 0, CACurrentMediaTime() - l.at < 1.5 * l.took else { return r }
+        // (and a frame more, to come to rest under it)
+        map?.needsFrame = true
+        guard Self.far(l.from, r) < 30 else { return r }
+        func on(_ a: CGFloat, _ b: CGFloat) -> CGFloat { b + (b - a) * l.slowing }
+        let x0 = on(l.from.minX, r.minX), x1 = on(l.from.maxX, r.maxX), y0 = on(l.from.minY, r.minY), y1 = on(l.from.maxY, r.maxY)
+        guard x1 > x0, y1 > y0 else { return r }
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
     /// where spot id is drawn now (its group's carry applied)
     func placed(_ id: String, _ s: Spot) -> Spot {
-        guard let c = carry(id), c.scale != 1 || c.from != c.at else { return s }
+        guard let c = carry(id) else { var o = s; o.rect = ahead(id, s.rect); return o }
+        guard c.scale != 1 || c.from != c.at else { return s }
         var o = s
         o.rect = CGRect(x: c.at.x + (s.rect.minX - c.from.x) * c.scale, y: c.at.y + (s.rect.minY - c.from.y) * c.scale,
                         width: s.rect.width * c.scale, height: s.rect.height * c.scale)
@@ -97,6 +127,7 @@ import SwiftUI
             if spots[id] == nil { moved[id] = CACurrentMediaTime() }
             leaving[id] = nil
             guard spots[id] != s else { return }
+            if let old = spots[id] { step(id, from: old.rect, to: s.rect) } else { steps[id] = nil }
             spots[id] = s
         } else {
             guard spots[id] != nil, leaving[id] == nil else { return }

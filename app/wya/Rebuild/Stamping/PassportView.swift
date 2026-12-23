@@ -114,7 +114,9 @@ struct PassportOverMap: View {
                             nameCapsule(g, key: key, id: id)
                                 .environment(\.greyAway, pp.closing)
                             Group {
-                                if !upperIn { pair(g, stamped: stamped, wished: wished) }
+                                // (Reduce Motion: made and taken away as the lower pair is; its glass stood empty while
+                                // its words faded, 23 Dec)
+                                if Motion.reduce ? min(out, upper) > 0.01 : !upperIn { pair(g, stamped: stamped, wished: wished) }
                                 lowerPair(g, key: key, stamped: stamped, wished: wished)
                             }
                             // (and the pairs' as they go back into the page for Details or Verify)
@@ -745,6 +747,8 @@ struct LateTint: ViewModifier, Animatable {
                 if filled {
                     Capsule().fill(Palette.ink)
                         .mask { ClearShape(clear: clear, k: k, cover: cover) }
+                        // (Reduce Motion: it fades with its word, in its place)
+                        .opacity(Motion.reduce ? Double(k) : 1)
                         .transition(.identity)
                 }
             }
@@ -801,7 +805,8 @@ struct SizedInGlass: ViewModifier, Animatable {
     var k: CGFloat
     var animatableData: CGFloat { get { k } set { k = newValue } }
     func body(content: Content) -> some View {
-        content.scaleEffect(Motion.reduce ? 1 : 0.5 + 0.5 * k, anchor: .topLeading)
+        // (tucked in, nothing, as DropOut: at full size the black hung on the right of the page for two frames)
+        content.scaleEffect(k <= 0.01 ? 0.001 : (Motion.reduce ? 1 : 0.5 + 0.5 * k), anchor: .topLeading)
     }
 }
 
@@ -809,6 +814,6 @@ struct LateWords: ViewModifier, Animatable {
     var k: CGFloat
     var animatableData: CGFloat { get { k } set { k = newValue } }
     func body(content: Content) -> some View {
-        content.opacity(Double(max(0, min(1, (k - 0.55) / 0.45))))
+        content.opacity(Motion.reduce ? Double(k) : Double(max(0, min(1, (k - 0.55) / 0.45))))
     }
 }

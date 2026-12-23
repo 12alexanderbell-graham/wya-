@@ -312,6 +312,9 @@ struct SheetContent: View {
                     if VerifyState.shared.inWater { VerifySheet(water: water, map: map, form: form).transition(.identity) }
                     else { DetailsSheet(water: water, map: map).transition(.identity) }
                 }
+                // (their greys go as the sheet starts down: left to fade once its words had, they stood on the map beside
+                // the sheet and in the water after its rows were gone, 23 Dec)
+                .environment(\.greyAway, !DetailsState.shared.isOpen && !VerifyState.shared.isOpen)
                 .opacity(room)
                 .allowsHitTesting(room > 0.99)
             }

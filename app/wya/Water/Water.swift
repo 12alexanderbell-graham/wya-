@@ -739,6 +739,10 @@ final class Water {
     @ObservationIgnored private var onLand: (() -> Void)?
 
     private func step(_ dt: CGFloat) -> Bool {
+        #if DEBUG
+        // (a test's slow motion slows the water with everything else)
+        let dt = dt / CGFloat(max(1, Motion.slow))
+        #endif
         body.step(dt)
         if let f = onLand, grab == nil, abs(body.value - body.target) < 6 { onLand = nil; f() }
         // the droplet is what the body lags behind the finger, upward only, and at most 90 points
