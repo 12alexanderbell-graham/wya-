@@ -104,7 +104,9 @@ final class RouteLabel: NSObject, MKAnnotation {
     let id: UUID
     @objc dynamic var coordinate: CLLocationCoordinate2D
     var words: String
-    init(id: UUID, at c: CLLocationCoordinate2D, words: String) { self.id = id; coordinate = c; self.words = words }
+    /// which way off its line it stands (a step square to the line there, upward)
+    var side: CGPoint
+    init(id: UUID, at c: CLLocationCoordinate2D, words: String, side: CGPoint) { self.id = id; coordinate = c; self.words = words; self.side = side }
 }
 
 /// its view: 13 pt semibold words in a 28 pt clear glass capsule (a map label: clear, 25 Nov)
@@ -145,6 +147,12 @@ final class RouteLabelView: MKAnnotationView {
         bounds.size = CGSize(width: w, height: 28)
         glass.frame = bounds
         label.center = CGPoint(x: w / 2, y: 14)
+        // BESIDE ITS LINE, 6 pt clear of it (24 Dec: it stood on the line, and its glass bent the line into a white swirl
+        // behind the words)
+        if let s = (annotation as? RouteLabel)?.side {
+            let off = 14 + abs(s.x) * max(0, w / 2 - 14) + 6
+            centerOffset = CGPoint(x: s.x * off, y: s.y * off)
+        }
         accessibilityLabel = words
     }
     /// white over a photo of the earth, as every word on clear glass there (black on it was lost at night, 24 Dec)

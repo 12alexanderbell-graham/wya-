@@ -82,13 +82,37 @@ extension MapController {
     /// the middle of its twilight (`sunLight`'s day, smoothstep(-0.21, 0.06, up), under a half). Apple's map is in night
     /// all at once (23 Dec: it was never night here, and black words over its sea were 2.2 to 1)
     func night(at s: CGPoint) -> Bool {
-        if onApple { return appleNight && appleSeen }
-        guard apple == nil, UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true else { return false }
-        let g = EqualEarth.unproject(mapPoint(s))
-        let sun = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
+        // (Apple's not drawn yet: ours still stands there, 24 Dec: the clock and the dot were black for that moment)
+        if onApple, appleSeen { return appleNight }
+        // (read, so what is drawn by it is drawn again when the night comes or goes on the screen)
+        _ = nightOver
+        guard let sun = Self.sunNow() else { return false }
+        return dark(s, sun)
+    }
+    private static func sunNow() -> (lat: Double, lon: Double)? {
+        guard UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true else { return nil }
+        let s = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
+        return (Double(s.lat), Double(s.lon))
+    }
+    private func dark(_ s: CGPoint, _ sun: (lat: Double, lon: Double)) -> Bool {
+        // (by our own map's place, the one seen: Apple's, coming in, is not where it belongs yet)
+        let g = EqualEarth.unproject(c + (SIMD2(Double(s.x), Double(s.y)) - SIMD2(Double(view.width), Double(view.height)) / 2) / k)
         let r = Double.pi / 180, lat = g.lat * r, lon = g.lon * r
-        let up = sin(lat) * sin(sun.lat) + cos(lat) * cos(sun.lat) * cos(sun.lon - lon)
-        return up < -0.075
+        return sin(lat) * sin(sun.lat) + cos(lat) * cos(sun.lat) * cos(sun.lon - lon) < -0.075
+    }
+    /// WHERE THE NIGHT LIES ON THE SCREEN, five points across and twelve down, looked at ten times a second as our map is
+    /// drawn (24 Dec: the map moved from night into day under the white clock, and it stayed white on the pale land)
+    func lookForNight(_ now: CFTimeInterval) {
+        guard now - nightLooked > 0.1, view.width > 0, !(onApple && appleSeen) else { return }
+        nightLooked = now
+        var m: UInt64 = 0
+        if let sun = Self.sunNow() {
+            for y in 0 ..< 12 { for x in 0 ..< 5 {
+                let p = CGPoint(x: view.width * (CGFloat(x) + 0.5) / 5, y: view.height * (CGFloat(y) + 0.5) / 12)
+                if dark(p, sun) { m |= 1 << UInt64(y * 5 + x) }
+            } }
+        }
+        if m != nightOver { nightOver = m }
     }
     /// Apple's photo of the earth is under the clear glass (satellite, hybrid): the words on the glass controls over
     /// it are white too (a rule, 11 Dec: white where black would not read; black Stamp, Details

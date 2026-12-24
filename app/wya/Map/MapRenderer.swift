@@ -666,6 +666,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         }
         // the history line (Part 13), drawn along for this frame
         controller.stepHistory(now)
+        controller.lookForNight(now)
         controller.onFrame?()
         if let mv = view as? MapMTKView, controller.historyTrack != nil || controller.historyShown > 0 || !mv.historyLine.isHidden {
             mv.historyLine.update(controller)

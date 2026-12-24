@@ -531,6 +531,9 @@ final class MapController {
     @ObservationIgnored var appleGoes: (() -> Void)?
     /// Apple's map is taken into the night (AppleWorldView.night)
     var appleNight = false
+    /// where our map is in night on the screen, a bit for each point looked at (`lookForNight`)
+    var nightOver: UInt64 = 0
+    @ObservationIgnored var nightLooked: CFTimeInterval = 0
     /// Apple's map has come in over ours (its fade begun): the words over it follow it to white only then, never over
     /// our light map still standing while its tiles come (0.3 s of white words on light grey at Agra, 11 Dec)
     var appleSeen = false

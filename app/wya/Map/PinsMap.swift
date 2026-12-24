@@ -967,10 +967,11 @@ final class PinsMapState {
             }
             // (one that says the same in the same place stays: taken off and put on again, every label blinked out for a
             // frame whenever a route was added, 23 Dec; one on this map, not on the last time Pins was open)
-            let at = Self.halfway(c)
+            let at = Self.halfway(c), side = Self.beside(c)
             if turns.contains(route.id), let l = standing.first(where: { $0.id == route.id }) {
                 // (the same curve as the line's, so they stay on it all the way)
                 l.words = route.words
+                l.side = side
                 labels.append(l)
                 if Motion.reduce {
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnWait) { [weak v] in
@@ -987,7 +988,7 @@ final class PinsMapState {
                 continue
             }
             labels.append(standing.first { $0.id == route.id && $0.words == route.words && $0.coordinate.latitude == at.latitude && $0.coordinate.longitude == at.longitude }
-                          ?? RouteLabel(id: route.id, at: at, words: route.words))
+                          ?? RouteLabel(id: route.id, at: at, words: route.words, side: side))
         }
         routesSeen = (routesSeen ?? []).union(r.routes.map(\.id))
         // the new ones on before the old ones go (never a blink)
@@ -1044,7 +1045,25 @@ final class PinsMapState {
         r.setNeedsDisplay()
         MapLines.wake(v)
     }
-    /// a kept route's capsule on the map, if it is drawn
+    /// the step square to a line at its middle, upward (to the right of an upright one), by the way it runs over the
+    /// middle tenth of its length
+    static func beside(_ c: [CLLocationCoordinate2D]) -> CGPoint {
+        guard c.count > 1 else { return CGPoint(x: 0, y: -1) }
+        let m = DateLine.points(c)
+        var run = [0.0]
+        for i in 1 ..< m.count { run.append(run[i - 1] + hypot(m[i].x - m[i - 1].x, m[i].y - m[i - 1].y)) }
+        let total = run[run.count - 1]
+        func at(_ share: Double) -> (x: Double, y: Double) {
+            let want = total * share, i = max(1, run.firstIndex { $0 >= want } ?? run.count - 1)
+            let d = run[i] - run[i - 1], t = d > 0 ? (want - run[i - 1]) / d : 0
+            return (m[i - 1].x + (m[i].x - m[i - 1].x) * t, m[i - 1].y + (m[i].y - m[i - 1].y) * t)
+        }
+        let a = at(0.45), b = at(0.55), dx = b.x - a.x, dy = b.y - a.y, len = hypot(dx, dy)
+        guard len > 0 else { return CGPoint(x: 0, y: -1) }
+        var s = CGPoint(x: dy / len, y: -dx / len)
+        if s.y > 0.001 || (abs(s.y) <= 0.001 && s.x < 0) { s = CGPoint(x: -s.x, y: -s.y) }
+        return s
+    }
     /// the point half the line's length along it (on Apple's flat map, as the line is drawn), where its words sit; the
     /// middle point in the list was the far end of a straight two-point route
     static func halfway(_ c: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D {
@@ -1064,6 +1083,7 @@ final class PinsMapState {
         }
         return c[c.count / 2]
     }
+    /// a kept route's capsule on the map, if it is drawn
     func labelView(_ id: UUID) -> RouteLabelView? {
         guard let v = view, let l = routeLabels.first(where: { $0.id == id }) else { return nil }
         return v.view(for: l) as? RouteLabelView

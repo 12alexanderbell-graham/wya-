@@ -196,6 +196,8 @@ struct HeadView: View {
     @State private var dotInIsland = false
     /// the gear turning back into the dot as search opens with Map settings open (it stays drawn until it is the dot)
     @State private var gearLeaving = false
+    /// the wheel's dot is white over the map's night (it turns in a quarter of a second as the map moves into it)
+    @State private var dotWhite: Bool?
 
     var body: some View {
         let L = water.layout
@@ -204,6 +206,13 @@ struct HeadView: View {
         // (the clock too, straight on the photo, by day as by night: black over its dark sea was 2.5 to 1, and everything
         // beside it was white)
         let photoInk = map.chromeNight(form.page, water) && (map.onPhoto || map.appleNight) && !PlacePageState.shared.isOpen
+        // (and what stands straight on the map with no glass under it, the clock and the wheel's dot, white over its night as
+        // every plain word there, 24 Dec: the clock was 2.5 to 1 over Apple's night sea. The clock only where both its ends
+        // are in night: white on the lit side would be gone)
+        let onMap = form.page < 0.55 && !PlacePageState.shared.isOpen
+        let dotNight = onMap && map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY)) == Palette.white
+        let clockNight = onMap && [0.23, 0.77].allSatisfy { map.plainInk(at: CGPoint(x: L.W * $0, y: L.safeTop / 2)) == Palette.white }
+        let dotInk: Color = ink == Palette.white || (dotWhite ?? dotNight) ? Palette.white : Palette.ink
         let aiOut = head.pull > 0.5 || head.pullStop > 0
         let tools = head.toolsOpen && !aiOut && !head.searching
         // the search grows out of its circle into the field, up to the plus
@@ -296,7 +305,7 @@ struct HeadView: View {
             // (the mode's name under the wheel is plain words on the map, 38 pt under the head's middle: white over the
             // map's night there, as every plain word on it; the head's ink is the glass controls', critic 17 Dec)
             let nameInk: Color = ink == Palette.white ? ink : map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY + 38))
-            ModeWheel(head: head, ink: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, toolsFull: 4 * spacing, hideDot: morphing || dotInIsland, locked: map.locked,
+            ModeWheel(head: head, ink: dotInk, glassInk: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, toolsFull: 4 * spacing, hideDot: morphing || dotInIsland, locked: map.locked,
                       quickRoute: { runTool(0) })
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
@@ -307,7 +316,7 @@ struct HeadView: View {
             // once the field has drawn back.
             if dotInIsland {
                 Animated(p: searchP) { p in
-                    IslandDrop(p: p, dot: CGPoint(x: L.W / 2, y: L.headY), island: L.island, notch: L.notch, ink: ink)
+                    IslandDrop(p: p, dot: CGPoint(x: L.W / 2, y: L.headY), island: L.island, notch: L.notch, ink: dotInk)
                 }
                 .frame(width: L.W, height: L.H)
                 .allowsHitTesting(false)
@@ -315,7 +324,7 @@ struct HeadView: View {
             if morphing {
                 // one view for every state, so nothing is ever swapped mid-move: it rolls while settings are open
                 TimelineView(.animation(paused: !head.settingsOpen)) { tl in
-                    DotMorph(ai: head.aiShown, gear: head.gear, roll: .degrees(head.roll(at: tl.date)), ink: ink)
+                    DotMorph(ai: head.aiShown, gear: head.gear, roll: .degrees(head.roll(at: tl.date)), ink: dotInk)
                 }
                 .position(x: L.W / 2, y: L.headY)
                 .accessibilityElement()
@@ -325,7 +334,12 @@ struct HeadView: View {
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         .onChange(of: tools) { _, v in withAnimation(Motion.chrome) { toolsP = v ? 1 : 0 } }
-        .onChange(of: photoInk, initial: true) { _, v in StatusInk.set(v, for: "map") }
+        .onChange(of: photoInk || clockNight, initial: true) { _, v in StatusInk.set(v, for: "map") }
+        // (Lists and Profile have light pages and no head of the map's: the clock stayed white on them, all but gone)
+        .onDisappear { StatusInk.set(false, for: "map") }
+        .onChange(of: dotNight, initial: true) { _, v in
+            if dotWhite == nil { dotWhite = v } else { withAnimation(.easeInOut(duration: 0.25)) { dotWhite = v } }
+        }
         // (over a place's page what is typed narrows the page's own lists; search shut, they are whole again)
         .onChange(of: head.query) { _, q in
             let f = head.searching && PlacePageState.shared.isOpen && !head.settingsOpen ? q : ""
@@ -845,6 +859,8 @@ private struct ToolsCapsule<Tool: View, Plus: View>: View, Animatable {
 struct ModeWheel: View {
     @Bindable var head: HeadState
     var ink: Color
+    /// the first tool's icon, on the tools' glass
+    var glassInk: Color = Palette.ink
     /// the mode's name's ink (plain words on the map, white over its night)
     var nameInk: Color = Palette.ink
     /// the plus's tools are out: the dot is the mode's first tool (quick stamping in Countries)
@@ -876,7 +892,7 @@ struct ModeWheel: View {
         ZStack {
             WheelFace(at: at + head.turnHint, reveal: max(reveal, min(1, head.turnHint * 3)), ink: ink, cover: toolsP, hideTop: hideDot)
                 .allowsHitTesting(false)
-            FirstTool(p: toolsP, full: toolsFull, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, key: head.mode == .pins ? "route" : "quick",
+            FirstTool(p: toolsP, full: toolsFull, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, glassInk: glassInk, key: head.mode == .pins ? "route" : "quick",
                       // (dimmed where it cannot act, as the other tools: the quick route on a locked map, quick
                       // stamping over Regions' list)
                       dead: head.mode == .pins ? (!DrawTool.shared.on && locked) : head.filtersMenu)
@@ -1053,6 +1069,8 @@ private struct FirstTool: View, Animatable {
     /// 0: off, 1: on
     var lit: CGFloat
     var ink: Color
+    /// the icon's ink inside the tools' glass (the dot's is the map's)
+    var glassInk: Color = Palette.ink
     /// its icon: quick stamping's stamp, or in Pins the quick route's
     var key = "quick"
     /// it cannot act here: its icon at 30%, as the other tools
@@ -1077,7 +1095,7 @@ private struct FirstTool: View, Animatable {
                 Circle().fill(ink).frame(width: dot, height: dot)
                     .frame(width: 44, height: 44)
                     .mask { if lit > 0.5 { Rectangle() } else { CapsuleEnd(x: end, outside: true).fill(style: FillStyle(eoFill: true)) } }
-                Icon5(key: key, ink: lit > 0.5 ? (ink == Palette.white ? Palette.ink : Palette.white) : ink, size: 17)
+                Icon5(key: key, ink: lit > 0.5 ? (ink == Palette.white ? Palette.ink : Palette.white) : glassInk, size: 17)
                     .opacity(dead ? 0.3 : 1)
                     .animation(Motion.quick, value: dead)
                     .frame(width: 44, height: 44)
