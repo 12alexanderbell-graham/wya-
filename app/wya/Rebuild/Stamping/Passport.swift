@@ -721,7 +721,7 @@ final class Passport {
         for x in g where !landed.contains(x) { landed.append(x) }
         held.formUnion(g.filter { $0 != key.id })
         flying = nil
-        // the glass it came in lifts off the ink: up a little (8%), thinning to nothing, quickest at the start as a hand
+        // the glass it came in goes off the ink, its lower edge up to its upper one, quickest at the start as a hand
         // lifting a stamp
         liftOffJob += 1
         let job = liftOffJob

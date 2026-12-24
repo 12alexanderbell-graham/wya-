@@ -79,8 +79,6 @@ struct ContentView: View {
                     }
                 }
                 .animation(Motion.chrome, value: map.continent == "Antarctica")
-                // YOUR DRAWINGS on the Pins map, one size at every zoom (Map/PinDrawings.swift); takes no touches
-                if head.mode == .pins { DrawingsLayer() }
                 // THE DRAWING over whichever map is drawn on (Map/DrawTool.swift); takes no touches
                 DrawLayer()
 
@@ -657,6 +655,7 @@ struct ContentView: View {
         // the session written as it changes; the camera 0.5 s after it last moved (19.2)
         .onChange(of: map.restVersion) { _, _ in saveSession(after: 0.5) }
         .onChange(of: water.stop) { _, _ in saveSession(after: 0) }
+        .onChange(of: (water.stop == .full || water.menuShown) && !water.held, initial: true) { _, c in MapLayer.cover(c) }
         .onChange(of: map.locked) { _, _ in saveSession(after: 0) }
         .onChange(of: head.mode) { _, _ in saveSession(after: 0) }
         // (a tab asked for by the app itself: a list's place or "view on the map" to the Map, a link to Lists, Map

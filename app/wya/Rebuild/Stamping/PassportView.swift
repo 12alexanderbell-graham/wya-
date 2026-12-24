@@ -104,6 +104,7 @@ struct PassportOverMap: View {
             let covers = CGRect(x: L.W / 2 - colW * fit / 2, y: columnTop, width: colW * fit, height: (colFoot - columnTop) * fit)
             ZStack(alignment: .topLeading) {
                 Color.clear
+                ZStack(alignment: .topLeading) {
                 GlassEffectContainer(spacing: 18) {
                     ZStack(alignment: .topLeading) {
                         Color.clear
@@ -125,6 +126,8 @@ struct PassportOverMap: View {
                         book(g)
                         flightGlass(g)
                     }
+                }
+                cover(g)
                 }
                 // VoiceOver reads the passport as one thing, name to Details | Verify?: its parts were sorted in among the
                 // zoom column's buttons by where they stood (Zoom in, France stamp, Zoom out, Libya stamp, ...)
@@ -399,9 +402,6 @@ struct PassportOverMap: View {
                     .frame(width: min(3, 0.5 * CGFloat((pp.turnTo ?? pp.page) + 1)), height: r.height)
                     .allowsHitTesting(false)
             }
-            // the cover, shut over the page until it swings about the spine
-            OwnCover(size: r.size, corner: g.corner)
-                .modifier(CoverSwing2(angle: pp.cover))
         }
         .frame(width: r.width, height: r.height)
         .glassEffect(Glass.see, in: shape)
@@ -419,6 +419,22 @@ struct PassportOverMap: View {
         )
         .scaleEffect(1 - 0.008 * pp.give)
         .position(x: r.midX, y: r.midY)
+    }
+
+    /// THE COVER, shut over the page until it swings about the spine. A layer over all the controls' glass, never in it
+    /// (23 Dec): in the page's glass it was cut to the page's shape while another glass ran into it (the stamp's in
+    /// flight, Details | Verify? dropping out), so the open cover, all of it left of the page, was gone from the tap until
+    /// the stamp had landed; in the glass's group but over the page, the glass was drawn over it, the page's number on
+    /// the shut cover and its gold smeared. Touches go to the page under it, as ever
+    private func cover(_ g: PassportGeometry) -> some View {
+        let r = g.bookRect
+        return OwnCover(size: r.size, corner: g.corner)
+            .modifier(CoverSwing2(angle: pp.cover))
+            .frame(width: r.width, height: r.height)
+            .scaleEffect(1 - 0.008 * pp.give)
+            .position(x: r.midX, y: r.midY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     // MARK: the stamp in flight
@@ -476,8 +492,9 @@ struct PassportOverMap: View {
                         start: CGSize(width: 56, height: 28), end: CGSize(width: at.size.width, height: at.size.height))
                 .allowsHitTesting(false)
         } else if let f = pp.liftingOff, let ui = StampArt.image(f), let n = pp.book.firstIndex(of: f) {
-            // pressed: the glass sinks into the ink where it lies, drawn in to its middle (it rose 8% and thinned to
-            // nothing, a fade after every stamp, critic 17 Dec; glass takes no opacity well either)
+            // pressed: the glass goes off the ink the way it came, its lower edge running up to its upper one, the ink
+            // bare behind it (it rose 8% and thinned to nothing, a fade after every stamp, critic 17 Dec; then it was
+            // drawn in to a point in its middle, 23 Dec; glass takes no opacity well either)
             let at = PassportLeaves.placement(f, slot: n % 6, size: g.bookRect.size, image: ui.size)
             let to = CGPoint(x: g.bookRect.minX + at.center.x, y: g.bookRect.minY + at.center.y)
             let k = pp.liftOff
@@ -485,10 +502,10 @@ struct PassportOverMap: View {
                 Color.clear
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.clear)
-                    .frame(width: at.size.width, height: at.size.height)
+                    .frame(width: at.size.width, height: at.size.height * (1 - k))
                     .glassEffect(Glass.see, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(width: at.size.width, height: at.size.height, alignment: .top)
                     .rotationEffect(.degrees(at.turn))
-                    .scaleEffect(max(0.001, 1 - k))
                     .position(to)
             }
             .allowsHitTesting(false)

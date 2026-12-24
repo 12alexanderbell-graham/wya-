@@ -293,7 +293,7 @@ struct HeadView: View {
             // (the mode's name under the wheel is plain words on the map, 38 pt under the head's middle: white over the
             // map's night there, as every plain word on it; the head's ink is the glass controls', critic 17 Dec)
             let nameInk: Color = ink == Palette.white ? ink : map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY + 38))
-            ModeWheel(head: head, ink: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, hideDot: morphing || dotInIsland, locked: map.locked,
+            ModeWheel(head: head, ink: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, toolsFull: 4 * spacing, hideDot: morphing || dotInIsland, locked: map.locked,
                       quickRoute: { runTool(0) })
                 .position(x: L.W / 2, y: L.headY)
                 .allowsHitTesting(!head.searching && !aiOut)
@@ -810,16 +810,18 @@ private struct ToolsCapsule<Tool: View, Plus: View>: View, Animatable {
         ZStack(alignment: .trailing) {
             ForEach(1 ..< 4, id: \.self) { i in
                 let slotAt = CGFloat(4 - i) * spacing
-                // each in its own slot, never moving: it grows from its middle as the capsule's end passes over it
-                // (opening) and shrinks back into it as the end comes back (closing); two never touch
-                let grow = Flow.smooth(slotAt - 0.5 * spacing, slotAt, e)
+                // each stands in its own slot at its own size, never moving: the capsule's end passes over it and
+                // uncovers it (opening), and covers it again as it comes back (closing). (23 Dec: each grew from a point
+                // in the empty glass and shrank back into one)
+                let there = e > slotAt - 0.25 * spacing
                 tool(i, min(44, spacing))
                     .frame(width: 44)
-                    .scaleEffect(max(0.001, grow))
                     .offset(x: -slotAt)
+                    // (covered, it is not there to touch: the cut hides it, it does not take its touches away)
+                    .allowsHitTesting(there)
                     // (shut in its slot it is not there for VoiceOver either: with the plus closed it read three
                     // buttons of no size, 9 Dec)
-                    .accessibilityHidden(grow < 0.5)
+                    .accessibilityHidden(!there)
             }
             plus
         }
@@ -844,6 +846,8 @@ struct ModeWheel: View {
     var tools = false
     /// how far the tools capsule is out: the dot becomes the first tool as the capsule's end reaches it
     var toolsP: CGFloat = 0
+    /// how far the capsule's end goes, from the plus to the dot
+    var toolsFull: CGFloat = 176
     /// the dot is being drawn by the AI / gear morph (TopPull's DotMorph) in its place
     var hideDot = false
     /// the map locked (the quick route then draws nothing: its tool dimmed)
@@ -867,7 +871,7 @@ struct ModeWheel: View {
         ZStack {
             WheelFace(at: at + head.turnHint, reveal: max(reveal, min(1, head.turnHint * 3)), ink: ink, cover: toolsP, hideTop: hideDot)
                 .allowsHitTesting(false)
-            FirstTool(p: toolsP, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, key: head.mode == .pins ? "route" : "quick",
+            FirstTool(p: toolsP, full: toolsFull, lit: head.mode == .pins ? (DrawTool.shared.on && tools ? 1 : 0) : lit, ink: ink, key: head.mode == .pins ? "route" : "quick",
                       // (dimmed where it cannot act, as the other tools: the quick route on a locked map, quick
                       // stamping over Regions' list)
                       dead: head.mode == .pins ? (!DrawTool.shared.on && locked) : head.filtersMenu)
@@ -1039,6 +1043,8 @@ struct ModeWheel: View {
 private struct FirstTool: View, Animatable {
     /// how far the tools capsule is out (ToolsCapsule's p)
     var p: CGFloat
+    /// how far the capsule's end goes, from the plus to the dot (ToolsCapsule's full)
+    var full: CGFloat
     /// 0: off, 1: on
     var lit: CGFloat
     var ink: Color
@@ -1058,21 +1064,37 @@ private struct FirstTool: View, Animatable {
     var body: some View {
         // the dot's own size: the wheel draws it 30 points on the 9-unit icon box, so the circle is 8/9 of that
         let dot: CGFloat = 30 * 8 / 9
-        let t = Flow.smooth(Self.start, 1, p)
-        // The dot fades as the icon comes in over the same stretch, never shrinking; on, the dot stays behind the
-        // icon and the icon turns white, as the other tools'
+        // The capsule's end changes one for the other: the dot outside it, the icon inside, both cut by the same moving
+        // edge, so nothing fades or shrinks. On, the dot stays behind the icon and the icon is white
+        let end = full * (1 - p)
         if p > Self.start {
             ZStack {
-                Circle().fill(ink).frame(width: dot, height: dot).opacity(Double(max(1 - t, lit)))
+                Circle().fill(ink).frame(width: dot, height: dot)
+                    .frame(width: 44, height: 44)
+                    .mask { if lit > 0.5 { Rectangle() } else { CapsuleEnd(x: end, outside: true).fill(style: FillStyle(eoFill: true)) } }
                 Icon5(key: key, ink: lit > 0.5 ? (ink == Palette.white ? Palette.ink : Palette.white) : ink, size: 17)
-                    .opacity(Double(t) * (dead ? 0.3 : 1))
+                    .opacity(dead ? 0.3 : 1)
                     .animation(Motion.quick, value: dead)
+                    .frame(width: 44, height: 44)
+                    .mask { if lit > 0.5 { Rectangle() } else { CapsuleEnd(x: end) } }
             }
         } else if lit > 0.5 {
             // quick stamping left on with the tools away: its stamp stays on the dot in white, so a tap on the map is
             // seen to stamp
             Icon5(key: key, ink: ink == Palette.white ? Palette.ink : Palette.white, size: 17)
         }
+    }
+}
+
+/// The tools capsule's round end over a 44 pt slot, `x` in from where it stands when it is all the way out; or all of
+/// the slot but it (filled even-odd)
+private struct CapsuleEnd: Shape {
+    var x: CGFloat
+    var outside = false
+    func path(in r: CGRect) -> Path {
+        var q = Path(roundedRect: CGRect(x: r.minX + x, y: r.minY, width: r.width * 4, height: r.height), cornerRadius: r.height / 2, style: .circular)
+        if outside { q.addRect(CGRect(x: r.minX, y: r.minY, width: r.width * 6, height: r.height)) }
+        return q
     }
 }
 

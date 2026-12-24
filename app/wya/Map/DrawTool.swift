@@ -335,8 +335,8 @@ struct DrawLayer: View {
                     // dashes are Draw's)
                     // (Draw's own pen: the one width every drawing has, its dashes and colour as picked now)
                     let pen = PinsDockState.shared.chosen == 2
-                    let w = pen ? DrawingsLayer.width : 2
-                    let dash: [CGFloat] = pen && PinsDockState.shared.penDash ? DrawingsLayer.dash : []
+                    let w = pen ? MapLines.width : 2
+                    let dash: [CGFloat] = pen && PinsDockState.shared.penDash ? MapLines.dash : []
                     // (with no colour picked, the map's ink, as it will be kept: white on Apple's night map)
                     let plain = PinsMapState.shared.view.map { Color(PinsMapView.plainInk($0)) } ?? Palette.ink
                     let ink = pen ? (PinsDockState.shared.penPick?.color ?? plain) : plain

@@ -288,6 +288,28 @@ struct AppleWorldView: UIViewRepresentable {
         }
         return nil
     }
+    /// the sheet that takes the night's colour out, right over the drawn map (45% of it, by saturation alone: how light a
+    /// thing is stays, so the names on it read as they did)
+    private static func nightGrey(under shade: UIView) -> UIView? {
+        let tag = 0x67726579
+        guard let c = shade.superview else { return nil }
+        if let s = c.viewWithTag(tag) { return s }
+        let s = UIView()
+        s.tag = tag
+        s.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
+        s.layer.compositingFilter = "saturationBlendMode"
+        s.isUserInteractionEnabled = false
+        s.isHidden = true
+        s.translatesAutoresizingMaskIntoConstraints = false
+        c.insertSubview(s, belowSubview: shade)
+        NSLayoutConstraint.activate([s.leadingAnchor.constraint(equalTo: shade.leadingAnchor), s.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
+                                     s.topAnchor.constraint(equalTo: shade.topAnchor), s.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
+        return s
+    }
+    /// a map taken into the night, by its sheets or its tiles
+    static func isNight(_ v: MKMapView) -> Bool {
+        v.overlays.contains { $0 === PinsDeepen.night } || MapLines.over(v)?.dark == true
+    }
     @discardableResult static func night(_ v: MKMapView) -> Bool {
         var dark = false
         if UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true {
@@ -299,23 +321,38 @@ struct AppleWorldView: UIViewRepresentable {
         }
         // NIGHT AS OURS IS (11 Dec): its own light look taken toward grey and darkened as ours is at night (a 45% grey,
         // 58% of the light), never Apple's navy dark look, where every black word over the map (the glass controls,
-        // a card's name) stood dark on dark; on this mid grey black reads, as on ours, with nothing behind the words.
+        // a card's name) stood dark on dark. The words on the glass stay black; what lies straight on the map is white, as
+        // on ours at night (23 Dec: black there was 2.2 to 1 over its sea; `appleNight`, `PinsMapView.darkGround`).
         // A photo of the earth (satellite, hybrid) is a dark picture: its view is dark, so the words over it are white
         let photo = v.preferredConfiguration is MKImageryMapConfiguration || v.preferredConfiguration is MKHybridMapConfiguration
         let style: UIUserInterfaceStyle = photo ? .dark : .light
-        let changed = v.overrideUserInterfaceStyle != style || (v.overlays.contains { $0 === PinsDeepen.night }) != dark
+        let changed = v.overrideUserInterfaceStyle != style || isNight(v) != dark
         if v.overrideUserInterfaceStyle != style { v.overrideUserInterfaceStyle = style }
         if let m = PinsMapState.shared.map, m.appleDark != photo { m.appleDark = photo }
+        if let m = PinsMapState.shared.map, m.appleNight != dark { m.appleNight = dark }
         // (the grey under your own colours, as ours keeps them)
-        let on = v.overlays.contains { $0 === PinsDeepen.night }
-        if dark, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
-        if !dark, on { v.removeOverlay(PinsDeepen.night) }
+        // THE GREY ON PINS IS A SHEET TOO (23 Dec): in Apple's tiles it came after them, and a flight to another place (the
+        // history's, a route's) went over blocks of bright blue sea and green land standing in the night. Nothing of
+        // yours is in the picture under it there, as the lime is here; the step deeper is in the sheet's black
+        let shade = nightShade(v)
+        let sheet = shade.flatMap { v.delegate is PinsMapView.Coordinator ? nightGrey(under: $0) : nil }
+        sheet?.isHidden = !dark
+        if sheet != nil {
+            let deep = v.overlays.contains { $0 === PinsDeepen.world }
+            if deep, dark || photo { v.removeOverlay(PinsDeepen.world) }
+            if !deep, !dark, !photo { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
+            shade?.backgroundColor = UIColor(white: 0, alpha: photo ? 0.42 : 1 - 0.58 * PinsDeepen.white)
+        }
+        let on = v.overlays.contains { $0 === PinsDeepen.night }, tiled = dark && sheet == nil
+        if tiled, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
+        if !tiled, on { v.removeOverlay(PinsDeepen.night) }
         // (the darkening over its own names too, as ours takes everything into the night: under them, their white
         // haloes stood out bright on the grey. Not a tiled overlay: Apple draws those a few frames behind a zoom, and a
         // zoom out showed a bright strip at the edge for a sixth of a second, 11 Dec. A plain black sheet over its
         // drawn map, under the pins, moves with it in the same frame; black at 42% is the 58% of the light ours keeps)
-        if let shade = nightShade(v) {
+        if let shade {
             shade.isHidden = !dark
+            MapLines.on(v, shade: shade, dark: dark)
             if v.overlays.contains(where: { $0 === PinsDeepen.nightDim }) { v.removeOverlay(PinsDeepen.nightDim) }
         }
         else {
@@ -844,14 +881,15 @@ struct AppleWorldView: UIViewRepresentable {
         }
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
             moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v)
             // (wherever it comes to rest, the zooms out round it are asked for: minus pressed there never shrinks it into
             // an empty grid)
             if v.alpha > 0.99 { MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size) }
         }
-        func mapViewDidChangeVisibleRegion(_ v: MKMapView) { follow(v) }
+        func mapViewDidChangeVisibleRegion(_ v: MKMapView) { MapLines.wake(v); follow(v) }
+        func mapView(_ v: MKMapView, viewFor a: MKAnnotation) -> MKAnnotationView? { (a as? MapAnchor).map { MapAnchorView($0, v) } }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             drewOnce = true
             if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
@@ -881,6 +919,7 @@ struct AppleWorldView: UIViewRepresentable {
             if let b = o as? BorderOverlay { return BorderRenderer(b) }
             if let l = o as? MKPolyline {
                 let r = JourneyRenderer(l)
+                r.map = v
                 r.progress = Double(map.historyShown)
                 return r
             }

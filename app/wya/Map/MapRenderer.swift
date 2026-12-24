@@ -635,8 +635,8 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         if let mv = view as? MapMTKView, controller.historyTrack != nil || controller.historyShown > 0 || !mv.historyLine.isHidden {
             mv.historyLine.update(controller)
         }
-        // 120 a second while anything moves, 30 for the lights alone
-        view.preferredFramesPerSecond = (moving || controller.touching || controller.needsFrame) ? 120 : 30
+        // 120 a second while anything moves, 30 for the lights alone (10 under a full sheet: MapLayer.cover)
+        view.preferredFramesPerSecond = (moving || controller.touching || controller.needsFrame) ? 120 : MapLayer.covered ? 10 : 30
         controller.needsFrame = false
 
         guard controller.ready, fanPipe != nil, reliefPipe != nil, linePipe != nil, auroraPipe != nil, markLand != nil else { return }
@@ -2288,6 +2288,20 @@ struct MapLayer: UIViewRepresentable {
         asleep = on
         v.isPaused = asleep || turning
         if !on { v.controller?.needsFrame = true }
+    }
+    /// UNDER A FULL SHEET (23 Dec): the water at full blurs the whole map, its lights with it, and with Regions' list
+    /// standing still the map went on drawing them 30 times a second. A second after the water has come to stand at full
+    /// it draws 10; as the water moves or is taken by a finger it is at the full rate at once
+    @MainActor private(set) static var covered = false
+    @MainActor private static var coverJob = 0
+    @MainActor static func cover(_ on: Bool) {
+        coverJob += 1
+        let job = coverJob
+        if on { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if coverJob == job { covered = true } }; return }
+        covered = false
+        guard let v = view else { return }
+        v.preferredFramesPerSecond = 120
+        v.controller?.needsFrame = true
     }
     /// DRAWN BY THE TURN (23 Dec): full screen's turn sets the map's angle on its own clock while the map drew on
     /// another, so a late picture stood at a newer angle, framed for the older one: past the world's top edge, a blue

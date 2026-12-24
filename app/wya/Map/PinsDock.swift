@@ -21,7 +21,7 @@ final class PinsDockState {
     var chosen: Int?
     /// how new routes go: straight | drive | walk
     var routeWay = "straight"
-    /// DRAW'S PEN: dashed or solid, and its colour (nil black); every line is one width (DrawingsLayer.width)
+    /// DRAW'S PEN: dashed or solid, and its colour (nil black); every line is one width (MapLines.width)
     var penDash = false
     var penPick: ColourPick?
     /// the pen's colours stand in Draw's row in place of its choices

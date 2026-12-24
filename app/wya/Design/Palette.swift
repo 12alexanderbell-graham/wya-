@@ -79,9 +79,10 @@ extension MapController {
         return plainInk(at: u)
     }
     /// our map is in night at this point of the screen, as its shader draws it: the sun below the point's horizon past
-    /// the middle of its twilight (`sunLight`'s day, smoothstep(-0.21, 0.06, up), under a half). Apple's map at night is
-    /// taken to a mid grey on which black reads, so it is never night here
+    /// the middle of its twilight (`sunLight`'s day, smoothstep(-0.21, 0.06, up), under a half). Apple's map is in night
+    /// all at once (23 Dec: it was never night here, and black words over its sea were 2.2 to 1)
     func night(at s: CGPoint) -> Bool {
+        if onApple { return appleNight && appleSeen }
         guard apple == nil, UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true else { return false }
         let g = EqualEarth.unproject(mapPoint(s))
         let sun = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))

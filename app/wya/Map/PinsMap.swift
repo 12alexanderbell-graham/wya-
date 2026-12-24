@@ -708,6 +708,7 @@ final class PinsMapState {
             v.addOverlay(j, level: .aboveRoads)
         }
         if let old { v.removeOverlay(old) }
+        MapLines.wake(v)
     }
     /// THE JOURNEY'S START AND END CAPSULES: the oldest pin's from the first moment, the newest's once the line has
     /// arrived
@@ -733,7 +734,9 @@ final class PinsMapState {
     @ObservationIgnored private var routeOverlays: [MKOverlay] = []
     /// the routes already drawn once: one not among them is new, and draws itself in from its start to its end
     @ObservationIgnored private var routesSeen: Set<UUID>?
-    @ObservationIgnored var growing: Set<UUID> = []
+    /// the routes growing in, each by when it began (nil until its line is first asked for). By the route, not its line
+    /// (23 Dec): a route just made is drawn twice in a row, and the second line, whole, came out over the first growing
+    @ObservationIgnored var growing: [UUID: CFTimeInterval?] = [:]
     @ObservationIgnored private var routeLabels: [RouteLabel] = []
     /// THE CAMERA ON THE MAP PICKED: all its pins, routes and drawings in sight above the water (nothing in it: left
     /// where it is)
@@ -795,6 +798,7 @@ final class PinsMapState {
         guard let v = view else { return }
         let r = PinRoutes.shared
         var lines: [MKOverlay] = [], labels: [RouteLabel] = []
+        let standing = v.annotations.compactMap { $0 as? RouteLabel }
         // the other ways first, under the chosen one
         for (n, (pl, d, t)) in r.otherWays.enumerated() {
             var c = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: pl.pointCount)
@@ -809,14 +813,19 @@ final class PinsMapState {
             let m = DateLine.points(c)
             let l = PinRouteLine(points: m, count: m.count)
             l.routeID = route.id
-            if let seen = routesSeen, !seen.contains(route.id) { growing.insert(route.id) }
+            if let seen = routesSeen, !seen.contains(route.id), !Motion.reduce { growing[route.id] = .some(nil) }
             lines.append(l)
-            labels.append(RouteLabel(id: route.id, at: Self.halfway(c), words: route.words))
+            // (one that says the same in the same place stays: taken off and put on again, every label blinked out for a
+            // frame whenever a route was added, 23 Dec; one on this map, not on the last time Pins was open)
+            let at = Self.halfway(c)
+            labels.append(standing.first { $0.id == route.id && $0.words == route.words && $0.coordinate.latitude == at.latitude && $0.coordinate.longitude == at.longitude }
+                          ?? RouteLabel(id: route.id, at: at, words: route.words))
         }
         routesSeen = (routesSeen ?? []).union(r.routes.map(\.id))
         // the new ones on before the old ones go (never a blink)
         v.addOverlays(lines, level: .aboveRoads)
-        v.addAnnotations(labels)
+        defer { MapLines.wake(v) }
+        v.addAnnotations(labels.filter { l in !standing.contains { $0 === l } })
         // (a line that goes for good is blanked first: taken off alone, Apple's map kept its last picture until the
         // camera moved, Morocco to Serbia still drawn on a new empty map with its label gone)
         let kept = Set(lines.compactMap { ($0 as? PinRouteLine)?.routeID })
@@ -825,7 +834,7 @@ final class PinsMapState {
             r.alpha = 0; r.setNeedsDisplay()
         }
         v.removeOverlays(routeOverlays)
-        v.removeAnnotations(routeLabels)
+        v.removeAnnotations(standing.filter { l in !labels.contains { $0 === l } })
         routeOverlays = lines; routeLabels = labels
         // the ends tapped on land of the route being made (kept while they stay, so they grow in once)
         let ends = historyOn ? [] : r.spotEnds
@@ -846,6 +855,7 @@ final class PinsMapState {
               let ink = PinRoutes.shared.routes.first(where: { $0.id == id })?.ink else { return }
         r.strokeColor = ink
         r.setNeedsDisplay()
+        MapLines.wake(v)
     }
     /// a kept route's capsule on the map, if it is drawn
     /// the point half the line's length along it (on Apple's flat map, as the line is drawn), where its words sit; the
@@ -1067,7 +1077,12 @@ struct PinsMapView: UIViewRepresentable {
     /// A LINE WITH NO COLOUR OF ITS OWN takes the map's ink: black by day, white on Apple's night map, where black lines
     /// and dashes all but vanished on the dark land and sea (11 Dec critic); a colour you picked stays as picked
     static func plainInk(_ v: MKMapView) -> UIColor {
-        v.overrideUserInterfaceStyle == .dark ? UIColor(Palette.white) : UIColor(Palette.ink)
+        darkGround(v) ? UIColor(Palette.white) : UIColor(Palette.ink)
+    }
+    /// the ground is dark: a photo of the earth, or its own look taken into the night. (23 Dec: since the night became its
+    /// light look darkened, the dark style alone was asked for and never there at night, so all of it went black again)
+    static func darkGround(_ v: MKMapView) -> Bool {
+        v.overrideUserInterfaceStyle == .dark || AppleWorldView.isNight(v)
     }
     static func routeInk(_ l: PinRouteLine, _ v: MKMapView) -> UIColor {
         if let id = l.routeID, let r = PinRoutes.shared.routes.first(where: { $0.id == id }), r.pick != nil { return r.ink }
@@ -1075,7 +1090,7 @@ struct PinsMapView: UIViewRepresentable {
     }
     /// day turned to night or back: the plain lines and pins drawn already take the new ink
     static func recolourPlain(_ v: MKMapView) {
-        DrawingsShown.shared.frame &+= 1
+        defer { MapLines.wake(v) }
         for a in v.annotations {
             if let a = a as? PinAnnotation, let pv = v.view(for: a) as? PinAnnotationView {
                 // (a fade, as Apple's map turns, not a pop a few frames after it)
@@ -1093,7 +1108,7 @@ struct PinsMapView: UIViewRepresentable {
                 if d?.pick == nil { let ink = plainInk(v); r.strokeColor = ink; r.fillColor = ink.withAlphaComponent(0.25); r.setNeedsDisplay() }
             } else if let l = o as? PinRouteLine, let r = v.renderer(for: l) as? MKPolylineRenderer {
                 r.strokeColor = l.other ? plainInk(v).withAlphaComponent(0.5) : routeInk(l, v); r.setNeedsDisplay()
-            }
+            } else if let l = o as? MKPolyline, let r = v.renderer(for: l) as? JourneyRenderer { r.recolour() }
         }
     }
 
@@ -1208,7 +1223,7 @@ struct PinsMapView: UIViewRepresentable {
             // the deepening is for Apple's drawn map only; a photo of the earth keeps its own colours
             let on = v.overlays.contains { $0 === PinsDeepen.world }
             if look.contains("satellite") || look.contains("hybrid") { if on { v.removeOverlay(PinsDeepen.world) } }
-            else if !on { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
+            else if !on, !AppleWorldView.isNight(v) { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
             // (a photo of the earth is dark: its words white, as the look changes)
             if AppleWorldView.night(v) { Self.recolourPlain(v) }
         }
@@ -1478,13 +1493,11 @@ struct PinsMapView: UIViewRepresentable {
             let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; DrawingsShown.shared.moving = true; PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; DrawingsShown.shared.rest(); PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) } }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) } }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) {
-            arrange(v); PinsMapState.shared.updateCaps()
-            // (the map moved without a will/did pair, as some camera changes do: the drawings follow it all the same)
-            if !DrawingsShown.shared.moving { DrawingsShown.shared.frame &+= 1 }
+            arrange(v); PinsMapState.shared.updateCaps(); MapLines.wake(v)
         }
 
         /// which pins step back behind another and which have room for their name: the chosen pin first, then the
@@ -1622,7 +1635,7 @@ struct PinsMapView: UIViewRepresentable {
             let p = g.location(in: g.view)
             DrawTool.shared.touchBegan(p); DrawTool.shared.touchEnded(p)
         }
-        /// the drawings shown on Apple's map: drawn by our own layer over it (DrawingsLayer), never by Apple's map, whose
+        /// the drawings shown on Apple's map: drawn by our own layer over it (MapLines), never by Apple's map, whose
         /// overlays are pictures that stretch while a pinch goes on and are drawn again after (a dashed line swelled and
         /// shrank at every zoom); ours are worked out from latitude and longitude at every frame, one size
         func syncDrawings(_ v: MKMapView, _ every: [PinDrawing]) {
@@ -1720,14 +1733,21 @@ struct PinsMapView: UIViewRepresentable {
                 r.lineCap = .round
                 r.lineJoin = .round
                 // A ROUTE JUST MADE travels from its start to its end, once
-                if let id = l.routeID, PinsMapState.shared.growing.remove(id) != nil { RouteGrow.run(r) }
+                if let id = l.routeID, let began = PinsMapState.shared.growing[id] {
+                    let t0 = began ?? CACurrentMediaTime()
+                    PinsMapState.shared.growing[id] = t0
+                    if CACurrentMediaTime() - t0 < RouteGrow.seconds { RouteGrow.run(r, from: t0) } else { PinsMapState.shared.growing[id] = nil }
+                }
                 return r
             }
             guard let p = o as? MKPolyline else { return MKOverlayRenderer(overlay: o) }
-            return JourneyRenderer(p)
+            let r = JourneyRenderer(p)
+            r.map = v
+            return r
         }
 
         func mapView(_ v: MKMapView, viewFor a: MKAnnotation) -> MKAnnotationView? {
+            if let a = a as? MapAnchor { return MapAnchorView(a, v) }
             if let e = a as? RouteEnd {
                 let view = RouteEndView(annotation: e, reuseIdentifier: nil)
                 view.appear()
@@ -1861,7 +1881,7 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
 
     @MainActor func show(_ p: Pin?) {
         // (a pin with no colour of its own in the map's ink: white on Apple's night map, as the plain lines)
-        let night = PinsMapState.shared.view?.overrideUserInterfaceStyle == .dark
+        let night = PinsMapState.shared.view.map(PinsMapView.darkGround) ?? false
         let c = p?.colour.map { SIMD3($0[0], $0[1], $0[2]) } ?? (night ? PinLight.v3(Palette.whiteV) : PinColours.standard)
         let key = "\(c.x),\(c.y),\(c.z)"
         if Self.images[key] == nil {
@@ -2919,7 +2939,13 @@ struct RouteShape: Shape {
 /// of its length) is how much of it is drawn, for the play
 final class JourneyRenderer: MKOverlayRenderer {
     let line: MKPolyline
-    var progress = 1.0
+    /// the map it is on: its ink there (white over a photo of the earth), and at night its line drawn over the shade
+    @MainActor weak var map: MKMapView? { didSet { ink = map.map { PinsMapView.plainInk($0) } ?? ink } }
+    private(set) var ink = UIColor(Palette.ink)
+    @MainActor var progress = 1.0 { didSet { shown = progress; if progress != oldValue { MapLines.wake(map) } } }
+    private var shown = 1.0
+    /// day turned to night or the map to a photo
+    @MainActor func recolour() { map.map { ink = PinsMapView.plainInk($0) }; setNeedsDisplay() }
     init(_ l: MKPolyline) { line = l; super.init(overlay: l) }
 
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in ctx: CGContext) {
@@ -2928,7 +2954,7 @@ final class JourneyRenderer: MKOverlayRenderer {
         let pts = line.points()
         var total = 0.0
         for k in 1 ..< n { total += hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y) }
-        var left = total * min(1, max(0, progress))
+        var left = total * min(1, max(0, shown))
         guard left > 0 else { return }
         let path = CGMutablePath()
         path.move(to: point(for: pts[0]))
@@ -2943,14 +2969,14 @@ final class JourneyRenderer: MKOverlayRenderer {
         ctx.setLineWidth(CGFloat(2.5 / Double(zoomScale)))
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        ctx.setStrokeColor(UIColor(Palette.ink).cgColor)
+        ctx.setStrokeColor(ink.cgColor)
         ctx.addPath(path)
         ctx.strokePath()
         // A DOT AT EVERY STOP the line has reached: 7 pt across at every zoom
         let r = CGFloat(3.5 / Double(zoomScale))
         var run = 0.0
-        let drawn = total * min(1, max(0, progress))
-        ctx.setFillColor(UIColor(Palette.ink).cgColor)
+        let drawn = total * min(1, max(0, shown))
+        ctx.setFillColor(ink.cgColor)
         for k in 0 ..< n {
             if k > 0 { run += hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y) }
             guard run <= drawn + total * 0.0005 else { break }
@@ -3135,26 +3161,26 @@ final class RouteGrow: NSObject {
     private var link: CADisplayLink?
     private var t0: CFTimeInterval = 0
     private static var running: [RouteGrow] = []
-    private static let seconds = 0.9
+    static let seconds = 0.9
 
     private init(_ r: MKPolylineRenderer) { renderer = r }
 
-    static func run(_ r: MKPolylineRenderer) {
+    static func run(_ r: MKPolylineRenderer, from t0: CFTimeInterval) {
         let g = RouteGrow(r)
-        r.strokeEnd = 0
-        g.t0 = CACurrentMediaTime()
+        g.t0 = t0
+        g.renderer.strokeEnd = CGFloat(g.reach)
         let l = CADisplayLink(target: g, selector: #selector(step))
         l.add(to: .main, forMode: .common)
         g.link = l
         running.append(g)
     }
 
+    private var reach: Double { 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.seconds), 3) }
+
     @objc private func step() {
-        let t = min(1, (CACurrentMediaTime() - t0) / Self.seconds)
-        let e = 1 - pow(1 - t, 3)
-        renderer.strokeEnd = CGFloat(e)
+        renderer.strokeEnd = CGFloat(reach)
         renderer.setNeedsDisplay()
-        if t >= 1 {
+        if reach >= 1 {
             link?.invalidate(); link = nil
             Self.running.removeAll { $0 === self }
         }

@@ -71,7 +71,7 @@ final class PinDrawings {
         d.layer = PinMaps.shared.takeLayer()
         // the pen's look as it is now (dashed or not, its colour): kept with this line alone, so a later change of
         // pen never changes what was drawn before it
-        d.width = Double(DrawingsLayer.width)
+        d.width = Double(MapLines.width)
         d.dash = pen && PinsDockState.shared.penDash ? true : nil
         d.pick = pen ? PinsDockState.shared.penPick : nil
         if let file {
@@ -274,56 +274,10 @@ struct DrawingShape: Shape {
 final class PinDrawingLine: MKPolyline { var drawingID: UUID? }
 final class PinDrawingShape: MKPolygon { var drawingID: UUID? }
 
-
-/// THE DRAWINGS SHOWN on the Pins map, and whether the map is moving (the layer draws every frame only then)
-@MainActor @Observable
+/// THE DRAWINGS SHOWN on the Pins map, drawn by MapLines
+@MainActor
 final class DrawingsShown {
     static let shared = DrawingsShown()
-    var list: [PinDrawing] = []
-    var moving = false
-    /// bumped when the map lands or moves on its own, so the layer draws once more
-    var frame = 0
-    @ObservationIgnored weak var view: MKMapView?
-    func rest() { moving = false; frame &+= 1 }
-}
-
-/// YOUR DRAWINGS ON THE MAP (a set size, on a phone): every line one width on the
-/// screen and its dashes one length, at every zoom and all through a pinch, each in its own colour and its own dashes as
-/// it was drawn. Placed from latitude and longitude at every frame while the map moves; still while it rests.
-struct DrawingsLayer: View {
-    /// the one width of a drawn line, in points
-    static let width: CGFloat = 3
-    /// a dashed line's dash and gap, in points
-    static let dash: [CGFloat] = [8, 6]
-    var shown = DrawingsShown.shared
-
-    var body: some View {
-        if !shown.list.isEmpty {
-            TimelineView(.animation(paused: !shown.moving)) { t in
-                Canvas { ctx, _ in
-                    _ = t.date; _ = shown.frame
-                    guard let v = shown.view else { return }
-                    for d in shown.list where d.points.count > 1 {
-                        var path = Path()
-                        var last: CGPoint?
-                        for (k, c) in d.points.enumerated() {
-                            // (across the date line the short way, as the routes)
-                            let p = DateLine.near(v.convert(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), toPointTo: v), to: last, in: v)
-                            // (a step under a point drawn as nothing, the last one always)
-                            if let l = last, k < d.points.count - 1, abs(p.x - l.x) + abs(p.y - l.y) < 1 { continue }
-                            last = p
-                            if k == 0 { path.move(to: p) } else { path.addLine(to: p) }
-                        }
-                        // (no colour picked: the map's ink, white on the night map)
-                        let ink = Color(uiColor: d.pick != nil ? d.ink : PinsMapView.plainInk(v))
-                        if d.isShape { path.closeSubpath(); ctx.fill(path, with: .color(ink.opacity(0.25))) }
-                        ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: Self.width, lineCap: .round, lineJoin: .round,
-                                                                             dash: d.dash == true ? Self.dash : []))
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-            .ignoresSafeArea()
-        }
-    }
+    var list: [PinDrawing] = [] { didSet { MapLines.wake(view) } }
+    weak var view: MKMapView?
 }
