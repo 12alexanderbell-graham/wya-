@@ -1208,9 +1208,9 @@ final class PinsMapState {
         land()
         let here = v.visibleMapRect
         // (a place in sight but many times closer is flown to as well: Apple's own zoom outran its tiles, Africa to Lagos a
-        // coast of blocks and then the empty grid, 24 Dec)
+        // coast of blocks and then the empty grid, 24 Dec; with Reduce Motion it is cut to, as a far one)
         let deep = dest.width > 0 && here.width / dest.width > 8 && still == nil
-        guard dest.width > 0, here.width > 0, !here.intersects(dest) || (deep && !Motion.reduce) else {
+        guard dest.width > 0, here.width > 0, !here.intersects(dest) || deep else {
             // (a cut still under its still, its place now set more exactly: a country's frame, then its region map's. It is
             // set there too, not glided to in view)
             if travelling, still != nil { move(v, false); MapLines.over(v)?.cut(); return }
@@ -1703,7 +1703,8 @@ struct PinsMapView: UIViewRepresentable {
         func reveal(_ v: MKMapView, _ id: UUID?, top: CGFloat, L: Layout, stop: Water.Stop) {
             guard revealed?.0 != id || revealed?.1 != stop else { return }
             revealed = (id, stop)
-            guard let id, stop != .full, v.bounds.height > 0, let p = PinStore.shared.pin(id) else { return }
+            // (on its way to a place already: it ends in the middle of the room)
+            guard let id, stop != .full, v.bounds.height > 0, !PinsMapState.shared.travelling, let p = PinStore.shared.pin(id) else { return }
             let at = v.convert(p.coordinate, toPointTo: v)
             guard at.y > top - 60 || at.y < L.headBottom + 30 || at.x < 0 || at.x > L.W else { return }
             // the new middle worked out from the pin itself (in Apple's map points, the scale kept), not from where the
@@ -1711,7 +1712,11 @@ struct PinsMapView: UIViewRepresentable {
             let perPoint = v.visibleMapRect.size.height / Double(v.bounds.height)
             let pin = MKMapPoint(p.coordinate)
             let mid = MKMapPoint(x: pin.x, y: pin.y + (Double(v.bounds.midY) - Double((L.headBottom + top) / 2)) * perPoint)
-            v.setCenter(mid.coordinate, animated: true)
+            // (one panned far from is flown back to, as any far place: it slid there over Apple's empty grid, 24 Dec)
+            let r = v.visibleMapRect
+            PinsMapState.shared.travel(v, to: MKMapRect(x: mid.x - r.width / 2, y: mid.y - r.height / 2, width: r.width, height: r.height)) {
+                $0.setCenter(mid.coordinate, animated: $1)
+            }
         }
 
         func select(_ v: MKMapView, _ id: UUID?) {
@@ -3110,6 +3115,8 @@ struct PinShare: View {
 struct PinSheet: View {
     let water: Water
     let top: CGFloat
+    /// how much of the rows is there, from their top (0 at 25%, all of them a third of the way to 50%)
+    let up: CGFloat
     var store = PinStore.shared
     @State private var picking = false
     @State private var pick = PinSheet.nearBlack
@@ -3228,11 +3235,12 @@ struct PinSheet: View {
             .mask(alignment: .top) {
                 // (while the colour is picked, lower down: nothing runs on under it, and its last circles were half gone. And
                 // softly at the top, in the room over the first row, where the rows and the wheel give way to each other)
-                let foot = picking ? fade + 22 : fade
+                // (near 25% the soft edge comes up over them, or goes down: the first row was there or gone in one frame)
+                let room = max(0, ((picking ? fade + 22 : fade) - top) * up), soft = min(10, room), edge = min(24, room - soft)
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
-                    Rectangle().frame(height: max(0, foot - top - 34))
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: soft)
+                    Rectangle().frame(height: max(0, room - soft - edge))
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: edge)
                     Spacer(minLength: 0)
                 }
                 .frame(height: max(0, L.H - top))

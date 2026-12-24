@@ -409,13 +409,17 @@ struct SheetContent: View {
                     ZStack {
                     PinsWater(water: water, form: form, captionY: cy)
                     // the pin's sheet under its name, once the water is above 25% (8.8)
-                    if water.stop != .quarter, water.stop != .closed {
+                    // (and until it is down there again: sent down, the rows were gone in one frame with the water still up,
+                    // 24 Dec)
+                    if (water.stop != .quarter && water.stop != .closed) || form.top < L.top(.quarter) - 1 {
                         // (the name sits on the caption's name line, about 42 pt over the caption's middle, its place line
                         // under it; the sheet's rows 10 pt under the place line; Share is a row of the sheet at full, and in the pin's menu)
                         // (a name on two rows: the sheet's rows one row lower, so its place line never sits on them)
                         let extra = PinStore.shared.pin(PinStore.shared.selected).map {
                             PinsWater.nameExtra(PinsWater.nameShown($0, editable: true), width: PinsWater.nameWidth(L)) } ?? 0
-                        PinSheet(water: water, top: cy + 6 + extra)
+                        // (how far the water is from 25% towards 50%: whole by a third of the way, as the pins' list)
+                        let up = (L.top(.quarter) - form.top) / max(1, L.top(.quarter) - L.top(.half))
+                        PinSheet(water: water, top: cy + 6 + extra, up: min(1, max(0, up * 3)))
                     }
                     }
                     .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
