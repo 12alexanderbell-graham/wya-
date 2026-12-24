@@ -572,11 +572,12 @@ final class PinsMapState {
     }
     private static let journeyPad = UIEdgeInsets(top: 30 + 16, left: 32, bottom: 32, right: 60)
     /// the map's margins end at the water's 25% stop; with the water higher, what is framed needs that much more room
-    /// at the bottom, so it stands above the water where it is
+    /// at the bottom, so it stands above the water where it is going (the Regions list is at full as a country is picked in
+    /// it: framed over the water still falling, France stood small, high up)
     func raised(_ pad: UIEdgeInsets) -> UIEdgeInsets {
         guard let w = water else { return pad }
         var p = pad
-        p.bottom += max(0, w.layout.top(.quarter) - max(w.form().top, w.y(.half)))
+        p.bottom += max(0, w.layout.top(.quarter) - max(w.y(w.stop), w.y(.half)))
         return p
     }
 
@@ -1096,21 +1097,46 @@ final class PinsMapState {
     /// Apple's map over a country picked in search: the country framed between the head and the water
     func show(place i: Int, world: World?) {
         guard let w = world, let f = w.frame(of: i) else { return }
-        show(box: SIMD4(Double(f.x), Double(f.y), Double(f.z), Double(f.w)))
+        show(box: SIMD4(Double(f.x), Double(f.y), Double(f.z), Double(f.w)), land: (i, w))
     }
     /// a box of our map (x0 y0 x1 y1, map units: a country's frame, a continent's view) framed on Apple's map
-    func show(box f: SIMD4<Double>) {
+    /// `land`: the place it is the frame of, so its own outline says how far it goes (the map's lines of longitude lean:
+    /// a box's corners cut the far north off Norway's east); `middle`: the same room clear on both sides, as on ours
+    func show(box f: SIMD4<Double>, land: (place: Int, world: World)? = nil, middle: Bool = false) {
         guard let v = view else { return }
         let a = EqualEarth.unproject(SIMD2(f.x, f.y)), b = EqualEarth.unproject(SIMD2(f.z, f.w))
         // (a box's corners can lie off the round edge of our map, past 180 degrees)
         let p1 = MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, a.lat)), longitude: max(-180, min(180, a.lon))))
         let p2 = MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, b.lat)), longitude: max(-180, min(180, b.lon))))
-        let r = MKMapRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y), width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+        let r = land.flatMap { Self.outline($0.place, in: f, $0.world) }
+            ?? MKMapRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y), width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
         // (the map's own margins already are the head and the water where it stands, and a rect is fitted inside them:
         // the head and the water given again as padding left France a third of the room, up in its top half. The
         // padding is only the gap, and the zoom column's side)
-        let pad = raised(UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 60))
+        let side: CGFloat = 16 + 44 + 4, e = v.layoutMargins
+        let pad = raised(middle ? UIEdgeInsets(top: 16, left: max(0, side - e.left), bottom: 16, right: max(0, side - e.right))
+                                : UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 60))
         travel(v, to: r) { $0.setVisibleMapRect(r, edgePadding: pad, animated: $1) }
+    }
+
+    /// a place's outline inside a box of our map, on Apple's
+    private static func outline(_ i: Int, in f: SIMD4<Double>, _ w: World) -> MKMapRect? {
+        var r = MKMapRect.null
+        // (a point on the date line is on its own side of it: Russia's far edge came out at the west end of the map, and
+        // the frame's middle in the Atlantic)
+        let W = MKMapSize.world.width, mid = AppleWorldView.Coordinator.apple(SIMD2(Float((f.x + f.z) / 2), Float((f.y + f.w) / 2))).x
+        for u in w.unitOwner.indices where w.unitOwner[u] == i && u < w.unitRings.count {
+            for ri in w.unitRings[u] {
+                let ring = w.rings[ri], b = ring.box
+                guard Double(b.x) >= f.x - 0.01, Double(b.y) >= f.y - 0.01, Double(b.z) <= f.z + 0.01, Double(b.w) <= f.w + 0.01 else { continue }
+                for k in ring.start ..< ring.start + ring.count {
+                    var p = AppleWorldView.Coordinator.apple(w.points[k])
+                    if p.x - mid > W / 2 { p.x -= W } else if mid - p.x > W / 2 { p.x += W }
+                    r = r.union(MKMapRect(origin: p, size: MKMapSize(width: 0, height: 0)))
+                }
+            }
+        }
+        return r.isNull || r.width <= 0 || r.height <= 0 ? nil : r
     }
 
     /// Apple's map over a place found in search (a town, a sight): the spot in the middle of the map's room, between
@@ -1412,15 +1438,10 @@ final class PinsMapState {
     /// middle and zoom, `size` the screen, framed on Apple's map instead
     func fly(centre: SIMD2<Double>, k: Double, size: CGSize) {
         guard let v = view, k.isFinite, k > 0 else { return }
-        let hw = Double(size.width) / 2 / k, hh = Double(size.height) / 2 / k
-        let mid = EqualEarth.unproject(centre)
-        let top = EqualEarth.unproject(centre - SIMD2(0, hh)), bottom = EqualEarth.unproject(centre + SIMD2(0, hh))
-        let left = EqualEarth.unproject(centre - SIMD2(hw, 0)), right = EqualEarth.unproject(centre + SIMD2(hw, 0))
-        let dLat = max(0.01, min(150, abs(top.lat - bottom.lat)))
-        let dLon = max(0.01, min(359, abs(right.lon - left.lon)))
-        let r = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: max(-80, min(80, mid.lat)), longitude: mid.lon),
-                                   span: MKCoordinateSpan(latitudeDelta: dLat, longitudeDelta: dLon))
-        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: $1) }
+        // (the part of the screen inside the map's margins: a whole screen given was fitted into them once more, and the
+        // place came half as small again, 24 Dec)
+        let r = AppleWorldView.rect(centre: centre, k: k, size: size, margins: v.layoutMargins)
+        travel(v, to: r) { $0.setVisibleMapRect(r, animated: $1) }
     }
     static func region(from m: MapController) -> MKCoordinateRegion {
         let W = m.view.width, H = m.view.height
@@ -1880,7 +1901,7 @@ struct PinsMapView: UIViewRepresentable {
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
             if PinsMapState.shared.asking { return }
             // (a frame of a flight is not a rest)
-            if !PinsMapState.shared.flying { moving = false }
+            if !PinsMapState.shared.flying { moving = false; MapCover.rests(v) }
             PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v)
             if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) }
         }

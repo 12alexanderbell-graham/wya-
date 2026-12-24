@@ -231,7 +231,7 @@ final class TestDriver {
         case "reset":
             if let m = map {
                 if m.onApple {
-                    if let sc = m.regionScene { PinsMapState.shared.show(place: sc.place, world: m.world) } else { m.appleHome() }
+                    if let sc = m.regionScene { m.frameRegion(sc.place) } else { m.appleHome() }
                 } else if let sc = m.regionScene { m.frameRegion(sc.place) } else { m.closePlace(); m.goHome() }
             }
         case "continent": map?.show(continent: p.dropFirst().joined(separator: " "))

@@ -72,7 +72,7 @@ struct ZoomColumn: View {
                 // Places with a country open: back to the world, the towns going (7.4)
                 // (Apple's map: a region map's Reset frames its country on it, as the label says)
                 if map.onApple {
-                    if let sc = map.regionScene { PinsMapState.shared.show(place: sc.place, world: map.world) } else { map.appleHome() }
+                    if let sc = map.regionScene { map.frameRegion(sc.place) } else { map.appleHome() }
                 }
                 else if let sc = map.regionScene { map.frameRegion(sc.place) } else { map.closePlace(); map.goHome() }
             }

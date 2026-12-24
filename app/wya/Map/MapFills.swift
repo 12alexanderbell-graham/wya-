@@ -15,12 +15,17 @@ final class MapFills: UIView {
         let rings: [[MKMapPoint]], box: MKMapRect, colour: CGColor, rule: CAShapeLayerFillRule
         /// a light colour lightens the land under it first (lime over the Congo's forest was the dark green of an olive)
         let light: Bool
+        /// chosen: darkened over its colour; grey: its land's own light with no colour in it; bare: no colour laid on it
+        let dark: Bool, grey: Bool, bare: Bool
         private var kept: [Int: [[CGPoint]]] = [:]
-        init(_ rings: [[MKMapPoint]], colour: CGColor, evenOdd: Bool) {
+        init(_ rings: [[MKMapPoint]], colour: CGColor, evenOdd: Bool, dark: Bool = false) {
             self.rings = rings
             self.colour = colour
             rule = evenOdd ? .evenOdd : .nonZero
             let c = colour.components ?? []
+            self.dark = dark
+            grey = c.count < 3
+            bare = colour.alpha == 0
             light = c.count > 2 && 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] > 0.75
             box = rings.reduce(MKMapRect.null) { b, r in r.reduce(b) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) } }
         }
@@ -49,8 +54,12 @@ final class MapFills: UIView {
     /// the light under the light colours, and the colours over it
     /// (a view of its own beside this one: a blend inside a view takes nothing of what is under it)
     let lift = UIView()
-    private var shapes: [CAShapeLayer] = [], lifts: [CAShapeLayer] = []
-    private let holes = [CAShapeLayer(), CAShapeLayer()]
+    /// and the shade over the place chosen
+    let dim = UIView()
+    private var shapes: [CAShapeLayer] = [], lifts: [CAShapeLayer] = [], dims: [CAShapeLayer] = []
+    private let holes = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
+    /// (our map's own darkening of a chosen place)
+    private static let shade = UIColor(red: 0.80, green: 0.79, blue: 0.77, alpha: 1).cgColor
     private static let lightening = UIColor(white: 0.92, alpha: 1).cgColor
     /// how many times the fills were given, so the same map with other fills is drawn again
     private(set) var turn = 0
@@ -63,6 +72,8 @@ final class MapFills: UIView {
         lift.isUserInteractionEnabled = false
         lift.layer.compositingFilter = "softLightBlendMode"
         layer.compositingFilter = "colorBlendMode"
+        dim.isUserInteractionEnabled = false
+        dim.layer.compositingFilter = "multiplyBlendMode"
         for h in holes { h.fillRule = .evenOdd }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -71,7 +82,7 @@ final class MapFills: UIView {
     func show(_ fills: [FillOverlay], photo: Bool) {
         turn += 1
         self.photo = photo
-        places = fills.flatMap { f in f.places.map { Place($0, colour: f.colour.cgColor, evenOdd: f.evenOdd) } }
+        places = fills.flatMap { f in f.places.map { Place($0, colour: f.colour.cgColor, evenOdd: f.evenOdd, dark: f.dark) } }
         lakes = fills.flatMap(\.lakes).map { Place([$0], colour: UIColor.black.cgColor, evenOdd: true) }
     }
 
@@ -101,15 +112,17 @@ final class MapFills: UIView {
             s.fillColor = colour
             s.path = path
         }
-        var used = 0, lifted = 0
+        var used = 0, lifted = 0, dimmed = 0
         for p in places {
             paths(p) { path in
-                put(path, p, p.colour, in: layer, &shapes, &used)
-                if photo || p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
+                if !p.bare { put(path, p, p.colour, in: layer, &shapes, &used) }
+                if p.dark { put(path, p, Self.shade, in: dim.layer, &dims, &dimmed) }
+                if (photo && !p.grey) || p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
             }
         }
         for s in shapes[used...] where !s.isHidden { s.isHidden = true; s.path = nil }
         for s in lifts[lifted...] where !s.isHidden { s.isHidden = true; s.path = nil }
+        for s in dims[dimmed...] where !s.isHidden { s.isHidden = true; s.path = nil }
         // (a lake is cut out of all of it: one two countries share is part of neither)
         var cut: CGMutablePath?
         if used > 0 {
@@ -118,7 +131,7 @@ final class MapFills: UIView {
                 cut?.addPath(p)
             } }
         }
-        for (l, h) in zip([lift.layer, layer], holes) {
+        for (l, h) in zip([lift.layer, layer, dim.layer], holes) {
             if let cut { h.frame = bounds; h.path = cut; if l.mask == nil { l.mask = h } } else if l.mask != nil { l.mask = nil }
         }
     }

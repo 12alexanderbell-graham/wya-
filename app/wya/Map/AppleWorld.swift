@@ -19,9 +19,12 @@ final class FillOverlay: NSObject, MKOverlay {
     let evenOdd: Bool
     /// the lakes inside its places, left out of the colour so Apple's water shows through
     let lakes: [[MKMapPoint]]
+    /// the place chosen (its card up): a step darker, in its colour, in grey, or (no colour) as it is
+    let dark: Bool
     var coordinate: CLLocationCoordinate2D { MKMapPoint(x: boundingMapRect.midX, y: boundingMapRect.midY).coordinate }
-    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true, lakes: [[MKMapPoint]] = []) {
+    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true, lakes: [[MKMapPoint]] = [], dark: Bool = false) {
         self.colour = colour
+        self.dark = dark
         self.places = places
         self.evenOdd = evenOdd
         self.lakes = lakes
@@ -166,6 +169,16 @@ struct AppleWorldView: UIViewRepresentable {
         let mid = point(W / 2, H / 2), l = point(W / 2 - 50, H / 2), r = point(W / 2 + 50, H / 2)
         let across = abs(r.x - l.x) * W / 100
         guard across > 0, across < MKMapSize.world.width else { return Self.rect(PinsMapState.region(from: m)) }
+        let tall = across * H / W, per = across / W
+        return MKMapRect(x: mid.x - across / 2 + Double(e.left) * per, y: mid.y - tall / 2 + Double(e.top) * per,
+                         width: across - Double(e.left + e.right) * per, height: tall - Double(e.top + e.bottom) * per)
+    }
+
+    /// the same for a camera of ours that is asked for, not where it stands: its middle and zoom on a screen of `size`
+    static func rect(centre: SIMD2<Double>, k: Double, size: CGSize, margins e: UIEdgeInsets) -> MKMapRect {
+        let W = Double(size.width), H = Double(size.height)
+        func point(_ dx: Double) -> MKMapPoint { Coordinator.apple(SIMD2(Float(centre.x + dx / k), Float(centre.y))) }
+        let mid = point(0), across = min(abs(point(50).x - point(-50).x) * W / 100, MKMapSize.world.width * 0.98)
         let tall = across * H / W, per = across / W
         return MKMapRect(x: mid.x - across / 2 + Double(e.left) * per, y: mid.y - tall / 2 + Double(e.top) * per,
                          width: across - Double(e.left + e.right) * per, height: tall - Double(e.top + e.bottom) * per)
@@ -570,7 +583,7 @@ struct AppleWorldView: UIViewRepresentable {
         func placeOpened(_ i: Int?) {
             guard i != opened else { return }
             opened = i
-            if let i, map.boxShown != i { PinsMapState.shared.show(place: i, world: map.world) }
+            if let i, map.boxShown != i, map.appleFramed != i { PinsMapState.shared.show(place: i, world: map.world) }
         }
         /// our camera kept where Apple's is
         /// APPLE'S MAP ARRIVES IN OUR SHAPES (10 Dec): ours is Equal Earth, Apple's Mercator, so at Paris its land stood
@@ -581,7 +594,7 @@ struct AppleWorldView: UIViewRepresentable {
         var drewOnce = false
         func arrive(_ v: MKMapView) {
             MapCover.ready(v)
-            MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size)
+            MapCover.rests(v)
             arriving = true
             // (from another of Apple's maps, in its very place: there at once)
             if AppleHandover.on {
@@ -724,7 +737,9 @@ struct AppleWorldView: UIViewRepresentable {
                 // the country framed between the head and the water (its main land), once as its region map opens: not
                 // again for another level of it, nor over a region search has just framed (18 Dec critic: zoomed into
                 // Paris, "Communes" flew out to all of France; "Bavaria" was framed, then replaced by Germany)
-                if framedPlace != sc.place, map.regionFound != sc.place {
+                // (nor when the pick itself has sent Apple's map there: asked twice, whichever ended last was where it stayed,
+                // France half as small again every second time, 24 Dec)
+                if framedPlace != sc.place, map.regionFound != sc.place, map.appleFramed != sc.place {
                     PinsMapState.shared.show(place: sc.place, world: map.world)
                 }
                 framedPlace = sc.place
@@ -740,16 +755,29 @@ struct AppleWorldView: UIViewRepresentable {
                 // same country is held by framedPlace)
                 map.regionFound = nil
             }
-            let key = "r\(sc.id)|\(sc.row)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|"
+            // (the region whose card is up: darker, its colour kept, as on ours)
+            let held = map.kept == sc.place && !map.regionTowns ? map.regionPressed.flatMap { $0 < sc.unitIDs.count ? $0 : nil } : nil
+            let key = "r\(sc.id)|\(sc.row)|h\(held ?? -1)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|"
                 + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
             guard key != fillsKey else { return }
             fillsKey = key
             let old = overlays
             overlays = [(stamped, Palette.lime), (wished, Palette.blue)].compactMap { set, colour in
-                let ps = set.sorted().map { u in sc.unitRings(u).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
+                let ps = set.sorted().filter { $0 != held }.map { u in sc.unitRings(u).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: map.world.map { lakes(in: ps, $0) } ?? [])
             }
+            if let held {
+                chosen([sc.unitRings(held).map { $0.map(Self.apple) }], stamped.contains(held) ? Palette.lime : wished.contains(held) ? Palette.blue : nil)
+            }
             lay(v, old, keep: leaving)
+        }
+        /// THE PLACE CHOSEN, ITS CARD UP, as on ours: it is seen which one the card is of (Apple's map showed nothing at all:
+        /// a region's card stood over a France with no region picked out)
+        private func chosen(_ ps: [[[MKMapPoint]]], _ colour: Color?, water: Bool = false, evenOdd: Bool = true) {
+            let ps = ps.filter { !$0.isEmpty }
+            guard !ps.isEmpty else { return }
+            overlays.append(FillOverlay(colour: colour.map { UIColor($0) } ?? (water ? .clear : UIColor(white: 0.5, alpha: 1)), places: ps, evenOdd: evenOdd,
+                                        lakes: water ? [] : map.world.map { lakes(in: ps, $0) } ?? [], dark: true))
         }
         /// your countries' colour, over Apple's map in our own layer; where that layer has no place, in Apple's tiles
         private func lay(_ v: MKMapView, _ old: [FillOverlay], keep: Bool = false) {
@@ -869,7 +897,8 @@ struct AppleWorldView: UIViewRepresentable {
         /// a point of our map in Apple's map points
         static func apple(_ q: SIMD2<Float>) -> MKMapPoint {
             let ll = EqualEarth.unproject(SIMD2(Double(q.x), Double(q.y)))
-            return MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, ll.lat)), longitude: ll.lon))
+            // (a hair past the date line is no place at all to Apple's map: it came out at the map's top left corner)
+            return MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, ll.lat)), longitude: max(-180, min(180, ll.lon))))
         }
 
         /// PLACES: a set's places that are yours as their shapes (a sea, a range, a park, an island), lime or blue, as on
@@ -878,13 +907,18 @@ struct AppleWorldView: UIViewRepresentable {
             guard let sc = map.setScene else { townShapes(v); return }
             let mk = map.setMarks(sc)
             let st = map.showsStamped ? mk.stamped.sorted() : [], wi = map.showsWished ? mk.wished.sorted() : []
-            let key = "s\(sc.id)|" + st.joined(separator: ",") + "|" + wi.joined(separator: ",") + "|" + look
+            let held = map.thingPressed.flatMap { sc.runs[$0] != nil ? $0 : nil }
+            let key = "s\(sc.id)|h\(held ?? "")|" + st.joined(separator: ",") + "|" + wi.joined(separator: ",") + "|" + look
             guard key != fillsKey else { return }
             fillsKey = key
             let old = overlays
             overlays = [(st, Palette.lime), (wi, Palette.blue)].compactMap { ids, colour in
-                let ps = ids.map { sc.shapeRings($0).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
+                let ps = ids.filter { $0 != held }.map { sc.shapeRings($0).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, evenOdd: false)
+            }
+            if let held {
+                chosen([sc.shapeRings(held).map { $0.map(Self.apple) }], st.contains(held) ? Palette.lime : wi.contains(held) ? Palette.blue : nil,
+                       water: sc.water, evenOdd: false)
             }
             lay(v, old)
         }
@@ -895,26 +929,33 @@ struct AppleWorldView: UIViewRepresentable {
             let ccs = map.townCountries.filter { map.townScenes[$0] != nil }
             let pick = { (sets: [String: Set<Int>]) in ccs.flatMap { cc in (sets[cc] ?? []).sorted().map { (cc, $0) } } }
             let st = map.showsStamped ? pick(map.townStamped) : [], wi = map.showsWished ? pick(map.townWished) : []
-            let key = "t|" + st.map { "\($0.0)\($0.1)" }.joined(separator: ",") + "|" + wi.map { "\($0.0)\($0.1)" }.joined(separator: ",") + "|" + look
+            let held = map.townPressed.flatMap { t in map.kept != nil && map.kept == map.world?.placeIndex[t.cc] && ccs.contains(t.cc) ? t : nil }
+            let key = "t|h\(held.map { "\($0.cc)\($0.i)" } ?? "")|" + st.map { "\($0.0)\($0.1)" }.joined(separator: ",") + "|" + wi.map { "\($0.0)\($0.1)" }.joined(separator: ",") + "|" + look
             guard key != fillsKey else { return }
             fillsKey = key
             let old = overlays
             overlays = [(st, Palette.lime), (wi, Palette.blue)].compactMap { towns, colour in
-                let ps = towns.compactMap { cc, i in map.townScenes[cc]?.townRings(i).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
+                let ps = towns.filter { !($0.0 == held?.cc && $0.1 == held?.i) }.compactMap { cc, i in map.townScenes[cc]?.townRings(i).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps)
+            }
+            if let held, let r = map.townScenes[held.cc]?.townRings(held.i) {
+                chosen([r.map { $0.map(Self.apple) }], st.contains { $0 == (held.cc, held.i) } ? Palette.lime : wi.contains { $0 == (held.cc, held.i) } ? Palette.blue : nil)
             }
             lay(v, old)
         }
 
         func fills(_ v: MKMapView, stamped: Set<Int>, wished: Set<Int>) {
-            let key = stamped.sorted().map(String.init).joined(separator: ",") + "|" + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
+            let held = map.kept
+            let key = "h\(held ?? -1)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|" + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
             guard key != fillsKey, let w = map.world else { return }
             fillsKey = key
             let old = overlays
             overlays = [(stamped, Palette.lime), (wished, Palette.blue)].compactMap { set, colour in
-                let ps = set.sorted().map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
+                let ps = set.sorted().filter { $0 != held }.map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: lakes(in: ps, w))
             }
+            // (grey whatever its mark, as on ours)
+            if let held { chosen([shape(of: held, in: w)], nil) }
             lay(v, old)
         }
 
@@ -930,8 +971,7 @@ struct AppleWorldView: UIViewRepresentable {
                     ring.reserveCapacity(r.count)
                     for k in r.start ..< r.start + r.count {
                         let q = w.points[k]
-                        let ll = EqualEarth.unproject(SIMD2(Double(q.x), Double(q.y)))
-                        ring.append(MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, ll.lat)), longitude: ll.lon)))
+                        ring.append(Self.apple(q))
                     }
                     out.append(ring)
                 }
@@ -982,7 +1022,7 @@ struct AppleWorldView: UIViewRepresentable {
             moving = false; map.appleSettled(); PinsMapState.shared.moveEnds(v)
             // (wherever it comes to rest, the zooms out round it are asked for: minus pressed there never shrinks it into
             // an empty grid)
-            if v.alpha > 0.99 { MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size) }
+            if v.alpha > 0.99 { MapCover.rests(v) }
         }
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) { if PinsMapState.shared.asking { return }; MapLines.wake(v); follow(v) }
         func mapView(_ v: MKMapView, viewFor a: MKAnnotation) -> MKAnnotationView? { (a as? MapAnchor).map { MapAnchorView($0, v) } }

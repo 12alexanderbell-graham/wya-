@@ -110,7 +110,7 @@ final class MapLines: UIView {
             holder.insertSubview(n, aboveSubview: shade)
             NSLayoutConstraint.activate([n.leadingAnchor.constraint(equalTo: shade.leadingAnchor), n.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
                                          n.topAnchor.constraint(equalTo: shade.topAnchor), n.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
-            for f in [n.fills.lift, n.fills, n.cover] {
+            for f in [n.fills.lift, n.fills, n.fills.dim, n.cover] {
                 f.translatesAutoresizingMaskIntoConstraints = false
                 if f === n.cover, let i = holder.subviews.firstIndex(where: { String(describing: type(of: $0)).hasSuffix("BasicMapView") }) {
                     holder.insertSubview(f, aboveSubview: holder.subviews[i])

@@ -1169,14 +1169,22 @@ final class MapController {
         // (a far one from Apple's close look is ours from the start, as a place's is: Apple's set off first, and stood half
         // a second with its edges smeared before ours took over, 24 Dec)
         if onApple, frameQuiet || !appleHandsBack(to: clamped(centre, nk), k: nk) {
-            if !frameQuiet { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view); abroad = false }
+            if !frameQuiet {
+                // (its own outline where the world's drawing frames it; a small one's box is its own shapes')
+                PinsMapState.shared.show(box: f, land: i.flatMap { i in trueFrames[i] == nil ? world.map { (i, $0) } : nil }, middle: true)
+                appleFramed = i
+                abroad = false
+            }
             return
         }
+        appleFramed = nil
         flyFar(to: clamped(centre, nk), k: nk, dur: Self.flight)
     }
     /// a country opened only to be the frame of a place in it framed at once (Places' set places): on Apple's map the
     /// country's own move is not sent
     @ObservationIgnored var frameQuiet = false
+    /// the country Apple's map was sent to as it was opened: its region map or its towns, arriving, frame it no second time
+    @ObservationIgnored var appleFramed: Int?
     /// the country a place of which is framed: nothing that comes later frames the country whole over it (24 Dec: Heidelberg
     /// found with Germany shut, its towns read before: Apple's map went to all of Germany and stayed there under its card)
     @ObservationIgnored var boxShown: Int?
@@ -1302,12 +1310,6 @@ final class MapController {
             // (only the newest few: a long walk about leaves no backlog of old places)
             if queue.count > 4 { queue.removeLast(queue.count - 4) }
             next()
-        }
-        /// the two zooms out round where Apple's map now is
-        static func around(_ r: MKCoordinateRegion, size: CGSize) {
-            for f in [3.0, 9.0] {
-                ask(MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: r.span.latitudeDelta * f, longitudeDelta: r.span.longitudeDelta * f)), size: size)
-            }
         }
         private static func next() {
             guard busy == nil, !queue.isEmpty else { return }

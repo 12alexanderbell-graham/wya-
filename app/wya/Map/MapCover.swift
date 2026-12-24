@@ -72,7 +72,7 @@ final class MapCover: UIView {
         worlds[k, default: [:]][n] = Shot(image: small, plane: shot.plane, size: shot.size, width: shot.width)
     }
     private static let letGo: NSObjectProtocol = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { worlds = [:] }
+        MainActor.assumeIsolated { worlds = [:]; near = [] }
     }
     nonisolated private static func shrunk(_ i: CGImage, to n: Int) -> CGImage? {
         guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: i.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
@@ -112,6 +112,45 @@ final class MapCover: UIView {
         return s
     }
 
+    // MARK: the zooms out round where the map rests
+
+    /// THE WAY OUT IS THERE BEFORE IT IS ASKED FOR (24 Dec: Lyon to Grenoble, the town shrank like a card laid on a green
+    /// blur, the world's picture a hundred times its size, black smears in it that were its own names): where Apple's map
+    /// comes to rest close in, the same place 4, 16 and 64 times as wide is asked for and kept, about 7 MB each. Asked for
+    /// they are also in Apple's own store, so minus pressed there never shrinks the map into an empty grid.
+    private static var near: [(look: String, shot: Shot)] = []
+    private static var rest = 0
+    private static var restAsk: MKMapSnapshotter?
+    private static func middle(_ s: Shot) -> CGPoint { CGPoint(x: s.size.width / 2, y: s.size.height / 2).applying(s.plane) }
+    private static func same(_ s: Shot, _ r: MKMapRect) -> Bool {
+        let W = MKMapSize.world.width, m = middle(s), dx = Double(m.x) - r.midX
+        return abs(log2(s.width / r.width)) < 0.5 && abs(dx - (dx / W).rounded() * W) < r.width * 0.15 && abs(Double(m.y) - r.midY) < r.height * 0.15
+    }
+    static func rests(_ v: MKMapView) {
+        rest += 1
+        let mine = rest
+        restAsk?.cancel()
+        restAsk = nil
+        // (a finger's next pan soon after asks for nothing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak v] in
+            guard mine == rest, let v, v.window != nil, v.bounds.width > 0, let t = MapPlane.camera(v, to: v) else { return }
+            let b = v.bounds.applying(t.inverted()), all = MKMapRect(x: b.minX, y: b.minY, width: b.width, height: b.height)
+            let k = look(v), want = [4.0, 16, 64].filter { all.width * $0 < MKMapSize.world.width / 3 }.map { round(all, $0) }
+            near.removeAll { n in n.look != k || !want.contains { same(n.shot, $0) } }
+            _ = letGo
+            next(want.filter { w in !near.contains { same($0.shot, w) } }, v.bounds.size, k, v.preferredConfiguration, mine)
+        }
+    }
+    /// one at a time, the nearest first
+    private static func next(_ left: [MKMapRect], _ size: CGSize, _ k: String, _ config: MKMapConfiguration, _ mine: Int) {
+        guard mine == rest, let r = left.first else { restAsk = nil; return }
+        restAsk = ask(r, size, 2, config) { shot in
+            guard mine == rest else { return }
+            if let shot { near.append((k, shot)) }
+            next(Array(left.dropFirst()), size, k, config, mine)
+        }
+    }
+
     // MARK: a flight
 
     /// a flight begins: `picture` is Apple's drawn map, `t` where it stands; `widest` the way at its widest, `end` the place
@@ -122,6 +161,12 @@ final class MapCover: UIView {
             let l = CALayer()
             l.contents = w.image
             add(Picture(l, at: w, base: true))
+        }
+        for n in Self.near where n.look == Self.look(v) {
+            let l = CALayer()
+            l.contents = n.shot.image
+            soften(l, n.shot.size)
+            add(Picture(l, at: n.shot))
         }
         if let left = picture?.snapshotView(afterScreenUpdates: false) {
             left.frame = bounds
@@ -136,11 +181,15 @@ final class MapCover: UIView {
         let mine = trip, scale = traitCollection.displayScale, size = v.bounds.size
         var rects = [(end, scale)]
         var f = 4.0
-        while end.width * f < widest.width * 0.6, rects.count < 5 { rects.append((Self.round(end, f), 2)); f *= 4 }
+        // (the first of them always: on a short way the widest's names stood over the place as big as the screen)
+        while rects.count == 1 || end.width * f < widest.width * 0.6, rects.count < 5 { rects.append((Self.round(end, f), 2)); f *= 4 }
         rects.append((widest, 2))
-        for (r, s) in rects {
+        let look = Self.look(v)
+        for (i, (r, s)) in rects.enumerated() {
             asked.append(Self.ask(r, size, s, v.preferredConfiguration) { [weak self, weak v] shot in
                 guard let self, self.trip == mine, let shot else { return }
+                // (the zooms out round the place it goes to are the ones wanted once it rests there)
+                if i > 0, i < rects.count - 1 { Self.near.append((look, shot)); if Self.near.count > 6 { Self.near.removeFirst() } }
                 let l = CALayer()
                 l.contents = shot.image
                 self.soften(l, shot.size)
