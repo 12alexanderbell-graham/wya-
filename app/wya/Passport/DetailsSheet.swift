@@ -1950,7 +1950,7 @@ struct DetailsSheet: View {
     /// `what`: what it takes away, as VoiceOver says it ("Remove visit 2", "Remove Paris")
     /// A × OR ADD ROLLING WITH THE WORDS BESIDE IT (critic 19 Dec: they were there or gone in one frame while the words
     /// rolled): it comes up into its own bounds from under them and goes down out of them, as the words' digits do, cut
-    /// only by its own edges; never a fade, never a growth (his 30 Oct)
+    /// only by its own edges; never a fade, never a growth
     struct RollsWith: ViewModifier {
         let out: Bool
         func body(content: Content) -> some View {

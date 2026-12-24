@@ -752,7 +752,7 @@ final class PinsMapState {
         return 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.growth), 3)
     }
     private func growNow() {
-        guard let v = view else { growing = [:]; return }
+        guard let v = pinsView else { growing = [:]; return }
         let new = growing.filter { $0.value == nil }.map(\.key)
         guard !new.isEmpty else { return }
         for id in new { growing[id] = .some(CACurrentMediaTime()) }
@@ -760,7 +760,7 @@ final class PinsMapState {
         // (half its length, where its words are, is reached at a fifth of the time)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth * 0.21) { [weak self] in self?.labelsDue() }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth) { [weak self] in
-            guard let self, let v = self.view else { return }
+            guard let self, let v = self.pinsView else { return }
             for o in v.overlays {
                 guard let l = o as? PinRouteLine, let id = l.routeID, new.contains(id), !AppleWorldView.isNight(v), let r = v.renderer(for: l) else { continue }
                 r.alpha = 1; r.setNeedsDisplay()
@@ -775,7 +775,7 @@ final class PinsMapState {
     }
     /// the words of the routes whose line has reached them
     private func labelsDue() {
-        guard let v = view else { return }
+        guard let v = pinsView else { return }
         let there = v.annotations.compactMap { $0 as? RouteLabel }
         v.addAnnotations(routeLabels.filter { l in (grown(l.id) ?? 1) >= 0.5 && !there.contains { $0 === l } })
     }
@@ -836,8 +836,14 @@ final class PinsMapState {
         }
     }
 
+    /// Pins' own map, while it is the one up: `view` is the other sections' too, and a route's words come late, or drawn anew
+    /// by an undo there, stood on Countries as Apple's own red pin (24 Dec). Pins draws them all as it opens
+    private var pinsView: MKMapView? { view?.delegate is PinsMapView.Coordinator ? view : nil }
+    /// the map the routes' lines are on
+    @ObservationIgnored private weak var routesOn: MKMapView?
     func redrawRoutes() {
-        guard let v = view else { return }
+        guard let v = pinsView else { return }
+        if routesOn !== v { routesOn = v; routeOverlays = []; routeLabels = []; routeEnds = [] }
         let r = PinRoutes.shared
         var lines: [MKOverlay] = [], labels: [RouteLabel] = []
         let standing = v.annotations.compactMap { $0 as? RouteLabel }
@@ -1351,6 +1357,7 @@ struct PinsMapView: UIViewRepresentable {
     static func recolourPlain(_ v: MKMapView) {
         defer { MapLines.wake(v) }
         for a in v.annotations {
+            if a is RouteLabel { (v.view(for: a) as? RouteLabelView)?.ink(on: v) }
             if let a = a as? PinAnnotation, let pv = v.view(for: a) as? PinAnnotationView {
                 // (a fade, as Apple's map turns, not a pop a few frames after it)
                 UIView.transition(with: pv, duration: Motion.reduce ? 0 : 0.2, options: .transitionCrossDissolve) {
@@ -1392,7 +1399,11 @@ struct PinsMapView: UIViewRepresentable {
         v.isPitchEnabled = false
         v.insetsLayoutMarginsFromSafeArea = false
         v.register(PinAnnotationView.self, forAnnotationViewWithReuseIdentifier: PinAnnotationView.id)
-        v.setRegion(PinsMapState.region(from: map), animated: false)
+        let from = AppleHandover.take()
+        if let from {
+            AppleHandover.place(v, from)
+            DispatchQueue.main.async { [weak v] in if let v, v.bounds.width > 0 { AppleHandover.place(v, from) } }
+        } else { v.setRegion(PinsMapState.region(from: map), animated: false) }
         // (night as on the countries' map, set before the first picture: Pins came up in daylight over a map at night,
         // filmed 11 Dec)
         AppleWorldView.night(v)
@@ -1455,7 +1466,7 @@ struct PinsMapView: UIViewRepresentable {
         // most (offline, or very slow), then it shows as it is.
         v.alpha = 0
         // (the words over it turn white for a photo once it shows, never over ours meanwhile)
-        map.appleSeen = false
+        if from == nil { map.appleSeen = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak v] in v?.alpha = 1; PinsMapState.shared.map?.appleSeen = true }
         // its town found for (the index is read once, in the background)
         TownIndex.shared.load()
@@ -1944,7 +1955,7 @@ struct PinsMapView: UIViewRepresentable {
 
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             if fullyRendered { MapCover.ready(v) }
-            if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true }
+            if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true; AppleHandover.done() }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
 
@@ -2018,6 +2029,7 @@ struct PinsMapView: UIViewRepresentable {
                 view.annotation = l
                 view.routeID = l.id
                 view.show(l.words)
+                view.ink(on: v)
                 // each its own priority, the newest route's highest (MapKit left two of the same priority both showing,
                 // one over the other): of two that meet, the older one steps out
                 let order = PinRoutes.shared.routes.firstIndex { $0.id == l.id } ?? 0

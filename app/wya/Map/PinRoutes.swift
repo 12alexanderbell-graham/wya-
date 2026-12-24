@@ -142,6 +142,8 @@ final class RouteLabelView: MKAnnotationView {
         label.center = CGPoint(x: w / 2, y: 14)
         accessibilityLabel = words
     }
+    /// white over a photo of the earth, as every word on clear glass there (black on it was lost at night, 24 Dec)
+    func ink(on v: MKMapView) { label.textColor = UIColor(v.overrideUserInterfaceStyle == .dark ? Palette.white : Palette.ink) }
     /// the route's hold menu, for VoiceOver as actions (the same rows)
     var routeID: UUID?
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {

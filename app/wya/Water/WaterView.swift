@@ -166,8 +166,10 @@ struct WaterView: View {
         let keys = logicalTabs ? ["tab-map", "tab-lists-b", "tab-profile-b"] : ["tab-map", "tab-lists", "tab-profile"]
         let names = ["Map", "Lists", "Profile"]
         let spacing: CGFloat = (L.capsule.width - 8) / 3
-        // the tabs are always on clear glass over the map (at full too): the dark ink, white over Apple's photo
-        let ink: Color = map.chromeNight(water.form().page, water) ? Palette.white : Palette.ink
+        // the dark ink; white on clear glass over Apple's photo, never on the light frosted sheet (in Pins they were white
+        // on pale grey under its black words, 24 Dec)
+        let frosted = water.pageSheet || Self.frostTrial(water) || placesRows
+        let ink: Color = map.chromeNight(water.form().page, water) && !frosted ? Palette.white : Palette.ink
         return ZStack(alignment: .topLeading) {
             ForEach(0 ..< 3, id: \.self) { i in
                 Button { pick(i) } label: {

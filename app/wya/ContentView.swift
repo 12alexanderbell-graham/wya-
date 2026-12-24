@@ -66,7 +66,8 @@ struct ContentView: View {
                 // PINS (Part 8): Apple's map over ours while Pins is the mode; it takes our camera when it comes (in
                 // full screen it turns with ours: the same frame and the same quarter turn about the centre)
                 if head.mode == .pins { sideways(PinsMapView(map: map, water: water).modifier(AppleLens(searching: head.searching))) }
-                else if map.appleWorld { sideways(AppleWorldView(map: map, water: water).modifier(AppleLens(searching: head.searching))) }
+                // (wanted, and not only once it is set: from Pins our own map came between the two for a fifth of a second)
+                else if map.appleWorld || appleWanted { sideways(AppleWorldView(map: map, water: water).modifier(AppleLens(searching: head.searching))) }
                 // ANTARCTICA picked: its own south-polar map over the world's (Map/AntarcticaPolar.swift)
                 // (in full screen it turns with ours, as Apple's maps do: a polar map is never swapped for the world's flat strip)
                 ZStack {

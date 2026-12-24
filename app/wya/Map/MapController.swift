@@ -513,7 +513,7 @@ final class MapController {
             // (our own map again: its points are its own, nothing follows Apple's frames)
             if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil; backInside() }
             appleDrawn = false
-            if appleSeen { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
+            if appleSeen, !AppleHandover.on { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
             if appleChosen, continent != nil || drawnContinent != nil { continent = nil; offContinent() }

@@ -173,12 +173,13 @@ struct AppleWorldView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MKMapView {
         let v = MKMapView()
+        let from = AppleHandover.take()
         // where our map was looking, through our own camera (before Apple's projection is hooked in below)
         map.apple = nil
         let margins = Self.margins(water)
         v.layoutMargins = margins
         let start = Self.rect(from: map, margins: margins)
-        v.setVisibleMapRect(start, animated: false)
+        if let from { AppleHandover.place(v, from) } else { v.setVisibleMapRect(start, animated: false) }
         // (its night look set before its first picture: changed after, it drew again from blank grey)
         Self.night(v)
         // (again once it has its size: set while it had none, Apple kept the spans and fitted them to the screen it
@@ -186,7 +187,7 @@ struct AppleWorldView: UIViewRepresentable {
         if map.ready {
             DispatchQueue.main.async { [weak v] in
                 guard let v, v.bounds.width > 0 else { return }
-                v.setVisibleMapRect(start, animated: false)
+                if let from { AppleHandover.place(v, from) } else { v.setVisibleMapRect(start, animated: false) }
             }
         }
         context.coordinator.placed = map.ready
@@ -575,6 +576,13 @@ struct AppleWorldView: UIViewRepresentable {
             MapCover.ready(v)
             MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size)
             arriving = true
+            // (from another of Apple's maps, in its very place: there at once)
+            if AppleHandover.on {
+                v.alpha = 1
+                map.appleSeen = true
+                AppleHandover.done()
+                return
+            }
             // (the words over it turn with its fade, 0.2 s)
             if !map.appleSeen { withAnimation(.easeInOut(duration: 0.21)) { map.appleSeen = true } }
             v.transform = warp(v)
@@ -585,7 +593,7 @@ struct AppleWorldView: UIViewRepresentable {
         }
         /// AND LEAVES INTO THEM: its last picture is kept over ours, eased into our shapes and faded away
         func leave(_ v: MKMapView) {
-            guard v.alpha > 0.99, v.bounds.width > 0, let w = v.window,
+            guard !AppleHandover.on, v.alpha > 0.99, v.bounds.width > 0, let w = v.window,
                   let ours = Self.find(MapMTKView.self, in: w), let shot = v.snapshotView(afterScreenUpdates: false) else { return }
             let t = warp(v)
             shot.frame = v.convert(v.bounds, to: ours)
@@ -967,7 +975,7 @@ struct AppleWorldView: UIViewRepresentable {
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             drewOnce = true
             if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
-            if fullyRendered { map.appleDrawn = true }
+            if fullyRendered { map.appleDrawn = true; if v.alpha > 0.99 { MapCover.ready(v) } }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {

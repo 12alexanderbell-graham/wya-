@@ -602,13 +602,13 @@ final class MarkStore {
     }
 
     /// `made`: false for a deletion (critic 18 Dec: "Pin deleted" counted as a Streak day; the Streak counts what you
-    /// make, his 17 Sep)
+    /// make)
     func did(_ words: String, pins: Bool = false, made: Bool = true, rises: Bool = true, back: @escaping @MainActor () -> Void, forth: (@MainActor () -> Void)? = nil) {
         undoStack.append(([], words, back, forth, pins))
         undoSerial &+= 1
         // (a new change empties its own kind's redo only: a stamp no longer takes away Pins' redo)
         redoStack.removeAll { $0.pins == pins }
-        // (a pin, a route, a map, a drawing: something made counts for the Streak, his 17 Sep)
+        // (a pin, a route, a map, a drawing: something made counts for the Streak)
         if made { act() }
         capUndo(pins)
         if rises { changes += 1 }

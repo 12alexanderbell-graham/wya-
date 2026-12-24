@@ -56,35 +56,39 @@ final class MapCover: UIView {
     fileprivate struct Shot { let image: CGImage, plane: CGAffineTransform, size: CGSize, width: Double }
     /// in sixteen pieces: asked for whole, Apple's picture stops at 200 degrees across, and its names, grown with it
     /// close up, were bigger than the countries. Kept small (38 MB in all), and let go when the phone is short of memory
-    private static var worlds: [String: [Shot]] = [:]
+    private static var worlds: [String: [Int: Shot]] = [:]
     private static var asking: Set<String> = []
     private static let side = 4
     private static func look(_ v: MKMapView) -> String { String(describing: type(of: v.preferredConfiguration)) }
-    /// asked for as Apple's map comes up, one piece after another
+    /// asked for as Apple's map comes up or changes its look, four pieces at a time; one that did not come is asked for
+    /// again the next time (one after another they took half a minute, and Greenland was cut off straight, 24 Dec)
     static func ready(_ v: MKMapView) {
         let k = look(v), config = v.preferredConfiguration
         guard (worlds[k]?.count ?? 0) < side * side, !asking.contains(k) else { return }
         asking.insert(k)
         _ = letGo
+        // (where people live first, the two ice rows last)
+        let left = [1, 2, 0, 3].flatMap { y in (0 ..< side).map { y * side + $0 } }.filter { worlds[k]?[$0] == nil }
         Task { @MainActor in
             defer { asking.remove(k) }
-            let w = MKMapSize.world.width / Double(side)
-            var all: [Shot] = []
-            // (where people live first, the two ice rows last)
-            for y in [1, 2, 0, 3] {
-                for x in 0 ..< side {
-                    let r = MKMapRect(x: Double(x) * w, y: Double(y) * w, width: w, height: w)
-                    var hold: MKMapSnapshotter?
-                    let shot = await withCheckedContinuation { c in hold = ask(r, CGSize(width: 1024, height: 1024), 2, config) { c.resume(returning: $0) } }
-                    _ = hold
-                    guard let shot else { continue }
-                    let image = shot.image
-                    guard let small = await Task.detached(priority: .utility, operation: { shrunk(image, to: 768) }).value else { continue }
-                    all.append(Shot(image: small, plane: shot.plane, size: shot.size, width: shot.width))
-                    worlds[k] = all
+            await withTaskGroup(of: Void.self) { g in
+                for (i, n) in left.enumerated() {
+                    if i >= 4 { await g.next() }
+                    g.addTask { @MainActor in await piece(n, k, config) }
                 }
             }
         }
+    }
+    private static func piece(_ n: Int, _ k: String, _ config: MKMapConfiguration) async {
+        let w = MKMapSize.world.width / Double(side)
+        let r = MKMapRect(x: Double(n % side) * w, y: Double(n / side) * w, width: w, height: w)
+        var hold: MKMapSnapshotter?
+        let shot = await withCheckedContinuation { c in hold = ask(r, CGSize(width: 1024, height: 1024), 2, config) { c.resume(returning: $0) } }
+        _ = hold
+        guard let shot else { return }
+        let image = shot.image
+        guard let small = await Task.detached(priority: .utility, operation: { shrunk(image, to: 768) }).value else { return }
+        worlds[k, default: [:]][n] = Shot(image: small, plane: shot.plane, size: shot.size, width: shot.width)
     }
     private static let letGo: NSObjectProtocol = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated { worlds = [:] }
@@ -133,7 +137,7 @@ final class MapCover: UIView {
     func up(_ v: MKMapView, picture: UIView?, at t: CGAffineTransform?, widest: MKMapRect, end: MKMapRect) {
         down()
         guard let world = Self.worlds[Self.look(v)], !world.isEmpty, let t else { Self.ready(v); return }
-        for w in world {
+        for w in world.values {
             let l = CALayer()
             l.contents = w.image
             add(Picture(l, at: w, base: true))
