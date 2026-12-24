@@ -3140,7 +3140,15 @@ struct PinSheet: View {
         if let p = store.sheetPin {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
+                  // (one gives way to the other rolling up under the pin's name, as the water's own contents do: the rows
+                  // were the wheel from one frame to the next, 24 Dec)
+                  // (by the taller one's height, so the last row is never seen through the first of the other; each in one
+                  // piece, or the wheel stood in its place from the first frame)
+                  let way = max(60, fade - top, contentH)
+                  let swap: AnyTransition = Motion.reduce ? .opacity : .asymmetric(insertion: .offset(y: way), removal: .offset(y: -way))
+                  ZStack(alignment: .topLeading) {
                   if picking {
+                   VStack(alignment: .leading, spacing: 16) {
                     // CHOOSING ITS COLOUR: the sheet is the picker alone, at the height it is at (50% holds it): the
                     // colour's name, Reset to black and Done on one line, the picker under it; nothing else is up
                     // meanwhile
@@ -3163,7 +3171,11 @@ struct PinSheet: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     ColourPicker(colour: Binding(get: { pick }, set: { c in pick = c; store.colour(p.id, c) }),
                                  suggested: nil, width: L.W - 2 * L.sheetInset - 32) { c in ColourStore.shared.add(c) }
+                   }
+                   .geometryGroup()
+                   .transition(swap)
                   } else {
+                   VStack(alignment: .leading, spacing: 16) {
                     // THE PIN'S SHEET: what it does in one row of words; under it its kind, its photo and its note,
                     // each only the thing itself, no labels and no explaining
                     actions(p, width: L.W - 2 * L.sheetInset - 32)
@@ -3190,14 +3202,19 @@ struct PinSheet: View {
                     .focused($typing)
                     .frame(minHeight: 44)
                     fullRows(p, cut: whole ? nil : fade - 8)
+                   }
+                   .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, h in
+                       contentH = h + 16
+                       fit()
+                   }
+                   .geometryGroup()
+                   .transition(swap)
                   }
+                  }
+                  .animation(Motion.quick, value: picking)
                     Color.clear.frame(height: L.H - fade + 24)
                 }
                 .padding(.horizontal, 16)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, h in
-                    contentH = h - (L.H - fade + 24)
-                    fit()
-                }
             }
             .scrollBlur()
             .scrollIndicators(.hidden)
@@ -3209,12 +3226,17 @@ struct PinSheet: View {
             .frame(width: L.W - 2 * L.sheetInset, height: max(0, L.H - top))
             // the rows go out through a soft edge above the tabs, never cut by a hard line (P3)
             .mask(alignment: .top) {
+                // (while the colour is picked, lower down: nothing runs on under it, and its last circles were half gone. And
+                // softly at the top, in the room over the first row, where the rows and the wheel give way to each other)
+                let foot = picking ? fade + 22 : fade
                 VStack(spacing: 0) {
-                    Rectangle().frame(height: max(0, fade - top - 24))
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                    Rectangle().frame(height: max(0, foot - top - 34))
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
                     Spacer(minLength: 0)
                 }
                 .frame(height: max(0, L.H - top))
+                .animation(Motion.quick, value: picking)
             }
             .position(x: L.W / 2, y: top + max(0, L.H - top) / 2)
             // typing: the water goes to full (Part 4.4's rule), the keyboard under it
