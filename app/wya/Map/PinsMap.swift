@@ -757,7 +757,7 @@ final class PinsMapState {
     private struct Turning { let from: [MKMapPoint], to: [MKMapPoint], began: CFTimeInterval }
     @ObservationIgnored private var turning: [UUID: Turning] = [:]
     /// (the wait: Apple's old line goes off the map's picture a few frames after it is taken away, under ours)
-    static let turn = 0.45, turnWait = 0.1
+    static let turn = 0.45, turnWait = 0.18
     /// the route as it is between its two ways, and how far along; nil when it is not turning
     func turned(_ id: UUID) -> (line: [MKMapPoint], share: Double)? {
         guard let t = turning[id] else { return nil }
@@ -778,7 +778,9 @@ final class PinsMapState {
         // (the same copy of the world)
         let shift = ((b0.x - a[0].x) / W).rounded() * W
         if shift != 0 { a = a.map { MKMapPoint(x: $0.x + shift, y: $0.y) } }
-        turning[id] = Turning(from: Self.along(a, as: new), to: new, began: CACurrentMediaTime())
+        // (by the points of the one that has more: a road made straight was straight in one frame, 24 Dec)
+        turning[id] = a.count > new.count ? Turning(from: a, to: Self.along(new, as: a), began: CACurrentMediaTime())
+            : Turning(from: Self.along(a, as: new), to: new, began: CACurrentMediaTime())
         growing[id] = .some(CACurrentMediaTime() - Self.growth)
         hand([id], after: Self.turnWait + Self.turn)
     }

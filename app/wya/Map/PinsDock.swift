@@ -105,6 +105,11 @@ struct PinsDock: View {
     var store = PinStore.shared
     @State private var dock = PinsDockState.shared
     @State private var routes = PinRoutes.shared
+    /// a tool's row is out (what comes next takes its place)
+    @State private var rowOut = false
+    /// the tool out: the one chosen, or Route while a pin's quick route is being made (Route from here; until 24 Dec nothing
+    /// on the screen said the map was waiting for the other end, and the way could not be picked)
+    @MainActor static var out: Int? { PinRoutes.shared.open ? 1 : PinsDockState.shared.chosen }
 
     static let names = ["Pin", "Route", "Draw", "Measure"]
     /// a row's height, and the gap between the two rows
@@ -114,7 +119,7 @@ struct PinsDock: View {
     /// where what is under the dock starts (your maps' rows): under the tool's own row when one is out
     @MainActor static func bottom(_ top: CGFloat) -> CGFloat {
         let one = top + 16 + rowH + gap
-        return (PinsDockState.shared.chosen ?? 0) == 0 ? one : one + rowH + gap
+        return (out ?? 0) == 0 ? one : one + rowH + gap
     }
 
     #if DEBUG
@@ -128,25 +133,27 @@ struct PinsDock: View {
         VStack(spacing: Self.gap) {
             // (Pin, Route and Draw change the map: dimmed while it is locked, as the zoom column's limits are; a tap on one
             // was a tick alone and read as a dead word)
-            ToolSwitch(names: Self.names, chosen: dock.chosen, width: w,
+            ToolSwitch(names: Self.names, chosen: Self.out, width: w,
                        dimmed: PinsMapState.shared.map?.locked == true ? [0, 1, 2] : []) { select($0) }
             // THE TOOL'S OWN ROW slides down out from under the tools and back up under them, cut at their foot
-            // (nothing fades, 26 Nov); another tool's row takes its place the same way
+            // (nothing fades, 26 Nov); another row in its place comes up from under it as it goes up, the two never on top of
+            // each other (24 Dec)
             ZStack {
-                if let c = dock.chosen, c != 0 {
+                if let c = Self.out, c != 0 {
                     optionRow(c, width: w)
-                        .id(c * 10 + (dock.penColours ? 1 : 0))
-                        .transition(.move(edge: .top))
+                        .id(c * 10 + (routes.open ? (routes.waiting != nil || routes.noRoute ? 2 : 3) : dock.penColours ? 1 : 0))
+                        .transition(.asymmetric(insertion: .move(edge: rowOut ? .bottom : .top), removal: .move(edge: .top)))
                 }
             }
             .frame(width: w, height: Self.rowH)
             .clipped()
+            .onChange(of: (Self.out ?? 0) != 0, initial: true) { _, on in rowOut = on }
         }
         // (the map locked with Pin, Route or Draw out: the tool goes, as its name dims; it kept changing the locked
         // map, critic 18 Dec. A route with its corners is made first, as its Done would; Draw's strokes are already
         // kept; Measure changes nothing and stays)
         .onChange(of: PinsMapState.shared.map?.locked == true) { _, now in
-            guard now, let c = dock.chosen, c != 3 else { return }
+            guard now, let c = Self.out, c != 3 else { return }
             if c == 1, DrawTool.shared.canFinish { DrawTool.shared.done() }
             close()
         }
@@ -155,15 +162,20 @@ struct PinsDock: View {
         .onDisappear { Self.press = nil; Self.option = nil }
         #endif
         .font(.body.weight(.semibold))
-        .animation(Motion.quick, value: dock.chosen)
+        .animation(Motion.quick, value: Self.out)
         .animation(Motion.quick, value: dock.penColours)
+        .animation(Motion.quick, value: routes.waiting != nil || routes.noRoute)
         .frame(width: w)
         .frame(width: L.W, height: L.H, alignment: .top)
         .offset(y: Self.rowY(top) - Self.rowH / 2)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // the draw tool let go of (Done, or a route made): its tool lets go too
         .onChange(of: DrawTool.shared.on) { _, on in if !on, dock.chosen == 1 || dock.chosen == 2 { dock.chosen = nil } }
-        .onChange(of: routes.open) { _, open in if !open, dock.chosen == 1 { dock.chosen = nil } }
+        .onChange(of: routes.open) { _, open in
+            // (never Route just picked while a pin's quick route was out: that one closing took the new tool's row with it,
+            // the line being drawn with no Done, 24 Dec)
+            if !open, dock.chosen == 1, !DrawTool.shared.on { dock.chosen = nil }
+        }
         .onChange(of: dock.chosen) { _, c in if c != 2 { dock.penColours = false } }
         .fileImporter(isPresented: $dock.importing, allowedContentTypes: PinFiles.types, allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r, let map = PinsMapState.shared.map else { return }
@@ -180,7 +192,7 @@ struct PinsDock: View {
     /// a tool picked (from the row, a tap or the end of a swipe): whatever was out is put away first; nil, or the tool
     /// that is out, puts it away
     private func select(_ i: Int?) {
-        guard let i, i != dock.chosen else { close(); return }
+        guard let i, i != Self.out else { close(); return }
         // (Pin, Route and Draw change the map: refused while it is locked; Measure keeps nothing)
         if i != 3, PinsMapState.shared.map?.locked == true { Feel.refuse(); return }
         close()
@@ -216,6 +228,21 @@ struct PinsDock: View {
         let t = DrawTool.shared
         HStack(spacing: 0) {
             switch c {
+            case 1 where routes.open:
+                // THE QUICK ROUTE: what the map waits for, then how the route goes
+                if routes.waiting != nil || routes.noRoute {
+                    Text(routes.noRoute ? (dock.routeWay == "walk" ? "No walking route" : "No route")
+                         : routes.waiting == .from ? "Tap where it starts" : "Tap where it ends")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.leading, 12)
+                } else {
+                    Choices(items: [("Straight", "straight"), ("Drive", "drive"), ("Walk", "walk")].map { name, k in
+                        Choices.Item(word: name, on: dock.routeWay == k) { routes.go(by: k) }
+                    })
+                }
             case 1:
                 Choices(items: [("Drawn", "straight"), ("Drive", "drive"), ("Walk", "walk")].map { name, k in
                     Choices.Item(word: name, on: dock.routeWay == k) { dock.routeWay = k }
@@ -244,14 +271,16 @@ struct PinsDock: View {
                 Text(t.on && t.held.isEmpty ? DrawBar.caption(t) : dock.measured)
                     .foregroundStyle(Palette.ink)
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(.rolling())
                     .animation(Motion.quick, value: DrawBar.caption(t))
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.leading, 8)
             }
             Spacer(minLength: 8)
-            if !(c == 2 && dock.penColours) {
+            if c == 1, routes.open {
+                RowIcon(key: "done", label: "Done", filled: true) { close() }
+            } else if !(c == 2 && dock.penColours) {
                 RowIcon(key: "undo", label: "Undo", dim: !t.canUndo) { t.undo() }
                 // (Route: Done makes the route, once it has two corners; Draw and Measure: Done puts the tool away)
                 RowIcon(key: "done", label: "Done", dim: c == 1 && !t.canFinish, filled: c != 1 || t.canFinish) {
@@ -260,6 +289,8 @@ struct PinsDock: View {
             }
         }
         .frame(width: w, height: Self.rowH)
+        // (moves as one: the black pill, measured once the row is there, stood in its place before the row had come, 24 Dec)
+        .geometryGroup()
     }
 
     /// the pen's colours in Draw's row: a tap picks one and the row is Draw's choices again
@@ -316,6 +347,7 @@ struct ToolSwitch: View {
                     words(Palette.white, part)
                         .mask(alignment: .leading) { pill.offset(x: x - pillW / 2) }
                 }
+                .accessibilityHidden(true)
                 .transition(.identity)
             }
         }
@@ -356,15 +388,7 @@ struct ToolSwitch: View {
                 }
             })
         .animation(finger == nil ? Motion.quick : nil, value: chosen)
-        .accessibilityRepresentation {
-            HStack {
-                ForEach(names.indices, id: \.self) { i in
-                    Button(names[i]) { pick(i == chosen ? nil : i) }
-                        .accessibilityAddTraits(i == chosen ? .isSelected : [])
-                        .disabled(dimmed.contains(i))
-                }
-            }
-        }
+        .accessibilityElement(children: .contain)
     }
 
     private func words(_ ink: Color, _ part: CGFloat) -> some View {
@@ -372,6 +396,14 @@ struct ToolSwitch: View {
             ForEach(names.indices, id: \.self) { i in
                 Text(names[i]).foregroundStyle(dimmed.contains(i) ? ink.opacity(0.5) : ink).lineLimit(1).fixedSize()
                     .frame(width: part, height: PinsDock.rowH)
+                    // (each word its own button where it stands: made as a representation of the row, VoiceOver found none of
+                    // them on the screen, 24 Dec)
+                    .contentShape(.accessibility, Rectangle())
+                    .accessibilityElement()
+                    .accessibilityLabel(names[i])
+                    .accessibilityAddTraits(i == chosen ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { if !dimmed.contains(i) { pick(i == chosen ? nil : i) } }
+                    .disabled(dimmed.contains(i))
             }
         }
         // (dimmed and back over the quick curve, as the first tool's dim: never a jump)
@@ -407,6 +439,7 @@ struct Choices: View {
                         .mask(alignment: .topLeading) { pill(r) }
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 .transition(.identity)
                 .animation(Motion.quick, value: at)
             }
@@ -429,14 +462,7 @@ struct Choices: View {
                 if !ran { Feel.tap() }
                 items[k].act()
             })
-        .accessibilityRepresentation {
-            HStack {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                    Button(it.word) { if !it.on { it.act() } }
-                        .accessibilityAddTraits(it.on ? .isSelected : [])
-                }
-            }
-        }
+        .accessibilityElement(children: .contain)
     }
 
     private func pill(_ r: CGRect) -> some View {
@@ -452,6 +478,11 @@ struct Choices: View {
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 12)
                     .frame(height: PinsDock.rowH)
+                    .contentShape(.accessibility, Rectangle())
+                    .accessibilityElement()
+                    .accessibilityLabel(it.word)
+                    .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { if !it.on { it.act() } }
                     .background {
                         if measure {
                             GeometryReader { g in

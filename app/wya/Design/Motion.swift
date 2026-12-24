@@ -64,3 +64,12 @@ struct PressButton: ButtonStyle {
 extension ButtonStyle where Self == PressButton {
     static var press: PressButton { PressButton() }
 }
+
+extension ContentTransition {
+    /// a number or a heading rolling over, letter by letter; with Reduce Motion the new one comes in the old one's place
+    /// (the letters of "Cities" and "National parks" went through each other, 24 Dec)
+    static func rolling(_ value: Double? = nil) -> ContentTransition {
+        if Motion.reduce { return .opacity }
+        return value.map { .numericText(value: $0) } ?? .numericText()
+    }
+}

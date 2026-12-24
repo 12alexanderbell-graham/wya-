@@ -41,7 +41,7 @@ struct PinRoute: Codable, Identifiable, Hashable {
     /// its line's colour on the map
     var ink: UIColor { pick.map { UIColor($0.color) } ?? UIColor(Palette.ink) }
 
-    var words: String { straight == true ? Self.words(distance: distance) : Self.words(distance: distance, time: time) }
+    var words: String { straight == true || time == 0 ? Self.words(distance: distance) : Self.words(distance: distance, time: time) }
     /// a straight line's words: only how far, in the phone's measures or Settings' Units choice (the locale's own
     /// formatting ignored that choice, 2 Dec)
     static func words(distance: Double) -> String { Units.distance(km: distance / 1000) }
@@ -134,8 +134,12 @@ final class RouteLabelView: MKAnnotationView {
         isHidden = false
     }
     func show(_ words: String) {
-        label.text = words
-        label.sizeToFit()
+        // (shorter words stand in the middle of the capsule while it closes about them; they stood at its left end, 24 Dec)
+        UIView.performWithoutAnimation {
+            label.text = words
+            label.sizeToFit()
+            if label.bounds.width + 20 < bounds.width { label.center = CGPoint(x: bounds.width / 2, y: 14) }
+        }
         let w = label.bounds.width + 20
         // (about its middle, which is where it stands on the line)
         bounds.size = CGSize(width: w, height: 28)
@@ -178,7 +182,7 @@ final class PinRoutes {
     /// the route the row is making (replaced when an end changes)
     @ObservationIgnored private var current: UUID?
     /// Apple's other ways for the current route (not kept: they are asked again)
-    @ObservationIgnored private var others: [MKRoute] = []
+    @ObservationIgnored private var others: [(line: MKPolyline, distance: Double, time: Double)] = []
     @ObservationIgnored private var asking = 0
     /// the row's spots on land not yet in a kept route
     private var temp: [UUID: RouteSpot] = [:]
@@ -237,7 +241,13 @@ final class PinRoutes {
 
     /// Route from here / Route to here (the pin's menu): the row opens with that end set, the other waiting
     func start(_ end: End, at pin: UUID) {
-        if !open { open = true; from = nil; to = nil; current = nil; others = []; noRoute = false; temp = [:]; asking += 1 }
+        if !open {
+            // (a tool that was out is put away, and the water is up for the row: with the water down, nothing said the map
+            // was waiting for the other end, 24 Dec)
+            PinsDockState.shared.reset()
+            open = true; from = nil; to = nil; current = nil; others = []; noRoute = false; temp = [:]; asking += 1
+            if let w = PinsMapState.shared.water, w.stop != .quarter { w.go(.quarter) }
+        }
         set(end, pin)
     }
     /// a pin tapped while the row waits for an end: it fills that end (true: the tap was the row's)
@@ -329,14 +339,38 @@ final class PinRoutes {
             if was.from != fid || was.to != tid { changed(id, was: was) }
             return
         }
-        let req = Self.request(f, t, walk: PinsDockState.shared.routeWay == "walk")
+        seek()
+    }
+    /// THE WAY PICKED IN THE QUICK ROUTE'S ROW: the route being made goes that way at once, and the next ones too
+    func go(by way: String) {
+        PinsDockState.shared.routeWay = way
+        guard open, from != nil, to != nil else { return }
+        guard let id = current, routes.contains(where: { $0.id == id }) else { if !noRoute { ask() }; return }
+        asking += 1
+        if way == "straight" { others = []; straighten(id) } else { seek() }
+    }
+    /// Apple asked for the way between the two ends, by car or on foot
+    private func seek() {
+        guard let fid = from, let tid = to, let f = end(fid), let t = end(tid) else { return }
+        asking += 1
+        let me = asking
+        noRoute = false
+        let walk = PinsDockState.shared.routeWay == "walk"
+        let req = Self.request(f, t, walk: walk)
         req.requestsAlternateRoutes = true
         Task {
             let answer = try? await MKDirections(request: req).calculate()
             // still the row's question: open, the same two ends, both still there
             guard me == asking, open, from == fid, to == tid, let f2 = end(fid), let t2 = end(tid) else { return }
-            if Self.moved(f, f2) || Self.moved(t, t2) { ask(); return }
+            if Self.moved(f, f2) || Self.moved(t, t2) { seek(); return }
             guard let routes = answer?.routes, let best = routes.first else {
+                // (the route made already stays as it is, its words saying so for 2 s, and so does the way it goes)
+                if let id = current, let r = self.routes.first(where: { $0.id == id }) {
+                    Feel.refuse()
+                    PinsDockState.shared.routeWay = r.straight == true ? "straight" : r.walk == true ? "walk" : "drive"
+                    note(id, walk ? "No walking route" : "No route")
+                    return
+                }
                 // across an ocean by car: the To chip says so for 2 s
                 Feel.refuse()
                 noRoute = true
@@ -346,10 +380,10 @@ final class PinRoutes {
                 }
                 return
             }
-            // the same two ends already kept (by car): that route is the one changed, never a second copy
-            if current == nil, let same = self.routes.first(where: { $0.from == fid && $0.to == tid && $0.walk != true }) { current = same.id }
+            // the same two ends already kept, going the same way: that route is the one changed, never a second copy
+            if current == nil, let same = self.routes.first(where: { $0.from == fid && $0.to == tid && ($0.walk == true) == walk && $0.straight != true }) { current = same.id }
             keep(best, from: fid, to: tid)
-            others = Array(routes.dropFirst())
+            others = routes.dropFirst().map { ($0.polyline, $0.distance, $0.expectedTravelTime) }
             PinsMapState.shared.redrawRoutes()
             PinsMapState.shared.frame(route: current)
         }
@@ -481,17 +515,20 @@ final class PinRoutes {
         let kept: [RouteSpot]? = spots.isEmpty ? nil : spots
         if let id = current, let k = routes.firstIndex(where: { $0.id == id }) {
             let was = routes[k].way
+            let walk = PinsDockState.shared.routeWay == "walk"
+            let alike = routes[k].straight != true && (routes[k].walk == true) == walk
             // the same way again (the route asked once more): nothing changed, so no undo and no word about it
-            if was.from == f, was.to == t, was.distance == r.distance, was.time == r.expectedTravelTime { return }
+            if alike, was.from == f, was.to == t, was.distance == r.distance, was.time == r.expectedTravelTime { return }
             // the same ends asked again and Apple's way only a little different (its time moves with traffic): the
-            // line is kept up to date quietly, with no undo step and no (it said so with nothing done)
-            if was.from == f, was.to == t, abs(was.distance - r.distance) <= max(50, was.distance * 0.01) {
+            // line is kept up to date quietly, with no undo step and no word (it said so with nothing done)
+            if alike, was.from == f, was.to == t, abs(was.distance - r.distance) <= max(50, was.distance * 0.01) {
                 routes[k].points = line; routes[k].distance = r.distance; routes[k].time = r.expectedTravelTime
                 save()
                 PinsMapState.shared.redrawRoutes()
                 return
             }
             routes[k].from = f; routes[k].to = t; routes[k].spots = kept; routes[k].points = line; routes[k].distance = r.distance; routes[k].time = r.expectedTravelTime
+            routes[k].straight = nil; routes[k].walk = walk ? true : nil
             save()
             changed(id, was: was)
         } else {
@@ -521,8 +558,11 @@ final class PinRoutes {
         guard let id = current, let k = routes.firstIndex(where: { $0.id == id }), others.indices.contains(i) else { return }
         Feel.tap()
         let was = routes[k].way
-        let picked = others.remove(at: i)
-        routes[k].points = Self.points(picked.polyline); routes[k].distance = picked.distance; routes[k].time = picked.expectedTravelTime
+        // (the way it went becomes one of the others, to be picked again: until 24 Dec it went from the map for good)
+        let picked = others[i]
+        let old = was.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
+        others[i] = (MKPolyline(coordinates: old, count: old.count), was.distance, was.time)
+        routes[k].points = Self.points(picked.line); routes[k].distance = picked.distance; routes[k].time = picked.time
         save()
         changed(id, was: was)
         PinsMapState.shared.redrawRoutes()
@@ -532,25 +572,42 @@ final class PinRoutes {
         guard let now = routes.first(where: { $0.id == id })?.way else { return }
         MarkStore.shared.didPin("Route changed", back: { [weak self] in
             guard let self, let j = self.routes.firstIndex(where: { $0.id == id }) else { return }
-            self.routes[j].way = was; self.save(); self.undone(id)
+            let left = self.routes[j].way
+            self.routes[j].way = was; self.save(); self.undone(id, left: left)
         }, forth: { [weak self] in
             guard let self, let j = self.routes.firstIndex(where: { $0.id == id }) else { return }
-            self.routes[j].way = now; self.save(); self.undone(id)
+            let left = self.routes[j].way
+            self.routes[j].way = now; self.save(); self.undone(id, left: left)
         })
     }
     /// an undo touched the route the row is making: Apple's other ways no longer belong to it; the row shows what is
     /// kept now (or, for a route taken back, its ends with nothing made)
-    private func undone(_ id: UUID) {
+    private func undone(_ id: UUID, left: PinRoute.Way? = nil) {
+        // (a route taken back, then made again: the row that was waiting for its end has it again; it went on asking for
+        // the end of a route that stood there whole, 24 Dec)
+        if open, current == nil, waiting != nil, let r = routes.first(where: { $0.id == id }),
+           from == nil || from == r.from, to == nil || to == r.to {
+            current = id; waiting = nil; noRoute = false
+        }
         if open, current == id {
-            others = []
-            if let r = routes.first(where: { $0.id == id }) { from = r.from; to = r.to } else { current = nil }
+            // (one of Apple's ways for another, between the same ends: they change places, as when it was picked, 24 Dec)
+            if let left, let r = routes.first(where: { $0.id == id }), left.from == r.from, left.to == r.to, left.straight != true,
+               let i = others.firstIndex(where: { $0.distance == r.distance && $0.time == r.time }) {
+                let c = left.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
+                others[i] = (MKPolyline(coordinates: c, count: c.count), left.distance, left.time)
+            } else { others = [] }
+            if let r = routes.first(where: { $0.id == id }) {
+                from = r.from; to = r.to
+                // (the row's black word is the way it goes)
+                PinsDockState.shared.routeWay = r.straight == true ? "straight" : r.walk == true ? "walk" : "drive"
+            } else { current = nil }
             asking += 1
         }
         PinsMapState.shared.redrawRoutes()
     }
     /// Apple's other ways for the route being made, as lines with their distance and time
     var otherWays: [(MKPolyline, Double, Double)] {
-        open ? others.map { ($0.polyline, $0.distance, $0.expectedTravelTime) } : []
+        open ? others.map { ($0.line, $0.distance, $0.time) } : []
     }
     var currentID: UUID? { current }
 
@@ -569,13 +626,14 @@ final class PinRoutes {
         let gone = routes.remove(at: k)
         if colouring == id { colouring = nil }
         // the route the row was making: its other ways go with it
-        if current == id { current = nil; others = []; asking += 1 }
+        // (and the row waits for its end again)
+        if current == id { current = nil; others = []; asking += 1; if open { to = nil; waiting = from == nil ? .from : .to } }
         save()
         PinsMapState.shared.redrawRoutes()
         if undoable {
             MarkStore.shared.didPin("Route deleted", made: false, back: { [weak self] in
                 guard let self, !self.routes.contains(where: { $0.id == id }) else { return }
-                self.routes.insert(gone, at: min(k, self.routes.count)); self.save(); PinsMapState.shared.redrawRoutes()
+                self.routes.insert(gone, at: min(k, self.routes.count)); self.save(); self.undone(id)
             }, forth: { [weak self] in self?.remove(id, undoable: false) })
         }
     }
@@ -656,6 +714,19 @@ final class PinRoutes {
             guard let j = routes.firstIndex(where: { $0.id == id }) else { return }
             guard let best = answer?.routes.first else {
                 if !quiet { Feel.refuse() }
+                // (an end moved where no way goes, into the sea: a straight line to it until it is moved again, never the old
+                // way left ending where the pin no longer is, 24 Dec)
+                if quiet {
+                    routes[j].points = [[f.lat, f.lon], [t.lat, t.lon]]
+                    routes[j].distance = CLLocation(latitude: f.lat, longitude: f.lon).distance(from: CLLocation(latitude: t.lat, longitude: t.lon))
+                    routes[j].time = 0
+                    if current == id { others = [] }
+                    save()
+                    PinsMapState.shared.redrawRoutes()
+                    // (once its words have ridden there)
+                    try? await Task.sleep(for: .seconds(PinsMapState.turnWait + PinsMapState.turn))
+                    guard asked[id] == nil, routes.contains(where: { $0.id == id }) else { return }
+                }
                 note(id, r.walk == true ? "No walking route" : "No route")
                 return
             }

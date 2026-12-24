@@ -899,7 +899,7 @@ struct ModeWheel: View {
                     .foregroundStyle(nameInk)
                     .fixedSize()
                     // in rises, out goes down, a pass rolls the way the wheel turns
-                    .contentTransition(.numericText(value: dragging ? Double(i + 1) : 0))
+                    .contentTransition(.rolling(dragging ? Double(i + 1) : 0))
                     .animation(Motion.quick, value: dragging ? i + 1 : 0)
                     .accessibilityHidden(true)
             }

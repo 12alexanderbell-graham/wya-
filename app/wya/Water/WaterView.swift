@@ -27,8 +27,9 @@ struct WaterView: View {
         // (Places' while a row has room under the count, PlacesSheet's own rule: by the stop asked for, the frost went as the
         // water set off down and the rows sank black on the bare photo, and came before any row on the way up, 24 Dec)
         // On its way down to a quarter the frost clears from the last row's going, and the words turn white 30 pt on, when it
-        // has; on the way up, and under a finger, both come at once, those 30 pt before the first row
-        let early: CGFloat = words || water.held || water.stop != .quarter ? 30 : 0
+        // has (both at once with Reduce Motion); on the way up, and under a finger, both come at once, those 30 pt before the
+        // first row
+        let early: CGFloat = (words && !Motion.reduce) || water.held || water.stop != .quarter ? 30 : 0
         return (map.placesMode && map.placesPicked && water.form().top <= water.layout.capsule.minY - 190 + early || water.head?.mode == .pins)
             && water.stop != .closed && !map.regionUp
             && !water.settings && !water.details && !water.upload && !PlacePageState.shared.isOpen
@@ -70,7 +71,9 @@ struct WaterView: View {
                             // (the Profile's own sheets stay clear glass when they land, as while they move: frost
                             // there was taken back; the Profile's lines under them are the Profile's own work)
                             .glassEffect(water.pageSheet || Self.frostTrial(water) || placesRows ? PageGlass.surface : Glass.see, in: shape)
-                            .animation(placesRows ? nil : Motion.quick, value: placesRows)
+                            // (at once with Reduce Motion: the water is down before it has cleared, and the words stood
+                            // white on the pale frost, 24 Dec)
+                            .animation(placesRows || Motion.reduce ? nil : Motion.quick, value: placesRows)
                             .allowsHitTesting(false)
                     }
                     UndoDrop(water: water, form: f, frosted: placesRows)
@@ -921,7 +924,7 @@ struct Caption: View {
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(ink)
                 .lineLimit(1)
-                .contentTransition(.numericText(value: way))
+                .contentTransition(.rolling(way))
                 .animation(quiet ? nil : Motion.quick, value: name)
                 .frame(width: min(Self.nameWidth(name, typeSize), maxNameWidth))
             // with its thousands mark, as its tail is written ( over, never "15229")
@@ -930,7 +933,7 @@ struct Caption: View {
                 .font(.system(size: big, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(ink)
-                .contentTransition(.numericText(value: visible ? Double(count) : -1))
+                .contentTransition(.rolling(visible ? Double(count) : -1))
                 .animation(quiet ? nil : Motion.quick, value: count)
                 .padding(.top, -6)
                 .transition(.identity)
@@ -939,7 +942,7 @@ struct Caption: View {
             Text(visible && !tail.isEmpty ? tail : Self.blank(tail, "\u{2002}"))
                 .font(.body.weight(.semibold))
                 .foregroundStyle(ink.opacity(0.5))
-                .contentTransition(.numericText(value: way))
+                .contentTransition(.rolling(way))
                 .animation(quiet ? nil : Motion.quick, value: tail)
                 .padding(.top, compact ? 2 : -8)
         }

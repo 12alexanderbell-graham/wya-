@@ -58,7 +58,7 @@ struct WaterTools: View {
                     .foregroundStyle(Palette.ink.opacity(0.5))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .contentTransition(.numericText())
+                    .contentTransition(.rolling())
                     .id(words.filter { !$0.isNumber })
                     .transition(Self.roll)
             }

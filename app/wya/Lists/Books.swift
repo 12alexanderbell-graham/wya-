@@ -606,7 +606,7 @@ struct BookOpenView: View {
                             if b.pages.count > 1 {
                                 Text("Page \(min(at, b.pages.count - 1) + 1) of \(b.pages.count)")
                                     .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
-                                    .contentTransition(.numericText(value: Double(at)))
+                                    .contentTransition(.rolling(Double(at)))
                             }
                             Spacer(minLength: 0)
                             Button { Feel.tap(); reading = true } label: {

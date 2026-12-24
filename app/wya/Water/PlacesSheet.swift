@@ -134,7 +134,8 @@ struct PlacesSheet: View {
                 .position(x: L.W / 2, y: from + shown / 2)
                 .allowsHitTesting(water.stop == .half)
                 .id(map.placesSet)
-                .transition(.asymmetric(insertion: .modifier(active: PlacesSlide(on: true, leaving: false, w: L.W),
+                // (in place with Reduce Motion)
+                .transition(Motion.reduce ? .opacity : .asymmetric(insertion: .modifier(active: PlacesSlide(on: true, leaving: false, w: L.W),
                                                              identity: PlacesSlide(on: false, leaving: false, w: L.W)),
                                         removal: .modifier(active: PlacesSlide(on: true, leaving: true, w: L.W),
                                                            identity: PlacesSlide(on: false, leaving: true, w: L.W))))

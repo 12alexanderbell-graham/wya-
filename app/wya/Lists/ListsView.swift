@@ -1184,7 +1184,7 @@ struct ListsWater: View {
                     Text(tk.been == tk.of ? "All \(tk.of) been" : "\(tk.been) of \(tk.of) been")
                         .font(tk.been == tk.of ? .body.weight(.semibold) : .body)
                         .foregroundStyle(Palette.ink.opacity(tk.been == tk.of ? 1 : 0.5))
-                        .contentTransition(.numericText(value: Double(tk.been)))
+                        .contentTransition(.rolling(Double(tk.been)))
                         .padding(.bottom, 12)
                 }
                 // WHAT IT'S FOR AND ITS NOTE, under its name, when it has them (both set in its page, 25 Nov)
@@ -1502,7 +1502,7 @@ struct ListsWater: View {
             } label: {
                 Text(addWords ?? "Add to Calendar").font(.body).foregroundStyle(Palette.ink.opacity(addWords == nil ? 0.5 : 1))
                     .lineLimit(1)
-                    .contentTransition(.numericText())
+                    .contentTransition(.rolling())
                     .frame(width: half).frame(minHeight: 44)
                     .glassEffect(PageGlass.control, in: .capsule)
             }
@@ -1521,7 +1521,7 @@ struct ListsWater: View {
         Button { Feel.tap(); importingICS = true } label: {
             Text(icsWords ?? "Import Calendar").font(.body).foregroundStyle(Palette.ink)
                 .lineLimit(1)
-                .contentTransition(.numericText())
+                .contentTransition(.rolling())
                 .frame(width: half).frame(minHeight: 44)
                 .glassEffect(PageGlass.control, in: .capsule)
         }
@@ -2660,7 +2660,7 @@ struct ListsWheel: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize()
-                    .contentTransition(.numericText(value: dragging ? Double(i + 1) : 0))
+                    .contentTransition(.rolling(dragging ? Double(i + 1) : 0))
                     .animation(Motion.quick, value: dragging ? i + 1 : 0)
                     .accessibilityHidden(true)
             }
