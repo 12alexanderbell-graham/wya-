@@ -95,3 +95,20 @@ struct LimitedField<F: View>: View {
         .onChange(of: here) { _, h in if !h { over = nil } }
     }
 }
+
+/// A FIELD'S WHOLE ROW TAKES THE FINGER: SwiftUI's own field answers only on its line of letters (22 pt of a 44 pt row,
+/// 24 Dec); a tap over or under the words types in it too, as Details' boxes and the lists' Add
+struct RoomToType: ViewModifier {
+    let height: CGFloat
+    @FocusState private var here: Bool
+    func body(content: Content) -> some View {
+        content.focused($here)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { here = true }
+    }
+}
+
+extension View {
+    func roomToType(_ height: CGFloat = 44) -> some View { modifier(RoomToType(height: height)) }
+}

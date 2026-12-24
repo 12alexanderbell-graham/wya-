@@ -6,10 +6,37 @@ import UIKit
 /// its foot as tall as the keys and brings the field up to just over them; when the keys go, the room goes. Fields
 /// elsewhere on the page (a name at its top, a note) are left where they are.
 enum KeysLift {
+    /// the keys' top edge while they are up, on the screen
+    static var top: CGFloat = .infinity
+    /// the page up just as far as the line typed in needs, `under` it in sight; nothing moves when it is clear already
+    static func line(under: CGFloat = 40) {
+        guard let (rows, r) = KeysClear.line() else { return }
+        let need = rows.convert(r, to: nil).maxY + under - top
+        guard need > 0 else { return }
+        rows.setContentOffset(CGPoint(x: 0, y: rows.contentOffset.y + need), animated: !Motion.reduce)
+    }
     /// which low field has the keys, if any (set by the field as it takes and loses them)
     nonisolated(unsafe) static var field: String?
     /// what is under the field changed while it has the keys (its suggestions came or went): brought up over them again
     static let again = Notification.Name("wyaKeysLiftAgain")
+}
+
+/// the rows the keys lifted, on their way down again: back to where they end without the keys' room, then the room taken
+/// away (taken at once, they were back in one frame, 24 Dec). A finger still on them is waited for
+@MainActor final class LiftedRows {
+    weak var view: UIScrollView?
+    func down(room: CGFloat, still: @escaping () -> Bool, done: @escaping () -> Void) {
+        guard still() else { return }
+        guard let rows = view else { return done() }
+        guard !rows.isTracking, !rows.isDecelerating else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.down(room: room, still: still, done: done) }
+            return
+        }
+        let end = max(-rows.adjustedContentInset.top, rows.contentSize.height + rows.adjustedContentInset.bottom - room - rows.bounds.height)
+        let glide = rows.contentOffset.y > end + 1 && !Motion.reduce
+        if rows.contentOffset.y > end + 1 { rows.setContentOffset(CGPoint(x: 0, y: end), animated: glide) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (glide ? 0.4 : 0)) { if still() { done() } }
+    }
 }
 
 struct KeysLiftRoom: ViewModifier {
@@ -18,24 +45,41 @@ struct KeysLiftRoom: ViewModifier {
     /// bring this field up over the keys
     let show: (String) -> Void
     @State private var keys: CGFloat = 0
+    @State private var up = false
+    /// the rows lifted, to be let down again
+    @State private var lifted = LiftedRows()
 
     func body(content: Content) -> some View {
         content
             .contentMargins(.bottom, keys, for: .scrollContent)
+            // (with a keyboard of its own no keys come: the clear part ends over the tabs)
+            .onAppear { KeysLift.top = Screen.height - kept }
+            // (a drag puts the keys away, as on every sheet with a field: the page went up and down under them and took the
+            // field behind them, 24 Dec)
+            .scrollDismissesKeyboard(.immediately)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
                 guard let id = KeysLift.field, let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
                 let h = max(0, Screen.height - f.minY - kept + 12)
+                guard h > 0 else { return }   // (going: below)
+                up = true
+                KeysLift.top = f.minY
+                lifted.view = KeysClear.line()?.0 ?? lifted.view
                 withAnimation(Motion.quick) { keys = h }
                 if h > 0 { DispatchQueue.main.async { withAnimation(Motion.quick) { show(id) } } }
             }
             // (a list's Add typed in: Kyoto and the rest came under the field, behind the keys, the page lifted only for
             // the field itself when the keys rose)
             .onReceive(NotificationCenter.default.publisher(for: KeysLift.again)) { _ in
-                guard keys > 0, let id = KeysLift.field else { return }
+                // (typed on a keyboard of its own there are no keys, and the page still goes up for the field: each thing
+                // added pushed a list's Add down behind the tabs, 24 Dec)
+                guard let id = KeysLift.field else { return }
+                if keys == 0 { KeysLift.top = Screen.height - kept }
                 DispatchQueue.main.async { withAnimation(Motion.quick) { show(id) } }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                if keys > 0 { withAnimation(Motion.quick) { keys = 0 } }
+                up = false
+                KeysLift.top = Screen.height - kept
+                if keys > 0 { lifted.down(room: keys, still: { !up }) { keys = 0 } }
             }
     }
 }
@@ -67,8 +111,7 @@ struct KeysClear: ViewModifier {
     /// the keys' top edge on the screen, while they are up
     @State private var edge: CGFloat?
     /// the rows lifted, to be let down again
-    @State private var lifted = Rows()
-    private final class Rows { weak var view: UIScrollView? }
+    @State private var lifted = LiftedRows()
 
     func body(content: Content) -> some View {
         content
@@ -86,23 +129,8 @@ struct KeysClear: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { _ in clear() }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 edge = nil
-                if keys > 0 { letDown() }
+                if keys > 0 { lifted.down(room: keys, still: { edge == nil }) { keys = 0 } }
             }
-    }
-
-    /// the keys gone: the rows back to where they end without them, then the room under them taken away (taken at once, the
-    /// rows were back in one frame). A finger still on them is waited for
-    private func letDown() {
-        guard edge == nil else { return }
-        guard let rows = lifted.view else { keys = 0; return }
-        guard !rows.isTracking, !rows.isDecelerating else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { letDown() }
-            return
-        }
-        let end = max(-rows.adjustedContentInset.top, rows.contentSize.height + rows.adjustedContentInset.bottom - keys - rows.bounds.height)
-        let far = rows.contentOffset.y > end + 1
-        if far { rows.setContentOffset(CGPoint(x: 0, y: end), animated: !Motion.reduce) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (far && !Motion.reduce ? 0.4 : 0)) { if edge == nil { keys = 0 } }
     }
 
     /// the rows up as far as the line typed in needs (once they have their new room)
@@ -123,7 +151,7 @@ struct KeysClear: ViewModifier {
     }
 
     /// the line being typed in, in the rows that hold its field
-    private static func line() -> (UIScrollView, CGRect)? {
+    static func line() -> (UIScrollView, CGRect)? {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
               let field = first(in: window), let words = field as? UITextInput else { return nil }
         var v = field.superview

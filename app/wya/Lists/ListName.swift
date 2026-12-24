@@ -43,6 +43,7 @@ struct ListNameField: View {
 
     var body: some View {
         TextField("", text: $text, prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+            .accessibilityLabel("Name")
             .onAppear { text = name }
             // (another change to the name, the AI's or a sync: the field takes it)
             .onChange(of: name) { _, n in if n != text { text = n } }

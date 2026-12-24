@@ -626,6 +626,7 @@ struct BookOpenView: View {
                                 change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].text = v } }
                             }) { words in
                             TextField("", text: words, prompt: Text("Words").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                                .accessibilityLabel("Words")
                                 .font(.body).foregroundStyle(Palette.ink)
                                 .lineLimit(1 ... 4)
                                 .frame(minHeight: 44)
@@ -705,27 +706,40 @@ struct BookOpenView: View {
     private func whereSetter(_ pid: String) -> some View {
         let world = AIContext.map?.world
         let q = whereQuery.trimmingCharacters(in: .whitespaces)
-        let found = q.count >= 2 ? TownIndex.shared.hits(q, open: nil, limit: 6) : []
+        // (the town called just that first, by where the book's other pages are, as a list's Add: "Seville" gave the ones
+        // in the United States, 24 Dec)
+        let lands = (book?.pages ?? []).compactMap { p in p.place?.components(separatedBy: ", ").last }
+            .compactMap { n in world?.places.first { $0.n == n }?.id }
+        let called = q.count >= 2 ? Array(ListAddRow.towns(q, home: ListAddRow.home(lands)).prefix(3)) : []
+        let found = q.count >= 2
+            ? Array((called + TownIndex.shared.hits(q, open: nil, limit: 6).filter { !called.contains($0) }).prefix(6)) : []
         func country(_ h: TownIndex.Hit) -> String {
             guard let w = world, let i = w.placeIndex[h.file] ?? w.placeIndex[h.file.uppercased()] else { return "" }
             return w.places[i].n
         }
+        func take(_ h: TownIndex.Hit) {
+            let c = country(h)
+            let name = c.isEmpty || c == h.name ? h.name : "\(h.name), \(c)"
+            change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].place = name } }
+        }
+        func close() { whereTyping = false; withAnimation(Motion.quick) { whereFor = nil } }
         return VStack(alignment: .leading, spacing: 0) {
             TextField("", text: $whereQuery, prompt: Text("Location").foregroundStyle(Palette.ink.opacity(0.5)))
+                .accessibilityLabel("Location")
                 .font(.body).foregroundStyle(Palette.ink)
                 .autocorrectionDisabled()
                 .focused($whereTyping)
                 .submitLabel(.done)
-                .frame(minHeight: 52)
+                // (a town typed whole is taken by Return and by Done, as a list's Add takes it: they dropped it, 24 Dec)
+                .onSubmit { if let h = called.first { Feel.tap(); take(h); close() } }
+                .roomToType(52)
                 .onAppear { TownIndex.shared.load(); whereTyping = true }
             ForEach(found, id: \.self) { h in
                 let c = country(h)
                 Button {
                     Feel.tap()
-                    let name = c.isEmpty || c == h.name ? h.name : "\(h.name), \(c)"
-                    change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].place = name } }
-                    whereTyping = false
-                    withAnimation(Motion.quick) { whereFor = nil }
+                    take(h)
+                    close()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(h.name).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
@@ -741,7 +755,7 @@ struct BookOpenView: View {
                 .buttonStyle(.plain)
             }
             HStack {
-                pill("Done") { whereTyping = false; withAnimation(Motion.quick) { whereFor = nil } }
+                pill("Done") { if let h = called.first { take(h) }; close() }
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 52)

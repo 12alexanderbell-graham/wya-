@@ -368,9 +368,13 @@ struct ListsWater: View {
             }
         }) { words in
         TextField("", text: words, prompt: Text("Note").foregroundStyle(ink.opacity(0.5)), axis: .vertical)
+            .accessibilityLabel("Note")
             // (the name's second line: the same left edge, the smaller size, 50%; never a box or an indent of its own)
             .font(.subheadline).foregroundStyle(ink.opacity(0.5))
-            .lineLimit(1 ... 5)
+            // (whole, as every note: five lines scrolled inside themselves, its first words gone under its place's country,
+            // 24 Dec; the page follows the line as it grows)
+            .lineLimit(1...)
+            .onChange(of: words.wrappedValue) { if noteTyping == t.id { DispatchQueue.main.async { KeysLift.line() } } }
             .submitLabel(.done)
             .focused($noteTyping, equals: t.id)
             .keysLiftField("note|" + t.id, typing: noteTyping == t.id)
@@ -522,6 +526,7 @@ struct ListsWater: View {
                         if p > 0.001 || (s.searching && !shut) {
                             // (the shelf it searches named: a search here looks through this kind only)
                             TextField("", text: $s.query, prompt: Text("Search \(ListsState.words[min(3, max(0, s.kind))])").foregroundStyle(Palette.ink.opacity(0.5)))
+                                .accessibilityLabel("Search \(ListsState.words[min(3, max(0, s.kind))])")
                                 .font(.body).foregroundStyle(Palette.ink)
                                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                 .autocorrectionDisabled()
@@ -974,7 +979,8 @@ struct ListsWater: View {
         let w = name.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" }).map(String.init)
         let tries = (w.indices.dropLast().map { w[$0] + " " + w[$0 + 1] }) + w.filter { $0.count >= 4 }
         for t in tries {
-            if let h = TownIndex.shared.hits(t, open: nil, limit: 3).first(where: { $0.name.townFolded == t.townFolded && $0.people >= 100_000 }) { return h }
+            // (by any name it goes by, the likeliest first: a trip to "Seville" or "Cologne" found no town, 24 Dec)
+            if let h = ListAddRow.towns(t).first, h.people >= 100_000 { return h }
         }
         return nil
     }
@@ -1202,8 +1208,10 @@ struct ListsWater: View {
                 ForEach(things) { t in
                     let been = t.ref == nil && ListTicks.been(name: t.name, cc: t.cc) == true
                     let ink = been ? Palette.white : Palette.ink
-                    HStack(alignment: .center, spacing: Self.picStyle == 2 ? 16 : 12) {
+                    // (its note open: the picture stays beside the name, where it stood, never down the middle of the words)
+                    HStack(alignment: s.noted == t.id ? .top : .center, spacing: Self.picStyle == 2 ? 16 : 12) {
                         rowPicture(t, been: been)
+                            .padding(.top, s.noted == t.id && Self.picStyle != 2 ? 6 : 0)
                             // (the strip: against the screen's left edge, past the page's margin)
                             .padding(.leading, Self.picStyle == 2 ? -(Screen.width - w) / 2 : 0)
                         VStack(alignment: .leading, spacing: 2) {
@@ -1281,7 +1289,15 @@ struct ListsWater: View {
                         swiping = (t.id, x)
                     }, ended: { x in
                         if editable, x < -110 { removeThing(t.id) }
-                        if x > 80 { Feel.tap(); withAnimation(Motion.quick) { s.noted = s.noted == t.id ? nil : t.id } }
+                        if x > 80 {
+                            Feel.tap()
+                            withAnimation(Motion.quick) { s.noted = s.noted == t.id ? nil : t.id }
+                            // (an empty one is written in at once, as when a thing is tapped: with Add still typed in, its
+                            // words went into Add, 24 Dec)
+                            if editable, t.note.isEmpty, s.noted == t.id {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { noteTyping = t.id }
+                            }
+                        }
                         withAnimation(Motion.quick) { swiping = nil }
                     }))
                     // HELD, it lifts and moves: dropped on another row, it goes in that row's place
@@ -2019,7 +2035,7 @@ struct PlanAddRow: View {
                 add(at, what)
                 text = ""
             }
-            .frame(minHeight: 44)
+            .roomToType()
     }
 }
 
@@ -2051,6 +2067,7 @@ struct TierPage: View {
 
     /// its Add has the keys; the page's scroll, to bring it up over them
     @State private var addTyping = false
+    @FocusState private var nameTyping: Bool
     /// counted up when a place tapped under Add went in: Add empties (Design/KeptField)
     @State private var addClears = 0
     @State private var pos = ScrollPosition(edge: .top)
@@ -2095,6 +2112,8 @@ struct TierPage: View {
                             })
                             // (named for what it is, as Apple names its controls: it was read as an instruction, critic
                             // 17 Dec; with VoiceOver a thing is taken out by its own Remove action)
+                            // (an element of its own: only drawn, its name was never read, 24 Dec)
+                            .accessibilityElement()
                             .accessibilityLabel("Bin")
                             // (in the column of the circles over it, 16 from the screen's edge where the page's words
                             // keep 24: it stood 8 to their left)
@@ -2117,7 +2136,11 @@ struct TierPage: View {
                             // smaller size, on up to three lines, the band growing with it)
                             Text(r.t).font(r.t.count <= 2 ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
-                                .lineLimit(3).multilineTextAlignment(labelW > 52 ? .leading : .center)
+                                // (never cut: the column is wide enough for three lines, and the band grows for more; a name
+                                // of three lines touched the band's own edges and ended "after l...", 24 Dec)
+                                .multilineTextAlignment(labelW > 52 ? .leading : .center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, r.t.count <= 2 ? 0 : 8)
                                 // (a wider column: every name starts on the title's line, the letters too)
                                 .frame(width: labelW, alignment: labelW > 52 ? .leading : .center)
                                 .frame(minHeight: 52)
@@ -2168,7 +2191,8 @@ struct TierPage: View {
                     Feel.tap()
                     withAnimation(Motion.quick) {
                         change { tl in
-                            let letters = ["S", "A", "B", "C", "D", "E", "F", "G", "H"]
+                            // (to Z: a tenth tier was called "11", 24 Dec)
+                            let letters = "SABCDEFGHIJKLMNOPQRTUVWXYZ".map(String.init)
                             let next = letters.first { l in !tl.rows.contains { $0.t == l } } ?? "\(tl.rows.count + 1)"
                             tl.rows.append(TierRow(t: next, items: []))
                         }
@@ -2220,7 +2244,7 @@ struct TierPage: View {
                     let n = adding.trimmingCharacters(in: .whitespaces)
                     guard !n.isEmpty else { return false }
                     // the place of exactly that name when there is one (its flag comes with it), else the words
-                    let f = tierFound.first { $0.name.caseInsensitiveCompare(n) == .orderedSame }
+                    let f = tierFound.first(where: \.whole)
                     tierAdd(f?.name ?? n, cc: f?.cc)
                     return true
                 }
@@ -2265,20 +2289,29 @@ struct TierPage: View {
         // keys; it went down behind them for a moment and came back)
         .defaultScrollAnchor(addTyping ? .bottom : nil, for: .sizeChanges)
         // its Add typed in: brought up over the keys (Design/KeysLift)
-        .keysLiftRoom(kept: kept) { _ in pos.scrollTo(edge: .bottom) }
+        // (a tier's name: only as far as it needs, a list of nine tiers has it behind the keys, 24 Dec)
+        .keysLiftRoom(kept: kept) { id in if id == "tiername" { KeysLift.line() } else { pos.scrollTo(edge: .bottom) } }
         .scrollBlur()
         .scrollIndicators(.hidden)
         // (the tiers run past the page's margins to the water's edges)
         .scrollClipDisabled()
     }
 
-    /// the tiers' name column: 52 for letters; for a longer name, its longest word at the smaller size and its margins
+    /// the tiers' name column: 52 for letters; for a longer name, its longest word at the smaller size and its margins,
+    /// and wider where the name would still take more than three lines, up to 112
     static func tierLabelWidth(_ names: [String]) -> CGFloat {
         let base = UIFont.preferredFont(forTextStyle: .subheadline)
         let f = UIFont.systemFont(ofSize: base.pointSize, weight: .semibold)
-        let widest = names.filter { $0.count > 2 }.flatMap { $0.split(separator: " ") }
+        let long = names.filter { $0.count > 2 }
+        let widest = long.flatMap { $0.split(separator: " ") }
             .map { ($0 as NSString).size(withAttributes: [.font: f]).width }.max() ?? 0
-        return min(112, max(52, (widest + 12).rounded(.up)))
+        var wide = min(112, max(52, (widest + 12).rounded(.up)))
+        let three = (f.lineHeight * 3.5).rounded()
+        while wide < 112, long.contains(where: {
+            ($0 as NSString).boundingRect(with: CGSize(width: wide - 2, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+                                          attributes: [.font: f], context: nil).height > three
+        }) { wide = min(112, wide + 6) }
+        return wide
     }
     /// its ranked things that are countries, with their tier's colour: a country of exactly its name (11 Dec: a town's
     /// own country counted too, and a tier list of Sydney's beaches put all Australia on the map in its D tier's red)
@@ -2314,9 +2347,12 @@ struct TierPage: View {
         VStack(alignment: .leading, spacing: 10) {
             LimitedField(text: r.t, max: 24, set: { v in change { tl in if tl.rows.indices.contains(i) { tl.rows[i].t = v } } }) { words in
             TextField("", text: words, prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                .accessibilityLabel("Name")
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .submitLabel(.done)
-                .frame(minHeight: 44)
+                .focused($nameTyping)
+                .keysLiftField("tiername", typing: nameTyping && tierOpen == i)
+                .roomToType()
             }
             // ITS COLOUR ON THE APP'S OWN COLOUR WHEEL (23 Oct: no pre-made colours): the band above takes it as the
             // finger moves, kept when it lifts
@@ -2359,7 +2395,7 @@ struct TierPage: View {
     private var tierFound: [ListAddRow.Found] {
         guard addTyping else { return [] }
         let have = t.has
-        return ListAddRow.find(adding, listID: "").filter { $0.ref == nil && $0.set == nil && !$0.cc.isEmpty && !have.contains($0.name) }
+        return ListAddRow.find(adding, listID: "", home: ListAddRow.home(Array(t.cc.values))).filter { $0.ref == nil && $0.set == nil && !$0.cc.isEmpty && !have.contains($0.name) }
     }
     private func tierAdd(_ n: String, cc: String?) {
         Feel.tap()

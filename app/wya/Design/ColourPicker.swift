@@ -369,12 +369,15 @@ struct ColourPicker: View {
 
 /// A colour's spoken name for VoiceOver (15.4:): its lightness word and its hue's name
 enum ColourNames {
-    static let hues: [(Double, String)] = [(15, "pink"), (40, "red"), (65, "orange"), (95, "yellow"), (130, "lime"),
-                                           (165, "green"), (200, "teal"), (235, "cyan"), (270, "blue"), (300, "violet"),
-                                           (330, "purple"), (360, "magenta")]
+    // (OKLab's own hues: red 29, orange 70, yellow 110, green 142, cyan 195, blue 264, magenta 328; a plain yellow was
+    // read out as "lime", 24 Dec)
+    static let hues: [(Double, String)] = [(15, "pink"), (45, "red"), (82, "orange"), (116, "yellow"), (134, "lime"),
+                                           (168, "green"), (190, "teal"), (225, "cyan"), (275, "blue"), (300, "violet"),
+                                           (318, "purple"), (342, "magenta"), (360, "pink")]
     static func name(_ c: ColourPick) -> String {
         if c.strength < 0.12 { return c.light > 0.8 ? "pale grey" : c.light < 0.35 ? "near black" : "grey" }
         let hue = hues.first { c.hue < $0.0 }?.1 ?? "pink"
+        if hue == "orange", c.light < 0.66 { return c.light < 0.42 ? "deep brown" : "brown" }
         let tone = c.light > 0.82 ? "pale " : c.light < 0.42 ? "deep " : ""
         let muted = c.strength < 0.45 ? "muted " : ""
         return tone + muted + hue

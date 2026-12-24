@@ -190,6 +190,7 @@ struct PageSheet: View {
         // (as far under the back circle as the rows are apart: it stood 4 pt over them)
         .padding(.top, 8)
         TextField("", text: $note, prompt: Text("Note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+            .accessibilityLabel("Note")
             .font(.body)
             .lineLimit(1...)
             .focused($noteFocused)

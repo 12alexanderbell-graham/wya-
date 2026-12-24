@@ -1448,11 +1448,13 @@ struct SearchResults: View {
             }
         }
         // (one of a name in one division: had two rows)
+        // (half typed, a big one or one people know, 24 Dec: "tole" had Ohio's Toledo and never Spain's)
+        let knownTowns = Self.famousCityNames()
         var townSeen = Set<String>()
         let exactTowns = Array(rankedTowns.filter { !shadowed($0) }
             .filter { townSeen.insert($0.name.townFolded + "|" + $0.file.lowercased() + "|" + $0.region.townFolded).inserted }
             .filter { !sameAsRegion($0) && ($0.name.townFolded == typedFold || $0.name.townFolded == fullFold
-            || ($0.people >= 200_000 && ($0.name.townFolded.hasPrefix(typedFold) || $0.name.townFolded.hasPrefix(fullFold)))) }.prefix(2))
+            || (($0.people >= 200_000 || Self.isKnown($0, in: knownTowns)) && ($0.name.townFolded.hasPrefix(typedFold) || $0.name.townFolded.hasPrefix(fullFold)))) }.prefix(2))
         // (a "Canton of <it>" does not hold back a big town known by the name: Luzern for "lucerne")
         let otherTowns = exactNamed.isEmpty && countryStarts.isEmpty && exactTowns.allSatisfy({ $0.people < 50_000 })
             ? Array(bigTowns.filter { t in !sameAsRegion(t) && !exactTowns.contains { $0.id == t.id } && !shadowed(t) }.prefix(1)) : []
@@ -2115,7 +2117,15 @@ struct SearchResults: View {
         if t.people >= 300_000, let f = RegionAreas.shared.facts(r.place, row: r.row, id: r.id, around: t), f.km2 > 0 {
             return Double(t.people) / f.km2 <= 60_000 && Double(f.beyond) < 0.15 * Double(t.people)
         }
-        guard r.row == RegionCatalog.shared.first(r.place.lowercased())?.row else { return true }
+        guard r.row == RegionCatalog.shared.first(r.place.lowercased())?.row else {
+            // (nor a province or a county round a small city of its name, 24 Dec: "toledo", "cuenca" and "avila" led with
+            // the province, thousands of km², and never listed the city; a municipality is its town)
+            if t.people < 300_000, let l = RegionCatalog.shared.levels[r.place.lowercased()], r.row >= 1, r.row <= l.count {
+                let word = l[r.row - 1].one.lowercased()
+                return !["province", "county", "department", "prefecture", "governorate", "state"].contains { word.contains($0) }
+            }
+            return true
+        }
         return TownIndex.shared.isItsDivision(t)
     }
     /// whether a region's name is a town's name and words for its kind only (province, prefecture, region), so the
@@ -2135,10 +2145,40 @@ struct SearchResults: View {
     static func famousCityNames() -> Set<String> {
         guard let c = CollectionStore.shared.collection(CollectionStore.famousCities) else { return [] }
         if famousCache.count == c.items.count { return famousCache.names }
-        let names = Set(c.items.map { $0.name.townFolded + "|" + $0.cc.lowercased() })
+        let names = Set(c.items.map { $0.name.townFolded + "|" + $0.cc.lowercased() } + heritageTowns().map { $0.name + "|" + $0.cc })
         famousCache = (c.items.count, names)
         return names
     }
+    /// a town people know: of a famous city's name in its country, and where World Heritage is named for it, the very
+    /// town the site stands in (Salamanca, not Madrid's district of the name, which has more people)
+    static func isKnown(_ t: TownIndex.Hit, in known: Set<String>) -> Bool {
+        let n = t.name.townFolded, cc = t.file.lowercased()
+        guard known.contains(n + "|" + cc) else { return false }
+        guard let h = heritageTowns().first(where: { $0.name == n && $0.cc == cc }) else { return true }
+        return TownIndex.shared.own(n, cc, near: h.at)?.id == t.id
+    }
+    /// THE TOWNS WORLD HERITAGE IS NAMED FOR, folded ("Historic City of Toledo", "Old City of Salamanca", "Historic
+    /// Centre of the City of Salzburg"): known as well as the famous cities (24 Dec: "toledo" listed Ohio's, the
+    /// Philippines' and two in Brazil, and never Spain's). A name that is no town of its country finds nothing
+    static func heritageTowns() -> [(name: String, cc: String, at: SIMD2<Float>)] {
+        if !heritageKept.isEmpty { return heritageKept }
+        guard let c = CollectionStore.shared.collection("world-heritage") else { return [] }
+        let rule = /\b(?:Historic|Historical|Old|Medieval|Walled|Colonial)\b[^,:]*? of (?:the )?(?:(?:Seaport |Old )?(?:City|Town) of )?(\p{Lu}[^,:(]*)/
+        var out: [(name: String, cc: String, at: SIMD2<Float>)] = []
+        for i in c.items {
+            guard let m = i.name.firstMatch(of: rule) else { continue }
+            var n = String(m.1)
+            for stop in [" and ", " with ", " in "] { if let r = n.range(of: stop) { n = String(n[..<r.lowerBound]) } }
+            var all = [n]
+            // (Santa Ana de los Ríos de Cuenca is Cuenca, Salvador da Bahia Salvador)
+            if let r = n.range(of: " de ", options: .backwards) { all.append(String(n[r.upperBound...])) }
+            if let r = n.range(of: " da ") { all.append(String(n[..<r.lowerBound])) }
+            for a in all { out.append((a.trimmingCharacters(in: .whitespaces).townFolded, i.cc.lowercased(), i.at)) }
+        }
+        heritageKept = out
+        return out
+    }
+    private static var heritageKept: [(name: String, cc: String, at: SIMD2<Float>)] = []
     /// A COUNTRY'S CITIES, typed whole (26 Nov: the three biggest left out Kyoto): the cities people know in it first, in the famous cities set's own order (Tokyo, Kyoto, Osaka; Rome,
     /// Venice, Milan), then its biggest towns to make three
     static func citiesOf(_ cc: String) -> [TownIndex.Hit] {
@@ -2177,7 +2217,7 @@ struct SearchResults: View {
         }.map(town)
         let full = spelledOut(typed).townFolded
         let known = famousCityNames()
-        let isKnown = { (t: TownIndex.Hit) in known.contains(t.name.townFolded + "|" + t.file.lowercased()) }
+        let isKnown = { (t: TownIndex.Hit) in Self.isKnown(t, in: known) }
         // (a city named as typed plus City is named as typed, 26 Nov: New York State had led over New York City)
         let isWhole = { (t: TownIndex.Hit) in
             let n = t.name.townFolded
@@ -2305,8 +2345,14 @@ struct SearchResults: View {
                 return TownIndex.shared.hit(String(k.dropFirst(2)))
             }
             .prefix(3)
-        guard !known.isEmpty else { return found }
-        return Array(known) + found.filter { h in !known.contains { $0.id == h.id } }
+        // (and a town World Heritage is named for, from four letters: the index hands over only the biggest of a name)
+        var kept: [TownIndex.Hit] = []
+        for t in heritageTowns() where kept.count < 3 && (t.name == f || (f.count >= 4 && t.name.hasPrefix(f))) && (open == nil || t.cc == open!.lowercased()) {
+            if let h = TownIndex.shared.own(t.name, t.cc, near: t.at), !(Array(known) + kept).contains(where: { $0.id == h.id }) { kept.append(h) }
+        }
+        guard !known.isEmpty || !kept.isEmpty else { return found }
+        let all = Array(known) + kept
+        return all + found.filter { h in !all.contains { $0.id == h.id } }
     }
     private static func townsByName(_ q: String, open: String?, limit: Int) -> [TownIndex.Hit] {
         let a = TownIndex.shared.hits(q, open: open, limit: limit)

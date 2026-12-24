@@ -65,7 +65,8 @@ final class TownIndex {
     /// every town's country, folded name, division and people, for the regions' search to make its numbers off the main
     /// thread (an array, handed over without copying)
     func peopleRows() -> [(file: String, name: String, region: String, people: Int)] {
-        rows.map { (file: $0.hit.file, name: $0.hit.name, region: $0.hit.region, people: $0.hit.people) }
+        // (its name folded already, as the index keeps it)
+        rows.map { (file: $0.hit.file, name: $0.folded, region: $0.hit.region, people: $0.hit.people) }
     }
 
     /// EACH TOWN'S PEOPLE by country and folded name (: 150,000; the biggest of that name there): what the regions'
@@ -428,6 +429,41 @@ final class TownIndex {
     nonisolated static func isDistrict(_ n: String) -> Bool {
         n.range(of: "^[^0-9]+ [0-9]{1,2}( .*)?$", options: .regularExpression) != nil
     }
+    /// THE TOWNS CALLED JUST WHAT WAS TYPED, the likeliest first, for a place added to a list: by size, a city people know
+    /// counting five times over, and a town of a country the list is in up to thirty times, by how much of the list is
+    /// there (`home`: 0 to 1 by country). Toledo after Madrid and Seville is Spain's, on its own Ohio's; Paris after Texas'
+    /// towns still France's. (Porto went in as Brazil's, behind Porto Alegre and Porto Velho; Seville as one of 2,340
+    /// people in the United States, Spain's being Sevilla in the index, 24 Dec)
+    func called(_ query: String, home: [String: Double], known: (Hit) -> Bool) -> [Hit] {
+        let q = query.trimmingCharacters(in: .whitespaces).townFolded
+        guard ready, q.count >= 2 else { return [] }
+        var all = hits(query, open: nil, limit: 4).filter { h in h.name.townFolded == q || otherNames(h.id).contains(q) }
+        for cc in home.keys { if let h = own(q, cc) { all.append(h) } }
+        // (and the town World Heritage is named for, behind bigger ones of the name)
+        for t in SearchResults.heritageTowns() where t.name == q { if let h = own(q, t.cc, near: t.at) { all.append(h) } }
+        let big = all.contains { $0.name.townFolded == q && $0.people >= 50_000 }
+        var seen = Set<String>()
+        return all.filter { seen.insert($0.id).inserted }.map { h -> (Hit, Double) in
+            // (a town only once called so, somewhere in GeoNames, waits behind a big one of the name itself)
+            let named = h.name.townFolded == q || !big
+            return (h, Double(max(1, h.people)) * (known(h) ? 5 : 1) * (1 + 29 * (home[h.file.lowercased()] ?? 0)) * (named ? 1 : 0.02))
+        }.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+    /// a country's biggest town of exactly this folded name, by its own name
+    /// (or, given a place on the map, the one nearest it: Salamanca the city, not Madrid's district of the name)
+    func own(_ q: String, _ cc: String, near at: SIMD2<Float>? = nil) -> Hit? {
+        guard let mine = byCC[cc] else { return nil }
+        if byNameIn[cc] == nil {
+            var d: [String: [Int]] = [:]
+            for i in mine { d[rows[i].folded, default: []].append(i) }
+            byNameIn[cc] = d
+        }
+        guard let all = byNameIn[cc]?[q] else { return nil }
+        guard let at, all.count > 1 else { return all.first.map { rows[$0].hit } }
+        let far = { (h: Hit) -> Float in let d = EqualEarth.project(lon: h.lon, lat: h.lat) - at; return d.x * d.x + d.y * d.y }
+        return all.map { rows[$0].hit }.min { far($0) < far($1) }
+    }
+
     func hits(_ query: String, open: String?, limit: Int = 6) -> [Hit] {
         let q = query.trimmingCharacters(in: .whitespaces).townFolded
         guard ready, !q.isEmpty else { return [] }
@@ -512,10 +548,13 @@ final class TownIndex {
         }
         // exact names, biggest first (the rows are in order of size)
         let ownBig = exact.contains { $0.people >= 50_000 }
-        let exactAll = (ownBig ? exact : exact + exactAlt).sorted { $0.people > $1.people }
+        // (a small one called so only by another name waits behind a big town that starts with what was typed)
+        let bigBegun = (home + away).first.map { $0.people >= 100_000 } ?? false
+        let smallAlt = bigBegun ? exactAlt.filter { $0.people < 50_000 } : []
+        let exactAll = (ownBig ? exact : exact + exactAlt.filter { !smallAlt.contains($0) }).sorted { $0.people > $1.people }
         var seen = Set<String>()
         let numbered = !q.contains(where: \.isNumber)
-        let h = Array((exactAll + home + homeIn + away + awayIn + homeAlt + awayAlt + (ownBig ? exactAlt : []))
+        let h = Array((exactAll + home + homeIn + away + awayIn + homeAlt + awayAlt + (ownBig ? exactAlt : smallAlt))
             .filter { seen.insert($0.id).inserted && !(numbered && Self.isDistrict($0.name)) }.prefix(limit))
         last = (q, open, h)
         return h

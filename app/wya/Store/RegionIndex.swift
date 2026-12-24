@@ -108,14 +108,20 @@ final class RegionIndex {
         peopleBuilding = true
         let towns = TownIndex.shared.peopleRows()
         let regions = rows.map { (folded: $0.folded, place: $0.hit.place, row: $0.hit.row, id: $0.hit.id) }
-        Task.detached(priority: .utility) {
-            let fold = { (s: String) in s.townFolded }
+        // (the names come folded, a division's folded once, and ahead of the background's work, 24 Dec: every town's was
+        // folded again, and in the simulator on a busy Mac "san" and "new" stood without their states' people for a minute and more)
+        Task.detached(priority: .userInitiated) {
+            var folded: [String: String] = [:]
             // each first-level division's people (the sum of its towns'), and each town's (the biggest of its name)
             var byRegion: [String: Int] = [:], byTown: [String: Int] = [:]
             for t in towns {
                 let c = t.file.lowercased()
-                if !t.region.isEmpty { byRegion[c + "|" + fold(t.region), default: 0] += t.people }
-                let k = c + "|" + fold(t.name)
+                if !t.region.isEmpty {
+                    let f = folded[t.region] ?? t.region.townFolded
+                    folded[t.region] = f
+                    byRegion[c + "|" + f, default: 0] += t.people
+                }
+                let k = c + "|" + t.name
                 if t.people > byTown[k] ?? 0 { byTown[k] = t.people }
             }
             // (a second level by the town of its name there: York in the United Kingdom, 150,000, before York in

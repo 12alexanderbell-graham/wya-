@@ -305,6 +305,7 @@ struct OnboardingView: View {
             // it (Return in the name goes on to the bio; in the bio, Done)
             VStack(spacing: 8) {
                 TextField("", text: $name, prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+                    .accessibilityLabel("Name")
                     .font(Typeface.nature(34, relativeTo: .title))
                     .multilineTextAlignment(.center)
                     .textContentType(.name)
@@ -319,6 +320,7 @@ struct OnboardingView: View {
                     Text("\(name.count)/\(ProfileStore.nameMax)").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.red)
                 }
                 TextField("", text: $bio, prompt: Text("Bio").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                    .accessibilityLabel("Bio")
                     .font(.body)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)

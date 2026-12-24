@@ -140,6 +140,7 @@ struct ListInfoSheet: View {
                             }
                             text(\.what, limit: 140) { words in
                                 TextField("", text: words, prompt: Text("Description").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                                    .accessibilityLabel("Description")
                                     .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
                             }
                         }
@@ -147,8 +148,9 @@ struct ListInfoSheet: View {
                     section("Note") {
                         text(\.note, limit: 1000) { words in
                             TextField("", text: words, prompt: Text("Add a note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                                .accessibilityLabel("Note")
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(1...)
-                                .frame(minHeight: 44)
+                                .roomToType()
                         }
                     }
                     section("Cover") { coverPicker(l) }
@@ -166,8 +168,9 @@ struct ListInfoSheet: View {
                     section("When") {
                         text(\.when, limit: 60) { words in
                             TextField("", text: words, prompt: Text("Any time").foregroundStyle(Palette.ink.opacity(0.5)))
+                                .accessibilityLabel("When")
                                 .font(.body).foregroundStyle(Palette.ink)
-                                .frame(minHeight: 44)
+                                .roomToType()
                         }
                     }
                     // (no "who can see it": nothing is public at launch; it comes with friends)

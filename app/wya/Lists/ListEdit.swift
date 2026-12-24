@@ -23,6 +23,8 @@ struct ListAddRow: View {
         /// "regions:it", every place of it going in at once; its picture is its count on glass
         var set: String? = nil
         var count = 0
+        /// it is called just what was typed, by its own name or another it goes by ("Seville" for Sevilla): Return takes it
+        var whole = false
     }
 
     var body: some View {
@@ -76,7 +78,18 @@ struct ListAddRow: View {
             return f
         }
     }
-    static func find(_ text: String, listID: String) -> [Found] {
+    /// how much of a list is in each country, 0 to 1 (its things that are places): what a name two towns share goes by
+    static func home(_ ccs: [String]) -> [String: Double] {
+        let c = ccs.map { $0.lowercased() }.filter { !$0.isEmpty }
+        guard !c.isEmpty else { return [:] }
+        return Dictionary(c.map { ($0, 1 / Double(c.count)) }, uniquingKeysWith: +)
+    }
+    /// the towns called just what was typed, the likeliest first (TownIndex.called), the cities people know told apart
+    static func towns(_ q: String, home: [String: Double] = [:]) -> [TownIndex.Hit] {
+        let known = SearchResults.famousCityNames()
+        return TownIndex.shared.called(q, home: home) { SearchResults.isKnown($0, in: known) }
+    }
+    static func find(_ text: String, listID: String, home: [String: Double]? = nil) -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { return [] }
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
@@ -120,8 +133,15 @@ struct ListAddRow: View {
         // (only by size: a village named as typed stood before the city)
         // (a city people know counts as big whatever its own count, and goes first, 26 Nov: Venice counts 51,000)
         let known = SearchResults.famousCityNames()
-        let isKnown = { (t: TownIndex.Hit) in known.contains(t.name.townFolded + "|" + t.file.lowercased()) }
-        let big = towns.filter { $0.people >= 100_000 || isKnown($0) }
+        let isKnown = { (t: TownIndex.Hit) in SearchResults.isKnown(t, in: known) }
+        // THE TOWNS CALLED JUST THAT first (the cut to two big ones left Porto itself out, 24 Dec)
+        let mine = home ?? Self.home(book.lists.first { $0.id == listID }?.items.compactMap(\.cc) ?? [])
+        let called = Array(Self.towns(q, home: mine).prefix(3))
+        for t in called {
+            let cc = t.file.lowercased()
+            out.append(Found(name: t.name, cc: cc, line: PlacePageState.countryName(cc), whole: true))
+        }
+        let big = towns.filter { t in (t.people >= 100_000 || isKnown(t)) && !called.contains(t) }
             .sorted { isKnown($0) != isKnown($1) ? isKnown($0) : $0.people > $1.people }
         for t in big.prefix(2) {
             let cc = t.file.lowercased()
@@ -130,7 +150,7 @@ struct ListAddRow: View {
         // A CITY PEOPLE KNOW, TYPED WHOLE: its two best known sights straight after it (as the map's search has them):
         // Paris adds the Eiffel Tower and the Louvre, whose names don't hold the word
         let fq0 = q.townFolded
-        if let c = big.first, isKnown(c), c.name.townFolded == fq0 || c.name.townFolded == fq0 + " city" {
+        if let c = called.first ?? big.first, isKnown(c), c.name.townFolded == fq0 || c.name.townFolded == fq0 + " city" {
             for h in ThingIndex.shared.best(lat: c.lat, lon: c.lon).filter({ $0.name.townFolded != c.name.townFolded }).prefix(2) {
                 let cc = h.file.lowercased()
                 out.append(Found(name: h.name, cc: cc, line: PlacePageState.countryName(cc)))
@@ -155,7 +175,7 @@ struct ListAddRow: View {
         out += sets.filter { !$0.1 }.prefix(2).map(\.0)
         _ = RegionIndex.shared.ready; _ = TownIndex.shared.ready
         // (towns before regions: Tbilisi the city before Tbilisi the region; both shown, each saying what it is)
-        for t in towns.filter({ t in !big.contains(t) }).prefix(3) {
+        for t in towns.filter({ t in !big.contains(t) && !called.contains(t) }).prefix(3) {
             let cc = t.file.lowercased()
             out.append(Found(name: t.name, cc: cc, line: PlacePageState.countryName(cc)))
         }
@@ -165,7 +185,8 @@ struct ListAddRow: View {
         }
         // A PLACE NAMED EXACTLY AS TYPED before the rest, after your lists, in the order found (11 Dec: Palm Beach
         // typed whole stood under Palmachim beach, a sight whose name only starts the same)
-        let exact = { (f: Found) in f.ref == nil && f.set == nil && f.name.townFolded == fs }
+        for i in out.indices where out[i].ref == nil && out[i].set == nil && out[i].name.townFolded == fs { out[i].whole = true }
+        let exact = { (f: Found) in f.whole }
         out = out.filter { $0.ref != nil } + out.filter(exact) + out.filter { $0.ref == nil && !exact($0) }
         var seen = Set<String>()
         return Array(out.filter { seen.insert($0.name.lowercased() + "|" + $0.cc + "|" + $0.line).inserted }.prefix(5))
@@ -225,7 +246,8 @@ struct ListAddRow: View {
         let t = text.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { typing = false; return false }  // (Done on nothing typed: the keys go)
         // the place of exactly that name when there is one, else the words as they are
-        if let f = found.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) { add(f); return text.isEmpty }
+        // (or by another name it goes by: "Seville" for Sevilla)
+        if let f = found.first(where: \.whole) { add(f); return text.isEmpty }
         // (the wishlist holds places only: words that are no country stay typed)
         if wish { if let f = found.first { add(f) } else { Water.refuse("Not a country") }; return text.isEmpty }
         Feel.tap()

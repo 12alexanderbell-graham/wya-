@@ -2561,6 +2561,7 @@ struct PinsWater: View {
                                     draft = (p.id, v)
                                     if v.count <= 60 { store.rename(p.id, v) }
                                 }), prompt: Text(p.region.isEmpty ? name : p.region).foregroundStyle(Palette.ink), axis: .vertical)
+                                    .accessibilityLabel(p.region.isEmpty ? name : p.region)
                                 .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                                 .multilineTextAlignment(.center).lineLimit(1...2)
                                 .focused($naming).submitLabel(.done)
@@ -2801,6 +2802,7 @@ struct PinsList: View {
             VStack(alignment: .leading, spacing: 2) {
                 if naming == m?.id, let m {
                     TextField("", text: $name)
+                        .accessibilityLabel("Name")
                         .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                         .submitLabel(.done)
                         .onAppear { nameWas = name }
@@ -2878,6 +2880,7 @@ struct PinsList: View {
         return HStack(spacing: 12) {
             if namingLayer == l.id {
                 TextField("", text: $name)
+                    .accessibilityLabel("Name")
                     .font(.body.weight(.semibold)).foregroundStyle(ink).focused($typing)
                     .submitLabel(.done)
                     .onAppear { nameWas = name }
@@ -3203,6 +3206,7 @@ struct PinSheet: View {
                     }
                     LimitedField(text: p.note ?? "", max: 600, set: { store.note(p.id, $0) }) { words in
                     TextField("", text: words, prompt: Text("Note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                        .accessibilityLabel("Note")
                     .font(.body).foregroundStyle(Palette.ink)
                     // (all of it, at 50% too, where the rows scroll: cut at three lines there, nothing said there was more, 24 Dec)
                     .lineLimit(1...)

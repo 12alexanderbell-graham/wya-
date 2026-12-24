@@ -36,10 +36,11 @@ struct PlanItemSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LimitedField(text: it.what, max: 120, set: { v in change { $0.what = v } }) { words in
                     TextField("", text: words, prompt: Text("What").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                        .accessibilityLabel("What")
                         .font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
                         .focused($naming)
                         .onAppear { if it.what.isEmpty { naming = true } }
-                        .frame(minHeight: 52)
+                        .roomToType(52)
                     }
                     // ALL DAY, OR FROM A TIME TO A TIME
                     // (two choices, one tap switches, its word at the right: as Settings' Sounds and Map settings'
@@ -157,12 +158,13 @@ struct PlanItemSheet: View {
                        set: @escaping (String) -> Void) -> some View {
         TextField("", text: Binding(get: { v }, set: set), prompt: Text(label).foregroundStyle(Palette.ink.opacity(0.5)),
                   axis: lines ? .vertical : .horizontal)
+            .accessibilityLabel(label)
             .font(.body).foregroundStyle(Palette.ink)
             .keyboardType(keyboard)
             .textInputAutocapitalization(keyboard == .URL ? .never : .sentences)
             // (a place's name and a link as typed, never the keyboard's word: Details' "Rila" came in as "Rola", 19 Dec)
             .autocorrectionDisabled(label == "Where" || keyboard == .URL)
-            .frame(minHeight: 48)
+            .roomToType(48)
     }
 
     /// a time on Apple's own wheel, its words the time; the picker drawn clear over the words (as the plan's dates)

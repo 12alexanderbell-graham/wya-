@@ -472,7 +472,16 @@ nonisolated struct TierList: Codable, Equatable, Sendable, Identifiable {
 
     static let colours = ["blue", "lime", "yellow", "brown", "red", "grey", "teal"]
     func colour(_ i: Int) -> String { rows[i].c ?? Self.automatic(i) }
-    static func automatic(_ i: Int) -> String { colours[i % colours.count] }
+    /// past the seven, seven more, each two of the app's own mixed (an eighth tier was S's blue again and a ninth A's lime:
+    /// two tiers alike on the page and on the map, 24 Dec): orange, mauve, pink, pale yellow, deep blue, sky, beige
+    static let mixed: [String] = [("yellow", "red", 0.5), ("blue", "red", 0.5), ("red", "white", 0.5), ("yellow", "white", 0.55),
+                                  ("blue", "ink", 0.35), ("blue", "teal", 0.6), ("beige-dark", "ink", 0.12)].map { a, b, t in
+        ListColours.name(ColourPick.from(srgb: ListColours.srgb(a) * (1 - t) + ListColours.srgb(b) * t))
+    }
+    static func automatic(_ i: Int) -> String {
+        let n = i % (colours.count + mixed.count)
+        return n < colours.count ? colours[n] : mixed[n - colours.count]
+    }
     var count: Int { rows.reduce(0) { $0 + $1.items.count } }
 
     var has: Set<String> { Set(pool).union(rows.flatMap(\.items)) }
