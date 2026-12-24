@@ -841,7 +841,9 @@ final class PinsMapState {
                 r.alpha = 1; r.setNeedsDisplay()
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.6) { [weak self] in
+        // (ours over Apple's the while, the same line: 0.6 s was too short on a busy machine, and the route was gone for a
+        // frame, 24 Dec)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait + 1.5) { [weak self] in
             guard let self else { return }
             for id in ids where self.hands[id] == mine[id] { self.growing[id] = nil; self.turning[id] = nil }
             self.labelsDue()

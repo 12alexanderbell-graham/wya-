@@ -192,6 +192,8 @@ final class PinRoutes {
     /// Apple's other ways for the current route (not kept: they are asked again)
     @ObservationIgnored private var others: [(line: MKPolyline, distance: Double, time: Double)] = []
     @ObservationIgnored private var asking = 0
+    /// the row's question that Apple has not answered yet (its number in `asking`), and whether it is for a walk
+    @ObservationIgnored private var sought: (n: Int, walk: Bool)?
     /// the row's spots on land not yet in a kept route
     private var temp: [UUID: RouteSpot] = [:]
     /// the route whose colour is being picked in the water (its hold menu's Colour)
@@ -307,6 +309,16 @@ final class PinRoutes {
     func close() {
         colouring = nil
         guard open else { return }
+        // DONE BEFORE APPLE HAS ANSWERED (24 Dec: Drive, then Done, and the answer some seconds later was for nothing: the
+        // line stayed straight, and with no line yet no route was made at all): the route is kept as it stands, and goes
+        // by road or path as the answer comes
+        if let q = sought, q.n == asking, let f = from, let t = to {
+            if current == nil, let a = end(f), let b = end(t), !routes.contains(where: { $0.from == f && $0.to == t && ($0.walk == true) == q.walk && $0.straight != true }) {
+                keepStraight(a, b, from: f, to: t)
+            }
+            if let id = current, routes.contains(where: { $0.id == id && $0.from == f && $0.to == t }) { reask(id, walk: q.walk) }
+        }
+        sought = nil
         open = false; waiting = nil; noRoute = false
         from = nil; to = nil; current = nil; others = []; temp = [:]
         // an answer still on its way is for nothing now
@@ -364,6 +376,7 @@ final class PinRoutes {
         let me = asking
         noRoute = false
         let walk = PinsDockState.shared.routeWay == "walk"
+        sought = (me, walk)
         let req = Self.request(f, t, walk: walk)
         req.requestsAlternateRoutes = true
         Task {
@@ -371,6 +384,7 @@ final class PinRoutes {
             // still the row's question: open, the same two ends, both still there
             guard me == asking, open, from == fid, to == tid, let f2 = end(fid), let t2 = end(tid) else { return }
             if Self.moved(f, f2) || Self.moved(t, t2) { seek(); return }
+            sought = nil
             guard let routes = answer?.routes, let best = routes.first else {
                 // (the route made already stays as it is, its words saying so for 2 s, and so does the way it goes)
                 if let id = current, let r = self.routes.first(where: { $0.id == id }) {
