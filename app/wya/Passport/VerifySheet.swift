@@ -96,6 +96,7 @@ struct VerifySheet: View {
     /// read
     @State private var reviewText = ""
     @FocusState private var reviewTyping: Bool
+    @State private var scrolled = false
 
     static let allWays: [(id: String, name: String)] = [
         ("here", "Location"), ("history", "History"), ("library", "Photo"),
@@ -215,14 +216,20 @@ struct VerifySheet: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
+        .keysClear(kept: L.H - bottom + 24)
         .scrollBlur()
         .scrollIndicators(.hidden)
         // (each row's grey on the map stays inside the list, as Details')
         .greyClipped()
         // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets and the Places shelf; at full they scroll (8 Nov: the rows took every drag, so the sheet could not be pulled)
-        .scrollDisabled(water.stop != .full)
+        // (but not while In words is typed in: a drag there puts the keys away, as the report's note; nor while the rows are
+        // taller than the sheet at 50%, long words in In words: its head was out of reach, 24 Dec)
+        .scrollDisabled(water.stop != .full && water.fitHalf != nil && !reviewTyping)
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
         .mask(alignment: .top) {
             VStack(spacing: 0) {
+                // (soft at the top once its rows go under it, as Details')
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: scrolled ? 20 : 0)
                 Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: water.stop == .full ? 16 : 44)
             }
@@ -329,13 +336,16 @@ struct VerifySheet: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAddTraits(on ? .isSelected : [])
         } else if s.consent == id, id == "other" {
-            // REVIEW: your words, then the send glyph (nothing to send until there are some)
-            HStack(spacing: 12) {
-                TextField("Describe", text: $reviewText, axis: .vertical)
+            // REVIEW: your words, then the send glyph at their last line (nothing to send until there are some)
+            HStack(alignment: .bottom, spacing: 12) {
+                LimitedField(text: reviewText, max: 400, set: { reviewText = $0 }) { words in
+                TextField("Describe", text: words, axis: .vertical)
                     .font(.body).foregroundStyle(Palette.ink)
-                    .lineLimit(1 ... 4)
+                    // (whole, as a pin's note: past four lines it scrolled in itself and a drag on it reached nothing)
+                    .lineLimit(1...)
                     .focused($reviewTyping)
-                    .onChange(of: reviewText) { _, v in if v.count > 400 { reviewText = String(v.prefix(400)); Feel.refuse() } }
+                    .padding(.vertical, 11)
+                }
                 Button { send(id) } label: {
                     Icon5Still(key: "send", progress: 0, ink: Palette.ink, size: 22)
                         // (the app's one dim, 50%, as the zoom column's: it was 30%, 18 Dec)

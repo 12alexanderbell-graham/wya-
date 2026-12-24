@@ -34,12 +34,13 @@ struct PlanItemSheet: View {
         if let it = item {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    TextField("", text: Binding(get: { it.what }, set: { v in change { $0.what = String(v.prefix(120)) } }),
-                              prompt: Text("What").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                    LimitedField(text: it.what, max: 120, set: { v in change { $0.what = v } }) { words in
+                    TextField("", text: words, prompt: Text("What").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
                         .font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
                         .focused($naming)
                         .onAppear { if it.what.isEmpty { naming = true } }
                         .frame(minHeight: 52)
+                    }
                     // ALL DAY, OR FROM A TIME TO A TIME
                     // (two choices, one tap switches, its word at the right: as Settings' Sounds and Map settings'
                     // two-choice rows; iOS's own switch was the one left on any page, 9 Dec)
@@ -76,7 +77,9 @@ struct PlanItemSheet: View {
                     }
                     field("Where", it.place) { v in change { $0.place = v } }
                     field("Link", it.link, keyboard: .URL) { v in change { $0.link = v } }
-                    field("Note", it.note, lines: true) { v in change { $0.note = String(v.prefix(300)) } }
+                    LimitedField(text: it.note, max: 300, set: { v in change { $0.note = v } }) { words in
+                        field("Note", words.wrappedValue, lines: true) { words.wrappedValue = $0 }
+                    }
                     // ITS COLOUR (23 Oct: no pre-made colours, the app's own colour wheel): on or off as All day is,
                     // and when on, any colour on the wheel, kept when the finger lifts
                     choice("Colour", on: !it.c.isEmpty) { on in
@@ -116,6 +119,7 @@ struct PlanItemSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 140)
             }
+            .keysClear(kept: 140)
             .scrollBlur()
             .scrollIndicators(.hidden)
         }

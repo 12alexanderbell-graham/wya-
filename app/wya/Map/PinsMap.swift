@@ -3201,14 +3201,16 @@ struct PinSheet: View {
                         }
                         .accessibilityLabel("Photo")
                     }
-                    TextField("", text: Binding(get: { p.note ?? "" }, set: { v in
-                        if v.count > 600 { Feel.refuse() }
-                        store.note(p.id, v)
-                    }), prompt: Text("Note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                    LimitedField(text: p.note ?? "", max: 600, set: { store.note(p.id, $0) }) { words in
+                    TextField("", text: words, prompt: Text("Note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
                     .font(.body).foregroundStyle(Palette.ink)
-                    .lineLimit(whole ? 1 ... 12 : 1 ... 3)
+                    // (all of it, at 50% too, where the rows scroll: cut at three lines there, nothing said there was more, 24 Dec)
+                    .lineLimit(1...)
                     .focused($typing)
                     .frame(minHeight: 44)
+                    }
+                    // (another pin chosen while typing: its own words)
+                    .id(p.id)
                     fullRows(p, cut: whole ? nil : fade - 8)
                    }
                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, h in
@@ -3227,6 +3229,8 @@ struct PinSheet: View {
             .scrollBlur()
             .scrollIndicators(.hidden)
             .scrollPosition($rows)
+            // (at full, where typing takes the water, the rows' top is as far under the head as the name leaves it)
+            .keysClear(kept: L.H - fade + 24, top: top - max(L.headBottom + 64, water.form().top + 72) + L.headBottom + 64)
             .onChange(of: store.endAsked) { _, _ in rows.scrollTo(edge: .bottom) }
             // (at 50% as at full: every row of the pin is reached where the sheet stands, never by a full screen)
             .scrollDisabled(water.stop == .quarter || water.stop == .closed)

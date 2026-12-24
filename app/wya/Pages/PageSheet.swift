@@ -17,6 +17,9 @@ struct PageSheet: View {
     @State private var note = ""
     @State private var sent = false
     @FocusState private var noteFocused: Bool
+    @State private var scrolled = false
+    /// the rows taller than the room they stand in
+    @State private var tall = false
     /// the gaps between the list's rows: its visible height ends in one (whole rows only, as every list's)
     @State private var cuts: [CGFloat] = []
 
@@ -47,13 +50,19 @@ struct PageSheet: View {
                 .frame(width: w, alignment: .leading)
             }
             .scrollTargetBehavior(GapSnap(cuts: cuts, off: reporting || water.stop != .full))
+            .keysClear(kept: L.H - bottom + 24, under: note.count > 300 ? 108 : 84)  // (its Send too)
             .scrollBlur()
             .scrollIndicators(.hidden)
             // below full a drag on the rows is the water's (it rises to full, or comes down), as in Apple's sheets
             // and the Places shelf; at full they scroll
-            .scrollDisabled(water.stop != .full)
+            // (but not while the report's note is typed in: a drag there puts the keys away and brings its Back into sight, 24 Dec)
+            .scrollDisabled(water.stop != .full && !noteFocused && !(reporting && tall))
+            .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
+            .onScrollGeometryChange(for: Bool.self, of: { $0.contentSize.height > $0.containerSize.height + 1 }) { _, v in tall = v }
             .mask(alignment: .top) {
                 VStack(spacing: 0) {
+                    // (soft at the top once its rows go under it, as Details')
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: scrolled ? 20 : 0)
                     Color.black
                     if !reporting { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16) }
                 }
@@ -178,9 +187,11 @@ struct PageSheet: View {
                 }
             }
         }
+        // (as far under the back circle as the rows are apart: it stood 4 pt over them)
+        .padding(.top, 8)
         TextField("", text: $note, prompt: Text("Note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
             .font(.body)
-            .lineLimit(1 ... 4)
+            .lineLimit(1...)
             .focused($noteFocused)
             .onChange(of: note) { o, n in if n.count > 300, o.count <= 300 { Feel.refuse() } }
             .padding(.horizontal, 16).padding(.vertical, 12)

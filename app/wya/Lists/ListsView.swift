@@ -360,20 +360,21 @@ struct ListsWater: View {
 
     /// a thing's note in the open list, typed in place under it
     private func itemNote(_ t: ListsThing, ink: Color = Palette.ink) -> some View {
-        TextField("", text: Binding(get: { t.note }, set: { v in
-            let n = String(v.prefix(500))
+        LimitedField(text: t.note, max: 500, set: { n in
             ListsStore.shared.change { b in
                 guard let li = b.lists.firstIndex(where: { $0.id == s.open }),
                       let ii = b.lists[li].items.firstIndex(where: { $0.id == t.id }) else { return }
                 b.lists[li].items[ii].note = n
             }
-        }), prompt: Text("Note").foregroundStyle(ink.opacity(0.5)), axis: .vertical)
+        }) { words in
+        TextField("", text: words, prompt: Text("Note").foregroundStyle(ink.opacity(0.5)), axis: .vertical)
             // (the name's second line: the same left edge, the smaller size, 50%; never a box or an indent of its own)
             .font(.subheadline).foregroundStyle(ink.opacity(0.5))
             .lineLimit(1 ... 5)
             .submitLabel(.done)
             .focused($noteTyping, equals: t.id)
             .keysLiftField("note|" + t.id, typing: noteTyping == t.id)
+        }
     }
     /// A LIST INSIDE A LIST: its own cover, small, rounded as its tile
     private func innerThumb(_ r: String, side: CGFloat = 44, corner: CGFloat = 10) -> some View {
@@ -2311,11 +2312,12 @@ struct TierPage: View {
     /// A TIER'S OWN STRIP, under it: its name, its colour from the app's, and Remove (two tiers at least stay)
     @ViewBuilder private func tierStrip(_ i: Int, _ r: TierRow) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("", text: Binding(get: { r.t }, set: { v in change { tl in if tl.rows.indices.contains(i) { tl.rows[i].t = String(v.prefix(24)) } } }),
-                      prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
+            LimitedField(text: r.t, max: 24, set: { v in change { tl in if tl.rows.indices.contains(i) { tl.rows[i].t = v } } }) { words in
+            TextField("", text: words, prompt: Text("Name").foregroundStyle(Palette.ink.opacity(0.5)))
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                 .submitLabel(.done)
                 .frame(minHeight: 44)
+            }
             // ITS COLOUR ON THE APP'S OWN COLOUR WHEEL (23 Oct: no pre-made colours): the band above takes it as the
             // finger moves, kept when it lifts
             ColourPicker(colour: Binding(get: { tierLive ?? ListColours.start(t.colour(i)) }, set: { tierLive = $0 }),

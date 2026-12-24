@@ -65,3 +65,33 @@ struct KeptField: UIViewRepresentable {
         }
     }
 }
+
+/// WORDS WITH A LIMIT: past it they go on, the count under them in red, and what fits is what is kept (24 Sep, as Details'
+/// fields and your name). Cut at each letter instead, a word put into the middle of a full note took its last words away
+/// unseen (24 Dec). `field` builds the text field on the binding it is given.
+struct LimitedField<F: View>: View {
+    let text: String
+    let max: Int
+    let set: (String) -> Void
+    @ViewBuilder let field: (Binding<String>) -> F
+    /// the words as typed, while there are more than fit
+    @State private var over: String?
+    @FocusState private var here: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            field(Binding(get: { over ?? text }, set: { v in
+                if v.count > max, over == nil { Feel.refuse() }
+                over = v.count > max ? v : nil
+                let fits = String(v.prefix(max))
+                if fits != text { set(fits) }
+            }))
+            .focused($here)
+            if let over {
+                Text("\(over.count)/\(max)").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.red)
+            }
+        }
+        // (done typing: the words that were kept)
+        .onChange(of: here) { _, h in if !h { over = nil } }
+    }
+}

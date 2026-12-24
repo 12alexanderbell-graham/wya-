@@ -111,8 +111,8 @@ struct ListInfoSheet: View {
     private func change(_ f: (inout MyList) -> Void) {
         ListsStore.shared.change { b in if let i = b.lists.firstIndex(where: { $0.id == id }) { f(&b.lists[i]) } }
     }
-    private func text(_ kp: WritableKeyPath<MyList, String>, limit: Int) -> Binding<String> {
-        Binding(get: { l?[keyPath: kp] ?? "" }, set: { v in change { $0[keyPath: kp] = String(v.prefix(limit)) } })
+    private func text<F: View>(_ kp: WritableKeyPath<MyList, String>, limit: Int, @ViewBuilder field: @escaping (Binding<String>) -> F) -> some View {
+        LimitedField(text: l?[keyPath: kp] ?? "", max: limit, set: { v in change { $0[keyPath: kp] = v } }, field: field)
     }
 
     var body: some View {
@@ -138,16 +138,18 @@ struct ListInfoSheet: View {
                                 // (a new list: its name first, the keyboard up for it)
                                 .onAppear { if l.name.isEmpty { naming = true } }
                             }
-                            TextField("", text: text(\.what, limit: 140), prompt: Text("Description").foregroundStyle(Palette.ink.opacity(0.5)),
-                                      axis: .vertical)
-                                .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
+                            text(\.what, limit: 140) { words in
+                                TextField("", text: words, prompt: Text("Description").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                                    .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
+                            }
                         }
                     }
                     section("Note") {
-                        TextField("", text: text(\.note, limit: 1000), prompt: Text("Add a note").foregroundStyle(Palette.ink.opacity(0.5)),
-                                  axis: .vertical)
-                            .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 6)
-                            .frame(minHeight: 44)
+                        text(\.note, limit: 1000) { words in
+                            TextField("", text: words, prompt: Text("Add a note").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                                .font(.body).foregroundStyle(Palette.ink).lineLimit(1...)
+                                .frame(minHeight: 44)
+                        }
                     }
                     section("Cover") { coverPicker(l) }
                     // ITS COLOUR ON THE MAP: its countries in it
@@ -162,9 +164,11 @@ struct ListInfoSheet: View {
                         }
                     }
                     section("When") {
-                        TextField("", text: text(\.when, limit: 60), prompt: Text("Any time").foregroundStyle(Palette.ink.opacity(0.5)))
-                            .font(.body).foregroundStyle(Palette.ink)
-                            .frame(minHeight: 44)
+                        text(\.when, limit: 60) { words in
+                            TextField("", text: words, prompt: Text("Any time").foregroundStyle(Palette.ink.opacity(0.5)))
+                                .font(.body).foregroundStyle(Palette.ink)
+                                .frame(minHeight: 44)
+                        }
                     }
                     // (no "who can see it": nothing is public at launch; it comes with friends)
                     VStack(alignment: .leading, spacing: 0) {
@@ -210,6 +214,7 @@ struct ListInfoSheet: View {
                 .padding(.bottom, 140)
             }
         }
+        .keysClear(kept: 140)
         .scrollBlur()
         .scrollIndicators(.hidden)
         .photosPicker(isPresented: $picking, selection: $picked, matching: .images, photoLibrary: .shared())

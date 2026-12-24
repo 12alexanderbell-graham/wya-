@@ -622,9 +622,10 @@ struct BookOpenView: View {
                         if b.pages.indices.contains(at),
                            (b.pages[at].text ?? "").isEmpty || wordsFor == b.pages[at].id || wordsTyping {
                             let pid = b.pages[at].id
-                            TextField("", text: Binding(get: { book?.pages.first { $0.id == pid }?.text ?? "" }, set: { v in
-                                change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].text = String(v.prefix(300)) } }
-                            }), prompt: Text("Words").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
+                            LimitedField(text: book?.pages.first { $0.id == pid }?.text ?? "", max: 300, set: { v in
+                                change { bk in if let i = bk.pages.firstIndex(where: { $0.id == pid }) { bk.pages[i].text = v } }
+                            }) { words in
+                            TextField("", text: words, prompt: Text("Words").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
                                 .font(.body).foregroundStyle(Palette.ink)
                                 .lineLimit(1 ... 4)
                                 .frame(minHeight: 44)
@@ -632,17 +633,21 @@ struct BookOpenView: View {
                                 .onAppear { if wordsFor == pid { wordsTyping = true } }
                                 .onChange(of: wordsFor) { _, v in if v == pid { wordsTyping = true } }
                                 .onChange(of: wordsTyping) { _, t in if !t { wordsFor = nil } }
+                            }
+                            .id(pid)
                                 .submitLabel(.done)
                         }
                         addPage
                         }.transition(pageRoll)
                     }
                     }
-                    .mask { Rectangle().padding(.horizontal, -400) }
+                    // (open below, to the screen's own edge: a page rolling in was cut in a straight line above the tabs, 24 Dec)
+                    .mask { Rectangle().padding(.horizontal, -400).padding(.bottom, -900) }
                 }
                 .frame(width: w, alignment: .leading)
                 .padding(.bottom, 140)
             }
+            .keysClear(kept: 140)
             .scrollBlur()
             .scrollIndicators(.hidden)
             .onChange(of: sketching) { _, v in
@@ -764,8 +769,11 @@ struct BookOpenView: View {
         HStack(spacing: 12) {
             pill("Photos") { picking = true }
             pill("Words") {
-                withAnimation(Motion.quick) { change { $0.pages.append(BookPage(text: "")) } }
+                let pg = BookPage(text: "")
+                withAnimation(Motion.quick) { change { $0.pages.append(pg) } }
                 at = (book?.pages.count ?? 1) - 1
+                // (its words typed at once, when the page has come to rest: Words made an empty page and stopped there, 24 Dec)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { wordsFor = pg.id }
             }
             pill("Sketch") {
                 let pg = BookPage()
