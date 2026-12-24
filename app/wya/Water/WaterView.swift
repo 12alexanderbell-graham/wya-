@@ -386,7 +386,8 @@ struct SheetContent: View {
                 if kind == 0 {
                     RouteColourSheet(water: water, captionY: cy).transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
                 } else if kind == 1 {
-                    Group {
+                    // (one piece, as the pin's below: a group gives each of its parts a way out of its own)
+                    ZStack {
                     // THE DOCK (8.5): the tools in glass circles at the water's top, what you have under them (a route
                     // being made: what it wants next); your saved pins, routes and drawings under it from 50%
                     let dockTop = max(form.top, L.headBottom + 8)
@@ -404,7 +405,8 @@ struct SheetContent: View {
                     }
                     .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
                 } else {
-                    Group {
+                    // (one piece: put away, the pin's name stood while its rows rolled up through it, 24 Dec)
+                    ZStack {
                     PinsWater(water: water, form: form, captionY: cy)
                     // the pin's sheet under its name, once the water is above 25% (8.8)
                     if water.stop != .quarter, water.stop != .closed {

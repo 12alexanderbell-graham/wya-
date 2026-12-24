@@ -79,7 +79,14 @@ final class PinStore {
     static let shared = PinStore()
     private(set) var pins: [Pin] = []
     /// the pin whose sheet is up (its name and place in the water)
-    var selected: UUID?
+    var selected: UUID? {
+        willSet { if newValue == nil, let p = pin(selected) { left = p } }
+    }
+    /// the pin last put away, as it was: its sheet rolls out of the water with its words still on it (24 Dec: it emptied
+    /// itself as it left, its rows fading where they stood under the tools coming up)
+    @ObservationIgnored private var left: Pin?
+    /// what the pin's sheet shows: the pin chosen, or the one it is leaving with
+    var sheetPin: Pin? { pin(selected) ?? left }
     /// a pin just dropped: its view falls into place once it is on the map
     @ObservationIgnored var dropping: UUID?
     /// the hold menu's Colour: the chosen pin's sheet opens with the picker out
@@ -243,7 +250,7 @@ final class PinStore {
     @discardableResult func remove(_ id: UUID, undoable: Bool = true) -> [PinRoute] {
         guard let k = pins.firstIndex(where: { $0.id == id }) else { return [] }
         let gone = pins.remove(at: k)
-        if selected == id { selected = nil }
+        if selected == id { left = gone; selected = nil }
         let routes = PinRoutes.shared.pinGone(id)
         save()
         if undoable {
@@ -1259,7 +1266,7 @@ final class PinsMapState {
     }
     /// Apple's map has drawn what it shows: after a cut, the new place is there whole
     func rendered(_ v: MKMapView, whole: Bool) {
-        if covered, whole, !flying { covered = false; MapLines.over(v)?.cover.down() }
+        if covered, whole, !flying { covered = false; MapLines.over(v)?.cover.down(landed: true) }
         guard travelling, whole, way == .cut, v === view else { return }
         MapLines.over(v)?.cover.down()
         landed()
@@ -1419,7 +1426,7 @@ final class PinsMapState {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak v] in
             guard let self, self.trip == mine, self.covered, let v else { return }
             self.covered = false
-            MapLines.over(v)?.cover.down()
+            MapLines.over(v)?.cover.down(landed: true)
         }
     }
     private var covered = false
@@ -1496,10 +1503,11 @@ struct PinsMapView: UIViewRepresentable {
         for a in v.annotations {
             if a is RouteLabel { (v.view(for: a) as? RouteLabelView)?.ink(on: v) }
             if let a = a as? PinAnnotation, let pv = v.view(for: a) as? PinAnnotationView {
-                // (a fade, as Apple's map turns, not a pop a few frames after it)
-                UIView.transition(with: pv, duration: Motion.reduce ? 0 : 0.2, options: .transitionCrossDissolve) {
-                    pv.show(PinStore.shared.pin(a.id))
-                }
+                // (a fade, as Apple's map turns, not a pop a few frames after it; the old ink inside the pin, so it moves with
+                // the map: a picture of the old pin stood where it had been on the screen, two pins for a moment as a flight
+                // came down into the night, 24 Dec)
+                pv.fadeInk()
+                pv.show(PinStore.shared.pin(a.id))
             }
         }
         for o in v.overlays {
@@ -2318,6 +2326,15 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         accessibilityLabel = p.map { "\($0.title), pin" }
     }
 
+    /// the marker as it is laid over itself, going in a fifth of a second: what it is drawn as next comes out under it
+    func fadeInk() {
+        guard !Motion.reduce, let was = image else { return }
+        let old = UIImageView(image: was)
+        old.frame = CGRect(origin: .zero, size: was.size)
+        insertSubview(old, at: 0)
+        UIView.animate(withDuration: 0.2, animations: { old.alpha = 0 }) { _ in old.removeFromSuperview() }
+    }
+
     /// the marker with its bottom middle on the spot, or the dot with its middle on it
     private func placeImage() {
         image = dot ? dotImage : marker
@@ -2511,7 +2528,7 @@ struct PinsWater: View {
         let L = water.layout
         VStack(spacing: 4) {
             // (the words change at once: only a count rolls, never a name being typed)
-            if let p = store.pin(store.selected) {
+            if let p = store.sheetPin {
                 // its name on the caption's own name line (a caption laid out unseen under it gives the place), so the
                 // title sits where every map's name sits at each stop
                 ZStack(alignment: .top) {
@@ -2569,7 +2586,8 @@ struct PinsWater: View {
         .allowsHitTesting(editable)
         // typing its name: the water to full for the keyboard, back to its own height after
         // (another pin chosen, or none, while typing: what was typed stays the first pin's, cut to what fits)
-        .onChange(of: store.selected) { _, _ in
+        .onChange(of: store.selected) { _, id in
+            if id == nil { naming = false }
             if let d = draft { if d.text.count > 60 { store.rename(d.id, d.text) }; draft = nil }
         }
         .onChange(of: naming) { _, t in
@@ -2581,7 +2599,7 @@ struct PinsWater: View {
     }
 
     /// the pin's sheet is up: its title is typed in place
-    private var editable: Bool { store.selected != nil && water.stop != .quarter && water.stop != .closed }
+    private var editable: Bool { store.sheetPin != nil && water.stop != .quarter && water.stop != .closed }
 }
 
 
@@ -3116,7 +3134,7 @@ struct PinSheet: View {
         let L = water.layout
         let fade = L.capsule.minY - 24
         let whole = water.stop == .full
-        if let p = store.pin(store.selected) {
+        if let p = store.sheetPin {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                   if picking {
@@ -3205,7 +3223,8 @@ struct PinSheet: View {
                 store.typing = t
                 if t { water.fitHalf = nil; water.go(.full) } else if water.stop == .full { water.go(.half) }
             }
-            .onChange(of: store.selected) { _, _ in picking = false; colourIfAsked() }
+            // (put away, it leaves as it stands)
+            .onChange(of: store.selected) { _, id in if id == nil { typing = false } else { picking = false; colourIfAsked() } }
             .onChange(of: store.colourAsked) { _, _ in colourIfAsked() }
             // pulled down below full, the picker goes back into its row
             .onChange(of: water.stop) { _, s in if s == .quarter || s == .closed { picking = false } }

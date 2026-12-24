@@ -13,9 +13,15 @@ final class MapCover: UIView {
     fileprivate final class Picture {
         let layer: CALayer, plane: CGAffineTransform, width: Double, base: Bool
         var copies: [CALayer] = []
+        /// THE SAME PICTURE WITH NO NAMES IN IT, over it (24 Dec: Turkey to Agra, the far place late in coming, the flight came
+        /// down through Delhi's and Jaipur's names as big as the screen): so small that its letters are only its ground's
+        /// colour, it comes as the picture is drawn too large for them, and the place is soft until it is there
+        let bare = CALayer()
         init(_ l: CALayer, _ p: CGAffineTransform, width: Double, base: Bool = false) { layer = l; plane = p; self.width = width; self.base = base }
     }
     private var pictures: [Picture] = []
+    /// the finest picture in the middle of the screen is one with no names: how far (0 to 1)
+    private var soft: Double = 0
     private var trip = 0
     private var stands = CGAffineTransform.identity
     private var asked: [MKMapSnapshotter] = []
@@ -160,13 +166,17 @@ final class MapCover: UIView {
         for w in world.values {
             let l = CALayer()
             l.contents = w.image
-            add(Picture(l, at: w, base: true))
+            let p = Picture(l, at: w, base: true)
+            strip(p, w.image)
+            add(p)
         }
         for n in Self.near where n.look == Self.look(v) {
             let l = CALayer()
             l.contents = n.shot.image
             soften(l, n.shot.size)
-            add(Picture(l, at: n.shot))
+            let p = Picture(l, at: n.shot)
+            strip(p, n.shot.image)
+            add(p)
         }
         if let left = picture?.snapshotView(afterScreenUpdates: false) {
             left.frame = bounds
@@ -193,7 +203,16 @@ final class MapCover: UIView {
                 let l = CALayer()
                 l.contents = shot.image
                 self.soften(l, shot.size)
-                self.add(Picture(l, at: shot))
+                let p = Picture(l, at: shot)
+                self.strip(p, shot.image)
+                self.add(p)
+                // (over a ground with no names it comes up in a quarter of a second, not all at once)
+                if self.soft > 0.3 {
+                    let a = CABasicAnimation(keyPath: "opacity")
+                    a.fromValue = 0
+                    a.duration = 0.25
+                    l.add(a, forKey: "comes")
+                }
                 // (put where it belongs at once: shown first and placed a frame later, Mexico filled the screen over the Atlantic)
                 self.draw(self.stands)
                 self.turn += 1
@@ -206,12 +225,20 @@ final class MapCover: UIView {
         let W = MKMapSize.world.width, w = min(W, r.width * f), h = min(W, r.height * f)
         return MKMapRect(x: r.midX - w / 2, y: min(max(0, r.midY - h / 2), W - h), width: w, height: h)
     }
-    /// Apple's map is whole under it, or a finger has it
-    func down() {
+    /// Apple's map is whole under it, or a finger has it (`landed`: it stands still there, and a ground with no names gives
+    /// way to it in a quarter of a second)
+    func down(landed: Bool = false) {
         trip += 1
         asked.forEach { $0.cancel() }
         asked = []
         guard isUp else { return }
+        if landed, soft > 0.3, let last = snapshotView(afterScreenUpdates: false), let over = superview {
+            last.frame = frame
+            last.isUserInteractionEnabled = false
+            over.insertSubview(last, aboveSubview: self)
+            UIView.animate(withDuration: 0.25, animations: { last.alpha = 0 }) { _ in last.removeFromSuperview() }
+        }
+        soft = 0
         pictures = []
         turn += 1
         isHidden = true
@@ -229,6 +256,21 @@ final class MapCover: UIView {
         pictures.append(p)
         pictures.sort { $0.base != $1.base ? $0.base : $0.width > $1.width }
         CATransaction.commit()
+    }
+    /// its picture with no names, made aside
+    private func strip(_ p: Picture, _ image: CGImage) {
+        p.bare.anchorPoint = .zero
+        p.bare.frame = p.layer.bounds
+        p.bare.opacity = 0
+        p.layer.addSublayer(p.bare)
+        let bare = p.bare
+        Task { @MainActor in
+            guard let i = await Task.detached(priority: .userInitiated, operation: { Self.shrunk(image, to: 24) }).value else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            bare.contents = i
+            CATransaction.commit()
+        }
     }
     /// its edges run out softly into the wider picture round it
     private func soften(_ l: CALayer, _ size: CGSize) {
@@ -262,12 +304,19 @@ final class MapCover: UIView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         let W = MKMapSize.world.width, seen = Double(bounds.width) / Double(hypot(t.a, t.b))
-        let mid = Double(CGPoint(x: bounds.midX, y: bounds.midY).applying(t.inverted()).x)
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY).applying(t.inverted()), mid = Double(centre.x)
+        soft = 0
         for p in pictures {
+            // (its names three times their size, they begin to go; at five they are gone)
+            let grown = Double(bounds.width) / seen * p.width / max(1, Double(p.layer.bounds.width))
+            let bare = p.bare.superlayer == nil ? 0 : min(1, max(0, (grown - 3) / 2))
+            p.bare.opacity = Float(bare)
             let own = Double(CGPoint(x: p.layer.bounds.width / 2, y: 0).applying(p.plane).x)
             // (the copy of the world the screen is in; the whole world's picture has one on each side of it too)
             let k = ((mid - own) / W).rounded()
             place(p.layer, p.plane, k, t)
+            // (the last one over the middle is the finest there)
+            if p.layer.frame.contains(CGPoint(x: bounds.midX, y: bounds.midY)) { soft = bare }
             if p.base {
                 while p.copies.count < 2 {
                     let c = CALayer()

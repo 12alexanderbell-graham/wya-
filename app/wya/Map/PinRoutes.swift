@@ -829,12 +829,16 @@ struct RouteColourSheet: View {
     @State private var r = PinRoutes.shared
     @State private var dr = PinDrawings.shared
     @State private var pick = PinSheet.nearBlack
+    /// the route or drawing it was opened for: done with, it leaves with its colour still on it (it emptied itself and
+    /// faded where it stood, 24 Dec)
+    @State private var its: UUID?
 
     var body: some View {
-        if let id = r.colouring, let route = r.routes.first(where: { $0.id == id }) {
+        let on = r.colouring ?? dr.colouring ?? its
+        if let id = on, let route = r.routes.first(where: { $0.id == id }) {
             sheet(now: route.pick,
                   set: { c, keep in r.colour(id, c, keep: keep) }, kept: { r.keepColours() }, off: { r.colouring = nil })
-        } else if let id = dr.colouring, let d = dr.drawing(id) {
+        } else if let id = on, let d = dr.drawing(id) {
             sheet(now: d.pick,
                   set: { c, keep in dr.colour(id, c, keep: keep) }, kept: { dr.keepColours() }, off: { dr.colouring = nil })
         } else if r.colouring != nil || dr.colouring != nil {
@@ -879,7 +883,7 @@ struct RouteColourSheet: View {
         // its colour's line where its name stood, the line a pin's name takes at full (about 42 pt over the caption's middle)
         .padding(.top, captionY - 58)
         .frame(width: L.W, height: L.H, alignment: .top)
-        .onAppear { pick = now ?? PinSheet.nearBlack }
+        .onAppear { pick = now ?? PinSheet.nearBlack; its = r.colouring ?? dr.colouring }
         .onDisappear { kept() }
         // pulled down below 50%, it goes back into the route's menu (as a pin's)
         .onChange(of: water.stop) { _, s in if s == .quarter || s == .closed { off() } }
