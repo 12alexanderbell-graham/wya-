@@ -391,17 +391,15 @@ struct AppleWorldView: UIViewRepresentable {
         // (the grey under your own colours, as ours keeps them)
         // THE GREY AND THE STEP DEEPER ARE SHEETS TOO (23 and 24 Dec): in Apple's tiles they came after them, and a pan or a
         // flight to another place went over blocks of bright blue sea and green land. Your countries' colour is over
-        // them in a layer of its own (MapFills); on the photos it is still in the tiles, and the grey under it there
+        // them in a layer of its own (MapFills)
         let shade = nightShade(v), sheets = shade.flatMap { ground(under: $0) }
-        let laid = photo && !(v.delegate is PinsMapView.Coordinator)
-        sheets?.grey.isHidden = deep <= 0 || laid
+        sheets?.grey.isHidden = deep <= 0
         sheets?.grey.alpha = deep
         sheets?.deep.isHidden = photo
-        MapLines.over(v)?.cover.grey = laid ? deep : 0
         let deepOn = v.overlays.contains { $0 === PinsDeepen.world }, deepTiled = sheets == nil && !photo
         if deepTiled, !deepOn { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
         if !deepTiled, deepOn { v.removeOverlay(PinsDeepen.world) }
-        let on = v.overlays.contains { $0 === PinsDeepen.night }, tiled = dark && (sheets == nil || laid)
+        let on = v.overlays.contains { $0 === PinsDeepen.night }, tiled = dark && sheets == nil
         if tiled, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
         if !tiled, on { v.removeOverlay(PinsDeepen.night) }
         // (the darkening over its own names too, as ours takes everything into the night: under them, their white
@@ -736,14 +734,13 @@ struct AppleWorldView: UIViewRepresentable {
             }
             lay(v, old, keep: leaving)
         }
-        /// your countries' colour, over Apple's map in our own layer; on the photos (and where that layer has no place) in
-        /// Apple's tiles
+        /// your countries' colour, over Apple's map in our own layer; where that layer has no place, in Apple's tiles
         private func lay(_ v: MKMapView, _ old: [FillOverlay], keep: Bool = false) {
-            let own = look != "satellite" && look != "hybrid" ? MapLines.over(v) : nil
+            let own = MapLines.over(v), photo = look == "satellite" || look == "hybrid"
             if keep, let own, PinsMapState.shared.flying {
-                own.fill(overlays + old)
-                PinsMapState.shared.onceLanded { [weak self, weak own] in if let self { own?.fill(self.overlays) } }
-            } else { MapLines.over(v)?.fill(own == nil ? [] : overlays) }
+                own.fill(overlays + old, photo: photo)
+                PinsMapState.shared.onceLanded { [weak self, weak own] in if let self { own?.fill(self.overlays, photo: photo) } }
+            } else { own?.fill(overlays, photo: photo) }
             if own == nil { v.addOverlays(overlays, level: .aboveRoads) }
             v.removeOverlays(old)
         }

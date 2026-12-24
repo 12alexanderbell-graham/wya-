@@ -13,30 +13,11 @@ final class MapCover: UIView {
     fileprivate final class Picture {
         let layer: CALayer, plane: CGAffineTransform, width: Double, base: Bool
         var copies: [CALayer] = []
-        /// its own night grey (`MapCover.grey`), where it needs one
-        var grey: CALayer?
         init(_ l: CALayer, _ p: CGAffineTransform, width: Double, base: Bool = false) { layer = l; plane = p; self.width = width; self.base = base }
     }
     private var pictures: [Picture] = []
     private var trip = 0
     private var stands = CGAffineTransform.identity
-    /// the night's grey on a photo of the earth: there it is in Apple's own tiles (under your colours), so the place left
-    /// has it already and the pictures of the way do not (France stood as a grey patch on a green Europe)
-    var grey: CGFloat = 0 { didSet { if grey != oldValue { greys() } } }
-    private var worldGrey: CALayer?
-    private static func greyed() -> CALayer {
-        let g = CALayer()
-        g.backgroundColor = UIColor(white: 0.5, alpha: 0.45).cgColor
-        g.compositingFilter = "saturationBlendMode"
-        return g
-    }
-    private func greys() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        worldGrey?.opacity = Float(grey)
-        for p in pictures { p.grey?.opacity = Float(grey) }
-        CATransaction.commit()
-    }
     private var asked: [MKMapSnapshotter] = []
     /// how many times it changed, so the same map is drawn again with it
     private(set) var turn = 0
@@ -142,11 +123,6 @@ final class MapCover: UIView {
             l.contents = w.image
             add(Picture(l, at: w, base: true))
         }
-        let g = Self.greyed()
-        g.frame = bounds
-        g.opacity = Float(grey)
-        layer.addSublayer(g)
-        worldGrey = g
         if let left = picture?.snapshotView(afterScreenUpdates: false) {
             left.frame = bounds
             addSubview(left)
@@ -168,12 +144,7 @@ final class MapCover: UIView {
                 let l = CALayer()
                 l.contents = shot.image
                 self.soften(l, shot.size)
-                let p = Picture(l, at: shot), g = Self.greyed()
-                g.frame = CGRect(origin: .zero, size: shot.size)
-                g.opacity = Float(self.grey)
-                l.addSublayer(g)
-                p.grey = g
-                self.add(p)
+                self.add(Picture(l, at: shot))
                 // (put where it belongs at once: shown first and placed a frame later, Mexico filled the screen over the Atlantic)
                 self.draw(self.stands)
                 self.turn += 1
@@ -193,7 +164,6 @@ final class MapCover: UIView {
         asked = []
         guard isUp else { return }
         pictures = []
-        worldGrey = nil
         turn += 1
         isHidden = true
         // (the view first: its layer taken from under it, letting it go was a crash)

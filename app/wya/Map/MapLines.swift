@@ -127,7 +127,7 @@ final class MapLines: UIView {
     }
 
     /// your countries' colour, given anew
-    func fill(_ f: [FillOverlay]) { fills.show(f); wake() }
+    func fill(_ f: [FillOverlay], photo: Bool) { fills.show(f, photo: photo); wake() }
 
     /// the map as it is drawn while Apple moves it (its camera is at the move's end from the first frame); nil at rest, and
     /// where nothing here follows it

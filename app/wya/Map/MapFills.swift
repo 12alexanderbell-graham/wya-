@@ -5,7 +5,9 @@ import UIKit
 /// same instant as it (MapLines says where it stands). In Apple's tiles the colour came after them, square by square, and
 /// so did the step deeper and the night's grey that had to lie under it: a pan or a flight ran over blocks of another
 /// brightness. The layer gives the colour alone and the land keeps its own light and dark (blended by colour), so Apple's
-/// names and relief read through it. The photos of the earth keep the tiles: on them such a colour is lost in the dark.
+/// names and relief read through it. The photos of the earth are dark, and such a colour is lost there: under it all their
+/// land is lightened first (white names and their black outlines come through that as they are; a colour laid on plainly
+/// took UKRAINE away in its own lime).
 @MainActor
 final class MapFills: UIView {
     /// one place in one colour, its rings simplified once for each doubling of the zoom
@@ -65,8 +67,10 @@ final class MapFills: UIView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ fills: [FillOverlay]) {
+    private var photo = false
+    func show(_ fills: [FillOverlay], photo: Bool) {
         turn += 1
+        self.photo = photo
         places = fills.flatMap { f in f.places.map { Place($0, colour: f.colour.cgColor, evenOdd: f.evenOdd) } }
         lakes = fills.flatMap(\.lakes).map { Place([$0], colour: UIColor.black.cgColor, evenOdd: true) }
     }
@@ -101,7 +105,7 @@ final class MapFills: UIView {
         for p in places {
             paths(p) { path in
                 put(path, p, p.colour, in: layer, &shapes, &used)
-                if p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
+                if photo || p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
             }
         }
         for s in shapes[used...] where !s.isHidden { s.isHidden = true; s.path = nil }

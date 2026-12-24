@@ -751,6 +751,13 @@ final class PinsMapState {
         guard let t0 = began else { return 0 }
         return 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.growth), 3)
     }
+    /// a route drawn with the finger is on the map already: it stays, whole, and only its words come (pressing the tick, the
+    /// line went back to its start and drew itself in again, 24 Dec)
+    func stands(_ id: UUID) {
+        routesSeen?.insert(id)
+        growing[id] = .some(CACurrentMediaTime() - Self.growth)
+        hand([id], after: 0.1)
+    }
     private func growNow() {
         guard let v = pinsView else { growing = [:]; return }
         let new = growing.filter { $0.value == nil }.map(\.key)
@@ -759,14 +766,18 @@ final class PinsMapState {
         MapLines.wake(v)
         // (half its length, where its words are, is reached at a fifth of the time)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth * 0.21) { [weak self] in self?.labelsDue() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth) { [weak self] in
+        hand(new, after: Self.growth)
+    }
+    /// whole, a route's line is Apple's own again, once Apple has drawn it under ours
+    private func hand(_ new: [UUID], after wait: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, let v = self.pinsView else { return }
             for o in v.overlays {
                 guard let l = o as? PinRouteLine, let id = l.routeID, new.contains(id), !AppleWorldView.isNight(v), let r = v.renderer(for: l) else { continue }
                 r.alpha = 1; r.setNeedsDisplay()
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth + 0.6) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.6) { [weak self] in
             guard let self else { return }
             for id in new { self.growing[id] = nil }
             self.labelsDue()
@@ -855,6 +866,7 @@ final class PinsMapState {
             l.other = true; l.index = n; l.distance = d; l.time = t
             lines.append(l)
         }
+        var whole: [UUID] = []
         // (with Apple's other ways up, all are laid again: the others go under the chosen one)
         let kept = r.otherWays.isEmpty && !routeOverlays.contains { ($0 as? PinRouteLine)?.other == true }
         for route in r.routes where route.points.count > 1 && !historyOn && PinMaps.shared.draws(extra: route.map, layer: route.layer) {
@@ -873,7 +885,11 @@ final class PinsMapState {
             } else {
                 let l = PinRouteLine(points: m, count: m.count)
                 l.routeID = route.id
-                if let seen = routesSeen, !seen.contains(route.id), !Motion.reduce { growing[route.id] = .some(nil) }
+                if let seen = routesSeen, !seen.contains(route.id) {
+                    // (with Reduce Motion it is there whole, ours until Apple has drawn its own: its words stood there first, 24 Dec)
+                    growing[route.id] = .some(Motion.reduce ? CACurrentMediaTime() - Self.growth : nil)
+                    if Motion.reduce { whole.append(route.id) }
+                }
                 lines.append(l)
             }
             // (one that says the same in the same place stays: taken off and put on again, every label blinked out for a
@@ -897,6 +913,7 @@ final class PinsMapState {
         v.removeOverlays(routeOverlays.filter { o in !lines.contains { $0 === o } })
         v.removeAnnotations(standing.filter { l in !labels.contains { $0 === l } })
         routeOverlays = lines; routeLabels = labels
+        if !whole.isEmpty { DispatchQueue.main.async { [weak self] in self?.onceLanded { self?.hand(whole, after: 0.3) } } }
         // (after this turn of the main thread: the map may be sent to the route right after)
         if growing.contains(where: { $0.value == nil }) { DispatchQueue.main.async { [weak self] in self?.onceLanded { self?.growNow() } } }
         // the ends tapped on land of the route being made (kept while they stay, so they grow in once)
@@ -1878,6 +1895,12 @@ struct PinsMapView: UIViewRepresentable {
             return true
         }
         var drawGestures: [UIGestureRecognizer] = []
+        /// where the finger that draws came down
+        private var drawDown: CGPoint?
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if g is UIPanGestureRecognizer, drawGestures.contains(where: { $0 === g }) { drawDown = touch.location(in: g.view) }
+            return true
+        }
         private var twoFingerPan: Bool?
         /// Apple's own map pans with one finger, or (while drawing) only with two
         func panWithTwo(_ v: MKMapView, _ on: Bool) {
@@ -1897,8 +1920,8 @@ struct PinsMapView: UIViewRepresentable {
             // (the pan is recognised some points after the finger came down: the stroke starts where it came down,
             // never where the pan was recognised, or every line lost its first few points)
             case .began:
-                let t = g.translation(in: g.view)
-                DrawTool.shared.touchBegan(CGPoint(x: p.x - t.x, y: p.y - t.y)); DrawTool.shared.touchMoved(p)
+                // (from the touch itself: what the pan says it has moved leaves out the way it had not begun yet, 24 Dec)
+                DrawTool.shared.touchBegan(drawDown ?? p); DrawTool.shared.touchMoved(p)
             case .changed: DrawTool.shared.touchMoved(p)
             case .ended: DrawTool.shared.touchEnded(p)
             default: DrawTool.shared.touchCancelled()

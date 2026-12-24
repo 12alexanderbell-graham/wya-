@@ -359,7 +359,7 @@ final class PinRoutes {
     /// line as it came, its ends spots named by their country, in the map shown; kept as drawn (no Apple way, so its
     /// words are its length only); one undo
     /// (its length worked the way the drawing's own caption works it, so the number kept is the number seen)
-    @discardableResult func bring(_ line: [DrawTool.Geo], undoable: Bool = true, named: (DrawTool.Geo) -> String) -> UUID? {
+    @discardableResult func bring(_ line: [DrawTool.Geo], undoable: Bool = true, drawn: Bool = false, named: (DrawTool.Geo) -> String) -> UUID? {
         guard let a = line.first, let b = line.last, line.count >= 2 else { return nil }
         var d: CLLocationDistance = 0
         for (p, q) in zip(line, line.dropFirst()) { d += DrawTool.km(p, q) * 1000 }
@@ -372,6 +372,7 @@ final class PinRoutes {
         routes.append(new)
         save()
         let id = new.id
+        if drawn { PinsMapState.shared.stands(id) }
         guard undoable else { PinsMapState.shared.redrawRoutes(); return id }
         let box = UndoBox<(PinRoute, Int)>()
         MarkStore.shared.didPin("Route added", back: { [weak self] in
@@ -403,7 +404,7 @@ final class PinRoutes {
             },
             finish: { [weak self] _, points in
                 guard let self, let map = PinsMapState.shared.map else { return }
-                let id = self.bring(points) { g in PinsMapView.Coordinator.country(map, CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon))?.name ?? "" }
+                let id = self.bring(points, drawn: true) { g in PinsMapView.Coordinator.country(map, CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon))?.name ?? "" }
                 // (the route just made, by its own id: never whichever route happens to be last); by road or on foot
                 // through the corners tapped, a traced line from its start to its end
                 // (the way picked in Route's row when Done is pressed, not when the tool came out)

@@ -340,6 +340,11 @@ struct DrawLayer: View {
                     // (with no colour picked, the map's ink, as it will be kept: white on Apple's night map)
                     let plain = PinsMapState.shared.view.map { Color(PinsMapView.plainInk($0)) } ?? Palette.ink
                     let ink = pen ? (PinsDockState.shared.penPick?.color ?? plain) : plain
+                    // (a first corner alone has no line yet, and a tap that shows nothing looks like a tap that was lost: its
+                    // dot, as a journey's stop has it, until there is a line; 24 Dec)
+                    if pts.count == 1, tool.live.count < 2, let f = pts.first {
+                        ctx.fill(Path(ellipseIn: CGRect(x: f.x - 3.5, y: f.y - 3.5, width: 7, height: 7)), with: .color(ink))
+                    }
                     ctx.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round, dash: dash))
                 }
             }
