@@ -457,6 +457,11 @@ struct SheetContent: View {
                 // above the capsule, and roll in and out by the text roll as the edge crosses that line (A2.5), so
                 // the edge never cuts a word and no word passes over the tabs. Past half it rides the edge up at its
                 // full size and stops under the head, where it stays at full.
+                // (moves as one with the water: letters rolling out stood where they had been on the screen while the
+                // sheet fell, the number crossing the old words under it, 24 Dec)
+                // (in the whole width: a longer name widens the caption at once, and the old letters jumped left with its edge)
+                .frame(width: L.W)
+                .geometryGroup()
                 .position(x: L.W / 2, y: max(L.headBottom + 12 + 52, form.top + 72) - (hc != nil ? 31 : 0))
                 // never drawn over the tabs: the water going down to the capsule moves faster than a roll, so the
                 // last of a roll out is under the capsule's top (author's call, A2.5)

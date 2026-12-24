@@ -1215,7 +1215,7 @@ final class TestDriver {
                 let ps = PlacesSheet.places(map: m)
                 if n < ps.count {
                     water?.go(.quarter)
-                    m.showSetPlace(m.placesKind == CollectionStore.capitals ? CollectionStore.capitals : m.placesSet, id: ps[n].id)
+                    PlacesSheet.show(ps[n], map: m)
                 }
             }
             else if a == "kind" { map?.showPlacesType(rest == "none" ? nil : rest) }

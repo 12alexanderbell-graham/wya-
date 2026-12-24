@@ -28,6 +28,9 @@ struct PlacesSheet: View {
     /// the view, whose gaps all lie past the room, and the fit fell back to the whole room, a sliver of the next row's
     /// photo under the soft foot (Mountain peaks scrolled four rows, 3 Dec)
     @State private var restFit: CGFloat?
+    /// A ROW TAPPED: the list stays as it was until the falling water has taken it (the tapped place's country opens at once,
+    /// and its own list came in over the old one on the way down, Milan's name through Rome's, 24 Dec)
+    @State private var held: (rows: [PlacesRows.Row], places: [CollectionStore.Item])?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -37,21 +40,27 @@ struct PlacesSheet: View {
         // (the name line as Pins has it: the water's top, never under the head)
         let lineTop = max(top, L.headBottom + 8)
         // (the menu's rows under; a set's kinds under its caption's count)
-        let from = picked ? captionY + 62 + Caption.footGrowth(typeSize) : lineTop + 20
+        // (the list begins `head` higher than its first row, so a row scrolled to its top keeps its photo whole)
+        let head: CGFloat = 6
+        let from = (picked ? captionY + 62 + Caption.footGrowth(typeSize) : lineTop + 20) - head
         let to = L.capsule.minY - 12
+        // (the rows' room with the water at 50%, where they rest)
+        let rest = to - (max(L.headBottom + 12 + 52, L.top(.half) + 72) + 62 + Caption.footGrowth(typeSize) - head)
         // (with the caption as the menu, the old menu's rows never show: for the moment before the first set was picked
         // they stood as a cloud of words over the caption's count, then slid away, filmed 11 Dec)
-        let rows = !picked && Self.swipeCaption ? [] : PlacesRows.rows(map: map, water: water)
+        let rows = !picked && Self.swipeCaption ? [] : held?.rows ?? PlacesRows.rows(map: map, water: water)
         ZStack(alignment: .topLeading) {
             // (the rows are there once the sets have been read, and only with room for one whole row at least; the
             // rest scroll, going out softly at the foot)
-            let places = picked ? Self.places(map: map) : []
+            let places = picked ? held?.places ?? Self.places(map: map) : []
             // A SET'S ROWS SLIDE WITH THE SWIPE: swiped to the next set, the caption rolled but the rows below were
             // the next set's in one frame; now the set's rows go out the way the finger went and the next set's come
             // in from the other side, inside the water's sides, as Lists' shelves do
             ZStack(alignment: .topLeading) {
-            if store.ready, !rows.isEmpty || !places.isEmpty, to - from >= 44 {
-                let shown = scrolled ? min(restFit ?? (to - from), to - from) : EdgeRows.fit(to - from, cuts: cuts)
+            if store.ready, !rows.isEmpty || !places.isEmpty, to - from > 4 {
+                // (whole rows where the water rests; on its way the rows go out at the soft foot as it reaches them: fitted at
+                // every height, each went whole in one frame, 24 Dec)
+                let shown = min(to - from, scrolled ? restFit ?? (to - from) : EdgeRows.fit(max(rest, to - from), cuts: cuts))
                 ScrollView(.vertical) {
                   VStack(spacing: 8) {
                     if !rows.isEmpty {
@@ -74,8 +83,9 @@ struct PlacesSheet: View {
                         ForEach(places, id: \.id) { it in
                             Button {
                                 Feel.tick()
+                                held = (rows, places)
                                 water.go(.quarter)
-                                map.showSetPlace(map.placesKind == CollectionStore.capitals ? CollectionStore.capitals : map.placesSet, id: it.id)
+                                Self.show(it, map: map)
                             } label: {
                                 HStack(spacing: 12) {
                                     // (a country open, a place with no photo shows its first letter, not that country's
@@ -110,10 +120,11 @@ struct PlacesSheet: View {
                   // (a pull down at the rows' top brings the water down, as every other sheet's rows do: here the rows
                   // took it and bounced, and Places stood at 50% whatever the finger did, 12 Dec)
                   .background(WaterHandoff())
+                  .padding(.top, head)
                   .coordinateSpace(name: EdgeRows.space)
                   .onPreferenceChange(EdgeRows.self) { v in
                       cuts = Self.steadyCuts(v)
-                      if !scrolled { restFit = EdgeRows.fit(to - from, cuts: cuts) }
+                      if !scrolled { restFit = EdgeRows.fit(max(rest, to - from), cuts: cuts) }
                   }
                 }
                 // WHOLE ROWS ONLY: the visible height ends in the gap between two rows, as Details' does, its 16 pt
@@ -123,15 +134,18 @@ struct PlacesSheet: View {
                 .mask(alignment: .top) {
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                            .frame(height: scrolled ? 20 : 0)
+                            // (no deeper than the gap over a row's photo: at 20 pt it greyed the first photo's top at rest, 24 Dec)
+                            .frame(height: scrolled ? head : 0)
                         Color.black
                         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
                     }
                 }
-                .scrollTargetBehavior(GapSnap(cuts: cuts))
+                // (not while the water moves: snapped again at every height, a scrolled list stood still on the screen and
+                // the caption came down over its rows, 24 Dec)
+                .scrollTargetBehavior(GapSnap(cuts: cuts, off: to - from < rest - 1))
                 .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 1 }) { _, v in scrolled = v }
                 .frame(width: L.W - 2 * L.sheetInset, height: shown)
-                .position(x: L.W / 2, y: from + shown / 2)
+                .position(x: L.W / 2, y: shown / 2)
                 .allowsHitTesting(water.stop == .half)
                 .id(map.placesSet)
                 // (in place with Reduce Motion)
@@ -146,6 +160,11 @@ struct PlacesSheet: View {
             // (Places opening on its set is a switch, not a swipe: the rows are there at once; they slid in from the right over
             // empty water, 24 Dec film)
             .animation(Self.opening ? nil : Motion.chrome, value: map.placesSet)
+            // (the water's height is given to all of them from out here: rows on their way out no longer hear where the water
+            // is, and stood at their old height, under the new caption, while the sheet fell round them, 24 Dec)
+            .geometryGroup()
+            .offset(y: from)
+            .softAboveTabs(L)
             if picked, captionUp, !Self.swipeCaption {
                 // the back arrow, as on Map settings' pages: 22 pt in a 44 pt square, on the caption's name's line
                 // (the menu's rows need the water at 50%: a set that sent it down to 25% brings it back up with them)
@@ -160,6 +179,8 @@ struct PlacesSheet: View {
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         .transaction { $0.animation = nil }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .onChange(of: to - from > 4) { _, on in if !on { held = nil } }
+        .onChange(of: water.stop) { _, v in if v != .quarter { held = nil } }
         .onAppear { ThingIndex.shared.load(); CollectionStore.shared.load() }
         // (the caption as the menu: Places opens on a set as soon as the sets are read; never the old menu)
         .task(id: "\(store.ready)|\(picked)") {
@@ -175,8 +196,16 @@ struct PlacesSheet: View {
     static func steadyCuts(_ rects: [CGRect]) -> [CGFloat] {
         let all = rects.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
         var keep: [CGRect] = []
-        for r in all {
-            if let last = keep.last, r.minY > last.maxY + 40 { break }
+        for (i, r) in all.enumerated() {
+            if let last = keep.last, r.minY > last.maxY + 40 {
+                // (rows scrolled out at the top, let go of by the lazy list, under the word that stays: Cities' first row
+                // gone, the list was taken to end at "Capitals", and scrolled a row it rolled back to its top by itself,
+                // 24 Dec. Two rows standing together say the pitch, and the ones let go of are put back by it)
+                guard i + 1 < all.count, all[i + 1].minY <= r.maxY + 40, all[i + 1].minY - r.minY > 20 else { break }
+                let pitch = all[i + 1].minY - r.minY
+                let gone = max(0, Int(((r.minY - last.maxY) / pitch).rounded(.down)))
+                for k in stride(from: gone, to: 0, by: -1) { keep.append(r.offsetBy(dx: 0, dy: -CGFloat(k) * pitch)) }
+            }
             keep.append(r)
         }
         var c = EdgeRows.cuts(keep)
@@ -277,6 +306,22 @@ struct PlacesSheet: View {
             return Array(all.filter { inK($0.cc) || $0.ccs.contains(where: inK) }.prefix(300))
         }
         return Array(all.prefix(300))
+    }
+    /// a row tapped: the place on the map, then its card. A city is a town, its own country opened round it as a city
+    /// found by search is (Cities has no list of its own to find it in: a tap on Rome sent the water down and nothing
+    /// more, 24 Dec)
+    static func show(_ it: CollectionStore.Item, map: MapController) {
+        let capitals = map.placesKind == CollectionStore.capitals
+        if !capitals, map.placesSet == CollectionStore.towns {
+            guard let k = it.own ?? (it.id.hasPrefix("t:") ? it.id : nil), k.hasPrefix("t:") else { Feel.refuse(); return }
+            let key = String(k.dropFirst(2))
+            if let h = TownIndex.shared.hit(key) { map.showTown(file: h.file, id: h.id); return }
+            let parts = key.split(separator: "/", maxSplits: 1)
+            guard parts.count == 2 else { Feel.refuse(); return }
+            map.showTown(file: String(parts[0]), id: String(parts[1]))
+            return
+        }
+        map.showSetPlace(capitals ? CollectionStore.capitals : map.placesSet, id: it.id)
     }
     /// its country, or the two it lies between; a sea or a range says none
     static func country(_ it: CollectionStore.Item, map: MapController) -> String {
