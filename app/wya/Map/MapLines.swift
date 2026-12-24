@@ -154,6 +154,8 @@ final class MapLines: UIView {
 
     /// something may have moved: drawn at every frame until it has stood still for half a second
     static func wake(_ v: MKMapView?) { if let v { over(v)?.wake() } }
+    /// and drawn in this very frame too, with what else changes in it (a route's words)
+    static func now(_ v: MKMapView) { if let n = over(v) { n.wake(); n.draw() } }
     private func wake() {
         changed = CACurrentMediaTime()
         guard link == nil else { return }

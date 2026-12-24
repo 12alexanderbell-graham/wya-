@@ -761,7 +761,10 @@ final class PinsMapState {
     /// the route as it is between its two ways, and how far along; nil when it is not turning
     func turned(_ id: UUID) -> (line: [MKMapPoint], share: Double)? {
         guard let t = turning[id] else { return nil }
-        let x = min(1, max(0, (CACurrentMediaTime() - t.began - Self.turnWait) / Self.turn)), e = x * x * (3 - 2 * x)
+        let gone = CACurrentMediaTime() - t.began - Self.turnWait
+        // (Reduce Motion: the one way, then the other, its words with it; nothing bends)
+        if Motion.reduce { return gone < 0 ? (t.from, 0) : (t.to, 1) }
+        let x = min(1, max(0, gone / Self.turn)), e = x * x * (3 - 2 * x)
         if e >= 1 { return (t.to, 1) }
         return (zip(t.from, t.to).map { MKMapPoint(x: $0.x + ($1.x - $0.x) * e, y: $0.y + ($1.y - $0.y) * e) }, e)
     }
@@ -905,7 +908,8 @@ final class PinsMapState {
     @ObservationIgnored private weak var routesOn: MKMapView?
     func redrawRoutes() {
         guard let v = pinsView else { return }
-        if routesOn !== v { routesOn = v; routeOverlays = []; routeLabels = []; routeEnds = [] }
+        let first = routesOn !== v
+        if first { routesOn = v; routeOverlays = []; routeLabels = []; routeEnds = [] }
         let r = PinRoutes.shared
         var lines: [MKOverlay] = [], labels: [RouteLabel] = []
         let standing = v.annotations.compactMap { $0 as? RouteLabel }
@@ -941,9 +945,13 @@ final class PinsMapState {
                     // (with Reduce Motion it is there whole, ours until Apple has drawn its own: its words stood there first, 24 Dec)
                     growing[route.id] = .some(Motion.reduce ? CACurrentMediaTime() - Self.growth : nil)
                     if Motion.reduce { whole.append(route.id) }
-                } else if let was, !same, !Motion.reduce, (grown(route.id) ?? 1) >= 1 {
+                } else if let was, !same, (grown(route.id) ?? 1) >= 1 {
                     turn(route.id, from: Array(UnsafeBufferPointer(start: was.points(), count: was.pointCount)), to: m)
                     turns.insert(route.id)
+                } else if was == nil, !first {
+                    // (one that comes back, by a redo: there whole at once with its words, ours until Apple has drawn its own)
+                    growing[route.id] = .some(CACurrentMediaTime() - Self.growth)
+                    whole.append(route.id)
                 }
                 lines.append(l)
             }
@@ -953,12 +961,19 @@ final class PinsMapState {
             if turns.contains(route.id), let l = standing.first(where: { $0.id == route.id }) {
                 // (the same curve as the line's, so they stay on it all the way)
                 l.words = route.words
+                labels.append(l)
+                if Motion.reduce {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnWait) { [weak v] in
+                        l.coordinate = at
+                        (v?.view(for: l) as? RouteLabelView)?.show(l.words)
+                    }
+                    continue
+                }
                 let a = UIViewPropertyAnimator(duration: Self.turn, controlPoint1: CGPoint(x: 1 / 3.0, y: 0), controlPoint2: CGPoint(x: 2 / 3.0, y: 1)) {
                     l.coordinate = at
                     (v.view(for: l) as? RouteLabelView)?.show(route.words)
                 }
                 a.startAnimation(afterDelay: Self.turnWait)
-                labels.append(l)
                 continue
             }
             labels.append(standing.first { $0.id == route.id && $0.words == route.words && $0.coordinate.latitude == at.latitude && $0.coordinate.longitude == at.longitude }
@@ -967,17 +982,33 @@ final class PinsMapState {
         routesSeen = (routesSeen ?? []).union(r.routes.map(\.id))
         // the new ones on before the old ones go (never a blink)
         v.addOverlays(lines.filter { l in !routeOverlays.contains { $0 === l } }, level: .aboveRoads)
-        defer { MapLines.wake(v) }
+        defer { MapLines.now(v) }
         v.addAnnotations(labels.filter { l in (grown(l.id) ?? 1) >= 0.5 && !standing.contains { $0 === l } })
         // (a line that goes for good is blanked first: taken off alone, Apple's map kept its last picture until the
         // camera moved, Morocco to Serbia still drawn on a new empty map with its label gone)
         let staying = Set(lines.compactMap { ($0 as? PinRouteLine)?.routeID })
+        var leaving: [PinRouteLine] = []
         for o in routeOverlays {
             guard let l = o as? PinRouteLine, l.routeID.map({ !staying.contains($0) }) ?? true, let r = v.renderer(for: o) else { continue }
             r.alpha = 0; r.setNeedsDisplay()
+            // A ROUTE AND ITS WORDS GO TOGETHER: ours holds the line till Apple's has gone from the picture, then both go in
+            // one frame (24 Dec: the words went first and the line some frames after)
+            if let id = l.routeID { leaving.append(l); hands[id, default: 0] += 1; turning[id] = nil; growing[id] = .some(CACurrentMediaTime() - Self.growth) }
         }
-        v.removeOverlays(routeOverlays.filter { o in !lines.contains { $0 === o } })
-        v.removeAnnotations(standing.filter { l in !labels.contains { $0 === l } })
+        v.removeOverlays(routeOverlays.filter { o in !lines.contains { $0 === o } && !leaving.contains { $0 === o } })
+        let going = Set(leaving.compactMap(\.routeID))
+        v.removeAnnotations(standing.filter { l in !labels.contains { $0 === l } && !going.contains(l.id) })
+        if !leaving.isEmpty {
+            let words = standing.filter { going.contains($0.id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnWait) { [weak self, weak v] in
+                guard let self, let v else { return }
+                v.removeOverlays(leaving)
+                v.removeAnnotations(words)
+                // (one brought back meanwhile keeps its hold)
+                for id in going where !self.routeOverlays.contains(where: { ($0 as? PinRouteLine)?.routeID == id }) { self.growing[id] = nil }
+                MapLines.now(v)
+            }
+        }
         routeOverlays = lines; routeLabels = labels
         if !whole.isEmpty { DispatchQueue.main.async { [weak self] in self?.onceLanded { self?.hand(whole, after: 0.3) } } }
         // (after this turn of the main thread: the map may be sent to the route right after)
