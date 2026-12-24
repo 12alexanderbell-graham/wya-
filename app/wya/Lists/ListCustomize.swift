@@ -87,9 +87,10 @@ enum ListCoverPhotos {
 /// has no places; a blank gap stood where its picture should be, 25 Nov)
 @MainActor func listCoverOrGlass(_ l: MyList) -> AnyView {
     if let own = listOwnCover(l) { return own }
-    let ccs = Array(l.countries.prefix(4))
-    // (no places yet: the whole world, as its tile on the shelf)
-    return AnyView(ListCover(ccs: ccs, world: AIContext.map?.world, spots: []))
+    // (the shelf tile's very picture; no places yet: the whole world, as there)
+    let w = AIContext.map?.world
+    let (ccs, spots) = l.wish ? ListsWater.wishCover(w) : ListsWater.listCover(l)
+    return AnyView(ListCover(ccs: ccs, world: w, spots: spots))
 }
 
 /// A LIST'S OWN SHEET (tapping its name, or Edit in its hold menu): everything that makes it yours, with no title and
@@ -141,7 +142,9 @@ struct ListInfoSheet: View {
                             text(\.what, limit: 140) { words in
                                 TextField("", text: words, prompt: Text("Description").foregroundStyle(Palette.ink.opacity(0.5)), axis: .vertical)
                                     .accessibilityLabel("Description")
-                                    .font(.body).foregroundStyle(Palette.ink).lineLimit(1 ... 3)
+                                    .font(.body).foregroundStyle(Palette.ink)
+                                    // (whole: held to three lines, a long one was left showing its end, 24 Dec)
+                                    .lineLimit(1...)
                             }
                         }
                     }
@@ -400,7 +403,11 @@ struct ListArchiveSheet: View {
     @ViewBuilder private func cover(_ id: String, kind: Int) -> some View {
         switch kind {
         case 0: if let l = store.book.lists.first(where: { $0.id == id }) { listOwnCover(l) ?? listCoverOrGlass(l) }
-        case 1: if let p = store.book.plans.first(where: { $0.id == id }) { PlanCalendarCover(plan: p) }
+        case 1: if let p = store.book.plans.first(where: { $0.id == id }) {
+            // (its map once it has places, as its tile: its little calendar stood here for every plan)
+            let (ccs, spots) = ListsWater.planCover(p)
+            if ccs.isEmpty { PlanCalendarCover(plan: p) } else { ListCover(ccs: ccs, world: AIContext.map?.world, spots: spots) }
+        }
         case 2: if let t = store.book.tiers.first(where: { $0.id == id }) { TierBandsCover(tiers: t) }
         default: if let b = store.book.books.first(where: { $0.id == id }) { BookCover(book: b) }
         }

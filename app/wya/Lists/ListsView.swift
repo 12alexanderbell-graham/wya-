@@ -615,11 +615,11 @@ struct ListsWater: View {
     // MARK: your lists
 
     /// the map's wishlist, as things: every place you wished, countries by the map's names
-    private var wishThings: [ListsThing] {
+    private var wishThings: [ListsThing] { Self.wished(map.world) }
+    static func wished(_ w: World?) -> [ListsThing] {
         // (read so the rows are named again once the indexes have come)
         _ = ThingIndex.shared.ready; _ = TownIndex.shared.ready
-        let w = map.world
-        return marks.marks.filter(\.value.wished).keys.sorted { $0.description < $1.description }.map { k in
+        return MarkStore.shared.marks.filter(\.value.wished).keys.sorted { $0.description < $1.description }.map { k in
             switch k.kind {
             case .country:
                 let n = w.flatMap { w in w.placeIndex[k.id].map { w.places[$0].n } } ?? k.id.uppercased()
@@ -906,15 +906,28 @@ struct ListsWater: View {
     /// A LIST ON THE SHELF: a tile, its cover (until covers come: the flags of its first four countries, side by side;
     /// none, the glass), its name at the bottom left and how many things at the right
     private func listTile(_ l: MyList, note: String? = nil) -> some View {
-        let spots = things(l).compactMap { t in t.cc.map { t.name + "|" + $0 } }
-        let named = spots.isEmpty ? Self.namedTown(l.name) : nil
-        let land = spots.isEmpty && named == nil ? Self.namedCountry(l.name) : nil
-        let ccs = named.map { [$0.file.lowercased()] } ?? land.map { [$0] } ?? Array(l.countries.prefix(4))
+        let (ccs, spots) = Self.listCover(l)
         return tile(l.id, name: l.name.isEmpty ? "New list" : l.name, dim: l.name.isEmpty, count: things(l).count,
              ccs: ccs, ticks: ListTicks.count(l.items.filter { $0.k != .section }), cover: listOwnCover(l), words: note,
-             spots: named.map { [$0.name + "|" + $0.file.lowercased()] } ?? spots,
+             spots: spots,
              places: l.items.filter { $0.k != .section }.allSatisfy { $0.k == .place },
              names: things(l).map { $0.link.isEmpty || $0.name != $0.link ? $0.name : Self.linkName($0.link) })
+    }
+    /// A LIST'S COVER'S PLACES, for its tile and for every small picture of it (its details, the archive, a list inside a
+    /// list: those stood a dot at each country's middle, another picture than the shelf's, drawn from nothing while its
+    /// place stayed empty, 24 Dec); no places in it yet: the town or country its name says, as a plan's (20 Nov)
+    static func listCover(_ l: MyList) -> (ccs: [String], spots: [String]) {
+        let spots = l.items.filter { $0.k != .section && !($0.k == .mine && $0.t == .list) }.compactMap { t in t.cc.map { t.n + "|" + $0 } }
+        let named = spots.isEmpty ? namedTown(l.name) : nil
+        let land = spots.isEmpty && named == nil ? namedCountry(l.name) : nil
+        return (named.map { [$0.file.lowercased()] } ?? land.map { [$0] } ?? Array(l.countries.prefix(4)),
+                named.map { [$0.name + "|" + $0.file.lowercased()] } ?? spots)
+    }
+    /// the Wishlist's: the places you wished
+    static func wishCover(_ w: World?) -> (ccs: [String], spots: [String]) {
+        let t = wished(w)
+        return (Array(NSOrderedSet(array: t.compactMap(\.cc)).array.compactMap { $0 as? String }.prefix(4)),
+                t.compactMap { t in t.cc.map { t.name + "|" + $0 } })
     }
     /// what a list holds, in words: its first two and how many more ("Ramen, Seoul and 2 more"), as Pins' maps say
     /// their countries
@@ -992,9 +1005,8 @@ struct ListsWater: View {
     }
     /// THE WISHLIST (LS01): a tile the shelf's full width, first, its cover made from the places you wished
     private func wishTile(_ l: MyList, note: String? = nil) -> some View {
-        let ccs = Array(NSOrderedSet(array: wishThings.compactMap(\.cc)).array.compactMap { $0 as? String }.prefix(4))
-        return tile(l.id, name: l.name, dim: false, count: wishThings.count, ccs: ccs, cover: listOwnCover(l), words: note,
-                    spots: wishThings.compactMap { t in t.cc.map { t.name + "|" + $0 } })
+        let (ccs, spots) = Self.wishCover(map.world)
+        return tile(l.id, name: l.name, dim: false, count: wishThings.count, ccs: ccs, cover: listOwnCover(l), words: note, spots: spots)
     }
     /// A LIST'S TILE: its cover a square, Apple's own map of where its places are; a list with no places yet, plain
     /// glass. Its name under it, one line, and how many things in 50%, as Apple's albums.
@@ -2987,18 +2999,23 @@ enum ListMapCovers {
         var h: UInt64 = 0xcbf29ce484222325
         for b in base.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("covers", isDirectory: true).appendingPathComponent(String(h, radix: 16) + ".png")
+            .appendingPathComponent("covers-2", isDirectory: true).appendingPathComponent(String(h, radix: 16) + ".png")
     }
-    /// a cover just drawn: kept for this run, and on disk once its dots stand at their own places (both indexes come)
-    private static func keep(_ img: UIImage, _ k: String, _ ccs: [String], _ spots: [String], _ size: CGSize) {
+    /// a cover just drawn: kept for this run, and on disk once its dots stand at their own places (`whole`: both indexes
+    /// had come WHEN ITS PLACES WERE LOOKED UP; asked only as it was done, a cover begun a moment before they came was
+    /// kept for good with Telavi in the middle of Georgia, 24 Dec)
+    private static func keep(_ img: UIImage, _ k: String, _ ccs: [String], _ spots: [String], _ size: CGSize, whole: Bool) {
         cache[k] = img
-        guard TownIndex.shared.ready, ThingIndex.shared.ready else { return }
+        guard whole else { return }
         let b = base(ccs, spots, size)
         cache[b] = img
         guard let u = diskURL(b), let png = img.pngData() else { return }
         Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let dir = u.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try? png.write(to: u, options: .atomic)
+            // (the covers kept before, some with their dots in the wrong place: gone)
+            try? FileManager.default.removeItem(at: dir.deletingLastPathComponent().appendingPathComponent("covers", isDirectory: true))
         }
     }
     /// the same cover already drawn at another size of the same shape, to show at once while this size is drawn (11 Dec:
@@ -3007,9 +3024,11 @@ enum ListMapCovers {
         guard size.width > 4, size.height > 4 else { return nil }
         let head = ccs.sorted().joined(separator: ",") + "|" + spots.joined(separator: ",") + "|"
         let aspect = size.width / size.height
-        return cache.first { k, v in
-            k.hasPrefix(head) && v.size.height > 0 && abs(v.size.width / v.size.height - aspect) < 0.02
-        }?.value
+        // (a bigger one made small, never a small one blown up: the details' little picture stood on the shelf with
+        // dots three times their size, 24 Dec)
+        return cache.filter { k, v in
+            k.hasPrefix(head) && v.size.height > 0 && abs(v.size.width / v.size.height - aspect) < 0.02 && v.size.width >= size.width * 0.9
+        }.min { $0.value.size.width < $1.value.size.width }?.value
     }
 
     /// A PLACE OF A LIST, WHERE IT IS: a town of that name in that country, else a sight of exactly that name there,
@@ -3041,6 +3060,7 @@ enum ListMapCovers {
     }
     private static func make(_ ccs: [String], spots: [String], world: World?, size: CGSize, scale: CGFloat, k: String) async -> UIImage? {
         guard let world, size.width > 4, size.height > 4 else { return nil }
+        let whole = TownIndex.shared.ready && ThingIndex.shared.ready
         // the countries' frames, as Apple's map points (the frames are in our own map's units: Equal Earth)
         var rect = MKMapRect.null
         var mids: [CLLocationCoordinate2D] = []
@@ -3201,7 +3221,7 @@ enum ListMapCovers {
                 ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine,
                                 borders: ListOwnMap.borders(world, in: MKMapRect(x: ox, y: oy, width: ow, height: oh)))
             }).value {
-                keep(own, k, ccs, spots, size)
+                keep(own, k, ccs, spots, size, whole: whole)
                 return own
             }
         }
@@ -3231,7 +3251,7 @@ enum ListMapCovers {
                 c.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
             }
         }
-        keep(out, k, ccs, spots, size)
+        keep(out, k, ccs, spots, size, whole: whole)
         return out
     }
 }

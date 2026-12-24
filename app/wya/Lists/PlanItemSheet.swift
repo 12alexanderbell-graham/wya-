@@ -76,10 +76,14 @@ struct PlanItemSheet: View {
                         }
                         .frame(minHeight: 52)
                     }
-                    field("Where", it.place) { v in change { $0.place = v } }
-                    field("Link", it.link, keyboard: .URL) { v in change { $0.link = v } }
+                    LimitedField(text: it.place, max: .max, set: { v in change { $0.place = v } }) { words in
+                        field("Where", words)
+                    }
+                    LimitedField(text: it.link, max: .max, set: { v in change { $0.link = v } }) { words in
+                        field("Link", words, keyboard: .URL)
+                    }
                     LimitedField(text: it.note, max: 300, set: { v in change { $0.note = v } }) { words in
-                        field("Note", words.wrappedValue, lines: true) { words.wrappedValue = $0 }
+                        field("Note", words, lines: true)
                     }
                     // ITS COLOUR (23 Oct: no pre-made colours, the app's own colour wheel): on or off as All day is,
                     // and when on, any colour on the wheel, kept when the finger lifts
@@ -154,9 +158,8 @@ struct PlanItemSheet: View {
         .accessibilityValue(on ? "On" : "Off")
     }
 
-    private func field(_ label: String, _ v: String, keyboard: UIKeyboardType = .default, lines: Bool = false,
-                       set: @escaping (String) -> Void) -> some View {
-        TextField("", text: Binding(get: { v }, set: set), prompt: Text(label).foregroundStyle(Palette.ink.opacity(0.5)),
+    private func field(_ label: String, _ words: Binding<String>, keyboard: UIKeyboardType = .default, lines: Bool = false) -> some View {
+        TextField("", text: words, prompt: Text(label).foregroundStyle(Palette.ink.opacity(0.5)),
                   axis: lines ? .vertical : .horizontal)
             .accessibilityLabel(label)
             .font(.body).foregroundStyle(Palette.ink)

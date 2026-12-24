@@ -116,7 +116,7 @@ struct ShakeToUndo: ViewModifier {
                     if await m.redo() { Self.say(m.lastWords.map { "Redone: \($0)" } ?? "Redone") } else { Water.refuse("Can’t redo") }
                 }
             }
-            .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install() } }
+            .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install(); NamesUnchecked.install() } }
     }
     /// what a swipe did, said in the drop and to VoiceOver
     /// (an import's words without where it came from: "Redone: 23 places and 23 regions from your history" was wider than

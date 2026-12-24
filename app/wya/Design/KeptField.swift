@@ -74,17 +74,21 @@ struct LimitedField<F: View>: View {
     let max: Int
     let set: (String) -> Void
     @ViewBuilder let field: (Binding<String>) -> F
-    /// the words as typed, while there are more than fit
-    @State private var over: String?
+    /// THE WORDS AS TYPED, WHILE IT HAS THE KEYS (24 Dec: the page's own words come back a moment late, so a field typed
+    /// in fast was handed what it had said before, and letters went; as KeptField, 11 Dec)
+    @State private var typed: String?
+    private var over: String? { typed.flatMap { $0.count > max ? $0 : nil } }
     @FocusState private var here: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            field(Binding(get: { over ?? text }, set: { v in
+            field(Binding(get: { typed ?? text }, set: { v in
                 if v.count > max, over == nil { Feel.refuse() }
-                over = v.count > max ? v : nil
+                // (against what was typed last, not the page's words: a letter typed and taken back at once stayed kept)
+                let was = String((typed ?? text).prefix(max))
+                typed = v
                 let fits = String(v.prefix(max))
-                if fits != text { set(fits) }
+                if fits != was { set(fits) }
             }))
             .focused($here)
             if let over {
@@ -92,7 +96,9 @@ struct LimitedField<F: View>: View {
             }
         }
         // (done typing: the words that were kept)
-        .onChange(of: here) { _, h in if !h { over = nil } }
+        .onChange(of: here) { _, h in if !h { typed = nil } }
+        // (changed from outside, an undo, while nobody types in it)
+        .onChange(of: text) { if !here { typed = nil } }
     }
 }
 

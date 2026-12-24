@@ -33,3 +33,24 @@ enum KeysWarm {
         }
     }
 }
+
+/// A NAME IS NEVER TAKEN FOR A MISTAKE (24 Dec): a field with the keyboard's corrections off still had iOS's spell check
+/// on, and a tap on a word it does not know (Telavi, Mestia) picked the whole word to offer another for it, "No
+/// Replacements Found"; the next letter typed took the place's name away. SwiftUI has no word for it, so each field whose
+/// corrections are off has the check turned off as it takes the keys.
+@MainActor
+enum NamesUnchecked {
+    private static var on: [NSObjectProtocol] = []
+
+    static func install() {
+        guard on.isEmpty else { return }
+        on = [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification].map { n in
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { note in
+                MainActor.assumeIsolated {
+                    if let f = note.object as? UITextField, f.autocorrectionType == .no { f.spellCheckingType = .no }
+                    if let f = note.object as? UITextView, f.autocorrectionType == .no { f.spellCheckingType = .no }
+                }
+            }
+        }
+    }
+}
