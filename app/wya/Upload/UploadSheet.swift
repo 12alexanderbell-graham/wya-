@@ -280,6 +280,7 @@ final class UploadState {
     private func reviewAgain(_ me: Int) {
         phase = .review
         count = order.count - dropped.count
+        map?.bringIntoSight(order.filter { !dropped.contains($0) })
         withAnimation(Motion.quick) { captionIn = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [self] in
             guard me == job else { return }
@@ -557,15 +558,18 @@ final class UploadState {
         // finds kept by Add more stay; the new ones join them (a place found again gains the new trips)
         let had = self.order
         let keptCount = had.count - dropped.count
-        let tripsBefore = finds.reduce(0) { $0 + $1.visits.count }
         joinFinds(all)
-        let gained = finds.reduce(0) { $0 + $1.visits.count } != tripsBefore
         self.order = had + all.compactMap { index[$0.place] }.filter { !had.contains($0) }
         opened = []; datesIn = []
         let order = Array(self.order.dropFirst(had.count))
         NSLog("wya upload found %d places (%d new) from %d rows", all.count, order.count, rows.count)
-        // nothing new to darken but new trips joined to kept places: straight back to the review
-        if order.isEmpty, gained, !had.isEmpty { ready(me); return }
+        // nothing new to darken (new trips joined to kept places, or a history read before): straight back to the
+        // review, its places in sight (one whose places were all found already was said to hold none, 24 Dec)
+        if order.isEmpty, !all.isEmpty, !had.isEmpty {
+            m.bringIntoSight(self.order.filter { !dropped.contains($0) })
+            ready(me)
+            return
+        }
         // (what was read says why nothing came: "No places found" alone gave no reason)
         if order.isEmpty { say(failed ?? (readSource == .photos ? "No locations in these photos" : "No places in this history")); return }
         let per = max(1, Int((Double(order.count) / 20).rounded(.up)))

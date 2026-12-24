@@ -21,8 +21,11 @@ final class FillOverlay: NSObject, MKOverlay {
     let lakes: [[MKMapPoint]]
     /// the place chosen (its card up): a step darker, in its colour, in grey, or (no colour) as it is
     let dark: Bool
+    /// Upload's finds: as the place chosen, a shade deeper
+    let find: Bool
     var coordinate: CLLocationCoordinate2D { MKMapPoint(x: boundingMapRect.midX, y: boundingMapRect.midY).coordinate }
-    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true, lakes: [[MKMapPoint]] = [], dark: Bool = false) {
+    init(colour: UIColor, places: [[[MKMapPoint]]], evenOdd: Bool = true, lakes: [[MKMapPoint]] = [], dark: Bool = false, find: Bool = false) {
+        self.find = find
         self.colour = colour
         self.dark = dark
         self.places = places
@@ -946,13 +949,20 @@ struct AppleWorldView: UIViewRepresentable {
 
         func fills(_ v: MKMapView, stamped: Set<Int>, wished: Set<Int>) {
             let held = map.kept
-            let key = "h\(held ?? -1)|" + stamped.sorted().map(String.init).joined(separator: ",") + "|" + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
+            // (UPLOAD'S FINDS, as on ours: grey, a wished one in its blue, darkened; the review counted its finds over a map
+            // with nothing to show which two, 24 Dec)
+            let finds = map.found.subtracting(map.stamped)
+            let key = "h\(held ?? -1)|f" + finds.sorted().map(String.init).joined(separator: ",") + "|" + stamped.sorted().map(String.init).joined(separator: ",") + "|" + wished.sorted().map(String.init).joined(separator: ",") + "|" + look
             guard key != fillsKey, let w = map.world else { return }
             fillsKey = key
             let old = overlays
             overlays = [(stamped, Palette.lime), (wished, Palette.blue)].compactMap { set, colour in
-                let ps = set.sorted().filter { $0 != held }.map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
+                let ps = set.sorted().filter { $0 != held && !finds.contains($0) }.map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: lakes(in: ps, w))
+            }
+            overlays += [(finds.subtracting(wished), UIColor(white: 0.5, alpha: 1)), (finds.intersection(wished), UIColor(Palette.blue))].compactMap { set, colour in
+                let ps = set.sorted().filter { $0 != held }.map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
+                return ps.isEmpty ? nil : FillOverlay(colour: colour, places: ps, lakes: lakes(in: ps, w), dark: true, find: true)
             }
             // (grey whatever its mark, as on ours)
             if let held { chosen([shape(of: held, in: w)], nil) }

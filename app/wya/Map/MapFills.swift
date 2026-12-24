@@ -16,9 +16,11 @@ final class MapFills: UIView {
         /// a light colour lightens the land under it first (lime over the Congo's forest was the dark green of an olive)
         let light: Bool
         /// chosen: darkened over its colour; grey: its land's own light with no colour in it; bare: no colour laid on it
-        let dark: Bool, grey: Bool, bare: Bool
+        /// find: one of Upload's finds, a shade deeper
+        let dark: Bool, grey: Bool, bare: Bool, find: Bool
         private var kept: [Int: [[CGPoint]]] = [:]
-        init(_ rings: [[MKMapPoint]], colour: CGColor, evenOdd: Bool, dark: Bool = false) {
+        init(_ rings: [[MKMapPoint]], colour: CGColor, evenOdd: Bool, dark: Bool = false, find: Bool = false) {
+            self.find = find
             self.rings = rings
             self.colour = colour
             rule = evenOdd ? .evenOdd : .nonZero
@@ -60,6 +62,8 @@ final class MapFills: UIView {
     private let holes = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
     /// (our map's own darkening of a chosen place)
     private static let shade = UIColor(red: 0.80, green: 0.79, blue: 0.77, alpha: 1).cgColor
+    /// (and of a find, MapRenderer.foundShade)
+    private static let findShade = UIColor(red: 0.70, green: 0.69, blue: 0.67, alpha: 1).cgColor
     private static let lightening = UIColor(white: 0.92, alpha: 1).cgColor
     /// how many times the fills were given, so the same map with other fills is drawn again
     private(set) var turn = 0
@@ -82,7 +86,7 @@ final class MapFills: UIView {
     func show(_ fills: [FillOverlay], photo: Bool) {
         turn += 1
         self.photo = photo
-        places = fills.flatMap { f in f.places.map { Place($0, colour: f.colour.cgColor, evenOdd: f.evenOdd, dark: f.dark) } }
+        places = fills.flatMap { f in f.places.map { Place($0, colour: f.colour.cgColor, evenOdd: f.evenOdd, dark: f.dark, find: f.find) } }
         lakes = fills.flatMap(\.lakes).map { Place([$0], colour: UIColor.black.cgColor, evenOdd: true) }
     }
 
@@ -116,7 +120,7 @@ final class MapFills: UIView {
         for p in places {
             paths(p) { path in
                 if !p.bare { put(path, p, p.colour, in: layer, &shapes, &used) }
-                if p.dark { put(path, p, Self.shade, in: dim.layer, &dims, &dimmed) }
+                if p.dark { put(path, p, p.find ? Self.findShade : Self.shade, in: dim.layer, &dims, &dimmed) }
                 if (photo && !p.grey) || p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
             }
         }
