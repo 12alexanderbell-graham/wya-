@@ -8,6 +8,8 @@ import UIKit
 struct PassportLeaves: View {
     let size: CGSize
     let corner: CGFloat
+    /// Apple's photo of the earth is under the page: its number white; and in the night, its stamps' inks light
+    var photo = false, dark = false
     @State private var pp = Passport.shared
 
     /// the order the six slots fill in: across and down in a zig-zag, so a page part-full still looks stamped by hand,
@@ -108,7 +110,7 @@ struct PassportLeaves: View {
                     }
                 }
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Palette.ink.opacity(0.5))
+                .foregroundStyle((photo ? Palette.white : Palette.ink).opacity(0.5))
                 .frame(height: Self.numberBand)
                 .position(x: size.width - m - 6, y: m + Self.numberBand / 2 - 4)
             ForEach(Array(ids.enumerated()), id: \.element) { k, id in
@@ -131,6 +133,7 @@ struct PassportLeaves: View {
                                 removal: .modifier(active: InkWipe(cut: 1, keepLeading: false), identity: InkWipe(cut: 0, keepLeading: false))))
                     }
                     .compositingGroup()
+                        .modifier(PhotoInk(on: dark))
                         .frame(width: at.size.width, height: at.size.height)
                         .rotationEffect(.degrees(at.turn))
                         // (named for VoiceOver: a stamp was read as "image", 9 Dec)
@@ -462,5 +465,15 @@ struct PageWipe: ViewModifier, Animatable {
                 .rotationEffect(.degrees(turn))
                 .position(center)
         }
+    }
+}
+
+/// A STAMP'S INK OVER APPLE'S PHOTO OF THE EARTH AT NIGHT (24 Dec: black Istanbul on the glass there was not to be seen):
+/// dark turned to light with each ink keeping its hue, black to white and a red to a paler red. By day the photo has
+/// pale sand and lime in it, where the pale inks went under and the real ones read
+struct PhotoInk: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.colorInvert().hueRotation(.degrees(180)) } else { content }
     }
 }
