@@ -89,6 +89,8 @@ struct TutorialBox: View {
     @Environment(\.greyAway) private var away
     /// it has come all the way out from under the head
     @State private var landed = false
+    /// nothing has stood where it comes for a second
+    @State private var clear = false
 
     var body: some View {
         let L = layout
@@ -97,7 +99,10 @@ struct TutorialBox: View {
         // line comes once the card has gone)
         // (the passport is a country's card now: out, the box steps back as for a card; left up, "Tap a country to open
         // it" stood over the open passport's name and never went, as only the old card counted as opened, 10 Dec)
-        let shown = on && !card.isOpen && !region.isOpen && !passport.shown && (tutorial.step != .card || tapOpens)
+        let free = on && !card.isOpen && !region.isOpen && !passport.shown && (tutorial.step != .card || tapOpens)
+        // (it goes at once and comes back once the place has been free a second: it came out while search was still
+        // closing, the list sliding over its words, and went again as the flight's passport opened)
+        let shown = free && clear
         let up = shown && tutorial.step != nil
         ZStack(alignment: .top) {
             if shown, let s = tutorial.step {
@@ -150,6 +155,11 @@ struct TutorialBox: View {
             landed = false
             guard up, (try? await Task.sleep(for: .seconds(0.38 * Motion.slow))) != nil else { return }
             landed = true
+        }
+        .task(id: free) {
+            guard free else { clear = false; return }
+            guard (try? await Task.sleep(for: .seconds(1 * Motion.slow))) != nil else { return }
+            clear = true
         }
         .frame(width: L.W, height: 140, alignment: .top)
         .clipped()
