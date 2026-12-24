@@ -126,12 +126,14 @@ struct UndoDrop: View {
         // (a page up or the water at full: it sinks into the edge as at its 4 s and rises out again after; it faded
         // there, critic 19 Dec)
         .position(x: L.W / 2, y: up && !(atFull || water.pageUp) ? edge - 30 : edge + 22)
-        .animation(Motion.quick, value: atFull || water.pageUp)
+        // (a change of section goes at once, the drop with it: it glided from the old water's edge to the new one's, its
+        // words up through Regions' rows, 24 Dec film)
+        .animation(water.modeSwitching ? nil : Motion.quick, value: atFull || water.pageUp)
         // (not over a place's page: the page is the screen, 8 Nov: "Canada stamped" sat on France's page)
         // (taken from sight in one step once it is inside the glass, never a fade; back at once as it rises again. A
         // timer and a flag left its words over the tab capsule on France's page, filmed 19 Dec)
         .opacity(atFull || water.pageUp ? 0 : 1)
-        .animation((atFull || water.pageUp) ? .linear(duration: 0.01).delay(0.3) : nil, value: atFull || water.pageUp)
+        .animation((atFull || water.pageUp) && !water.modeSwitching ? .linear(duration: 0.01).delay(0.3) : nil, value: atFull || water.pageUp)
         .allowsHitTesting(up && !atFull && !water.pageUp)
         .accessibilityLabel(notice ? words : "Undo \(words)")
         .accessibilityHint(plain && act != nil ? (words == water.standingWords ? "Tries again" : "Opens Settings") : "")
@@ -196,7 +198,7 @@ struct UndoDrop: View {
         .onChange(of: lists.notKept) { _, _ in
             if water.lists { riseListsNotKept() } else { listsNotKept = true }
         }
-        .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink() } }
+        .onChange(of: water.head?.mode) { _, _ in pending = false; pendingNotice = false; if up { sink(atOnce: true) } }
         .onChange(of: water.profile) { _, _ in pending = false; if up { sink() } }
     }
     @State private var card = CardState.shared
@@ -253,10 +255,16 @@ struct UndoDrop: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + (notice ? 8 : 4), execute: w)
     }
 
-    private func sink() {
+    private func sink(atOnce: Bool = false) {
         hide?.cancel()
         UndoDropSpot.shared.up = false
+        if atOnce {
+            var t = Transaction(animation: nil)
+            t.disablesAnimations = true
+            withTransaction(t) { up = false; away = true }
+        } else {
         withAnimation(Motion.chrome) { up = false } completion: { if !up { away = true } }
+        }
         // (words that stand till the trouble is over rise again once this has gone down)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !up { water.standAgain() } }
     }

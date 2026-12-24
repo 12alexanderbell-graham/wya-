@@ -591,7 +591,7 @@ struct AppleWorldView: UIViewRepresentable {
                 return
             }
             // (the words over it turn with its fade, 0.2 s)
-            if !map.appleSeen { withAnimation(.easeInOut(duration: 0.21)) { map.appleSeen = true } }
+            if !map.appleSeen { MapController.fadeWords(0.21) { map.appleSeen = true } }
             v.transform = warp(v)
             UIView.animateKeyframes(withDuration: 0.6, delay: 0, options: [.calculationModeCubic, .allowUserInteraction]) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.35) { v.alpha = 1 }
@@ -618,9 +618,11 @@ struct AppleWorldView: UIViewRepresentable {
             NSLog("wya apple leaves: off %.0f, warp %d", off, t.isIdentity ? 0 : 1)
             #endif
             if t.isIdentity || off > 40 {
+                map.photoGoes(after: 0, over: 0.15)
                 UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) { shot.alpha = 0 } completion: { _ in shot.removeFromSuperview() }
                 return
             }
+            map.photoGoes(after: 0.25, over: 0.25)
             UIView.animateKeyframes(withDuration: 0.55, delay: 0, options: [.calculationModeCubic]) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.8) { shot.transform = t }
                 UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) { shot.alpha = 0 }

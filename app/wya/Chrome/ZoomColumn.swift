@@ -260,7 +260,10 @@ struct LimitIcon: View {
         // (its own ink at 50%: black by day, white over the night at full, where 50% black was a dark smudge)
         Icon5(key: key, on: on, ink: dim ? ink.opacity(0.5) : ink, size: 22)
             // (no halo behind them, 2 Dec; still no glass)
-            .transaction { $0.animation = nil }
+            // (black to white over Apple's photo goes with the photo's own fade: at once, the marks were white on the still
+            // pale map for 0.15 s, the capsule empty. Its own animation, as the column takes none; the limit's is at once)
+            .animation(MapController.wordsFade ? .easeInOut(duration: 0.21) : nil, value: ink)
+            .transaction(value: dim) { $0.animation = nil }
     }
 }
 

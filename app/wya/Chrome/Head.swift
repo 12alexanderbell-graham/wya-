@@ -581,7 +581,8 @@ struct HeadView: View {
                     ToolDots(ink: ink).transition(.identity)
                 }
             }
-            .transaction { $0.animation = nil }
+            // (the swap alone: the dots' own ink turns with Apple's photo, as the search mark's does)
+            .transaction(value: share > 0.5 ? 2 : head.toolsOpen || head.searching ? 1 : 0) { $0.animation = nil }
             .frame(width: 44, height: 44)
             .contentShape(Circle())
         }

@@ -673,7 +673,12 @@ final class MarkStore {
         Task { await refreshCalendar() }
     }
 
-    private func label(_ key: PlaceKey, _ name: String) -> String { name.isEmpty ? key.id.uppercased() : name }
+    /// (a country marked with no name given, as one that comes with its town: the map's own name for it, never "NO stamped")
+    private func label(_ key: PlaceKey, _ name: String) -> String {
+        guard name.isEmpty else { return name }
+        let n = key.kind == .country ? PlacePageState.countryName(key.id) : ""
+        return n.isEmpty ? key.id.uppercased() : n
+    }
     /// a place and the country that came or went with it, both in the undo drop's words:
     /// the words name every country the write changed: a town's or thing's country, and a territory's (the Isle of Man
     /// stamps the United Kingdom with it: the words named only the first, and an undo took back both)
@@ -681,9 +686,7 @@ final class MarkStore {
         guard let c = r.changed.keys.first(where: { $0.kind == .country && $0 != key }) else { return label(key, name) }
         // (by the map's own name, as every country in the app: the phone's language said "Isle of Man and Vereinigtes
         // Königreich stamped", 19 Dec)
-        let n = PlacePageState.countryName(c.id)
-        let country = n.isEmpty ? c.id.uppercased() : n
-        return "\(label(key, name)) and \(country)"
+        return "\(label(key, name)) and \(label(c, ""))"
     }
 
     #if DEBUG

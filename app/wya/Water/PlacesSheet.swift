@@ -143,7 +143,9 @@ struct PlacesSheet: View {
             }
             .frame(width: L.W, height: L.H, alignment: .topLeading)
             .clipShape(SidesBand(inset: L.sheetInset))
-            .animation(Motion.chrome, value: map.placesSet)
+            // (Places opening on its set is a switch, not a swipe: the rows are there at once; they slid in from the right over
+            // empty water, 24 Dec film)
+            .animation(Self.opening ? nil : Motion.chrome, value: map.placesSet)
             if picked, captionUp, !Self.swipeCaption {
                 // the back arrow, as on Map settings' pages: 22 pt in a 44 pt square, on the caption's name's line
                 // (the menu's rows need the water at 50%: a set that sent it down to 25% brings it back up with them)
@@ -188,6 +190,8 @@ struct PlacesSheet: View {
     /// the set after (1) or before (-1) the one shown, round the menu's order; 0 the last one looked at (or the first)
     /// the last set step went forward (the next set: rows out to the left, in from the right)
     @MainActor static var forward = true
+    /// Places is opening on the set last looked at (nobody swiped to it)
+    @MainActor private static var opening = false
     @MainActor static func step(_ by: Int, map: MapController) {
         let menu = CollectionStore.shared.menu
         guard !menu.isEmpty else { return }
@@ -197,6 +201,10 @@ struct PlacesSheet: View {
         let next = menu[(i + by + menu.count) % menu.count]
         if by != 0 { Feel.tick() }
         forward = by >= 0
+        if by == 0 {
+            opening = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { opening = false }
+        }
         map.showPlacesSet(next)
         UserDefaults.standard.set(next, forKey: "wya.placesLast")
     }

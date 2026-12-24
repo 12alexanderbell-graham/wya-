@@ -516,7 +516,7 @@ final class MapController {
             // (here and now: its view is still up, and gone a moment later; where another of Apple's maps follows it, Pins'
             // own, that one has already taken its place and this one says nothing)
             if !appleWorld, let go = appleGoes { appleGoes = nil; go() }
-            if appleSeen, !AppleHandover.on { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
+            if appleSeen, !photoGoing, !AppleHandover.on { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
             if appleChosen, continent != nil || drawnContinent != nil { continent = nil; offContinent() }
@@ -534,6 +534,26 @@ final class MapController {
     /// Apple's map has come in over ours (its fade begun): the words over it follow it to white only then, never over
     /// our light map still standing while its tiles come (0.3 s of white words on light grey at Agra, 11 Dec)
     var appleSeen = false
+    /// Apple's photo of the earth is let go but its last picture still stands over ours: the words over it stay white till
+    /// it fades, and turn with it (they were black at once, over the dark photo, for a quarter of a second)
+    private(set) var photoGoing = false
+    /// the words turning now go with a fade of Apple's map (between two of Apple's maps they turn at once, as the map does)
+    static private(set) var wordsFade = false
+    static func fadeWords(_ seconds: Double, _ change: () -> Void) {
+        wordsFade = true
+        withAnimation(.easeInOut(duration: seconds)) { change() }
+        // (read as the change is drawn, in this turn of the main thread or the next)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { wordsFade = false }
+    }
+    func photoGoes(after wait: Double, over seconds: Double) {
+        guard appleSeen, appleDark, !photoGoing else { return }
+        photoGoing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, photoGoing else { return }
+            guard !onApple else { photoGoing = false; return }
+            Self.fadeWords(seconds) { self.photoGoing = false; self.appleSeen = false }
+        }
+    }
     @ObservationIgnored var appleDrawn = false { didSet { if appleDrawn != oldValue { needsFrame = true } } }
     /// which Apple map view set `apple` and `onFrame`
     @ObservationIgnored var appleOwner: ObjectIdentifier?
