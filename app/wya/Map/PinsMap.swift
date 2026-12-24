@@ -3118,7 +3118,8 @@ struct PinSheet: View {
     /// how much of the rows is there, from their top (0 at 25%, all of them a third of the way to 50%)
     let up: CGFloat
     var store = PinStore.shared
-    @State private var picking = false
+    /// (asked for its colour as it comes, it comes as the wheel: its rows came first and were rolled away at once, 24 Dec)
+    @State private var picking = PinStore.shared.colourAsked
     @State private var pick = PinSheet.nearBlack
     /// where the picker opens for a black pin or line: the wheel's middle at its deepest, nothing picked until the
     /// finger moves. (At a red's 80% for the old field, where no strength greyed the whole field: on the wheel, which

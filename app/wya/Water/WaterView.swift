@@ -384,7 +384,7 @@ struct SheetContent: View {
                 ZStack {
                 // a route's colour being picked takes the water (its name where the pins' caption sits)
                 if kind == 0 {
-                    RouteColourSheet(water: water, captionY: cy).transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
+                    RouteColourSheet(water: water, captionY: cy).transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2, water: water))
                 } else if kind == 1 {
                     // (one piece, as the pin's below: a group gives each of its parts a way out of its own)
                     ZStack {
@@ -403,7 +403,7 @@ struct SheetContent: View {
                             .opacity(min(1, max(0, Double(up) * 3)))
                     }
                     }
-                    .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
+                    .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2, water: water))
                 } else {
                     // (one piece: put away, the pin's name stood while its rows rolled up through it, 24 Dec)
                     ZStack {
@@ -422,7 +422,7 @@ struct SheetContent: View {
                         PinSheet(water: water, top: cy + 6 + extra, up: min(1, max(0, up * 3)))
                     }
                     }
-                    .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
+                    .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2, water: water))
                 }
                 }
                 // (coming, they roll up from below as the caption's do; they stood there all at once in the opened water,

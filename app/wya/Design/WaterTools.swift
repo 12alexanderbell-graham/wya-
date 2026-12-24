@@ -154,13 +154,16 @@ struct WaterTools: View {
 /// ONE OF THE WATER'S CONTENTS GIVING WAY TO ANOTHER: the leaving one rolls up through the water's open part and out of
 /// its top edge, the coming one up into it from the capsule's top line, both moving the open part's height (never the
 /// whole screen's, which took the old one away in one frame), and cut at the capsule's top while they move so no word
-/// crosses the tabs; the cut opens back to the screen's foot only in the roll's last quarter, as the contents settle
+/// crosses the tabs; the cut opens back to the screen's foot only at the roll's very end, as the contents settle
 extension AnyTransition {
-    static func rollThrough(slot: CGFloat, cutY: CGFloat) -> AnyTransition {
-        .asymmetric(insertion: .modifier(active: RollThrough(phase: 1, slot: slot, cutY: cutY),
-                                         identity: RollThrough(phase: 0, slot: slot, cutY: cutY)),
-                    removal: .modifier(active: RollThrough(phase: -1, slot: slot, cutY: cutY),
-                                       identity: RollThrough(phase: 0, slot: slot, cutY: cutY)))
+    /// (`water`: the leaving one hears no new `slot`, so with the water rising under it, it went as far as the low water
+    /// was high and stood there over the coming one, 24 Dec)
+    static func rollThrough(slot: CGFloat, cutY: CGFloat, water: Water) -> AnyTransition {
+        // (with Reduce Motion they fade in place, as the rest does)
+        Motion.reduce ? .opacity : .asymmetric(insertion: .modifier(active: RollThrough(phase: 1, slot: slot, cutY: cutY, water: water),
+                                         identity: RollThrough(phase: 0, slot: slot, cutY: cutY, water: water)),
+                    removal: .modifier(active: RollThrough(phase: -1, slot: slot, cutY: cutY, water: water),
+                                       identity: RollThrough(phase: 0, slot: slot, cutY: cutY, water: water)))
     }
 }
 
@@ -187,14 +190,16 @@ struct RollThrough: ViewModifier, Animatable {
     var phase: CGFloat
     let slot: CGFloat
     let cutY: CGFloat
+    var water: Water? = nil
     var animatableData: CGFloat {
         get { phase }
         set { phase = newValue }
     }
     func body(content: Content) -> some View {
-        let open = max(0, 1 - abs(phase) * 4)
+        // (from the last quarter, a pin's colour wheel hung over the tabs on its way up, 24 Dec)
+        let open = max(0, 1 - abs(phase) * 25)
         content
-            .offset(y: phase * slot)
+            .offset(y: phase * max(slot, phase == 0 ? 0 : water.map { cutY - $0.form().top } ?? 0))
             .mask(alignment: .top) {
                 GeometryReader { g in
                     let top = g.frame(in: .global).minY
