@@ -120,8 +120,10 @@ final class MapFills: UIView {
         for p in places {
             paths(p) { path in
                 if !p.bare { put(path, p, p.colour, in: layer, &shapes, &used) }
-                if p.dark { put(path, p, p.find ? Self.findShade : Self.shade, in: dim.layer, &dims, &dimmed) }
-                if (photo && !p.grey) || p.light { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
+                // (a find on a photo of the earth stands out light, not dark: Japan darkened by night was dark on dark, 24 Dec)
+                let pale = photo && p.find && p.grey
+                if p.dark, !pale { put(path, p, p.find ? Self.findShade : Self.shade, in: dim.layer, &dims, &dimmed) }
+                if (photo && !p.grey) || p.light || pale { put(path, p, Self.lightening, in: lift.layer, &lifts, &lifted) }
             }
         }
         for s in shapes[used...] where !s.isHidden { s.isHidden = true; s.path = nil }

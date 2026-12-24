@@ -11,6 +11,9 @@ struct UndoDrop: View {
     /// the water's own glass is frosted now (the drop is the water's glass rising out of its edge: one glass, never a
     /// clear bump on a frosted sheet, 11 Dec)
     var frosted = false
+    /// its words white, as the sheet's own: clear glass over Apple's photo of the earth (black on it at night, they were
+    /// barely there, 24 Dec)
+    var white = false
     @State private var marks = MarkStore.shared
     @State private var up = false
     /// wholly sunk, its sink finished: it has no glass (a sunk drop was hidden only by melting into the water's glass,
@@ -71,7 +74,7 @@ struct UndoDrop: View {
             ZStack {
                 // the undo mark (never an SF Symbol): the set's share arrow turned to point back, on the 8 by 8 grid
                 // (IconsDrawn "undo"; the hand-drawn bow before it had a bent head), 8 pt before the words
-                Icon5Still(key: "undo", progress: 0, ink: Palette.ink, size: 15)
+                Icon5Still(key: "undo", progress: 0, ink: white ? Palette.white : Palette.ink, size: 15)
                     .opacity(notice ? 0 : 1)
                     // (a notice has no undo: its words stand centred, 10 Dec)
                     .offset(x: -text / 2 - 4)
@@ -83,7 +86,7 @@ struct UndoDrop: View {
                 ZStack {
                     Text(words)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(white ? Palette.white : Palette.ink)
                         .lineLimit(1)
                         // (8 Nov: nothing held it to the capsule, so a long town's words ran off both edges) cut in the
                         // middle, the place's start and "stamped" kept (never smaller type, 15 Nov)

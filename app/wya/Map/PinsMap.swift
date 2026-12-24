@@ -528,7 +528,9 @@ final class PinsMapState {
     /// the zoom column's dimmed + and − from Apple's camera: out as far as it goes (the whole world across), or in
     func limits() {
         guard let v = view, let m = map else { return }
-        let out = v.visibleMapRect.width >= MKMapSize.world.width * 0.98 || v.camera.centerCoordinateDistance >= Self.farthest * 0.98
+        // (as far out as it goes is the same width of map everywhere, seen from less high up away from the equator: over
+        // Europe minus stayed lit at the widest and did nothing, 24 Dec)
+        let out = v.visibleMapRect.width >= MKMapSize.world.width * 0.98 || v.camera.centerCoordinateDistance >= Self.farthest * cos(v.camera.centerCoordinate.latitude * .pi / 180) * 0.98
         m.pinsLimits(out: out, close: v.camera.centerCoordinateDistance <= Self.closest * 1.05)
     }
     /// our map's view of the world, on Apple's map: the same middle, the same span of latitude HISTORY IN PINS (Part
@@ -1114,8 +1116,8 @@ final class PinsMapState {
         }
     }
 
-    /// Reset on Apple's map: the whole world, as Apple's own map shows it
-    func world() { land(); view?.setVisibleMapRect(.world, animated: true) }
+    /// Reset on Apple's map: the world, the lands people live in between the head and the water
+    func world() { land(); view?.setVisibleMapRect(AppleWorldView.world(map), animated: true) }
     /// Reset's Around you on Apple's map: some 1,700 km across over the spot
     func around(_ c: CLLocationCoordinate2D) {
         guard let v = view else { return }
@@ -1573,6 +1575,7 @@ struct PinsMapView: UIViewRepresentable {
         if let from {
             AppleHandover.place(v, from)
             DispatchQueue.main.async { [weak v] in if let v, v.bounds.width > 0 { AppleHandover.place(v, from) } }
+        } else if map.atRest { v.setVisibleMapRect(AppleWorldView.world(map), animated: false)
         } else { v.setRegion(PinsMapState.region(from: map), animated: false) }
         // (night as on the countries' map, set before the first picture: Pins came up in daylight over a map at night,
         // filmed 11 Dec)

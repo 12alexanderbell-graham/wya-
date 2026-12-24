@@ -202,7 +202,7 @@ struct CosmosView: View {
                         p.addEllipse(in: CGRect(x: sunC.x - rx, y: sunC.y - ry, width: rx * 2, height: ry * 2))
                     }
                 }
-                .stroke(FullView.night(form.page) ? Palette.white : Palette.ink.opacity(0.5), lineWidth: 0.7)
+                .stroke(FullView.night(form.page) ? Palette.white : (WaterView.whiteWords(map, water, form.page) ? Palette.white : Palette.ink).opacity(0.5), lineWidth: 0.7)
                 ForEach(items.filter { $0.depth < 0.5 && drawn.contains($0.i) }.sorted { $0.depth < $1.depth }, id: \.i) { it in
                     planetView(it, shares: shares, sun: sunC)
                 }

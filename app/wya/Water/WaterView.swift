@@ -76,7 +76,7 @@ struct WaterView: View {
                             .animation(placesRows || Motion.reduce ? nil : Motion.quick, value: placesRows)
                             .allowsHitTesting(false)
                     }
-                    UndoDrop(water: water, form: f, frosted: placesRows)
+                    UndoDrop(water: water, form: f, frosted: placesRows, white: Self.whiteWords(map, water, f.page))
                 }
                 .frame(width: L.W, height: L.H, alignment: .topLeading)
             }

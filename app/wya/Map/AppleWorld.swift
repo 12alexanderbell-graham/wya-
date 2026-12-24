@@ -163,6 +163,8 @@ struct AppleWorldView: UIViewRepresentable {
     /// (the part of it inside `margins`: Apple fits a rect into the room its layout margins leave, the head's and the
     /// water's, so the same part of our screen is given, and the scale holds)
     static func rect(from m: MapController, margins e: UIEdgeInsets = .zero) -> MKMapRect {
+        // (ours standing at its home: Apple's own home, below)
+        if m.atRest { return world(m) }
         let W = Double(m.view.width), H = Double(m.view.height)
         guard W > 0, H > 0 else { return Self.rect(PinsMapState.region(from: m)) }
         func point(_ x: Double, _ y: Double) -> MKMapPoint {
@@ -175,6 +177,18 @@ struct AppleWorldView: UIViewRepresentable {
         let tall = across * H / W, per = across / W
         return MKMapRect(x: mid.x - across / 2 + Double(e.left) * per, y: mid.y - tall / 2 + Double(e.top) * per,
                          width: across - Double(e.left + e.right) * per, height: tall - Double(e.top + e.bottom) * per)
+    }
+
+    /// THE WORLD ON APPLE'S MAP: the lands people live in (72 N to 56 S) from the head to the water, about our home's own
+    /// line of longitude. The whole world given, Apple put the equator in the middle: Scandinavia ran off the top, and
+    /// Antarctica lay under the tabs, whose white marks were lost on its ice over the photo (24 Dec). Its height alone
+    /// decides (the width is what the screen makes of it)
+    static func world(_ m: MapController?) -> MKMapRect {
+        let x = Coordinator.apple(SIMD2(Float(m?.homeX ?? 500), 244)).x
+        let top = MKMapPoint(CLLocationCoordinate2D(latitude: 72, longitude: 0)).y, foot = MKMapPoint(CLLocationCoordinate2D(latitude: -56, longitude: 0)).y
+        // (a little over that height, so it is as far out as Apple's map goes, and minus is dimmed at home as on ours)
+        let h = (foot - top) * 1.15, w = h / 4
+        return MKMapRect(x: x - w / 2, y: (top + foot - h) / 2, width: w, height: h)
     }
 
     /// the same for a camera of ours that is asked for, not where it stands: its middle and zoom on a screen of `size`
