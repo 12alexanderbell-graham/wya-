@@ -88,6 +88,10 @@ final class MapLines: UIView {
     private var camera: CGAffineTransform?, stood = 0
     private var seen: CGAffineTransform?
     private var anchors: [MapAnchor] = []
+    /// your countries' colour under the night's black, moved with the lines
+    private let fills = MapFills()
+    /// the pictures over a far flight, right over Apple's own
+    let cover = MapCover()
 
     static func over(_ v: MKMapView) -> MapLines? { v.viewWithTag(mark) as? MapLines }
 
@@ -106,12 +110,43 @@ final class MapLines: UIView {
             holder.insertSubview(n, aboveSubview: shade)
             NSLayoutConstraint.activate([n.leadingAnchor.constraint(equalTo: shade.leadingAnchor), n.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
                                          n.topAnchor.constraint(equalTo: shade.topAnchor), n.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
+            for f in [n.fills.lift, n.fills, n.cover] {
+                f.translatesAutoresizingMaskIntoConstraints = false
+                if f === n.cover, let i = holder.subviews.firstIndex(where: { String(describing: type(of: $0)).hasSuffix("BasicMapView") }) {
+                    holder.insertSubview(f, aboveSubview: holder.subviews[i])
+                } else { holder.insertSubview(f, belowSubview: shade) }
+                NSLayoutConstraint.activate([f.leadingAnchor.constraint(equalTo: shade.leadingAnchor), f.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
+                                             f.topAnchor.constraint(equalTo: shade.topAnchor), f.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
+            }
         }
         if n.dark, !dark {
             for o in v.overlays { if let r = v.renderer(for: o), carries(o, r), r.alpha != 1 { r.alpha = 1; r.setNeedsDisplay() } }
         }
         n.dark = dark
         n.wake()
+    }
+
+    /// your countries' colour, given anew
+    func fill(_ f: [FillOverlay]) { fills.show(f); wake() }
+
+    /// the map as it is drawn while Apple moves it (its camera is at the move's end from the first frame); nil at rest, and
+    /// where nothing here follows it
+    var moving: CGAffineTransform? { stood <= 5 && !anchors.isEmpty && anchors.allSatisfy(\.placed) ? seen : nil }
+
+    /// a far flight begins: its pictures over Apple's map, which stands where it is seen now
+    func fly(widest: MKMapRect, end: MKMapRect) {
+        guard let v = map else { return }
+        let under = superview?.subviews.first { String(describing: type(of: $0)).hasSuffix("BasicMapView") }
+        cover.up(v, picture: under, at: MapPlane.camera(v, to: self), widest: widest, end: end)
+        wake()
+    }
+
+    /// a cut to another place: the pictures of it over Apple's map, for one that has not come yet
+    func cut() {
+        guard let v = map, bounds.width > 0, let t = MapPlane.camera(v, to: self) else { return }
+        let r = bounds.applying(t.inverted()), end = MKMapRect(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        cover.up(v, picture: nil, at: t, widest: MapCover.round(end, 3), end: end)
+        wake()
     }
 
     override func layoutSubviews() { super.layoutSubviews(); wake() }
@@ -201,8 +236,10 @@ final class MapLines: UIView {
     /// whether there is a line of ours to draw here
     private var holds: Bool {
         guard let v = map else { return false }
-        return !drawings.isEmpty || (dark && v.overlays.contains { $0 is PinRouteLine || ($0 is MKPolyline && v.renderer(for: $0) is JourneyRenderer) })
+        return cover.isUp || !fills.isEmpty || !drawings.isEmpty || !growing.isEmpty || (dark && v.overlays.contains { $0 is PinRouteLine || ($0 is MKPolyline && v.renderer(for: $0) is JourneyRenderer) })
     }
+    /// the routes being drawn in, on the Pins map
+    private var growing: Set<UUID> { PinsMapState.shared.view === map ? Set(PinsMapState.shared.growing.keys) : [] }
     /// your drawings, on the Pins map
     private var drawings: [PinDrawing] { DrawingsShown.shared.view === map ? DrawingsShown.shared.list : [] }
 
@@ -216,7 +253,7 @@ final class MapLines: UIView {
     private func draw() {
         guard let v = map, let t = seen else { return }
         let W = MKMapSize.world.width, drawings = drawings
-        var now: [Double] = [t.a, t.b, t.c, t.d, t.tx, t.ty, bounds.width, bounds.height]
+        var now: [Double] = [t.a, t.b, t.c, t.d, t.tx, t.ty, bounds.width, bounds.height, Double(fills.turn), fills.bounds.width, Double(cover.turn)]
         func note(_ of: AnyHashable, _ l: Line) {
             now.append(Double(UInt(bitPattern: of.hashValue) % 1_000_003))
             now.append(Double(UInt(bitPattern: l.ink.hashValue) % 1_000_003))
@@ -231,15 +268,18 @@ final class MapLines: UIView {
             lines.append(l)
             note(ObjectIdentifier(kept), l)
         }
-        if dark {
+        let growing = growing
+        if dark || !growing.isEmpty {
             for o in v.overlays {
                 guard let l = o as? MKPolyline, let r = v.renderer(for: l), Self.carries(l, r) else { continue }
-                if r.alpha != 0 { r.alpha = 0; r.setNeedsDisplay() }
+                let id = (l as? PinRouteLine)?.routeID
+                guard dark || id.map(growing.contains) == true else { continue }
+                if dark, r.alpha != 0 { r.alpha = 0; r.setNeedsDisplay() }
                 let pts = UnsafeBufferPointer(start: l.points(), count: l.pointCount)
                 let line: Line
                 if let p = l as? PinRouteLine {
                     line = Line(points: pts, box: l.boundingMapRect, ink: p.other ? PinsMapView.plainInk(v).withAlphaComponent(0.5) : PinsMapView.routeInk(p, v),
-                                width: p.other ? 1.5 : 2, shown: Double((r as? MKPolylineRenderer)?.strokeEnd ?? 1))
+                                width: p.other ? 1.5 : 2, shown: id.flatMap { growing.contains($0) ? PinsMapState.shared.grown($0) : nil } ?? 1)
                 } else if let j = r as? JourneyRenderer {
                     line = Line(points: pts, box: l.boundingMapRect, ink: PinsMapView.plainInk(v), width: 2.5, shown: j.progress, dots: true)
                 } else { continue }
@@ -250,6 +290,8 @@ final class MapLines: UIView {
         guard now != last else { return }
         last = now
         changed = CACurrentMediaTime()
+        cover.draw(t)
+        fills.draw(t)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)

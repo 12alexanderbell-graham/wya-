@@ -15,6 +15,10 @@ struct RegionLevels: View {
     let notReady: Int?
     var failed = false
     var loading: Int? = nil
+    /// over a photo of the earth the words are white, as the shapes under them are (black on a night sea was not to be
+    /// read, 24 Dec); the chip stays black
+    var night = false
+    private var ink: Color { night ? Palette.white : Palette.ink }
     let width: CGFloat
     let visible: Bool
     let pick: (Int) -> Void
@@ -72,7 +76,7 @@ struct RegionLevels: View {
                 .transaction(value: visible) { $0.animation = nil; $0.disablesAnimations = true }
             }
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(ink)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
@@ -102,7 +106,7 @@ struct RegionLevels: View {
         Menu {
             ForEach(rest) { m in Button(m.word) { pick(m.row) } }
         } label: {
-            ToolDots(ink: Palette.ink)
+            ToolDots(ink: ink)
                 .frame(width: 52, height: 34)
                 .frame(height: 40)
                 .contentShape(Rectangle())
@@ -148,7 +152,7 @@ struct RegionLevels: View {
                 .frame(width: width, height: laid.count > 1 ? 40 : 44)
             }
         }
-        .foregroundStyle(white ? Palette.white : Palette.ink)
+        .foregroundStyle(white ? Palette.white : ink)
     }
 
     @ViewBuilder private func chip(_ k: Int, _ l: Level, _ word: String) -> some View {

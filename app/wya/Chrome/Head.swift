@@ -201,6 +201,8 @@ struct HeadView: View {
         let L = water.layout
         let form = water.form()
         let ink: Color = map.chromeNight(form.page, water) ? Palette.white : Palette.ink
+        // (the clock too, straight on the photo in the night)
+        let photoNight = map.chromeNight(form.page, water) && map.appleNight && !PlacePageState.shared.isOpen
         let aiOut = head.pull > 0.5 || head.pullStop > 0
         let tools = head.toolsOpen && !aiOut && !head.searching
         // the search grows out of its circle into the field, up to the plus
@@ -322,6 +324,7 @@ struct HeadView: View {
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         .onChange(of: tools) { _, v in withAnimation(Motion.chrome) { toolsP = v ? 1 : 0 } }
+        .onChange(of: photoNight, initial: true) { _, v in StatusInk.set(v, for: "map") }
         // (over a place's page what is typed narrows the page's own lists; search shut, they are whole again)
         .onChange(of: head.query) { _, q in
             let f = head.searching && PlacePageState.shared.isOpen && !head.settingsOpen ? q : ""

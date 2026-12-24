@@ -484,6 +484,7 @@ final class PinsMapState {
     var landing: [UUID: CGPoint] = [:]
     func zoom(by f: Double) {
         guard let v = view else { return }
+        land()
         let cam = v.camera.copy() as! MKMapCamera
         let was = cam.centerCoordinateDistance
         cam.centerCoordinateDistance = max(Self.closest, min(Self.farthest, was / f))
@@ -506,6 +507,7 @@ final class PinsMapState {
     /// one frame of a held + or − (no animation of its own: the hold moves it frame by frame); false once at a limit
     func zoomStep(_ f: Double) -> Bool {
         guard let v = view else { return false }
+        land()
         let cam = v.camera.copy() as! MKMapCamera
         let was = cam.centerCoordinateDistance
         cam.centerCoordinateDistance = max(Self.closest, min(Self.farthest, was / f))
@@ -536,6 +538,7 @@ final class PinsMapState {
     static var journeyPins: [Pin] { PinStore.shared.pins.filter { PinMaps.shared.draws(pin: $0.map, layer: $0.layer) } }
     @discardableResult func history(_ on: Bool) -> Bool {
         let was = historyOn
+        land()
         historyOn = on && Self.journeyPins.count > 1
         if !historyOn { stopPlay() }
         // turned off: the line draws itself back to the first pin (0.35 s) as the map goes back, then goes (at once,
@@ -734,9 +737,48 @@ final class PinsMapState {
     @ObservationIgnored private var routeOverlays: [MKOverlay] = []
     /// the routes already drawn once: one not among them is new, and draws itself in from its start to its end
     @ObservationIgnored private var routesSeen: Set<UUID>?
-    /// the routes growing in, each by when it began (nil until its line is first asked for). By the route, not its line
-    /// (23 Dec): a route just made is drawn twice in a row, and the second line, whole, came out over the first growing
-    @ObservationIgnored var growing: [UUID: CFTimeInterval?] = [:]
+    /// the routes growing in, each by when it began (nil until the map is there). By the route, not its line (23 Dec): a
+    /// route just made is drawn twice in a row, and the second line, whole, came out over the first growing
+    @ObservationIgnored private(set) var growing: [UUID: CFTimeInterval?] = [:]
+    /// A NEW ROUTE IS DRAWN IN along its way, start to end, in under a second (ease out), once the map stands where it
+    /// goes, and its words come as the line reaches their place (24 Dec: made far from where the map was, its words flew in
+    /// with no line, and the line then came whole in one frame, Apple's tiles late). Drawn by our own layer (MapLines);
+    /// Apple's line takes over under it once it is whole
+    static let growth = 0.9
+    /// how much of a route is drawn, 0 to 1; nil: all of it, and Apple's own line
+    func grown(_ id: UUID) -> Double? {
+        guard let began = growing[id] else { return nil }
+        guard let t0 = began else { return 0 }
+        return 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.growth), 3)
+    }
+    private func growNow() {
+        guard let v = view else { growing = [:]; return }
+        let new = growing.filter { $0.value == nil }.map(\.key)
+        guard !new.isEmpty else { return }
+        for id in new { growing[id] = .some(CACurrentMediaTime()) }
+        MapLines.wake(v)
+        // (half its length, where its words are, is reached at a fifth of the time)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth * 0.21) { [weak self] in self?.labelsDue() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth) { [weak self] in
+            guard let self, let v = self.view else { return }
+            for o in v.overlays {
+                guard let l = o as? PinRouteLine, let id = l.routeID, new.contains(id), !AppleWorldView.isNight(v), let r = v.renderer(for: l) else { continue }
+                r.alpha = 1; r.setNeedsDisplay()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.growth + 0.6) { [weak self] in
+            guard let self else { return }
+            for id in new { self.growing[id] = nil }
+            self.labelsDue()
+            MapLines.wake(self.view)
+        }
+    }
+    /// the words of the routes whose line has reached them
+    private func labelsDue() {
+        guard let v = view else { return }
+        let there = v.annotations.compactMap { $0 as? RouteLabel }
+        v.addAnnotations(routeLabels.filter { l in (grown(l.id) ?? 1) >= 0.5 && !there.contains { $0 === l } })
+    }
     @ObservationIgnored private var routeLabels: [RouteLabel] = []
     /// THE CAMERA ON THE MAP PICKED: all its pins, routes and drawings in sight above the water (nothing in it: left
     /// where it is)
@@ -807,14 +849,27 @@ final class PinsMapState {
             l.other = true; l.index = n; l.distance = d; l.time = t
             lines.append(l)
         }
+        // (with Apple's other ways up, all are laid again: the others go under the chosen one)
+        let kept = r.otherWays.isEmpty && !routeOverlays.contains { ($0 as? PinRouteLine)?.other == true }
         for route in r.routes where route.points.count > 1 && !historyOn && PinMaps.shared.draws(extra: route.map, layer: route.layer) {
             let c = route.points.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
             // (across the 180th meridian the short way: Fiji to Samoa crossed the whole map, critic 17 Dec)
             let m = DateLine.points(c)
-            let l = PinRouteLine(points: m, count: m.count)
-            l.routeID = route.id
-            if let seen = routesSeen, !seen.contains(route.id), !Motion.reduce { growing[route.id] = .some(nil) }
-            lines.append(l)
+            // (a line that has not changed stays: every route's was taken off and put on again whenever one was added, and
+            // Apple drew them anew, late, after a far flight; 24 Dec)
+            if kept, let was = routeOverlays.lazy.compactMap({ $0 as? PinRouteLine }).first(where: { $0.routeID == route.id }), was.pointCount == m.count,
+               zip(UnsafeBufferPointer(start: was.points(), count: m.count), m).allSatisfy({ $0.x == $1.x && $0.y == $1.y }) {
+                if let r = v.renderer(for: was) as? MKPolylineRenderer {
+                    let ink = PinsMapView.underInk(was, v)
+                    if r.strokeColor != ink { r.strokeColor = ink; r.setNeedsDisplay() }
+                }
+                lines.append(was)
+            } else {
+                let l = PinRouteLine(points: m, count: m.count)
+                l.routeID = route.id
+                if let seen = routesSeen, !seen.contains(route.id), !Motion.reduce { growing[route.id] = .some(nil) }
+                lines.append(l)
+            }
             // (one that says the same in the same place stays: taken off and put on again, every label blinked out for a
             // frame whenever a route was added, 23 Dec; one on this map, not on the last time Pins was open)
             let at = Self.halfway(c)
@@ -823,19 +878,21 @@ final class PinsMapState {
         }
         routesSeen = (routesSeen ?? []).union(r.routes.map(\.id))
         // the new ones on before the old ones go (never a blink)
-        v.addOverlays(lines, level: .aboveRoads)
+        v.addOverlays(lines.filter { l in !routeOverlays.contains { $0 === l } }, level: .aboveRoads)
         defer { MapLines.wake(v) }
-        v.addAnnotations(labels.filter { l in !standing.contains { $0 === l } })
+        v.addAnnotations(labels.filter { l in (grown(l.id) ?? 1) >= 0.5 && !standing.contains { $0 === l } })
         // (a line that goes for good is blanked first: taken off alone, Apple's map kept its last picture until the
         // camera moved, Morocco to Serbia still drawn on a new empty map with its label gone)
-        let kept = Set(lines.compactMap { ($0 as? PinRouteLine)?.routeID })
+        let staying = Set(lines.compactMap { ($0 as? PinRouteLine)?.routeID })
         for o in routeOverlays {
-            guard let l = o as? PinRouteLine, l.routeID.map({ !kept.contains($0) }) ?? true, let r = v.renderer(for: o) else { continue }
+            guard let l = o as? PinRouteLine, l.routeID.map({ !staying.contains($0) }) ?? true, let r = v.renderer(for: o) else { continue }
             r.alpha = 0; r.setNeedsDisplay()
         }
-        v.removeOverlays(routeOverlays)
+        v.removeOverlays(routeOverlays.filter { o in !lines.contains { $0 === o } })
         v.removeAnnotations(standing.filter { l in !labels.contains { $0 === l } })
         routeOverlays = lines; routeLabels = labels
+        // (after this turn of the main thread: the map may be sent to the route right after)
+        if growing.contains(where: { $0.value == nil }) { DispatchQueue.main.async { [weak self] in self?.onceLanded { self?.growNow() } } }
         // the ends tapped on land of the route being made (kept while they stay, so they grow in once)
         let ends = historyOn ? [] : r.spotEnds
         let gone = routeEnds.filter { e in !ends.contains { $0.id == e.id } }
@@ -898,15 +955,21 @@ final class PinsMapState {
         // its room)
         let pad = UIEdgeInsets(top: 56, left: 68, bottom: 40, right: 76)
         let seen = v.visibleMapRect
-        if always || !seen.contains(l.boundingMapRect) { v.setVisibleMapRect(l.boundingMapRect, edgePadding: raised(pad), animated: true) }
+        if always || !seen.contains(l.boundingMapRect) {
+            let box = l.boundingMapRect, room = raised(pad)
+            // (a route straight north or straight east has a box with no width or no height: a point's is enough here)
+            travel(v, to: box.insetBy(dx: -1, dy: -1)) { $0.setVisibleMapRect(box, edgePadding: room, animated: $1) }
+        }
     }
 
     /// Reset on Apple's map: the whole world, as Apple's own map shows it
-    func world() { view?.setVisibleMapRect(.world, animated: true) }
+    func world() { land(); view?.setVisibleMapRect(.world, animated: true) }
     /// Reset's Around you on Apple's map: some 1,700 km across over the spot
     func around(_ c: CLLocationCoordinate2D) {
         guard let v = view else { return }
-        v.setCamera(MKMapCamera(lookingAtCenter: c, fromDistance: 3_000_000, pitch: 0, heading: 0), animated: true)
+        let cam = MKMapCamera(lookingAtCenter: c, fromDistance: 3_000_000, pitch: 0, heading: 0)
+        let to = MKCoordinateRegion(center: c, latitudinalMeters: 1_700_000, longitudinalMeters: 1_700_000)
+        travel(v, to: AppleWorldView.rect(to)) { $0.setCamera(cam, animated: $1) }
     }
     /// Apple's map over a country picked in search: the country framed between the head and the water
     func show(place i: Int, world: World?) {
@@ -925,7 +988,7 @@ final class PinsMapState {
         // the head and the water given again as padding left France a third of the room, up in its top half. The
         // padding is only the gap, and the zoom column's side)
         let pad = raised(UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 60))
-        travel(v, to: r) { $0.setVisibleMapRect(r, edgePadding: pad, animated: true) }
+        travel(v, to: r) { $0.setVisibleMapRect(r, edgePadding: pad, animated: $1) }
     }
 
     /// Apple's map over a place found in search (a town, a sight): the spot in the middle of the map's room, between
@@ -944,7 +1007,7 @@ final class PinsMapState {
             centre.longitude += 4 * metres / max(1, room) / (111_320 * max(0.2, cos(lat * .pi / 180)))
         }
         let r = MKCoordinateRegion(center: centre, latitudinalMeters: metres, longitudinalMeters: metres)
-        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: true) }
+        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: $1) }
     }
 
     /// Apple's map over a pin picked from the list: the pin in the middle, no farther out than 400 km
@@ -955,7 +1018,7 @@ final class PinsMapState {
         let here = v.visibleMapRect, pin = MKMapPoint(p.coordinate)
         let k = min(1, cam.centerCoordinateDistance / max(1, v.camera.centerCoordinateDistance))
         let dest = MKMapRect(x: pin.x - here.width * k / 2, y: pin.y - here.height * k / 2, width: here.width * k, height: here.height * k)
-        travel(v, to: dest) { $0.setCamera(cam, animated: true) }
+        travel(v, to: dest) { $0.setCamera(cam, animated: $1) }
     }
 
     /// A MOVE ON APPLE'S MAP, NEVER ITS EMPTY GRID: a move to somewhere out of sight is Apple's own animated one, and
@@ -967,31 +1030,46 @@ final class PinsMapState {
     /// 1.5 s), then the new place is there whole. (Tried 9 Dec and dropped: out-and-in in three of Apple's moves, or as
     /// camera animations, was cut the same way; an unseen second map sent ahead to load the tiles did not share them.)
     /// While it travels a card waits (MapController.untilLanded): the map never moves under a rising card.
+    /// 23 DEC: THE FAR MOVE IS FLOWN (`fly`), every frame of it ours as the history's flight is, so nothing cuts and no
+    /// still is needed; the still and Apple's own move are left for Reduce Motion, whose far move is a cut.
     private(set) var travelling = false
+    /// a far move being flown, frame by frame
+    var flying: Bool { flown != nil }
+    /// Apple's map is only being asked where a move would end: it is not moving
+    private(set) var asking = false
+    /// done once the map has landed (now, where nothing flies)
+    func onceLanded(_ then: @escaping () -> Void) { if flying { after.append(then) } else { then() } }
+    private var after: [() -> Void] = []
     /// Apple's map moving within sight, asked by us (no still): until it comes to rest
     private(set) var gliding = false
     private var glide = 0
     private var glideFrom: CFTimeInterval = 0
     private var trip = 0
     private weak var still: UIView?
-    private enum Way { case asking, pan, cut }
+    private enum Way { case asking, pan, cut, flight }
     private var way = Way.asking
-    private func travel(_ v: MKMapView, to dest: MKMapRect, move: (MKMapView) -> Void) {
+    /// `move` asks it of Apple's map, animated or not
+    func travel(_ v: MKMapView, to dest: MKMapRect, move: (MKMapView, Bool) -> Void) {
+        land()
         let here = v.visibleMapRect
         guard dest.width > 0, here.width > 0, !here.intersects(dest) else {
+            // (a cut still under its still, its place now set more exactly: a country's frame, then its region map's. It is
+            // set there too, not glided to in view)
+            if travelling, still != nil { move(v, false); MapLines.over(v)?.cut(); return }
             // (a move within sight: no still, but the camera is moving all the same, and what waits for it to land, a
             // found region's card, waits for this too; 18 Dec critic: Bavaria's card rose while the map still zoomed)
             glide += 1
             let mine = glide
             glideFrom = CACurrentMediaTime()
             gliding = true
-            move(v)
+            move(v, true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 guard let self, self.glide == mine else { return }
                 self.gliding = false
             }
             return
         }
+        if !Motion.reduce, fly(v, move) { return }
         trip += 1
         let mine = trip
         still?.removeFromSuperview()
@@ -1004,11 +1082,18 @@ final class PinsMapState {
         }
         travelling = true
         way = .asking
-        move(v)
-        // (never held longer: a place whose tiles do not come shows what it has)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+        // (with Reduce Motion the new place is there where it will stay: asked as an animation, Apple's map cut to it from
+        // further out and drifted in for most of a second, 24 Dec)
+        move(v, !Motion.reduce)
+        covered = false
+        if Motion.reduce { MapLines.over(v)?.cut() }
+        // (never held longer: a place whose tiles do not come shows our pictures of it till they do, or what it has; the
+        // still taken off an empty map, Mexico was Apple's blank grey, 24 Dec)
+        let ready = MapLines.over(v)?.cover.isUp == true
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce && !ready ? 3 : 1.5)) { [weak self, weak v] in
             guard let self, self.trip == mine, self.travelling else { return }
             self.landed()
+            if ready, let v { self.uncover(v) }
         }
     }
     /// Apple's map begins a move: animated, a pan (the still off now); not, a cut (the still kept till it is drawn)
@@ -1026,11 +1111,176 @@ final class PinsMapState {
     }
     /// Apple's map has drawn what it shows: after a cut, the new place is there whole
     func rendered(_ v: MKMapView, whole: Bool) {
+        if covered, whole, !flying { covered = false; MapLines.over(v)?.cover.down() }
         guard travelling, whole, way == .cut, v === view else { return }
+        MapLines.over(v)?.cover.down()
         landed()
     }
+    // A FAR MOVE FLOWN (23 Dec: France to Mexico was France for one frame and Mexico in the next, and Japan came as a
+    // third of a map on Apple's grey grid): up and out, over, and down on the place, the way that looks the same speed all
+    // along (van Wijk and Nuij's), eased at both ends, the short way over the date line. A touch on the map, or any other
+    // move, ends it where it is.
+    private struct Flight {
+        let v: MKMapView
+        let from: CFTimeInterval, length: CFTimeInterval
+        let end: MKMapCamera
+        /// Apple's map points: the middle's start and way, the width at both ends; the way's own length and its two bends
+        let x0: Double, y0: Double, dx: Double, dy: Double, w0: Double, w1: Double, S: Double, r0: Double
+        /// the camera's distance for a width of one map point at the equator's scale
+        let perWidth: Double
+        /// the night where it leaves (part of it, when it takes over another) and at its end
+        let night: (CGFloat, CGFloat)
+    }
+    /// how far into the night a flight is, 0 to 1 (nil: nothing flies)
+    private(set) var flightNight: CGFloat?
+    /// the map is changing place under a still of the place left
+    var cutting: Bool { still != nil }
+    private static let rho = 1.1
+    private var flown: Flight?
+    private var flyLink: CADisplayLink?
+    private var flyTouch: UILongPressGestureRecognizer?
+    private lazy var flyTick = Fire { [weak self] in self?.flyStep() }
+    private lazy var flyStop = Fire { [weak self] in if self?.flyTouch?.state == .began { self?.land() } }
+
+    private func fly(_ v: MKMapView, _ move: (MKMapView, Bool) -> Void) -> Bool {
+        // (taken while Apple's map is still zooming or gliding, it leaves from where the map is seen, not from where that
+        // move would have ended: the place left stood beside itself, its lime out on the open sea, 24 Dec)
+        if let l = MapLines.over(v), let seen = l.moving, let told = MapPlane.camera(v, to: l) {
+            let k = Double(hypot(told.a, told.b) / hypot(seen.a, seen.b)), c = v.camera.centerCoordinate, m = MKMapPoint(c), W = MKMapSize.world.width
+            let mid = CGPoint(x: m.x, y: m.y).applying(told).applying(seen.inverted())
+            var x = Double(mid.x).truncatingRemainder(dividingBy: W)
+            if x < 0 { x += W }
+            let at = MKMapPoint(x: x, y: min(max(Double(mid.y), W * 0.01), W * 0.99)).coordinate
+            let d = v.camera.centerCoordinateDistance * k * MKMapPointsPerMeterAtLatitude(c.latitude) / MKMapPointsPerMeterAtLatitude(at.latitude)
+            if k.isFinite, abs(k - 1) > 0.001 || MKMapPoint(at).distance(to: m) > 1, CLLocationCoordinate2DIsValid(at), d.isFinite, d > 0 {
+                v.setCamera(MKMapCamera(lookingAtCenter: at, fromDistance: min(Self.farthest, max(Self.closest, d)), pitch: 0, heading: 0), animated: false)
+            }
+        }
+        guard let a = v.camera.copy() as? MKMapCamera else { return false }
+        let w0 = v.visibleMapRect.width
+        // (where Apple's map would come to rest, its margins and limits in it: asked and taken back in one instant, before
+        // anything is drawn, and what is told of it is passed over. Its delegate taken away meanwhile, the pins it asked
+        // for were Apple's own red ones, 24 Dec)
+        asking = true
+        move(v, false)
+        let b = v.camera.copy() as? MKMapCamera
+        v.setCamera(a, animated: false)
+        asking = false
+        guard let b, w0 > 0, a.centerCoordinateDistance > 0, b.centerCoordinateDistance > 0 else { return false }
+        let p = MKMapPoint(a.centerCoordinate), q = MKMapPoint(b.centerCoordinate), W = MKMapSize.world.width
+        let perWidth = a.centerCoordinateDistance * MKMapPointsPerMeterAtLatitude(a.centerCoordinate.latitude) / w0
+        let w1 = b.centerCoordinateDistance * MKMapPointsPerMeterAtLatitude(b.centerCoordinate.latitude) / perWidth
+        var dx = q.x - p.x
+        if dx > W / 2 { dx -= W } else if dx < -W / 2 { dx += W }
+        let dy = q.y - p.y, u = hypot(dx, dy), r2 = Self.rho * Self.rho
+        guard u > 1, w1 > 0 else { return false }
+        let b0 = (w1 * w1 - w0 * w0 + r2 * r2 * u * u) / (2 * w0 * r2 * u)
+        let b1 = (w1 * w1 - w0 * w0 - r2 * r2 * u * u) / (2 * w1 * r2 * u)
+        let r0 = -asinh(b0), r1 = -asinh(b1), S = (r1 - r0) / Self.rho
+        guard S.isFinite, S > 0 else { return false }
+        flown = Flight(v: v, from: CACurrentMediaTime(), length: min(1.8, max(1.0, 0.7 + 0.16 * S)), end: b,
+                       x0: p.x, y0: p.y, dx: dx / u, dy: dy / u, w0: w0, w1: w1, S: S, r0: r0, perWidth: perWidth,
+                       night: (AppleWorldView.nightNow(v), AppleWorldView.sunDown(b.centerCoordinate) ? 1 : 0))
+        flightNight = flown?.night.0
+        travelling = true
+        covered = false
+        way = .flight
+        if let f = flown {
+            // (its widest: where the way turns from out to in, no wider than Apple's map goes)
+            let s = min(S, max(0, -r0 / Self.rho)), k = Self.rho * s + r0, tall = Double(v.bounds.height / max(1, v.bounds.width))
+            let w = min(w0 * cosh(r0) / cosh(k), W / tall), u = w0 / r2 * (cosh(r0) * tanh(k) - sinh(r0))
+            // (the whole screen's piece of the map about a middle: the map's own middle is the middle of what the words
+            // and the water leave free)
+            let lines = MapLines.over(v)
+            if let lines, let t = MapPlane.camera(v, to: lines) {
+                let all = v.bounds.applying(t.inverted())
+                let ox = Double(all.minX) - p.x - ((Double(all.midX) - p.x) / W).rounded() * W, oy = Double(all.minY) - p.y
+                func whole(_ x: Double, _ y: Double, _ w: Double) -> MKMapRect {
+                    let m = w / w0, h = min(W, Double(all.height) * m)
+                    return MKMapRect(x: x + ox * m, y: min(max(0, y + oy * m), W - h), width: Double(all.width) * m, height: h)
+                }
+                lines.fly(widest: whole(f.x0 + f.dx * u, f.y0 + f.dy * u, w), end: whole(q.x, q.y, w1))
+            }
+        }
+        if flyTouch?.view !== v {
+            if let g = flyTouch { g.view?.removeGestureRecognizer(g) }
+            let g = UILongPressGestureRecognizer(target: flyStop, action: #selector(Fire.fire))
+            g.minimumPressDuration = 0
+            g.cancelsTouchesInView = false
+            g.delaysTouchesBegan = false
+            g.delegate = playSkipDelegate
+            v.addGestureRecognizer(g)
+            flyTouch = g
+        }
+        flyTouch?.isEnabled = true
+        let link = CADisplayLink(target: flyTick, selector: #selector(Fire.fire))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        flyLink = link
+        return true
+    }
+    private func flyStep() {
+        guard let f = flown, f.v === view else { land(); return }
+        let t = (CACurrentMediaTime() - f.from) / f.length
+        if t >= 1 {
+            // (the last step is told as a landing: what waits for the map at rest hears it once, there)
+            endFlight()
+            f.v.setCamera(f.end, animated: false)
+            landed()
+            atRest(f.v)
+            uncover(f.v)
+            return
+        }
+        let e = max(0, t * t * t * (t * (6 * t - 15) + 10))
+        flightNight = f.night.0 + (f.night.1 - f.night.0) * e
+        let s = f.S * e, k = Self.rho * s + f.r0
+        let w = f.w0 * cosh(f.r0) / cosh(k)
+        let u = f.w0 / (Self.rho * Self.rho) * (cosh(f.r0) * tanh(k) - sinh(f.r0))
+        let W = MKMapSize.world.width
+        var x = (f.x0 + f.dx * u).truncatingRemainder(dividingBy: W)
+        if x < 0 { x += W }
+        let c = MKMapPoint(x: x, y: f.y0 + f.dy * u).coordinate
+        guard CLLocationCoordinate2DIsValid(c), w.isFinite else { return }
+        let d = w * f.perWidth / MKMapPointsPerMeterAtLatitude(c.latitude)
+        f.v.setCamera(MKMapCamera(lookingAtCenter: c, fromDistance: min(Self.farthest, max(Self.closest, d)), pitch: 0, heading: 0), animated: false)
+    }
+    private func endFlight() {
+        flyLink?.invalidate()
+        flyLink = nil
+        flown = nil
+        flightNight = nil
+        flyTouch?.isEnabled = false
+        travelling = false
+        let then = after
+        after = []
+        then.forEach { $0() }
+    }
+    /// a flight ends where it is (a touch, another move)
+    private func land() {
+        guard let f = flown else { return }
+        endFlight()
+        landed()
+        if f.v === view { atRest(f.v) }
+        MapLines.over(f.v)?.cover.down()
+    }
+    /// the flight's pictures go as soon as Apple's map is whole under them (`rendered`), and are never held for long
+    private func uncover(_ v: MKMapView) {
+        trip += 1
+        let mine = trip
+        covered = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak v] in
+            guard let self, self.trip == mine, self.covered, let v else { return }
+            self.covered = false
+            MapLines.over(v)?.cover.down()
+        }
+    }
+    private var covered = false
+    /// (told by us: a last step too small to move the camera tells nobody, and the map would count as moving still)
+    private func atRest(_ v: MKMapView) { v.delegate?.mapView?(v, regionDidChangeAnimated: false) }
     private func landed() {
-        still?.removeFromSuperview()
+        // (the place left gives way to the new one in place)
+        if let s = still, Motion.reduce { UIView.animate(withDuration: 0.2, animations: { s.alpha = 0 }) { _ in s.removeFromSuperview() } }
+        else { still?.removeFromSuperview() }
         still = nil
         travelling = false
         way = .asking
@@ -1048,7 +1298,7 @@ final class PinsMapState {
         let dLon = max(0.01, min(359, abs(right.lon - left.lon)))
         let r = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: max(-80, min(80, mid.lat)), longitude: mid.lon),
                                    span: MKCoordinateSpan(latitudeDelta: dLat, longitudeDelta: dLon))
-        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: true) }
+        travel(v, to: AppleWorldView.rect(r)) { $0.setRegion(r, animated: $1) }
     }
     static func region(from m: MapController) -> MKCoordinateRegion {
         let W = m.view.width, H = m.view.height
@@ -1088,6 +1338,15 @@ struct PinsMapView: UIViewRepresentable {
         if let id = l.routeID, let r = PinRoutes.shared.routes.first(where: { $0.id == id }), r.pick != nil { return r.ink }
         return plainInk(v)
     }
+    /// a route's ink in Apple's own line by day: under the sheet that takes its map a step deeper, so given that much
+    /// lighter, and it comes out the colour picked (24 Dec)
+    static func underInk(_ l: PinRouteLine, _ v: MKMapView) -> UIColor {
+        let c = routeInk(l, v)
+        guard v.preferredConfiguration is MKStandardMapConfiguration else { return c }
+        var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        guard c.getRed(&r, green: &g, blue: &b, alpha: &a) else { return c }
+        return UIColor(red: min(1, r / PinsDeepen.white), green: min(1, g / PinsDeepen.white), blue: min(1, b / PinsDeepen.white), alpha: a)
+    }
     /// day turned to night or back: the plain lines and pins drawn already take the new ink
     static func recolourPlain(_ v: MKMapView) {
         defer { MapLines.wake(v) }
@@ -1107,7 +1366,7 @@ struct PinsMapView: UIViewRepresentable {
                 let d = s.drawingID.flatMap { PinDrawings.shared.drawing($0) }
                 if d?.pick == nil { let ink = plainInk(v); r.strokeColor = ink; r.fillColor = ink.withAlphaComponent(0.25); r.setNeedsDisplay() }
             } else if let l = o as? PinRouteLine, let r = v.renderer(for: l) as? MKPolylineRenderer {
-                r.strokeColor = l.other ? plainInk(v).withAlphaComponent(0.5) : routeInk(l, v); r.setNeedsDisplay()
+                r.strokeColor = l.other ? plainInk(v).withAlphaComponent(0.5) : underInk(l, v); r.setNeedsDisplay()
             } else if let l = o as? MKPolyline, let r = v.renderer(for: l) as? JourneyRenderer { r.recolour() }
         }
     }
@@ -1134,7 +1393,6 @@ struct PinsMapView: UIViewRepresentable {
         v.insetsLayoutMarginsFromSafeArea = false
         v.register(PinAnnotationView.self, forAnnotationViewWithReuseIdentifier: PinAnnotationView.id)
         v.setRegion(PinsMapState.region(from: map), animated: false)
-        v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads)
         // (night as on the countries' map, set before the first picture: Pins came up in daylight over a map at night,
         // filmed 11 Dec)
         AppleWorldView.night(v)
@@ -1220,11 +1478,8 @@ struct PinsMapView: UIViewRepresentable {
             case "apple-hybrid": v.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .flat)
             default: v.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
             }
-            // the deepening is for Apple's drawn map only; a photo of the earth keeps its own colours
-            let on = v.overlays.contains { $0 === PinsDeepen.world }
-            if look.contains("satellite") || look.contains("hybrid") { if on { v.removeOverlay(PinsDeepen.world) } }
-            else if !on, !AppleWorldView.isNight(v) { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
-            // (a photo of the earth is dark: its words white, as the look changes)
+            // (the deepening is for Apple's drawn map only, a photo of the earth keeps its own colours, and it is dark: its
+            // words white, as the look changes)
             if AppleWorldView.night(v) { Self.recolourPlain(v) }
         }
         // (the map you picked: only what it holds; All pins: every pin)
@@ -1493,10 +1748,17 @@ struct PinsMapView: UIViewRepresentable {
             let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { WhatsHere.shared.close(); moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
-        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) { moving = false; PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v); if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) } }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; WhatsHere.shared.close(); moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
+            if PinsMapState.shared.asking { return }
+            // (a frame of a flight is not a rest)
+            if !PinsMapState.shared.flying { moving = false }
+            PinsMapState.shared.limits(); PinsMapState.shared.moveEnds(v)
+            if AppleWorldView.night(v) { PinsMapView.recolourPlain(v) }
+        }
         /// the stacks and names follow the camera as it moves (a pinch in spreads a stack, 8.3)
         func mapViewDidChangeVisibleRegion(_ v: MKMapView) {
+            if PinsMapState.shared.asking { return }
             arrange(v); PinsMapState.shared.updateCaps(); MapLines.wake(v)
         }
 
@@ -1681,6 +1943,7 @@ struct PinsMapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
+            if fullyRendered { MapCover.ready(v) }
             if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
@@ -1727,17 +1990,13 @@ struct PinsMapView: UIViewRepresentable {
             if let l = o as? PinRouteLine {
                 let r = MKPolylineRenderer(polyline: l)
                 // a kept route in its own colour (black unless you gave it one); another way always black 50%
-                let ink = PinsMapView.routeInk(l, v)
+                let ink = PinsMapView.underInk(l, v)
                 r.strokeColor = l.other ? PinsMapView.plainInk(v).withAlphaComponent(0.5) : ink
                 r.lineWidth = l.other ? 1.5 : 2
                 r.lineCap = .round
                 r.lineJoin = .round
-                // A ROUTE JUST MADE travels from its start to its end, once
-                if let id = l.routeID, let began = PinsMapState.shared.growing[id] {
-                    let t0 = began ?? CACurrentMediaTime()
-                    PinsMapState.shared.growing[id] = t0
-                    if CACurrentMediaTime() - t0 < RouteGrow.seconds { RouteGrow.run(r, from: t0) } else { PinsMapState.shared.growing[id] = nil }
-                }
+                // A ROUTE JUST MADE travels from its start to its end, once: in our own layer (`grown`)
+                if let id = l.routeID, let g = PinsMapState.shared.grown(id), g < 1 { r.alpha = 0 }
                 return r
             }
             guard let p = o as? MKPolyline else { return MKOverlayRenderer(overlay: o) }
@@ -3153,39 +3412,6 @@ struct PinMapThumb: View {
     }
 }
 
-
-/// a new route drawn in along its way, start to end, in under a second (ease out); the line itself, nothing added
-@MainActor
-final class RouteGrow: NSObject {
-    private let renderer: MKPolylineRenderer
-    private var link: CADisplayLink?
-    private var t0: CFTimeInterval = 0
-    private static var running: [RouteGrow] = []
-    static let seconds = 0.9
-
-    private init(_ r: MKPolylineRenderer) { renderer = r }
-
-    static func run(_ r: MKPolylineRenderer, from t0: CFTimeInterval) {
-        let g = RouteGrow(r)
-        g.t0 = t0
-        g.renderer.strokeEnd = CGFloat(g.reach)
-        let l = CADisplayLink(target: g, selector: #selector(step))
-        l.add(to: .main, forMode: .common)
-        g.link = l
-        running.append(g)
-    }
-
-    private var reach: Double { 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.seconds), 3) }
-
-    @objc private func step() {
-        renderer.strokeEnd = CGFloat(reach)
-        renderer.setNeedsDisplay()
-        if reach >= 1 {
-            link?.invalidate(); link = nil
-            Self.running.removeAll { $0 === self }
-        }
-    }
-}
 
 fileprivate extension String {
     /// nothing but spaces

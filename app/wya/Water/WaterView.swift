@@ -617,7 +617,7 @@ struct SheetContent: View {
         // while another level loads, the one asked for is already the bold one
         let current = map.regionTowns ? Self.townsRow : map.regionRow > 0 && map.regionNotReady == nil ? map.regionRow : map.regionScene?.row ?? map.regionRow
         return AnyView(RegionLevels(name: w.places[place].n, levels: levels, current: current, notReady: map.regionNotReady,
-                                    failed: map.regionFailed, loading: map.regionLoading,
+                                    failed: map.regionFailed, loading: map.regionLoading, night: map.chromeNight(form.page, water),
                                     width: width, visible: true) { row in
             // the card of a region of the old level goes (its region is no longer drawn)
             RegionCardState.shared.close(map: map); DetailsState.shared.close(water: water); VerifyState.shared.close(water: water)

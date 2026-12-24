@@ -288,16 +288,24 @@ struct AppleWorldView: UIViewRepresentable {
         }
         return nil
     }
-    /// the sheet that takes the night's colour out, right over the drawn map (45% of it, by saturation alone: how light a
-    /// thing is stays, so the names on it read as they did)
-    private static func nightGrey(under shade: UIView) -> UIView? {
-        let tag = 0x67726579
+    /// the two sheets right over the drawn map, under your countries' colour: `grey` takes the night's colour out (45% of
+    /// it, by saturation alone: how light a thing is stays, so the names on it read as they did), `deep` is Apple's map a
+    /// step deeper (PinsDeepen.white of its light)
+    private static func ground(under shade: UIView) -> (grey: UIView, deep: UIView)? {
         guard let c = shade.superview else { return nil }
-        if let s = c.viewWithTag(tag) { return s }
+        let grey = c.viewWithTag(0x67726579) ?? sheet(c, under: shade, tag: 0x67726579) {
+            $0.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
+            $0.layer.compositingFilter = "saturationBlendMode"
+        }
+        let deep = c.viewWithTag(0x64656570) ?? sheet(c, under: shade, tag: 0x64656570) {
+            $0.backgroundColor = UIColor(white: 0, alpha: 1 - PinsDeepen.white)
+        }
+        return (grey, deep)
+    }
+    private static func sheet(_ c: UIView, under shade: UIView, tag: Int, _ look: (UIView) -> Void) -> UIView {
         let s = UIView()
         s.tag = tag
-        s.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
-        s.layer.compositingFilter = "saturationBlendMode"
+        look(s)
         s.isUserInteractionEnabled = false
         s.isHidden = true
         s.translatesAutoresizingMaskIntoConstraints = false
@@ -310,15 +318,64 @@ struct AppleWorldView: UIViewRepresentable {
     static func isNight(_ v: MKMapView) -> Bool {
         v.overlays.contains { $0 === PinsDeepen.night } || MapLines.over(v)?.dark == true
     }
-    @discardableResult static func night(_ v: MKMapView) -> Bool {
+    /// how much of the night is on a map now, 0 to 1, on its way to what the sun gives
+    @MainActor private final class NightTurn: NSObject {
+        static let shared = NightTurn()
+        private weak var map: MKMapView?
+        private var now: CGFloat = 0, from: CGFloat = 0, to: CGFloat = 0, start = 0.0
+        private var link: CADisplayLink?
+
+        func deep(_ v: MKMapView) -> CGFloat {
+            let state = PinsMapState.shared, sun: CGFloat = AppleWorldView.sunDown(v.centerCoordinate) ? 1 : 0
+            // (a map just come, one hidden, one under its still and one in flight have theirs at once)
+            guard map === v, v.window != nil, !state.cutting, state.flightNight == nil else {
+                stop()
+                map = v
+                now = state.flightNight ?? sun
+                to = now
+                return now
+            }
+            if sun != to {
+                from = now
+                to = sun
+                start = CACurrentMediaTime()
+                if link == nil {
+                    let l = CADisplayLink(target: self, selector: #selector(step))
+                    l.add(to: .main, forMode: .common)
+                    link = l
+                }
+            } else if link == nil { now = to }
+            return now
+        }
+        func has(_ v: MKMapView) -> CGFloat? { map === v ? now : nil }
+        private func stop() { link?.invalidate(); link = nil }
+        @objc private func step() {
+            guard let v = map, v.window != nil else { stop(); now = to; return }
+            let t = min(1, (CACurrentMediaTime() - start) / 0.35)
+            now = from + (to - from) * CGFloat(t * t * (3 - 2 * t))
+            if t >= 1 { stop(); now = to }
+            if AppleWorldView.night(v), v.delegate is PinsMapView.Coordinator { PinsMapView.recolourPlain(v) }
+        }
+    }
+    /// what a map has of it at this moment
+    static func nightNow(_ v: MKMapView) -> CGFloat { NightTurn.shared.has(v) ?? (sunDown(v.centerCoordinate) ? 1 : 0) }
+    /// the sun is down there
+    static func sunDown(_ c: CLLocationCoordinate2D) -> Bool {
         var dark = false
         if UserDefaults.standard.object(forKey: "wya.sunLight") as? Bool ?? true {
             let s = SunPosition.subsolar(at: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "wya.sunShift")))
-            let r = Double.pi / 180, c = v.centerCoordinate
+            let r = Double.pi / 180
             // (the sun's point comes in radians)
             let h = sin(c.latitude * r) * sin(s.lat) + cos(c.latitude * r) * cos(s.lat) * cos(c.longitude * r - s.lon)
             dark = h < sin(-4 * r)
         }
+        return dark
+    }
+    @discardableResult static func night(_ v: MKMapView) -> Bool {
+        // (on a flight the night comes or goes evenly along the way: at the place where the sun set it was one flash)
+        // (and off a flight it comes or goes in a third of a second: a finger that stopped a flight half way, or dragged the
+        // map over the line between day and night, had it all at once, 24 Dec)
+        let deep = NightTurn.shared.deep(v), dark = deep > 0.5
         // NIGHT AS OURS IS (11 Dec): its own light look taken toward grey and darkened as ours is at night (a 45% grey,
         // 58% of the light), never Apple's navy dark look, where every black word over the map (the glass controls,
         // a card's name) stood dark on dark. The words on the glass stay black; what lies straight on the map is white, as
@@ -331,19 +388,19 @@ struct AppleWorldView: UIViewRepresentable {
         if let m = PinsMapState.shared.map, m.appleDark != photo { m.appleDark = photo }
         if let m = PinsMapState.shared.map, m.appleNight != dark { m.appleNight = dark }
         // (the grey under your own colours, as ours keeps them)
-        // THE GREY ON PINS IS A SHEET TOO (23 Dec): in Apple's tiles it came after them, and a flight to another place (the
-        // history's, a route's) went over blocks of bright blue sea and green land standing in the night. Nothing of
-        // yours is in the picture under it there, as the lime is here; the step deeper is in the sheet's black
-        let shade = nightShade(v)
-        let sheet = shade.flatMap { v.delegate is PinsMapView.Coordinator ? nightGrey(under: $0) : nil }
-        sheet?.isHidden = !dark
-        if sheet != nil {
-            let deep = v.overlays.contains { $0 === PinsDeepen.world }
-            if deep, dark || photo { v.removeOverlay(PinsDeepen.world) }
-            if !deep, !dark, !photo { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
-            shade?.backgroundColor = UIColor(white: 0, alpha: photo ? 0.42 : 1 - 0.58 * PinsDeepen.white)
-        }
-        let on = v.overlays.contains { $0 === PinsDeepen.night }, tiled = dark && sheet == nil
+        // THE GREY AND THE STEP DEEPER ARE SHEETS TOO (23 and 24 Dec): in Apple's tiles they came after them, and a pan or a
+        // flight to another place went over blocks of bright blue sea and green land. Your countries' colour is over
+        // them in a layer of its own (MapFills); on the photos it is still in the tiles, and the grey under it there
+        let shade = nightShade(v), sheets = shade.flatMap { ground(under: $0) }
+        let laid = photo && !(v.delegate is PinsMapView.Coordinator)
+        sheets?.grey.isHidden = deep <= 0 || laid
+        sheets?.grey.alpha = deep
+        sheets?.deep.isHidden = photo
+        MapLines.over(v)?.cover.grey = laid ? deep : 0
+        let deepOn = v.overlays.contains { $0 === PinsDeepen.world }, deepTiled = sheets == nil && !photo
+        if deepTiled, !deepOn { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
+        if !deepTiled, deepOn { v.removeOverlay(PinsDeepen.world) }
+        let on = v.overlays.contains { $0 === PinsDeepen.night }, tiled = dark && (sheets == nil || laid)
         if tiled, !on { v.insertOverlay(PinsDeepen.night, at: 0, level: .aboveRoads) }
         if !tiled, on { v.removeOverlay(PinsDeepen.night) }
         // (the darkening over its own names too, as ours takes everything into the night: under them, their white
@@ -351,7 +408,8 @@ struct AppleWorldView: UIViewRepresentable {
         // zoom out showed a bright strip at the edge for a sixth of a second, 11 Dec. A plain black sheet over its
         // drawn map, under the pins, moves with it in the same frame; black at 42% is the 58% of the light ours keeps)
         if let shade {
-            shade.isHidden = !dark
+            shade.isHidden = deep <= 0
+            shade.alpha = deep
             MapLines.on(v, shade: shade, dark: dark)
             if v.overlays.contains(where: { $0 === PinsDeepen.nightDim }) { v.removeOverlay(PinsDeepen.nightDim) }
         }
@@ -399,11 +457,7 @@ struct AppleWorldView: UIViewRepresentable {
             // (a photo of the earth is dark: its words white, as the look changes)
             Self.night(v)
         }
-        // APPLE'S MAP A STEP DEEPER here too, as in Pins, under our own fills and lines; a photo of the earth keeps
-        // its own colours
-        let deep = v.overlays.contains { $0 === PinsDeepen.world }
-        if look == "satellite" || look == "hybrid" { if deep { v.removeOverlay(PinsDeepen.world) } }
-        else if !deep { v.insertOverlay(PinsDeepen.world, at: 0, level: .aboveRoads) }
+        // (APPLE'S MAP A STEP DEEPER here too, as in Pins; a photo of the earth keeps its own colours: `night` lays it)
         // (Places: no stamps on its map, borders only, as on ours; the country opened framed on Apple's map)
         if map.placesMode {
             c.leaveRegions(v)
@@ -414,7 +468,9 @@ struct AppleWorldView: UIViewRepresentable {
             let towns = map.regionTowns
             c.regions(v, sc, stamped: map.showsStamped && !towns ? map.regionStamped : [],
                       wished: map.showsWished && !towns ? map.regionWished.subtracting(map.regionStamped) : [])
-        } else {
+        } else if map.regionComing == nil {
+            // (from one country's region map to another's nothing changes until the next one is read: the whole world's
+            // colours came up between the two for half a second, 24 Dec)
             c.leaveRegions(v)
             c.fills(v, stamped: map.showsStamped ? map.stamped : [], wished: map.showsWished ? map.wished.subtracting(map.stamped) : [])
         }
@@ -516,6 +572,7 @@ struct AppleWorldView: UIViewRepresentable {
         /// it has finished a picture, whole or not (its arrival past three seconds waits for one)
         var drewOnce = false
         func arrive(_ v: MKMapView) {
+            MapCover.ready(v)
             MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size)
             arriving = true
             // (the words over it turn with its fade, 0.2 s)
@@ -626,6 +683,8 @@ struct AppleWorldView: UIViewRepresentable {
         /// the country this region map has framed (a level chip keeps the frame where it is)
         private var framedPlace: Int?
         func regions(_ v: MKMapView, _ sc: RegionScene, stamped: Set<Int>, wished: Set<Int>) {
+            // (from one country's region map to another's: the one left keeps its colours until the map is out of it)
+            let leaving = framedPlace.map { $0 != sc.place } ?? false
             if scene !== sc {
                 scene = sc
                 if let b = borders { v.removeOverlay(b) }
@@ -638,7 +697,6 @@ struct AppleWorldView: UIViewRepresentable {
                 }
                 let b = BorderOverlay(lines: lines)
                 borders = b
-                v.addOverlay(b, level: .aboveLabels)
                 fillsKey = ""
                 // the country framed between the head and the water (its main land), once as its region map opens: not
                 // again for another level of it, nor over a region search has just framed (18 Dec critic: zoomed into
@@ -648,6 +706,11 @@ struct AppleWorldView: UIViewRepresentable {
                 }
                 framedPlace = sc.place
                 map.regionFound = nil
+                // (drawn once the map has landed: on the way in Apple drew them thick, at the far zoom's scale, 24 Dec)
+                PinsMapState.shared.onceLanded { [weak self, weak v] in
+                    guard let self, let v, self.borders === b else { return }
+                    v.addOverlay(b, level: .aboveLabels)
+                }
             } else if map.regionFound == sc.place {
                 // (a region found on the level already shown brings no new map, so the mark was never let go and the
                 // next time this country's region map opened it skipped its frame, critic 18 Dec; another level of the
@@ -663,7 +726,17 @@ struct AppleWorldView: UIViewRepresentable {
                 let ps = set.sorted().map { u in sc.unitRings(u).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: map.world.map { lakes(in: ps, $0) } ?? [])
             }
-            v.addOverlays(overlays, level: .aboveRoads)
+            lay(v, old, keep: leaving)
+        }
+        /// your countries' colour, over Apple's map in our own layer; on the photos (and where that layer has no place) in
+        /// Apple's tiles
+        private func lay(_ v: MKMapView, _ old: [FillOverlay], keep: Bool = false) {
+            let own = look != "satellite" && look != "hybrid" ? MapLines.over(v) : nil
+            if keep, let own, PinsMapState.shared.flying {
+                own.fill(overlays + old)
+                PinsMapState.shared.onceLanded { [weak self, weak own] in if let self { own?.fill(self.overlays) } }
+            } else { MapLines.over(v)?.fill(own == nil ? [] : overlays) }
+            if own == nil { v.addOverlays(overlays, level: .aboveRoads) }
             v.removeOverlays(old)
         }
         /// back on the world: the region map's lines go
@@ -791,8 +864,7 @@ struct AppleWorldView: UIViewRepresentable {
                 let ps = ids.map { sc.shapeRings($0).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, evenOdd: false)
             }
-            v.addOverlays(overlays, level: .aboveRoads)
-            v.removeOverlays(old)
+            lay(v, old)
         }
 
         /// PLACES' TOWNS: the towns of the countries in play that are yours, their built-up shapes lime or blue, as on
@@ -809,8 +881,7 @@ struct AppleWorldView: UIViewRepresentable {
                 let ps = towns.compactMap { cc, i in map.townScenes[cc]?.townRings(i).map { $0.map(Self.apple) } }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps)
             }
-            v.addOverlays(overlays, level: .aboveRoads)
-            v.removeOverlays(old)
+            lay(v, old)
         }
 
         func fills(_ v: MKMapView, stamped: Set<Int>, wished: Set<Int>) {
@@ -822,8 +893,7 @@ struct AppleWorldView: UIViewRepresentable {
                 let ps = set.sorted().map { shape(of: $0, in: w) }.filter { !$0.isEmpty }
                 return ps.isEmpty ? nil : FillOverlay(colour: UIColor(colour), places: ps, lakes: lakes(in: ps, w))
             }
-            v.addOverlays(overlays, level: .aboveRoads)
-            v.removeOverlays(old)
+            lay(v, old)
         }
 
         /// a place's rings from our map's outlines (its units in the borders view the world was loaded in), back to
@@ -881,14 +951,18 @@ struct AppleWorldView: UIViewRepresentable {
         }
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
-            moving = false; AppleWorldView.night(v); follow(v); PinsMapState.shared.limits(); map.appleSettled(); PinsMapState.shared.moveEnds(v)
+            if PinsMapState.shared.asking { return }
+            AppleWorldView.night(v); follow(v); PinsMapState.shared.limits()
+            // (a frame of a flight, not a rest: 23 Dec)
+            if PinsMapState.shared.flying { return }
+            moving = false; map.appleSettled(); PinsMapState.shared.moveEnds(v)
             // (wherever it comes to rest, the zooms out round it are asked for: minus pressed there never shrinks it into
             // an empty grid)
             if v.alpha > 0.99 { MapController.AppleWarm.places = map.placesMode; MapController.AppleWarm.around(v.region, size: v.bounds.size) }
         }
-        func mapViewDidChangeVisibleRegion(_ v: MKMapView) { MapLines.wake(v); follow(v) }
+        func mapViewDidChangeVisibleRegion(_ v: MKMapView) { if PinsMapState.shared.asking { return }; MapLines.wake(v); follow(v) }
         func mapView(_ v: MKMapView, viewFor a: MKAnnotation) -> MKAnnotationView? { (a as? MapAnchor).map { MapAnchorView($0, v) } }
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             drewOnce = true

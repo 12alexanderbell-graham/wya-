@@ -118,7 +118,8 @@ final class PinDrawings {
         for c in d.points { let p = MKMapPoint(CLLocationCoordinate2D(latitude: c[0], longitude: c[1])); r = r.union(MKMapRect(x: p.x, y: p.y, width: 0, height: 0)) }
         guard !r.isNull else { return }
         let pad = max(r.width, r.height) * 0.15 + 1000
-        v.setVisibleMapRect(r.insetBy(dx: -pad, dy: -pad), edgePadding: UIEdgeInsets(top: 60, left: 24, bottom: 24, right: 60), animated: true)
+        let box = r.insetBy(dx: -pad, dy: -pad)
+        PinsMapState.shared.travel(v, to: box) { $0.setVisibleMapRect(box, edgePadding: UIEdgeInsets(top: 60, left: 24, bottom: 24, right: 60), animated: $1) }
     }
 
     /// RENAME: Apple's small sheet with the name in a field; one undo step

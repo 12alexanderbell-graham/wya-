@@ -140,7 +140,7 @@ struct ContentView: View {
                                 && !pageStack.isOpen && !water.upload
                                 // (Regions' list of countries fills the screen: the box waits for the map)
                                 && !water.menuShown,
-                            regionMap: map.regionScene != nil,
+                            regionMap: map.regionScene != nil || map.regionComing != nil,
                             tapOpens: head.mode == .countries || head.mode == .regions)
                     // (full screen is the map alone: the box goes up past the top edge with the head, in the same move;
                     // folded back under a head that was itself leaving, its rim stayed as a white line, 18 Dec film)
