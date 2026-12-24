@@ -386,7 +386,7 @@ struct AppleWorldView: UIViewRepresentable {
         let style: UIUserInterfaceStyle = photo ? .dark : .light
         let changed = v.overrideUserInterfaceStyle != style || isNight(v) != dark
         if v.overrideUserInterfaceStyle != style { v.overrideUserInterfaceStyle = style }
-        if let m = PinsMapState.shared.map, m.appleDark != photo { m.appleDark = photo }
+        AppleHandover.words(photo)
         if let m = PinsMapState.shared.map, m.appleNight != dark { m.appleNight = dark }
         // (the grey under your own colours, as ours keeps them)
         // THE GREY AND THE STEP DEEPER ARE SHEETS TOO (23 and 24 Dec): in Apple's tiles they came after them, and a pan or a
@@ -438,6 +438,7 @@ struct AppleWorldView: UIViewRepresentable {
         // stood among our towns' marks)
         let bare = map.placesMode
         if c.look != look || c.bare != bare {
+            if c.look != look { AppleHandover.look(v) }
             c.look = look
             c.bare = bare
             let poi: MKPointOfInterestFilter? = bare ? .excludingAll : nil
@@ -561,7 +562,7 @@ struct AppleWorldView: UIViewRepresentable {
         func placeOpened(_ i: Int?) {
             guard i != opened else { return }
             opened = i
-            if let i { PinsMapState.shared.show(place: i, world: map.world) }
+            if let i, map.boxShown != i { PinsMapState.shared.show(place: i, world: map.world) }
         }
         /// our camera kept where Apple's is
         /// APPLE'S MAP ARRIVES IN OUR SHAPES (10 Dec): ours is Equal Earth, Apple's Mercator, so at Paris its land stood
@@ -956,7 +957,7 @@ struct AppleWorldView: UIViewRepresentable {
         }
 
         nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; AppleHandover.moved(v); moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
             if PinsMapState.shared.asking { return }
             AppleWorldView.night(v); follow(v); PinsMapState.shared.limits()
@@ -972,7 +973,7 @@ struct AppleWorldView: UIViewRepresentable {
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
             drewOnce = true
             if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
-            if fullyRendered { map.appleDrawn = true; if v.alpha > 0.99 { MapCover.ready(v) } }
+            if fullyRendered { AppleHandover.drawn(v); map.appleDrawn = true; if v.alpha > 0.99 { MapCover.ready(v) } }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {

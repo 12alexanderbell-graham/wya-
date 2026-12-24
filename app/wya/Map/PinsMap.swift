@@ -751,10 +751,58 @@ final class PinsMapState {
         guard let t0 = began else { return 0 }
         return 1 - pow(1 - min(1, (CACurrentMediaTime() - t0) / Self.growth), 3)
     }
+    /// A ROUTE WHOSE WAY CHANGES (Drive or Walk, another of Apple's ways, an end moved, an undo) bends from the one into the
+    /// other, its words riding on its middle (24 Dec: the words jumped to the new way while the old line still stood there,
+    /// and the line changed some frames after). Drawn by our own layer, Apple's line under it once it is there
+    private struct Turning { let from: [MKMapPoint], to: [MKMapPoint], began: CFTimeInterval }
+    @ObservationIgnored private var turning: [UUID: Turning] = [:]
+    /// (the wait: Apple's old line goes off the map's picture a few frames after it is taken away, under ours)
+    static let turn = 0.45, turnWait = 0.1
+    /// the route as it is between its two ways, and how far along; nil when it is not turning
+    func turned(_ id: UUID) -> (line: [MKMapPoint], share: Double)? {
+        guard let t = turning[id] else { return nil }
+        let x = min(1, max(0, (CACurrentMediaTime() - t.began - Self.turnWait) / Self.turn)), e = x * x * (3 - 2 * x)
+        if e >= 1 { return (t.to, 1) }
+        return (zip(t.from, t.to).map { MKMapPoint(x: $0.x + ($1.x - $0.x) * e, y: $0.y + ($1.y - $0.y) * e) }, e)
+    }
+    private func turn(_ id: UUID, from old: [MKMapPoint], to new: [MKMapPoint]) {
+        var a = turned(id)?.line ?? old
+        guard let a0 = a.first, let a1 = a.last, let b0 = new.first, let b1 = new.last else { return }
+        let W = MKMapSize.world.width
+        func far(_ p: MKMapPoint, _ q: MKMapPoint) -> Double { let d = abs(p.x - q.x).truncatingRemainder(dividingBy: W); return hypot(min(d, W - d), p.y - q.y) }
+        // (turned round, it is the same line: its points are met from its other end)
+        if far(a0, b1) + far(a1, b0) < far(a0, b0) + far(a1, b1) { a.reverse() }
+        // (the same copy of the world)
+        let shift = ((b0.x - a[0].x) / W).rounded() * W
+        if shift != 0 { a = a.map { MKMapPoint(x: $0.x + shift, y: $0.y) } }
+        turning[id] = Turning(from: Self.along(a, as: new), to: new, began: CACurrentMediaTime())
+        growing[id] = .some(CACurrentMediaTime() - Self.growth)
+        hand([id], after: Self.turnWait + Self.turn)
+    }
+    /// the points of `a` as far along it as each of `b`'s is along `b`
+    private static func along(_ a: [MKMapPoint], as b: [MKMapPoint]) -> [MKMapPoint] {
+        func lengths(_ l: [MKMapPoint]) -> [Double] {
+            var t = 0.0, out = [0.0]
+            for (p, q) in zip(l, l.dropFirst()) { t += hypot(q.x - p.x, q.y - p.y); out.append(t) }
+            return out
+        }
+        let la = lengths(a), lb = lengths(b)
+        guard a.count > 1, let ta = la.last, let tb = lb.last, tb > 0 else { return b.map { _ in a[0] } }
+        var k = 1
+        return lb.map { s in
+            let want = s / tb * ta
+            while k < a.count - 1, la[k] < want { k += 1 }
+            let step = la[k] - la[k - 1], f = step > 0 ? min(1, max(0, (want - la[k - 1]) / step)) : 0
+            return MKMapPoint(x: a[k - 1].x + (a[k].x - a[k - 1].x) * f, y: a[k - 1].y + (a[k].y - a[k - 1].y) * f)
+        }
+    }
+    /// how often each route was handed over: only the last time counts
+    @ObservationIgnored private var hands: [UUID: Int] = [:]
     /// a route drawn with the finger is on the map already: it stays, whole, and only its words come (pressing the tick, the
     /// line went back to its start and drew itself in again, 24 Dec)
     func stands(_ id: UUID) {
         routesSeen?.insert(id)
+        turning[id] = nil
         growing[id] = .some(CACurrentMediaTime() - Self.growth)
         hand([id], after: 0.1)
     }
@@ -769,9 +817,12 @@ final class PinsMapState {
         hand(new, after: Self.growth)
     }
     /// whole, a route's line is Apple's own again, once Apple has drawn it under ours
-    private func hand(_ new: [UUID], after wait: Double) {
+    private func hand(_ ids: [UUID], after wait: Double) {
+        for id in ids { hands[id, default: 0] += 1 }
+        let mine = hands
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self, let v = self.pinsView else { return }
+            let new = ids.filter { self.hands[$0] == mine[$0] }
             for o in v.overlays {
                 guard let l = o as? PinRouteLine, let id = l.routeID, new.contains(id), !AppleWorldView.isNight(v), let r = v.renderer(for: l) else { continue }
                 r.alpha = 1; r.setNeedsDisplay()
@@ -779,7 +830,7 @@ final class PinsMapState {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.6) { [weak self] in
             guard let self else { return }
-            for id in new { self.growing[id] = nil }
+            for id in ids where self.hands[id] == mine[id] { self.growing[id] = nil; self.turning[id] = nil }
             self.labelsDue()
             MapLines.wake(self.view)
         }
@@ -866,7 +917,7 @@ final class PinsMapState {
             l.other = true; l.index = n; l.distance = d; l.time = t
             lines.append(l)
         }
-        var whole: [UUID] = []
+        var whole: [UUID] = [], turns: Set<UUID> = []
         // (with Apple's other ways up, all are laid again: the others go under the chosen one)
         let kept = r.otherWays.isEmpty && !routeOverlays.contains { ($0 as? PinRouteLine)?.other == true }
         for route in r.routes where route.points.count > 1 && !historyOn && PinMaps.shared.draws(extra: route.map, layer: route.layer) {
@@ -875,8 +926,9 @@ final class PinsMapState {
             let m = DateLine.points(c)
             // (a line that has not changed stays: every route's was taken off and put on again whenever one was added, and
             // Apple drew them anew, late, after a far flight; 24 Dec)
-            if kept, let was = routeOverlays.lazy.compactMap({ $0 as? PinRouteLine }).first(where: { $0.routeID == route.id }), was.pointCount == m.count,
-               zip(UnsafeBufferPointer(start: was.points(), count: m.count), m).allSatisfy({ $0.x == $1.x && $0.y == $1.y }) {
+            let was = routeOverlays.lazy.compactMap({ $0 as? PinRouteLine }).first { $0.routeID == route.id }
+            let same = was.map { w in w.pointCount == m.count && zip(UnsafeBufferPointer(start: w.points(), count: m.count), m).allSatisfy { $0.x == $1.x && $0.y == $1.y } } ?? false
+            if kept, same, let was {
                 if let r = v.renderer(for: was) as? MKPolylineRenderer {
                     let ink = PinsMapView.underInk(was, v)
                     if r.strokeColor != ink { r.strokeColor = ink; r.setNeedsDisplay() }
@@ -889,12 +941,26 @@ final class PinsMapState {
                     // (with Reduce Motion it is there whole, ours until Apple has drawn its own: its words stood there first, 24 Dec)
                     growing[route.id] = .some(Motion.reduce ? CACurrentMediaTime() - Self.growth : nil)
                     if Motion.reduce { whole.append(route.id) }
+                } else if let was, !same, !Motion.reduce, (grown(route.id) ?? 1) >= 1 {
+                    turn(route.id, from: Array(UnsafeBufferPointer(start: was.points(), count: was.pointCount)), to: m)
+                    turns.insert(route.id)
                 }
                 lines.append(l)
             }
             // (one that says the same in the same place stays: taken off and put on again, every label blinked out for a
             // frame whenever a route was added, 23 Dec; one on this map, not on the last time Pins was open)
             let at = Self.halfway(c)
+            if turns.contains(route.id), let l = standing.first(where: { $0.id == route.id }) {
+                // (the same curve as the line's, so they stay on it all the way)
+                l.words = route.words
+                let a = UIViewPropertyAnimator(duration: Self.turn, controlPoint1: CGPoint(x: 1 / 3.0, y: 0), controlPoint2: CGPoint(x: 2 / 3.0, y: 1)) {
+                    l.coordinate = at
+                    (v.view(for: l) as? RouteLabelView)?.show(route.words)
+                }
+                a.startAnimation(afterDelay: Self.turnWait)
+                labels.append(l)
+                continue
+            }
             labels.append(standing.first { $0.id == route.id && $0.words == route.words && $0.coordinate.latitude == at.latitude && $0.coordinate.longitude == at.longitude }
                           ?? RouteLabel(id: route.id, at: at, words: route.words))
         }
@@ -1500,6 +1566,7 @@ struct PinsMapView: UIViewRepresentable {
         // Apple's look from Settings in Pins
         let look = MapSettingsStore.shared.value.pinsMap
         if context.coordinator.look != look {
+            AppleHandover.look(v)
             context.coordinator.look = look
             switch look {
             case "apple-satellite": v.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
@@ -1776,7 +1843,7 @@ struct PinsMapView: UIViewRepresentable {
             let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
             return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
         }
-        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; WhatsHere.shared.close(); moving = true; MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
+        func mapView(_ v: MKMapView, regionWillChangeAnimated animated: Bool) { if PinsMapState.shared.asking { return }; WhatsHere.shared.close(); moving = true; AppleHandover.moved(v); MapLines.wake(v); PinsMapState.shared.moveBegins(v, animated: animated) }
         func mapView(_ v: MKMapView, regionDidChangeAnimated animated: Bool) {
             if PinsMapState.shared.asking { return }
             // (a frame of a flight is not a rest)
@@ -1977,7 +2044,7 @@ struct PinsMapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingMap(_ v: MKMapView, fullyRendered: Bool) {
-            if fullyRendered { MapCover.ready(v) }
+            if fullyRendered { MapCover.ready(v); AppleHandover.drawn(v) }
             if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true; AppleHandover.done() }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
         }
@@ -2030,7 +2097,7 @@ struct PinsMapView: UIViewRepresentable {
                 r.lineCap = .round
                 r.lineJoin = .round
                 // A ROUTE JUST MADE travels from its start to its end, once: in our own layer (`grown`)
-                if let id = l.routeID, let g = PinsMapState.shared.grown(id), g < 1 { r.alpha = 0 }
+                if let id = l.routeID, let g = PinsMapState.shared.grown(id), g < 1 || PinsMapState.shared.turned(id) != nil { r.alpha = 0 }
                 return r
             }
             guard let p = o as? MKPolyline else { return MKOverlayRenderer(overlay: o) }

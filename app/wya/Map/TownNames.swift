@@ -138,11 +138,14 @@ final class TownNamesView: UIView {
             return
         }
         let key: [Double] = [m.c.x, m.c.y, m.k, Double(bounds.width), Double(MarkStore.shared.version), Double(c.items.count),
-                             Double(m.thingPressed?.hashValue ?? 0), Double(m.setMiddleNamed.count), Double(m.filter)]
+                             Double(m.thingPressed?.hashValue ?? 0), Double(m.setMiddleNamed.count), Double(m.filter),
+                             Double(traitCollection.userInterfaceStyle.rawValue)]
         guard key != setMarkKey else { return }
         setMarkKey = key
         let scene = m.setScene
         let size = m.markAcross
+        // (white over the photo of the earth and at night, as the names are: black specks on dark forest, 24 Dec)
+        let plain = Self.ink.resolvedColor(with: traitCollection)
         var seen = Set<String>()
         for it in c.items where m.setMarkShown(it, scene) {
             let q = m.screenPoint(SIMD2(Double(it.at.x), Double(it.at.y)))
@@ -152,7 +155,7 @@ final class TownNamesView: UIView {
             if m.setMiddleNamed.contains(it.id), m.thingPressed != it.id { continue }
             let pressed = m.thingPressed == it.id
             let fill = pressed && (st.stamped || st.wished) ? Self.pressed
-                : st.stamped && m.showsStamped ? UIColor(Palette.lime) : st.wished && m.showsWished ? UIColor(Palette.blue) : UIColor(Palette.ink)
+                : st.stamped && m.showsStamped ? UIColor(Palette.lime) : st.wished && m.showsWished ? UIColor(Palette.blue) : plain
             let v = setMarkViews[it.id] ?? {
                 let d = UIView()
                 d.isUserInteractionEnabled = false

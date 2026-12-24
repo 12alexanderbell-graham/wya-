@@ -1360,6 +1360,8 @@ final class TestDriver {
             for _ in 0 ..< 150 where !TownIndex.shared.ready { try? await Task.sleep(for: .milliseconds(100)) }
             if let m = map, let t = TownIndex.shared.hits(p.dropFirst().joined(separator: " "), open: m.placeOpenID).first {
                 head?.searching = false
+                // (search closes the card as it opens)
+                CardState.shared.close(map: m); RegionCardState.shared.close(map: m)
                 m.showTown(file: t.file, id: t.id)
             }
         // pinsfind paris: Pins' search's first town taken to on Apple's map (as a tap on its row would)

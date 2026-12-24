@@ -964,6 +964,7 @@ final class MapController {
     /// the country framed in the room between the head's foot + 8 and the 25% water's top − 12 (6.5), centred in it,
     /// never past its box; the camera held to the country from then (its frame and zoom are the continent's limits)
     func frameRegion(_ i: Int) {
+        boxShown = frameQuiet ? i : nil
         guard let w = world, let f0 = w.frame(of: i, whole: true) else { return }
         if let t = trueFrames[i] { frameArea(t, focus: i); return }
         let f = SIMD4<Double>(Double(f0.x), Double(f0.y), Double(f0.z), Double(f0.w))
@@ -1034,7 +1035,7 @@ final class MapController {
                 #endif
                 // (the same box, as near as makes no difference on the screen: the flight under way is the right one)
                 let same = abs(box.x - f.x) + abs(box.z - f.z) + abs(box.y - f.y) + abs(box.w - f.w) < 2 / asked
-                guard !same, self.focusPlace == i, self.continentK == asked, !self.touching else { return }
+                guard !same, self.focusPlace == i, self.continentK == asked, !self.touching, self.boxShown != i else { return }
                 self.frameArea(box, focus: i)
             }
         }
@@ -1069,6 +1070,7 @@ final class MapController {
             #endif
             guard !same else { return }
             self.trueFrames[i] = box
+            guard self.boxShown != i else { return }
             self.frameArea(box, focus: i)
             // (the tiles on screen may not have held all of it: once more from the new frame, then it is kept)
             if tries > 1, let k2 = self.continentK {
@@ -1087,7 +1089,7 @@ final class MapController {
             let box = SIMD4<Double>(Double(g.x), Double(g.y), Double(g.z), Double(g.w))
             self.trueFrames[i] = box
             let same = abs(box.x - f.x) + abs(box.z - f.z) + abs(box.y - f.y) + abs(box.w - f.w) < 2 / asked
-            if !same { self.frameArea(box, focus: i) }
+            if !same, self.boxShown != i { self.frameArea(box, focus: i) }
         }
     }
     /// any box framed the same way (a world region's countries in Places, 7.2); with a focus, that country's the rest fades
@@ -1143,6 +1145,9 @@ final class MapController {
     /// a country opened only to be the frame of a place in it framed at once (Places' set places): on Apple's map the
     /// country's own move is not sent
     @ObservationIgnored var frameQuiet = false
+    /// the country a place of which is framed: nothing that comes later frames the country whole over it (24 Dec: Heidelberg
+    /// found with Germany shut, its towns read before: Apple's map went to all of Germany and stayed there under its card)
+    @ObservationIgnored var boxShown: Int?
     /// a region search has framed on Apple's map: its country's region map, arriving, leaves that frame
     @ObservationIgnored var regionFound: Int?
     /// A REGION FOUND BY SEARCH (1.10's rule on a region map): the camera frames it in the room above the 25% water (never
@@ -1169,6 +1174,7 @@ final class MapController {
     /// A FOUND THING FRAMED (a region on a region map, a town in Places): its box in the 25% room, at least the
     /// country's own zoom, the country pressed (so the region or town under it darkens) for two seconds after landing
     func showBox(_ b: SIMD4<Float>, place: Int) {
+        boxShown = place
         let W = Double(view.width), H = Double(view.height)
         let room = layout.room(sheetTop: layout.top(.quarter))
         let top = Double(room.lowerBound), bottom = Double(room.upperBound)

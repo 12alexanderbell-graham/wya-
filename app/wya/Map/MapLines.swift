@@ -259,7 +259,8 @@ final class MapLines: UIView {
             now.append(Double(UInt(bitPattern: l.ink.hashValue) % 1_000_003))
             now.append(Double(l.width)); now.append(l.shown); now.append(Double(l.dash.count))
         }
-        var lines: [Line] = []
+        var lines: [Line] = [], turned: [MKPolyline] = []
+        defer { withExtendedLifetime(turned) {} }
         for d in drawings where d.points.count > 1 {
             // (no colour picked: the map's ink, white on the night map)
             let kept = laid(d), ink = d.pick != nil ? d.ink : PinsMapView.plainInk(v)
@@ -275,10 +276,17 @@ final class MapLines: UIView {
                 let id = (l as? PinRouteLine)?.routeID
                 guard dark || id.map(growing.contains) == true else { continue }
                 if dark, r.alpha != 0 { r.alpha = 0; r.setNeedsDisplay() }
-                let pts = UnsafeBufferPointer(start: l.points(), count: l.pointCount)
+                // (a route on its way from one way to another: as it is between the two)
+                var drawn = l
+                if let id, growing.contains(id), let t = PinsMapState.shared.turned(id), t.share < 1 {
+                    drawn = MKPolyline(points: t.line, count: t.line.count)
+                    turned.append(drawn)
+                    now.append(t.share)
+                }
+                let pts = UnsafeBufferPointer(start: drawn.points(), count: drawn.pointCount)
                 let line: Line
                 if let p = l as? PinRouteLine {
-                    line = Line(points: pts, box: l.boundingMapRect, ink: p.other ? PinsMapView.plainInk(v).withAlphaComponent(0.5) : PinsMapView.routeInk(p, v),
+                    line = Line(points: pts, box: drawn.boundingMapRect, ink: p.other ? PinsMapView.plainInk(v).withAlphaComponent(0.5) : PinsMapView.routeInk(p, v),
                                 width: p.other ? 1.5 : 2, shown: id.flatMap { growing.contains($0) ? PinsMapState.shared.grown($0) : nil } ?? 1)
                 } else if let j = r as? JourneyRenderer {
                     line = Line(points: pts, box: l.boundingMapRect, ink: PinsMapView.plainInk(v), width: 2.5, shown: j.progress, dots: true)

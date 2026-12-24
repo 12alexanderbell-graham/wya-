@@ -20,11 +20,24 @@ struct WaterView: View {
 
     /// PLACES' AND PINS' ROWS UP (11 Dec): a set's places, or Pins' pins, routes and drawings, as rows at half or full, over a map that is Apple's busy one once a
     /// country is open; their grey second lines and the count were lost among its labels
-    private var placesRows: Bool {
+    private var placesRows: Bool { Self.placesRows(map, water) }
+    /// (`words`: whether the sheet still reads as frosted for its words)
+    private static func placesRows(_ map: MapController, _ water: Water, words: Bool = false) -> Bool {
         // (Pins' at every stop: its tools' words are there at a quarter too, black over Apple's night)
-        (map.placesMode && map.placesPicked && water.stop != .quarter || water.head?.mode == .pins)
+        // (Places' while a row has room under the count, PlacesSheet's own rule: by the stop asked for, the frost went as the
+        // water set off down and the rows sank black on the bare photo, and came before any row on the way up, 24 Dec)
+        // On its way down to a quarter the frost clears from the last row's going, and the words turn white 30 pt on, when it
+        // has; on the way up, and under a finger, both come at once, those 30 pt before the first row
+        let early: CGFloat = words || water.held || water.stop != .quarter ? 30 : 0
+        return (map.placesMode && map.placesPicked && water.form().top <= water.layout.capsule.minY - 190 + early || water.head?.mode == .pins)
             && water.stop != .closed && !map.regionUp
             && !water.settings && !water.details && !water.upload && !PlacePageState.shared.isOpen
+    }
+
+    /// the sheet's words are white: over Apple's photo while its glass is clear, never on the light frosted sheet (24 Dec: in
+    /// Pins the tabs, and over a set's rows in Places the heading, were white on pale grey with black words beside them)
+    static func whiteWords(_ map: MapController, _ water: Water, _ page: CGFloat) -> Bool {
+        map.chromeNight(page, water) && !(water.pageSheet || frostTrial(water) || placesRows(map, water, words: true))
     }
 
     var body: some View {
@@ -57,6 +70,7 @@ struct WaterView: View {
                             // (the Profile's own sheets stay clear glass when they land, as while they move: frost
                             // there was taken back; the Profile's lines under them are the Profile's own work)
                             .glassEffect(water.pageSheet || Self.frostTrial(water) || placesRows ? PageGlass.surface : Glass.see, in: shape)
+                            .animation(placesRows ? nil : Motion.quick, value: placesRows)
                             .allowsHitTesting(false)
                     }
                     UndoDrop(water: water, form: f, frosted: placesRows)
@@ -166,10 +180,8 @@ struct WaterView: View {
         let keys = logicalTabs ? ["tab-map", "tab-lists-b", "tab-profile-b"] : ["tab-map", "tab-lists", "tab-profile"]
         let names = ["Map", "Lists", "Profile"]
         let spacing: CGFloat = (L.capsule.width - 8) / 3
-        // the dark ink; white on clear glass over Apple's photo, never on the light frosted sheet (in Pins they were white
-        // on pale grey under its black words, 24 Dec)
-        let frosted = water.pageSheet || Self.frostTrial(water) || placesRows
-        let ink: Color = map.chromeNight(water.form().page, water) && !frosted ? Palette.white : Palette.ink
+        // the dark ink; white on clear glass over Apple's photo
+        let ink: Color = Self.whiteWords(map, water, water.form().page) ? Palette.white : Palette.ink
         return ZStack(alignment: .topLeading) {
             ForEach(0 ..< 3, id: \.self) { i in
                 Button { pick(i) } label: {
@@ -425,7 +437,7 @@ struct SheetContent: View {
                     Caption(name: hc?.name ?? vw.map { "Viewing " + $0.name } ?? (map.placesMode ? (placesCaption?.name ?? "") : map.moonHeld ? CosmosView.stops[map.filter] : map.sunPicked ? "Streak" : (map.continent ?? "World")),
                             count: hc?.count ?? vw?.been ?? (map.placesMode ? (placesCaption?.count ?? map.stampedTowns(on: .everywhere)) : map.sunPicked ? map.streakWeeks : count),
                             tail: water.refusal ?? hc.map { "\($0.count.formatted()) \($0.tail)" } ?? vw.map { "of \($0.places.count)" } ?? (map.placesMode ? (placesCaption?.tail ?? (map.stampedTowns(on: .everywhere) == 1 ? "place" : "places")) : map.sunPicked ? (map.streakWeeks == 1 ? "week" : "weeks") : "of \(total)"),
-                            night: map.chromeNight(form.page, water), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
+                            night: WaterView.whiteWords(map, water, form.page), visible: captionShown && !(map.placesMode && hc == nil && placesCaption == nil),
                             // (Places with its swipe: read as the set element's value instead; a page up: not read under it)
                             spoken: !(map.placesMode && map.placesPicked && PlacesSheet.swipeCaption && hc == nil) && !PlacePageState.shared.isOpen,
                             quiet: water.modeSwitching,
@@ -619,7 +631,7 @@ struct SheetContent: View {
         // while another level loads, the one asked for is already the bold one
         let current = map.regionTowns ? Self.townsRow : map.regionRow > 0 && map.regionNotReady == nil ? map.regionRow : map.regionScene?.row ?? map.regionRow
         return AnyView(RegionLevels(name: w.places[place].n, levels: levels, current: current, notReady: map.regionNotReady,
-                                    failed: map.regionFailed, loading: map.regionLoading, night: map.chromeNight(form.page, water),
+                                    failed: map.regionFailed, loading: map.regionLoading, night: WaterView.whiteWords(map, water, form.page),
                                     width: width, visible: true) { row in
             // the card of a region of the old level goes (its region is no longer drawn)
             RegionCardState.shared.close(map: map); DetailsState.shared.close(water: water); VerifyState.shared.close(water: water)

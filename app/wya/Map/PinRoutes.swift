@@ -103,7 +103,7 @@ final class RouteEndView: MKAnnotationView {
 final class RouteLabel: NSObject, MKAnnotation {
     let id: UUID
     @objc dynamic var coordinate: CLLocationCoordinate2D
-    let words: String
+    var words: String
     init(id: UUID, at c: CLLocationCoordinate2D, words: String) { self.id = id; coordinate = c; self.words = words }
 }
 
@@ -137,7 +137,8 @@ final class RouteLabelView: MKAnnotationView {
         label.text = words
         label.sizeToFit()
         let w = label.bounds.width + 20
-        frame.size = CGSize(width: w, height: 28)
+        // (about its middle, which is where it stands on the line)
+        bounds.size = CGSize(width: w, height: 28)
         glass.frame = bounds
         label.center = CGPoint(x: w / 2, y: 14)
         accessibilityLabel = words

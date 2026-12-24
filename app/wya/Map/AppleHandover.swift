@@ -34,10 +34,38 @@ enum AppleHandover {
     /// the new map stands over it
     static func done() {
         guard let s = shot else { return }
-        shot = nil
+        shot = nil; lookOf = nil
         // (a frame later: the new one is on the screen by then)
-        DispatchQueue.main.async { s.removeFromSuperview() }
+        DispatchQueue.main.async { s.removeFromSuperview(); if !on, let p = photo { photo = nil; words(p) } }
     }
+
+    /// THE WORDS OVER THE MAP TURN WITH THE PICTURE UNDER THEM: white over a photo of the earth. Between Pins and a section with
+    /// another look they turned at once, white over the bright map still standing there, black over the photo (24 Dec)
+    private static var photo: Bool?
+    static func words(_ dark: Bool) {
+        if on { photo = dark; return }
+        if let m = PinsMapState.shared.map, m.appleDark != dark { m.appleDark = dark }
+    }
+
+    /// ANOTHER LOOK FOR THE SAME MAP: the old one stands till the new one is drawn (close in it was Apple's bare grey grid for a
+    /// second and a half), or till the map is moved
+    private static weak var lookOf: MKMapView?
+    private static var since: CFTimeInterval = 0
+    static func look(_ v: MKMapView) {
+        guard v.alpha > 0.99, v.window != nil, v.bounds.width > 0, let pic = v.snapshotView(afterScreenUpdates: false) else { return }
+        shot?.removeFromSuperview()
+        pic.frame = v.bounds
+        pic.isUserInteractionEnabled = false
+        pic.accessibilityElementsHidden = true
+        v.addSubview(pic)
+        shot = pic; lookOf = v; since = CACurrentMediaTime()
+        turn += 1
+        let mine = turn
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { if turn == mine { done() } }
+    }
+    /// (a picture finished in the first moment is still the old look's)
+    static func drawn(_ v: MKMapView) { if v === lookOf, CACurrentMediaTime() - since > 0.1 { done() } }
+    static func moved(_ v: MKMapView) { if v === lookOf { done() } }
     /// a new map put where the old one is
     static func place(_ v: MKMapView, _ f: From) {
         v.insetsLayoutMarginsFromSafeArea = false
