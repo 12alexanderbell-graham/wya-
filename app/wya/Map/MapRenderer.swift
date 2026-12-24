@@ -83,6 +83,18 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     private var detailAsked: Set<String> = []
     /// how many times running each country's finer relief found no connection (the wait before the next ask doubles)
     private var detailMisses: [String: Int] = [:]
+    /// THE PICTURES COME IN TOGETHER: when each began to show. One that has come waits for the others asked with it
+    /// (`detailHold` at most), then they all come up out of the calm land over `detailEase`. Each used to be drawn whole
+    /// the moment it came: on the way to where you are the Alps stood in sharp relief with a straight edge beside a
+    /// blank Italy, then Italy, one country after the other
+    private var detailIn: [String: CFTimeInterval] = [:]
+    private var detailHeld: CFTimeInterval?
+    private static let detailHold = 0.4, detailEase = 0.35
+    private func detailStrength(_ cc: String, _ now: CFTimeInterval) -> Float {
+        guard let t = detailIn[cc] else { return 0 }
+        let x = Float(min(1, max(0, (now - t) / Self.detailEase)))
+        return x * x * (3 - 2 * x)
+    }
     private static let detailBudget = 120 << 20
 
     private var last: CFTimeInterval = 0
@@ -355,7 +367,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     }
 
     /// the finer relief for the open country and the land on screen: asked for as they change, laid in as they come
-    private func wantDetail(_ w: World) {
+    private func wantDetail(_ w: World, _ now: CFTimeInterval) {
         func cc(_ i: Int?) -> String? { i.flatMap { $0 >= 0 && $0 < w.places.count ? w.places[$0].id.lowercased() : nil } }
         let first = cc(controller.focusPlace ?? controller.regionScene?.place ?? controller.placeOpen)
         let mid = cc(controller.underCentre)
@@ -370,6 +382,21 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             for c in want where !detailKept.contains(where: { $0.cc == c }) { askDetail(c) }
             controller.needsFrame = true
         }
+        // (those waiting for the others: all begin at once; one the server can't be reached for is not waited on)
+        let waiting = detailSlots.filter { detailIn[$0.cc] == nil }
+        if waiting.isEmpty { detailHeld = nil } else {
+            let since = detailHeld ?? now
+            detailHeld = since
+            if now - since >= Self.detailHold || !want.contains(where: { detailAsked.contains($0) && !detailOffline.contains($0) }) {
+                for d in waiting { detailIn[d.cc] = now }
+                #if DEBUG
+                NSLog("wya relief in %@ after %.2f, wanted %@", waiting.map(\.cc).joined(separator: " "), now - since, want.joined(separator: " "))
+                #endif
+                detailHeld = nil
+            }
+            controller.needsFrame = true
+        }
+        if detailSlots.contains(where: { now - (detailIn[$0.cc] ?? now) < Self.detailEase }) { controller.needsFrame = true }
         // how much finer the relief under the middle is than the world picture: Apple's map comes in that much later
         // (kept as it was while that country's relief is still coming, so the map never goes to Apple's and back)
         if let mid, let d = detailSlots.first(where: { $0.cc == mid }), d.texel.x > 0 {
@@ -384,7 +411,13 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         detailAsked.insert(cc)
         let device = self.device
         Task { [weak self] in
+            #if DEBUG
+            let asked = CACurrentMediaTime()
+            #endif
             let got = await Self.detailTexture(cc, device: device)
+            #if DEBUG
+            NSLog("wya relief got %@ in %.2f, %d", cc, CACurrentMediaTime() - asked, got.made?.tex.width ?? 0)
+            #endif
             // (no connection: asked again while the country is still wanted, never only on the next visit; first after
             // 5 s, then 10, 20 ... up to 5 min, so a phone with no data host stops knocking every few seconds; the
             // renderer not held through the wait)
@@ -408,6 +441,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             var bytes = self.detailKept.reduce(0) { $0 + $1.tex.width * $1.tex.height * 2 }
             while bytes > Self.detailBudget, let k = self.detailKept.firstIndex(where: { !self.detailWanted.contains($0.cc) }) {
                 bytes -= self.detailKept[k].tex.width * self.detailKept[k].tex.height * 2
+                self.detailIn[self.detailKept[k].cc] = nil
                 self.detailKept.remove(at: k)
             }
             self.detailDirty = true
@@ -645,7 +679,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         guard built, let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cb = queue.makeCommandBuffer(), let w = controller.world else { return }
         if let sc = controller.regionScene, regionBuilt !== sc { buildRegion(sc) }
-        wantDetail(w)
+        wantDetail(w, now)
         if let l = controller.regionLines, linesBuilt !== l { buildLines(l) }
 
         var cam = Cam(c: SIMD2(Float(controller.c.x), Float(controller.c.y)), k: Float(controller.k),
@@ -941,7 +975,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             for k in 0 ..< MapController.fineSlots {
                 let d = k < detailSlots.count ? detailSlots[k] : nil
                 enc.setFragmentTexture(d?.tex ?? reliefTex, index: 1 + k)
-                if let d { dets[k] = d.box; dets[MapController.fineSlots + k] = SIMD4(d.texel.x, d.texel.y, 0, 0) }
+                if let d { dets[k] = d.box; dets[MapController.fineSlots + k] = SIMD4(d.texel.x, d.texel.y, detailStrength(d.cc, now), 0) }
             }
             dets[2 * MapController.fineSlots] = SIMD4(Float(detailSlots.count), 0, 0, 0)
             enc.setFragmentBytes(dets, length: dets.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)

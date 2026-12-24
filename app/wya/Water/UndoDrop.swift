@@ -102,7 +102,8 @@ struct UndoDrop: View {
             // while up, 22 pt above it while in, moved with the same animation as the drop
             // (and with the drop sunk for a page or the water at full: its words stood over the tab capsule on France's
             // page, filmed 19 Dec, for the drop's glass is the water's and its own opacity is not what hides it)
-            .mask { Rectangle().frame(height: 400).offset(y: (up && !(atFull || water.pageUp) ? 30 : -22) - 200) }
+            // (as wide as the widest pill: at the words' own width a long name lost its undo mark and its last letter)
+            .mask { Rectangle().frame(width: Self.most(L), height: 400).offset(y: (up && !(atFull || water.pageUp) ? 30 : -22) - 200) }
             .frame(width: Self.most(L), height: 36)
             // the words keep their width; only the glass narrows round them as the drop goes into a shut capsule, and
             // cuts their ends (laid out at the narrow width they read "Isle of Man an…gdom" for the sink's frames, 119)

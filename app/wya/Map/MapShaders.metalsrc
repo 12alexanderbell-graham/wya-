@@ -218,7 +218,7 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     // (each slot's box tried, the finest picture first: it is the one drawn, and where it fades at its box's edge the next
     // one stands under it. The deepest box used to win, so Russia's coarse picture lay over Mongolia and half of China
     // and ended there in a straight line, sharp relief below it and none above, 24 Dec)
-    float wd = 0.0, wb = 0.0;
+    float wd = 0.0, wb = 0.0, zd = 0.0, zb = 0.0;
     float2 du = float2(0.0), bu = float2(0.0);
     int di = -1, bi = 0;
     int dn = int(D.n.x + 0.5);
@@ -237,11 +237,17 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
             float2 e = min(u, 1.0 - u);
             float2 ePx = e * span / max(fw, float2(1e-9));
             float w = min(smoothstep(0.0, 0.04, min(e.x, e.y)), smoothstep(0.0, 40.0, min(ePx.x, ePx.y)));
-            if (w <= 0.001) continue;
-            if (di < 0) { wd = w; du = u; di = i; } else if (w > wb) { wb = w; bu = u; bi = i; }
-            if (max(wd, wb) > 0.999) break;
+            // (z: one just come, on its way in: MapRenderer.detailIn)
+            float z = D.texel[i].z;
+            if (w * z <= 0.001) continue;
+            if (di < 0) { wd = w; zd = z; du = u; di = i; } else if (w * z > wb * zb) { wb = w; zb = z; bu = u; bi = i; }
+            if (max(wd * zd, wb * zb) > 0.999) break;
         }
         di = max(di, 0);
+        // (on their way in together, two that overlap come up as one does: each at its own part they added up, and the
+        // Alps, under three pictures, stood out with straight edges before Italy, under one)
+        wd *= zd;
+        wb = wd < 0.999 ? wb * max(zb - wd, 0.0) / (1.0 - wd) : 0.0;
         if (wb > 0.0) dh = mix(dh, detSample(bi, s, bu, DET_ALL), wb);
         if (wd > 0.0) dh = mix(dh, detSample(di, s, du, DET_ALL), wd);
     }
@@ -314,9 +320,9 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     // alone it overstated the detail and Chukotka's coarse heights came out as grey patches
     float texelsPerPixel = min(fw.x / look.texelU, fw.y / look.texelV);
     // (inside the open country the finer picture's own texels)
-    if (wb > 0.0) texelsPerPixel = mix(texelsPerPixel, min(fw.x / D.texel[bi].x, fw.y / D.texel[bi].y), wb);
-    if (wd > 0.0) texelsPerPixel = mix(texelsPerPixel, min(fw.x / D.texel[di].x, fw.y / D.texel[di].y), wd);
     float detail = smoothstep(0.15, 0.5, texelsPerPixel);
+    if (wb > 0.0) detail = mix(detail, smoothstep(0.15, 0.5, min(fw.x / D.texel[bi].x, fw.y / D.texel[bi].y)), wb);
+    if (wd > 0.0) detail = mix(detail, smoothstep(0.15, 0.5, min(fw.x / D.texel[di].x, fw.y / D.texel[di].y)), wd);
     // zoomed in, the heights go almost all the way to calm land: a third of the height colour left there drew the
     // coarse heights as grey blotches
     float3 land = mix(WHITE, BEIGE_DARK, clamp(pow(h, 1.15) * 1.05, 0.0, 1.0) * mix(0.10, 1.0, detail));
