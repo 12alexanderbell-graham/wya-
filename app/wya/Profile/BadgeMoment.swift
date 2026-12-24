@@ -20,9 +20,11 @@ final class BadgeMoment {
     }
     /// a card, Details or Verify is up: the moment waits for it to close (it rose over an open Verify, its name across
     /// the Location and History tiles and its solid over the sheet's top, filmed 19 Dec), as it waits for the passport.
+    /// (the card itself is asked, not its country: a sea has none, so its badge rose straight over its card, and a closed
+    /// card's country was still there, so a region's or a town's badge waited till the app was next opened, 24 Dec)
     /// A place's page too (23 Dec: stamped from its page, its badge would rise over the page's words)
     private var over: Bool {
-        VerifyState.shared.isOpen || DetailsState.shared.isOpen || CardState.shared.place != nil || RegionCardState.shared.place != nil
+        VerifyState.shared.isOpen || DetailsState.shared.isOpen || CardState.shared.place != nil || RegionCardState.shared.isOpen
             || PlacePageState.shared.standing
     }
     /// the badges whose picture is drawn: a moment rises only with its picture (its name stood alone for a second
