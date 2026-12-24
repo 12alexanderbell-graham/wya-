@@ -1207,7 +1207,10 @@ final class PinsMapState {
     func travel(_ v: MKMapView, to dest: MKMapRect, move: (MKMapView, Bool) -> Void) {
         land()
         let here = v.visibleMapRect
-        guard dest.width > 0, here.width > 0, !here.intersects(dest) else {
+        // (a place in sight but many times closer is flown to as well: Apple's own zoom outran its tiles, Africa to Lagos a
+        // coast of blocks and then the empty grid, 24 Dec)
+        let deep = dest.width > 0 && here.width / dest.width > 8 && still == nil
+        guard dest.width > 0, here.width > 0, !here.intersects(dest) || (deep && !Motion.reduce) else {
             // (a cut still under its still, its place now set more exactly: a country's frame, then its region map's. It is
             // set there too, not glided to in view)
             if travelling, still != nil { move(v, false); MapLines.over(v)?.cut(); return }

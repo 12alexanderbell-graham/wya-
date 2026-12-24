@@ -194,12 +194,16 @@ final class MapCover: UIView {
         // (the first of them always: on a short way the widest's names stood over the place as big as the screen)
         while rects.count == 1 || end.width * f < widest.width * 0.6, rects.count < 5 { rects.append((Self.round(end, f), 2)); f *= 4 }
         rects.append((widest, 2))
+        // (none as wide as the world's own pieces, near enough: such a one came when the flight had passed its height, and
+        // the place waited for it, 24 Dec)
+        rects = rects.enumerated().filter { $0.offset < 2 || $0.element.0.width < MKMapSize.world.width / 16 }.map(\.element)
         let look = Self.look(v)
-        for (i, (r, s)) in rects.enumerated() {
+        // (asked for as they are flown through, the widest first: Apple draws them one after the other)
+        for (i, (r, s)) in rects.enumerated().reversed() {
             asked.append(Self.ask(r, size, s, v.preferredConfiguration) { [weak self, weak v] shot in
                 guard let self, self.trip == mine, let shot else { return }
                 // (the zooms out round the place it goes to are the ones wanted once it rests there)
-                if i > 0, i < rects.count - 1 { Self.near.append((look, shot)); if Self.near.count > 6 { Self.near.removeFirst() } }
+                if i > 0, r.width != widest.width { Self.near.append((look, shot)); if Self.near.count > 6 { Self.near.removeFirst() } }
                 let l = CALayer()
                 l.contents = shot.image
                 self.soften(l, shot.size)
@@ -316,7 +320,10 @@ final class MapCover: UIView {
             let k = ((mid - own) / W).rounded()
             place(p.layer, p.plane, k, t)
             // (the last one over the middle is the finest there)
-            if p.layer.frame.contains(CGPoint(x: bounds.midX, y: bounds.midY)) { soft = bare }
+            // (the screen it left from has no such ground: twice its size it begins to go, at four times it is gone, and the
+            // world's piece under it, finer than a view of half the world, is seen; Africa to Lagos ended on its blocks, 24 Dec)
+            let going = p.base || p.bare.superlayer != nil ? 0 : min(1, max(0, (p.width / seen - 2) / 2))
+            if p.layer.frame.contains(CGPoint(x: bounds.midX, y: bounds.midY)) { soft = p.base || p.bare.superlayer != nil ? bare : soft * going }
             if p.base {
                 while p.copies.count < 2 {
                     let c = CALayer()
@@ -331,9 +338,11 @@ final class MapCover: UIView {
             } else {
                 // (small on the screen, it gives way to the wider picture)
                 let r = p.width / seen
-                p.layer.opacity = Float(min(1, max(0, (r - 0.25) / 0.35)))
-                // (as wide as the screen it has no soft edge at all, and gets one as its edges come in)
-                p.layer.mask?.contentsScale = Self.rim / CGFloat(min(Double(Self.rim), max(0.5, 440 * (1 - r))))
+                p.layer.opacity = Float(min(1, max(0, (r - 0.25) / 0.35)) * (1 - going))
+                // (with its edges off the screen it has no soft edge at all, and gets one as an edge comes in, on whichever
+                // side: only its width was asked, and one passed at the side ended in a hard line from top to foot, 24 Dec)
+                let f = p.layer.frame, into = max(f.minX - bounds.minX, bounds.maxX - f.maxX, f.minY - bounds.minY, bounds.maxY - f.maxY)
+                p.layer.mask?.contentsScale = Self.rim / min(Self.rim, max(0.5, 2 * into * p.layer.bounds.width / max(1, f.width)))
             }
         }
     }
