@@ -191,6 +191,14 @@ struct AppleWorldView: UIViewRepresentable {
             }
         }
         context.coordinator.placed = map.ready
+        // (let go: its last picture is taken now. Taken only as the view was torn down, it came after whatever was animating
+        // then, and Vladivostok stood whole over Europe for a tenth of a second, half a second after the map had left it: a
+        // history file opened from Upload close in, 24 Dec)
+        map.appleGoes = { [weak v, weak c = context.coordinator] in
+            guard let v, let c, v.window != nil, !AppleHandover.toNext else { return }
+            c.leave(v)
+            v.alpha = 0
+        }
         map.appleOwner = ObjectIdentifier(context.coordinator)
         // the journey (history on) drawn along on Apple's map, frame by frame with ours; the Places names and marks too
         map.onFrame = { [weak v, weak c = context.coordinator] in if let v, let c { c.journey(v); c.names(v) } }
@@ -592,7 +600,10 @@ struct AppleWorldView: UIViewRepresentable {
         }
         /// AND LEAVES INTO THEM: its last picture is kept over ours, eased into our shapes and faded away
         func leave(_ v: MKMapView) {
-            guard !AppleHandover.on, v.alpha > 0.99, v.bounds.width > 0, let w = v.window,
+            #if DEBUG
+            NSLog("wya apple leaves: handover %d alpha %.2f width %.0f window %d", AppleHandover.on ? 1 : 0, v.alpha, v.bounds.width, v.window == nil ? 0 : 1)
+            #endif
+            guard !AppleHandover.toNext, v.alpha > 0.99, v.bounds.width > 0, let w = v.window,
                   let ours = Self.find(MapMTKView.self, in: w), let shot = v.snapshotView(afterScreenUpdates: false) else { return }
             let t = warp(v)
             shot.frame = v.convert(v.bounds, to: ours)
@@ -603,6 +614,9 @@ struct AppleWorldView: UIViewRepresentable {
             let mid = v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY), toCoordinateFrom: v)
             let o = EqualEarth.project(lon: mid.longitude, lat: mid.latitude)
             let off = hypot(Double(o.x) - map.c.x, Double(o.y) - map.c.y) * map.k
+            #if DEBUG
+            NSLog("wya apple leaves: off %.0f, warp %d", off, t.isIdentity ? 0 : 1)
+            #endif
             if t.isIdentity || off > 40 {
                 UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) { shot.alpha = 0 } completion: { _ in shot.removeFromSuperview() }
                 return

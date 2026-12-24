@@ -102,11 +102,10 @@ struct ContentView: View {
                     // and back, still past the edge, as the way out begins
                     if !side.landscape {
                     ZoomColumn(map: map, water: water, head: head, sideways: { enterSideways() },
-                               away: columnOff || water.regions || side.chromeOut || pageStack.isOpen)
+                               away: columnOff || water.regions || pageStack.isOpen)
                         // (its grey goes as it sets off for a card and is back once it stands: it trailed a step behind the
                         // column, a strip on the sea, each time a card opened, 23 Dec film)
-                        .environment(\.greyAway, side.chromeOut || columnOff || off > 0.01)
-                        .offset(x: side.chromeOut ? 90 : 0)
+                        .environment(\.greyAway, columnOff || off > 0.01)
                         .offset(x: 90 * (1 - ease))
                         // no zoom column under Regions' menu (6.3): off the right edge while the menu is up (no slide on a
                         // mode change; with the water's own move otherwise)
@@ -1189,7 +1188,9 @@ struct ContentView: View {
     private var columnOff: Bool {
         // (and while searching: the results' panel reached the column, its minus and reset left half under the panel
         // and nothing for the column to do until a place is picked)
-        CardState.shared.shown || RegionCardState.shared.shown || head.searching
+        // (and full screen, by the same clock: its own slide was cancelled with the marks' animations, so the column was
+        // simply there again on top of the turned marks, two of everything for five frames, 24 Dec)
+        CardState.shared.shown || RegionCardState.shared.shown || head.searching || side.chromeOut
     }
 
     private func closeCard(instant: Bool = false) {

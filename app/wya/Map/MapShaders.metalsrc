@@ -162,6 +162,7 @@ inline float valleyShade(texture2d<float> rel, sampler s, float2 uv, float h0, f
 // THE FINER RELIEF'S SLOTS: up to sixteen countries' own pictures at once (the open one, then the land filling
 // the screen), each with its box in the world picture and its texel; n how many are in
 #define DET_N 16
+#define DET_ALL d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15
 struct Dets { float4 box[DET_N]; float4 texel[DET_N]; float4 n; };
 inline float2 detSample(int i, sampler s, float2 uv, texture2d<float> d0, texture2d<float> d1, texture2d<float> d2, texture2d<float> d3, texture2d<float> d4, texture2d<float> d5, texture2d<float> d6, texture2d<float> d7, texture2d<float> d8, texture2d<float> d9, texture2d<float> d10, texture2d<float> d11, texture2d<float> d12, texture2d<float> d13, texture2d<float> d14, texture2d<float> d15) {
     switch (i) {
@@ -214,11 +215,12 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     // THE OPEN COUNTRY'S FINER RELIEF: inside its box its own picture, eased in over the box's outer edge so no seam;
     // its own land only (plain and coloured): the sea and the world round it keep the world's picture, so the box
     // never shows as a patch on them
-    // (each slot's box tried; the one the point is deepest inside wins, so where two boxes overlap the hand-over is
-    // where the first fades, no seam; both pictures are the same heights)
-    float wd = 0.0;
-    float2 du = float2(0.0);
-    int di = 0;
+    // (each slot's box tried, the finest picture first: it is the one drawn, and where it fades at its box's edge the next
+    // one stands under it. The deepest box used to win, so Russia's coarse picture lay over Mongolia and half of China
+    // and ended there in a straight line, sharp relief below it and none above, 24 Dec)
+    float wd = 0.0, wb = 0.0;
+    float2 du = float2(0.0), bu = float2(0.0);
+    int di = -1, bi = 0;
     int dn = int(D.n.x + 0.5);
     if (look.det2.z > 0.5 && (kind == 1 || kind == 2)) {
         for (int i = 0; i < DET_N; i++) {
@@ -235,9 +237,13 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
             float2 e = min(u, 1.0 - u);
             float2 ePx = e * span / max(fw, float2(1e-9));
             float w = min(smoothstep(0.0, 0.04, min(e.x, e.y)), smoothstep(0.0, 40.0, min(ePx.x, ePx.y)));
-            if (w > wd + 0.001) { wd = w; du = u; di = i; }
+            if (w <= 0.001) continue;
+            if (di < 0) { wd = w; du = u; di = i; } else if (w > wb) { wb = w; bu = u; bi = i; }
+            if (max(wd, wb) > 0.999) break;
         }
-        if (wd > 0.0) dh = mix(dh, detSample(di, s, du, d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15), wd);
+        di = max(di, 0);
+        if (wb > 0.0) dh = mix(dh, detSample(bi, s, bu, DET_ALL), wb);
+        if (wd > 0.0) dh = mix(dh, detSample(di, s, du, DET_ALL), wd);
     }
     // MAP SETTINGS' STYLE SIMPLE (Part 1.4): no relief; the sea blue 25% on cream, unmarked land cream, your colours
     // on white as on Detailed (so lime and blue read the same in both styles)
@@ -281,17 +287,21 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     float hu = rel.sample(s, in.uv - float2(0, look.texelV)).g;
     float hd = rel.sample(s, in.uv + float2(0, look.texelV)).g;
     float2 grad = float2(hl - hr, hu - hd);
-    if (wd > 0.0) {
-        // the finer picture's slopes, across its own (smaller) texels, lifted part of the way back to the world's
-        // strength so the hills read alike in both
-        float2 dtx = D.texel[di].xy;
-        float2 dt = dtx / (D.box[di].zw - D.box[di].xy);
-        float2 g2 = float2(detSample(di, s, du - float2(dt.x, 0), d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15).g
-                           - detSample(di, s, du + float2(dt.x, 0), d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15).g,
-                           detSample(di, s, du - float2(0, dt.y), d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15).g
-                           - detSample(di, s, du + float2(0, dt.y), d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15).g);
+    // the finer pictures' slopes, across their own (smaller) texels, lifted part of the way back to the world's strength
+    // so the hills read alike in all
+    for (int j = 0; j < 2; j++) {
+        int si = j == 0 ? bi : di;
+        float sw = j == 0 ? wb : wd;
+        float2 su = j == 0 ? bu : du;
+        if (sw <= 0.0) continue;
+        float2 dtx = D.texel[si].xy;
+        float2 dt = dtx / (D.box[si].zw - D.box[si].xy);
+        float2 g2 = float2(detSample(si, s, su - float2(dt.x, 0), DET_ALL).g
+                           - detSample(si, s, su + float2(dt.x, 0), DET_ALL).g,
+                           detSample(si, s, su - float2(0, dt.y), DET_ALL).g
+                           - detSample(si, s, su + float2(0, dt.y), DET_ALL).g);
         g2 *= pow(max(look.texelU / max(dtx.x, 1e-9), 1.0), 0.45);
-        grad = mix(grad, g2, wd);
+        grad = mix(grad, g2, sw);
     }
     float3 n = normalize(float3(grad.x * 7.0, grad.y * 7.0, 1.0));
     float3 L = normalize(float3(-1.0, -1.0, 1.6));
@@ -304,6 +314,7 @@ fragment float4 reliefFragment(GridV in [[stage_in]],
     // alone it overstated the detail and Chukotka's coarse heights came out as grey patches
     float texelsPerPixel = min(fw.x / look.texelU, fw.y / look.texelV);
     // (inside the open country the finer picture's own texels)
+    if (wb > 0.0) texelsPerPixel = mix(texelsPerPixel, min(fw.x / D.texel[bi].x, fw.y / D.texel[bi].y), wb);
     if (wd > 0.0) texelsPerPixel = mix(texelsPerPixel, min(fw.x / D.texel[di].x, fw.y / D.texel[di].y), wd);
     float detail = smoothstep(0.15, 0.5, texelsPerPixel);
     // zoomed in, the heights go almost all the way to calm land: a third of the height colour left there drew the

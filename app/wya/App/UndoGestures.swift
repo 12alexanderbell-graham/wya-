@@ -119,7 +119,10 @@ struct ShakeToUndo: ViewModifier {
             .onAppear { DispatchQueue.main.async { ThreeFingerSwipes.install() } }
     }
     /// what a swipe did, said in the drop and to VoiceOver
-    @MainActor private static func say(_ words: String) {
+    /// (an import's words without where it came from: "Redone: 23 places and 23 regions from your history" was wider than
+    /// the drop and lost its middle, 24 Dec)
+    @MainActor private static func say(_ said: String) {
+        let words = said.range(of: " from your ", options: .backwards).map { String(said[..<$0.lowerBound]) } ?? said
         UIAccessibility.post(notification: .announcement, argument: words)
         NotificationCenter.default.post(name: .wyaUndone, object: words)
     }

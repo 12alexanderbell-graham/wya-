@@ -164,6 +164,25 @@ extension AnyTransition {
     }
 }
 
+/// words that come into the open water: up from below as they are first there, up out of its top edge when they no longer fit
+struct RollsUpInto: ViewModifier {
+    let fits: Bool
+    let slot: CGFloat
+    let cutY: CGFloat
+    @State private var there: Bool
+    init(fits: Bool, slot: CGFloat, cutY: CGFloat, atOnce: Bool) {
+        self.fits = fits; self.slot = slot; self.cutY = cutY
+        _there = State(initialValue: atOnce)
+    }
+    func body(content: Content) -> some View {
+        content
+            .modifier(RollThrough(phase: !fits ? -1 : there ? 0 : 1, slot: slot, cutY: cutY))
+            .animation(Motion.quick, value: fits)
+            .animation(Motion.quick, value: there)
+            .onAppear { there = true }
+    }
+}
+
 struct RollThrough: ViewModifier, Animatable {
     var phase: CGFloat
     let slot: CGFloat

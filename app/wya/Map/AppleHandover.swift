@@ -11,6 +11,8 @@ enum AppleHandover {
     private static var turn = 0
     /// one map is standing in for the next
     static var on: Bool { shot != nil }
+    /// another of Apple's maps is taking this one's place (not only its own next look being drawn)
+    static var toNext: Bool { shot != nil && lookOf == nil }
 
     struct From { let frame: CGRect, margins: UIEdgeInsets, camera: MKMapCamera }
 

@@ -2400,8 +2400,10 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         }
         let directions = UIAction(title: "Directions") { _ in PinStore.directions(p) }
         // Route from here / Route to here (11.5): the Route row opens with that end set (8.6)
-        let routeFrom = UIAction(title: "Route from here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.from, at: id) } }
-        let routeTo = UIAction(title: "Route to here") { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.to, at: id) } }
+        // (not on a locked map, as the Route tool: it opened a row whose tool stood dimmed, 24 Dec)
+        let still: UIMenuElement.Attributes = state.map?.locked == true ? .disabled : []
+        let routeFrom = UIAction(title: "Route from here", attributes: still) { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.from, at: id) } }
+        let routeTo = UIAction(title: "Route to here", attributes: still) { _ in after { PinStore.shared.selected = nil; PinRoutes.shared.start(.to, at: id) } }
         let open = PinStore.page(p, world: state.map?.world)
         let page = UIAction(title: "Open place page", attributes: open == nil ? .disabled : []) { _ in
             after { open?() }

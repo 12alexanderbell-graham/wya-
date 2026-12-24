@@ -365,7 +365,8 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         if want != detailWanted { detailWanted = want; detailDirty = true }
         if detailDirty {
             detailDirty = false
-            detailSlots = want.compactMap { c in detailKept.first { $0.cc == c } }
+            // (the finest first: the shader draws the first whose box holds the point)
+            detailSlots = want.compactMap { c in detailKept.first { $0.cc == c } }.sorted { ($0.texel.y, $0.cc) < ($1.texel.y, $1.cc) }
             for c in want where !detailKept.contains(where: { $0.cc == c }) { askDetail(c) }
             controller.needsFrame = true
         }
@@ -787,7 +788,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             }
         }
         // THE OPEN COUNTRY'S MASK (Regions, Places): its shape, so the lines outside it can go with the rest of the world
-        let ck0 = controller.drawnContinent ?? controller.focusPlace.map { "place:\($0)" }
+        let ck0 = controller.keptLand
         if let ck0 { awayKey = ck0 }
         var maskOn = false
         if let fp = awayKey.flatMap(Self.focus), flatNow(now) > 0.001, let mp = maskPipe {
@@ -960,7 +961,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         }
 
         // the continent's flat blue now: eased from where it is to where it is going over half a second
-        let ck = controller.drawnContinent ?? controller.focusPlace.map { "place:\($0)" }
+        let ck = controller.keptLand
         if let ck { awayKey = ck }
         let goal: Float = ck == nil ? 0 : 1
         if goal != flatTo { flatFrom = goal; flatTo = goal; flatAt = now }

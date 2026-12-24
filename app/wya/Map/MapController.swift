@@ -513,6 +513,9 @@ final class MapController {
             // (our own map again: its points are its own, nothing follows Apple's frames)
             if !appleWorld { apple = nil; onFrame = nil; appleOwner = nil; backInside() }
             appleDrawn = false
+            // (here and now: its view is still up, and gone a moment later; where another of Apple's maps follows it, Pins'
+            // own, that one has already taken its place and this one says nothing)
+            if !appleWorld, let go = appleGoes { appleGoes = nil; go() }
             if appleSeen, !AppleHandover.on { withAnimation(.easeInOut(duration: 0.2)) { appleSeen = false } }
             // APPLE'S MAP HAS ONLY EARTH (no continent maps on it, the sheet just Earth): a continent picked
             // on ours is let go as Apple's comes up, so the ring turns to Earth and our map is the world when it returns
@@ -524,6 +527,8 @@ final class MapController {
     /// the place a card was found for is never a bare blocky field with no name and no mark while its tiles come in
     /// Apple's map is a dark picture (a photo of the earth: satellite, hybrid): words over it are white
     var appleDark = false
+    /// what Apple's map does as it is let go: its last picture eased away over ours
+    @ObservationIgnored var appleGoes: (() -> Void)?
     /// Apple's map is taken into the night (AppleWorldView.night)
     var appleNight = false
     /// Apple's map has come in over ours (its fade begun): the words over it follow it to white only then, never over
@@ -1109,6 +1114,8 @@ final class MapController {
         // does, never out past the world's top and bottom: 11 Dec, the land past the north edge showed over Russia,
         // Greenland, Canada and Norway)
         let fit = max(worldKMin, min((W - 2 * Double(side)) / fw, max(80, bottom - top) / fh))
+        // (one country to another: the rest of the world is back until the flight turns)
+        if focusPlace != i { crossing = focusPlace != nil && i != nil; abroad = i != nil }
         focusPlace = i
         // a country smaller than the closest zoom shows: the zoom goes as far as its frame while the camera is on it
         closeK = i != nil && fit > baseKMax ? min(fit * 2, baseKMax * 5) : nil
@@ -1139,8 +1146,13 @@ final class MapController {
         // 2 Dec: Lake Baikal picked after Lake Victoria)
         // (not when a place in it is framed straight after: Apple's map, sent to the whole country and then to the place,
         // finished the first move after the second and ended on Russia whole, Lake Ladoga picked after Lake Titicaca)
-        if onApple { if !frameQuiet { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view) }; return }
-        fly(to: clamped(centre, nk), k: nk, dur: Self.flight)
+        // (a far one from Apple's close look is ours from the start, as a place's is: Apple's set off first, and stood half
+        // a second with its edges smeared before ours took over, 24 Dec)
+        if onApple, frameQuiet || !appleHandsBack(to: clamped(centre, nk), k: nk) {
+            if !frameQuiet { PinsMapState.shared.fly(centre: clamped(centre, nk), k: nk, size: view); abroad = false }
+            return
+        }
+        flyFar(to: clamped(centre, nk), k: nk, dur: Self.flight)
     }
     /// a country opened only to be the frame of a place in it framed at once (Places' set places): on Apple's map the
     /// country's own move is not sent
@@ -1302,23 +1314,51 @@ final class MapController {
     /// another does): out until both ends are on the screen, then in; one flight at the close zoom was half the world
     /// streaming past as a white blur (Lake Ladoga picked after Lake Titicaca, 2 Dec)
     private func flyFar(to p: SIMD2<Double>, k nk: Double, dur: Double) {
+        // (still on its way out, for the country whole: it goes on, and turns to this place in it; sent again from half way
+        // out it went straight there across bare land, 24 Dec)
+        if outward, let f = flight, abs(p.x - f.to.x) * exp(f.to.z) < Double(view.width) / 2,
+           abs(p.y - f.to.y) * exp(f.to.z) < Double(view.height) / 2 { afterFlight = { [weak self] in self?.fly(to: p, k: nk, dur: dur) }; return }
         let d = simd_distance(p, c)
-        guard d * min(k, nk) > Double(view.width) * 2 else { fly(to: p, k: nk, dur: dur); return }
-        let out = max(kMin, min(k, nk, Double(view.width) / (d * 1.3)))
+        #if DEBUG
+        NSLog("wya flyfar d %.0f k %.1f nk %.1f abroad %d crossing %d focus %d kmin %.2f", d, k, nk, abroad ? 1 : 0, crossing ? 1 : 0, focusPlace ?? -1, kMin)
+        #endif
+        guard d * min(k, nk) > Double(view.width) * 2 else {
+            let between = crossing
+            fly(to: p, k: nk, dur: dur)
+            crossing = between
+            return
+        }
+        // (from outside the country it ends in, out as far as the world allows: that country's own least zoom held it in close)
+        let inside = !abroad
+        let out = max(inside ? kMin : worldKMin, min(k, nk, Double(view.width) / (d * 1.3)))
         // (its middle inside the world, top to bottom: a country just opened may hold the camera past the world's edge
         // to frame it whole, and halfway Peru to Russia the top third was the flat blue)
         var m = (c + p) / 2
         let hh = Double(view.height) / 2 / out
         if Self.north + hh < bottom - hh { m.y = min(max(m.y, Self.north + hh), bottom - hh) }
-        fly(to: clamped(m, out), k: out, dur: Self.flight) { [weak self] in self?.fly(to: p, k: nk, dur: dur) }
+        fly(to: clamped(m, out, framed: inside), k: out, dur: Self.flight) { [weak self] in self?.fly(to: p, k: nk, dur: dur) }
+        crossing = !inside; outward = true
     }
+    /// a far flight's first half: out until both ends are on the screen
+    @ObservationIgnored private var outward = false
+    /// ON THE WAY OUT OF ONE COUNTRY TO ANOTHER the whole world is drawn, and the rest goes again at the turn, as between two
+    /// continents (24 Dec: Andorra's capital found from Luxembourg flew 0.9 s over a bare pale screen, the old country
+    /// gone from the first frame and the new one not yet in sight)
+    @ObservationIgnored private var crossing = false
+    /// the open country has changed and the camera hasn't landed in it yet (known by the change, not by the country's box:
+    /// Vladivostok under its card is south of Russia's, and Mongolia is inside it)
+    @ObservationIgnored private var abroad = false
+    /// what the map keeps while the rest of the world goes: a continent, or the open country ("place:12")
+    var keptLand: String? { drawnContinent ?? (crossing && (outward ? flight != nil : (flight.map { $0.t < 0.25 } ?? false)) ? nil : focusPlace.map { "place:\($0)" }) }
     /// A LONG WAY FROM APPLE'S CLOSE LOOK (2 Dec): Apple's map, moved half the world in one animated step, stopped short
     /// and drew a wide view of the wrong continent (Lake Ladoga picked after Lake Titicaca came to rest over Asia whole,
     /// then ours took over there). Ours takes such a flight, from where Apple's was, and Apple's comes back as it lands,
     /// as it does when the flight starts on ours. Only Apple's close look (not Pins, not the Map setting's Apple)
     private func appleHandsBack(to p: SIMD2<Double>, k nk: Double) -> Bool {
         guard !pinsMode, closeUp, !appleChosen else { return false }
-        guard simd_distance(p, c) * min(k, nk) > Double(view.width) * 2 else { return false }
+        // (or one that ends at another zoom altogether: Apple's, from a town out to a country, shrank its picture into
+        // smeared letters as wide as the screen, 24 Dec)
+        guard nk < Self.closeIn || max(k / nk, nk / k) > 3 || simd_distance(p, c) * min(k, nk) > Double(view.width) * 2 else { return false }
         closeUp = false
         return true
     }
@@ -1517,13 +1557,14 @@ final class MapController {
 
     /// the centre that keeps the land on screen, at scale `k`; on a continent its view is held to the continent's frame
     /// side to side (the old MapCamera.cbox)
-    func clamped(_ p: SIMD2<Double>, _ k: Double) -> SIMD2<Double> {
+    /// (`framed` false: held to the world alone, a flight on its way)
+    func clamped(_ p: SIMD2<Double>, _ k: Double, framed: Bool = true) -> SIMD2<Double> {
         let hw = Double(view.width) / 2 / k, hh = Double(view.height) / 2 / k
         // sideways the sea goes on past the world's edge (the relief runs 90° further each way), so the pieces moved
         // over the date line beside their country (Chukotka's tip, the Aleutians) can be seen whole: the camera may go
         // a quarter of a screen past either edge
         var lo = hw / 2, hi = 1000 - hw / 2
-        if let f = continentFrame {
+        if framed, let f = continentFrame {
             let fx0 = max(0, f.x), fx1 = min(1000, f.z)
             if fx1 - fx0 >= 2 * hw { lo = max(lo, fx0 + hw); hi = min(hi, fx1 - hw) } else { lo = (fx0 + fx1) / 2; hi = lo }
             lo = min(max(lo, hw), 1000 - hw); hi = max(min(hi, 1000 - hw), lo)
@@ -2101,6 +2142,7 @@ final class MapController {
             if mid != underCentre { underCentre = mid; finePending = true }
         }
         afterFlight = then
+        crossing = false; outward = false
         needsFrame = true
     }
     /// what happens when this flight lands (the second half of a continent-to-continent move)
@@ -2166,6 +2208,8 @@ final class MapController {
         guard var f = flight else { return false }
         // a flight is seen whole: a slow frame is a pause, never a jump
         f.t = min(1, f.t + min(dt, 1.0 / 30) / f.dur)
+        // (only its end is held to the country's or continent's frame, by whoever sent it: held at every step, the map jumped
+        // sideways over the new country in the flight's first frame, 24 Dec)
         // a glide slows to a stop; any other flight is the old camera curve (critically damped, 0.44 s)
         let e: Double
         if f.glide { e = 1 - pow(1 - f.t, 3.2) } else {
@@ -2178,17 +2222,23 @@ final class MapController {
         let ca = SIMD2(f.from.x, f.from.y), cb = SIMD2(f.to.x, f.to.y)
         if abs(kb - ka) / ka > 1e-4 {
             let fixed = (cb * kb - ca * ka) / (kb - ka)
-            c = clamped(fixed - (fixed - ca) * (ka / nk), nk)
+            c = clamped(fixed - (fixed - ca) * (ka / nk), nk, framed: f.glide)
         } else {
-            c = clamped(ca + (cb - ca) * e, nk)
+            c = clamped(ca + (cb - ca) * e, nk, framed: f.glide)
         }
         k = nk
         updateHome()
-        if f.t >= 1 {
+        // (a far flight turns as it slows, 97% of the way out: eased to its very end it stood still over the sea for a
+        // quarter of a second before it came in, 24 Dec)
+        if f.t >= (outward ? 0.6 : 1) {
             flight = nil
             restVersion &+= 1
             let then = afterFlight
             afterFlight = nil
+            if then == nil { abroad = false }
+            #if DEBUG
+            NSLog("wya landed abroad %d then %d", abroad ? 1 : 0, then == nil ? 0 : 1)
+            #endif
             then?()
         } else {
             flight = f

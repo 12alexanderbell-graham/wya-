@@ -154,7 +154,10 @@ struct BadgeMomentView: View {
                     .id(b.id)
                     // (sent away, it has gone into the triangle and nothing is left to move; put off, a page or the water
                     // coming up, it goes down the way it came: it was whole in one frame and gone in the next, 23 Dec)
-                    .transition(.asymmetric(insertion: .move(edge: .bottom), removal: leaving ? .identity : .move(edge: .bottom)))
+                    // (in from the side at its own height, as its solid turns, and out the same way: risen from the bottom its name
+                    // crossed the water's number and the undo drop's words, letters through letters, 24 Dec)
+                    .transition(Motion.reduce ? .asymmetric(insertion: .opacity, removal: leaving ? .identity : .opacity)
+                        : .asymmetric(insertion: .move(edge: .leading), removal: leaving ? .identity : .move(edge: .leading)))
             }
         }
         .animation(Motion.chrome, value: moment.showing?.id)
@@ -237,7 +240,7 @@ struct BadgeMomentView: View {
         Feel.tap()
         withAnimation(Motion.reduce ? .linear(duration: 0.01) : .easeIn(duration: 0.4)) { leaving = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.02 : 0.4)) {
-            // (the one sent away goes at once, already small in the triangle; the next rises from the bottom)
+            // (the one sent away goes at once, already small in the triangle; the next comes in from the side)
             // (only the one sent away is noted as seen: a recount in the meantime may have changed the queue)
             withAnimation(Motion.chrome) {
                 leaving = false

@@ -419,8 +419,10 @@ struct SheetContent: View {
                     .transition(.rollThrough(slot: slot, cutY: L.capsule.minY - 2))
                 }
                 }
-                .modifier(RollThrough(phase: waterFits ? 0 : -1, slot: slot, cutY: L.capsule.minY - 2))
-                .animation(Motion.quick, value: waterFits)
+                // (coming, they roll up from below as the caption's do; they stood there all at once in the opened water,
+                // 24 Dec; at once with a change of mode or tab, or as settings give the water back)
+                .modifier(RollsUpInto(fits: waterFits, slot: slot, cutY: L.capsule.minY - 2,
+                                      atOnce: water.modeSwitching || water.tabSwitching || takenWas || Motion.reduce))
                 .clipShape(WaterShape(form: form))
                 .animation(Motion.quick, value: kind)
             }
