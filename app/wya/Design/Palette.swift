@@ -60,12 +60,13 @@ enum Typeface {
 /// or white). The cream halo a card's name had over Apple's map is gone: its words are black, and white over Apple's
 /// photo of the earth (`MapController.appleDark`), where black would not read
 extension MapController {
-    var wordsInk: Color { onPhoto ? Palette.white : Palette.ink }
+    /// words on a clear glass control standing there: white over Apple's photo, black where what lies under it is light
+    func wordsInk(at s: CGPoint) -> Color { onPhoto && !lightOnPhoto(at: s) ? Palette.white : Palette.ink }
     /// PLAIN WORDS STRAIGHT ON OUR MAP (no glass under them) at this point of the screen: white where the map there is
     /// in night, as on Apple's photo. The night sea is at 44% of its light: black words stood on it at about 2.6 to 1,
     /// a region's name over the Mediterranean at 2 a.m. barely there; white reads on the night sea and land alike.
     /// Words on the glass controls keep `wordsInk` (the glass lifts the map under them)
-    func plainInk(at s: CGPoint) -> Color { onPhoto || night(at: s) ? Palette.white : Palette.ink }
+    func plainInk(at s: CGPoint) -> Color { (onPhoto ? !lightOnPhoto(at: s) : night(at: s)) ? Palette.white : Palette.ink }
     /// the same, for a point of the upright screen while the map is turned in full screen (its view landscape-sized and
     /// turned about the screen's middle): the point turned back into the map view's own frame first. The full-screen
     /// marks stand on the screen, not on the turned map; read as the map's own points they looked at the wrong place,
@@ -118,10 +119,68 @@ extension MapController {
     /// it are white too (a rule, 11 Dec: white where black would not read; black Stamp, Details
     /// and the sheet's count went under on Agra's photo). Only the words change, never the glass
     var onPhoto: Bool { (onApple || photoGoing) && appleDark && appleSeen }
+    /// WHERE THE PHOTO IS LIGHT: a stamped country's lime, the ice, the sand. White words over lime were 1.2 to 1 by day (24 Dec);
+    /// there they are black, as on our own map. The light is read from a tiny picture of the map itself (`MapLines.light`) at
+    /// the night's own points, the head's three circles, and wherever a control has asked (`wordsInk(at:)`), once the map
+    /// rests
+    func lookForLight(_ light: (CGPoint) -> CGFloat) {
+        let points = lightPoints
+        // (black over 0.22 of the light, where black reads better than white, lime at night among it. Judged by the picture alone,
+        // never by what the words were before: the lock stayed black over Italy when you came from Algeria's lime or from the
+        // drawn map, and was white when you came from Regions, 24 Dec)
+        let now = points.map { light($0) > 0.22 }
+        lightAt = points
+        if now != lightOver { lightOver = now }
+    }
+    private var lightPoints: [CGPoint] {
+        let W = view.width, H = view.height
+        var all: [CGPoint] = []
+        for y in 0 ..< 12 { for x in 0 ..< 5 {
+            all.append(CGPoint(x: W * (CGFloat(x) + 0.5) / 5, y: H * (CGFloat(y) + 0.5) / 12))
+        } }
+        let edge = layout.side + layout.circle / 2
+        for x in [edge, W / 2, W - edge] { all.append(CGPoint(x: x, y: layout.headY)) }
+        return all + lightAsked
+    }
+    enum PhotoPart { case search, dot, more, sheet, at(CGPoint) }
+    /// the photo is light under that part of the chrome: the head's circles and the zoom column's marks by their own
+    /// points, the sheet's words by most of what lies under them
+    func lightOnPhoto(_ part: PhotoPart) -> Bool {
+        guard lightOver.count > 62, view.width > 0 else { return false }
+        switch part {
+        case .search: return lightOver[60]
+        case .dot: return lightOver[61]
+        case .more: return lightOver[62]
+        case .at(let p): return lightOnPhoto(at: p)
+        case .sheet:
+            // (the words stand in the middle three of the five)
+            let row = view.height / 12, top = sheetTop > 0 ? min(sheetTop, layout.top(.quarter)) : layout.top(.quarter)
+            var light = 0, all = 0
+            for y in 0 ..< 12 where (CGFloat(y) + 0.5) * row > top {
+                for x in 1 ... 3 { all += 1; if lightOver[y * 5 + x] { light += 1 } }
+            }
+            return all > 0 && light * 2 >= all
+        }
+    }
+    /// at one point of the screen: its own if it was looked at, else the nearest one, and it is asked for
+    func lightOnPhoto(at s: CGPoint) -> Bool {
+        let over = lightOver
+        var best = -1, near = CGFloat.infinity
+        for (i, p) in lightAt.enumerated() where i < over.count {
+            let d = hypot(p.x - s.x, p.y - s.y)
+            if d < near { near = d; best = i }
+        }
+        if near > 12, onPhoto, !lightAsked.contains(where: { hypot($0.x - s.x, $0.y - s.y) <= 12 }) {
+            lightAsked.append(s)
+            if lightAsked.count > 24 { lightAsked.removeFirst() }
+            DispatchQueue.main.async { if let v = PinsMapState.shared.view { MapLines.ask(v) } }
+        }
+        return best >= 0 && over[best]
+    }
     /// the chrome's words (head, zoom column, tabs, the sheet's count) at this point of the move to full: white over
     /// a photo below full, as on the old night page
     /// (`water`: Lists' and Profile's own pages are light, whatever map lies under them)
-    func chromeNight(_ page: CGFloat, _ water: Water) -> Bool {
-        FullView.night(page) || (onPhoto && page < 0.55 && !water.lists && !water.profile)
+    func chromeNight(_ page: CGFloat, _ water: Water, _ part: PhotoPart = .sheet) -> Bool {
+        FullView.night(page) || (onPhoto && page < 0.55 && !water.lists && !water.profile && !lightOnPhoto(part))
     }
 }

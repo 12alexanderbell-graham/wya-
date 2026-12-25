@@ -202,17 +202,19 @@ struct HeadView: View {
     var body: some View {
         let L = water.layout
         let form = water.form()
-        let ink: Color = map.chromeNight(form.page, water) ? Palette.white : Palette.ink
+        // (over Apple's photo each by what lies under its own circle: `lightOnPhoto`)
+        let ink: Color = map.chromeNight(form.page, water, .more) ? Palette.white : Palette.ink
+        let searchInk: Color = map.chromeNight(form.page, water, .search) ? Palette.white : Palette.ink
         // (the clock too, straight on the photo, by day as by night: black over its dark sea was 2.5 to 1, and everything
         // beside it was white)
-        let photoInk = map.chromeNight(form.page, water) && (map.onPhoto || map.appleNight) && !PlacePageState.shared.isOpen
+        let photoInk = map.chromeNight(form.page, water, .dot) && !map.onPhoto && map.appleNight && !PlacePageState.shared.isOpen
         // (and what stands straight on the map with no glass under it, the clock and the wheel's dot, white over its night as
         // every plain word there, 24 Dec: the clock was 2.5 to 1 over Apple's night sea. The clock only where both its ends
         // are in night: white on the lit side would be gone)
         let onMap = form.page < 0.55 && !PlacePageState.shared.isOpen
         let dotNight = onMap && map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY)) == Palette.white
         let clockNight = onMap && [0.23, 0.77].allSatisfy { map.plainInk(at: CGPoint(x: L.W * $0, y: L.safeTop / 2)) == Palette.white }
-        let dotInk: Color = ink == Palette.white || (dotWhite ?? dotNight) ? Palette.white : Palette.ink
+        let dotInk: Color = (ink == Palette.white && !map.onPhoto) || (dotWhite ?? dotNight) ? Palette.white : Palette.ink
         let aiOut = head.pull > 0.5 || head.pullStop > 0
         let tools = head.toolsOpen && !aiOut && !head.searching
         // the search grows out of its circle into the field, up to the plus
@@ -244,7 +246,7 @@ struct HeadView: View {
                     .padding(.top, L.headBottom + 10)
 
                     Animated(p: searchP) { p in
-                        searchCapsule(ink: ink, p: p, fieldW: fieldW)
+                        searchCapsule(ink: searchInk, p: p, fieldW: fieldW)
                             .frame(width: L.circle + (fieldW - L.circle) * p, height: L.circle, alignment: .leading)
                             .clipShape(Capsule())
                             // open, the field is the sheet's glass like its results under it; shut, a head circle
@@ -304,7 +306,7 @@ struct HeadView: View {
                 || (head.settingsOpen && (!head.searching || gearLeaving))
             // (the mode's name under the wheel is plain words on the map, 38 pt under the head's middle: white over the
             // map's night there, as every plain word on it; the head's ink is the glass controls', critic 17 Dec)
-            let nameInk: Color = ink == Palette.white ? ink : map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY + 38))
+            let nameInk: Color = ink == Palette.white && !map.onPhoto ? ink : map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY + 38))
             ModeWheel(head: head, ink: dotInk, glassInk: ink, nameInk: nameInk, tools: tools, toolsP: toolsP, toolsFull: 4 * spacing, hideDot: morphing || dotInIsland, locked: map.locked,
                       quickRoute: { runTool(0) })
                 .position(x: L.W / 2, y: L.headY)

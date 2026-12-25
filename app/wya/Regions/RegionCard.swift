@@ -123,15 +123,18 @@ struct RegionCard: View {
             let sunk = Motion.reduce ? 0 : (1 - p) * (L.top(.quarter) - nameTop + 16)
             // (its words straight on the map: white where the map under them is in night)
             let nameInk = map.plainInk(at: CGPoint(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 24 - up))
+            // (on its glass buttons each by its own spot, over Apple's photo)
+            let spot = { (right: Bool, y: CGFloat) -> Color in map.wordsInk(at: CGPoint(x: L.W / 2 + (right ? 1 : -1) * (half + 12) / 2, y: y)) }
+            let lowerY = base - 22, upperY = base - 44 - 12 - 22 - up
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
-                    button("Details", grey: "region.details", w: half, live: s.stamped || s.wished) {
+                    button("Details", ink: spot(false, lowerY), grey: "region.details", w: half, live: s.stamped || s.wished) {
                         guard s.stamped || s.wished else { Feel.refuse(); return }
                         Feel.tap()
                         details.open(key, name: card.name, water: water)
                     }
                     // VERIFY (4.5): a region by its shape; live once it is stamped
-                    button("Verify?", grey: "region.verify", w: half, live: s.stamped) {
+                    button("Verify?", ink: spot(true, lowerY), grey: "region.verify", w: half, live: s.stamped) {
                         guard s.stamped, let place = card.place else { Feel.refuse(); return }
                         Feel.tap()
                         VerifyState.shared.open(key, name: card.name, place: place, water: water)
@@ -142,8 +145,8 @@ struct RegionCard: View {
                 // as two pink bands, 23 Dec)
                 .environment(\.greyAway, rise > 1)
                 HStack(spacing: 12) {
-                    stampButton(s, key: key, w: half)
-                    wishButton(s, key: key, w: half)
+                    stampButton(s, ink: spot(false, upperY), key: key, w: half)
+                    wishButton(s, ink: spot(true, upperY), key: key, w: half)
                 }
                 .position(x: L.W / 2, y: base - 44 - 12 - 22 - up)
                 // (two lines each at most, held by their bottom over Stamp | Wishlist: a big type size grows them up,
@@ -196,12 +199,12 @@ struct RegionCard: View {
     /// Details | Verify? stood on them, Legal half hidden; the card stands that much higher there, nothing over the credit
     static func lift(_ map: MapController) -> CGFloat { map.onApple ? 22 : 0 }
 
-    private func button(_ word: String, grey: String, w: CGFloat, live: Bool, act: @escaping () -> Void) -> some View {
+    private func button(_ word: String, ink: Color, grey: String, w: CGFloat, live: Bool, act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Text(word)
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
-                .foregroundStyle(map.wordsInk.opacity(live ? 1 : 0.5))
+                .foregroundStyle(ink.opacity(live ? 1 : 0.5))
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
                 .glassEffect(Glass.see.interactive(), in: .capsule)
@@ -232,7 +235,7 @@ struct RegionCard: View {
         PlacePageState.shared.open(key, name: card.name, what: what, country: cc, from: nameFrame)
     }
 
-    private func stampButton(_ s: MarkState, key: PlaceKey, w: CGFloat) -> some View {
+    private func stampButton(_ s: MarkState, ink: Color, key: PlaceKey, w: CGFloat) -> some View {
         Button {
             // a quick second tap is the same press (it used to stamp and take the stamp off again)
             guard CACurrentMediaTime() - tapAt > 0.35 else { return }
@@ -277,7 +280,7 @@ struct RegionCard: View {
             Text(s.stamped ? "Stamped" : "Stamp")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
-                .foregroundStyle(s.stamped ? Palette.white : map.wordsInk)
+                .foregroundStyle(s.stamped ? Palette.white : ink)
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
                 // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against the rule that what fills
@@ -289,7 +292,7 @@ struct RegionCard: View {
         .buttonStyle(.plain)
     }
 
-    private func wishButton(_ s: MarkState, key: PlaceKey, w: CGFloat) -> some View {
+    private func wishButton(_ s: MarkState, ink: Color, key: PlaceKey, w: CGFloat) -> some View {
         // a place you have been is never on your wishlist (Q4.4), the same on every card
         let blocked = s.stamped
         return Button {
@@ -309,7 +312,7 @@ struct RegionCard: View {
             Text("Wishlist")
                 .font(.body.weight(.semibold))
                 .lineLimit(1)
-                .foregroundStyle(s.wished ? Color.white : blocked ? map.wordsInk.opacity(0.5) : map.wordsInk)
+                .foregroundStyle(s.wished ? Color.white : blocked ? ink.opacity(0.5) : ink)
                 .contentTransition(.identity)
                 .frame(width: w, height: 44)
                 .glassEffect((s.wished ? Glass.see.tint(Palette.blue) : Glass.see).interactive(), in: .capsule)

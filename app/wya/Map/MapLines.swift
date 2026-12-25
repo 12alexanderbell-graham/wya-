@@ -210,6 +210,49 @@ final class MapLines: UIView {
             if !near.contains(p.0) || !near.contains(p.1) || hypot(p.0.x - p.1.x, p.0.y - p.1.y) < bounds.width * 0.3 { stand(v, now) }
         } else if stood == 0, anchors.contains(where: { v.view(for: $0) == nil }) { seen = now; stand(v, now) }
         draw()
+        light(v)
+    }
+
+    /// HOW LIGHT THE PHOTO IS under the words over it: a picture of the map ten points to the dot, taken once the map rests
+    /// and again when something on it changes there. Never while it moves: it takes most of a frame, and the words would
+    /// turn back and forth on the way
+    private var lit: CFTimeInterval = 0, asked = false
+    static func ask(_ v: MKMapView) { if let n = over(v) { n.asked = true; n.wake() } }
+    private func light(_ v: MKMapView) {
+        guard let m = PinsMapState.shared.map, PinsMapState.shared.view === v, m.onPhoto, let all = superview, m.view.width > 0 else { return }
+        let now = CACurrentMediaTime()
+        guard stood >= 6, asked || stood == 6 || now - lit > 0.33 else { return }
+        asked = false; lit = now
+        let w = Int(m.view.width / 10), h = Int(m.view.height / 10)
+        guard w > 0, h > 0 else { return }
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1; f.opaque = true
+        // (the screen's part of it: in full screen's turn the map is larger than the screen, about the same middle)
+        let shot = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: f).image { _ in
+            let s = all.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self)
+            all.drawHierarchy(in: CGRect(x: CGFloat(w) / 2 - s.x / 10, y: CGFloat(h) / 2 - s.y / 10,
+                                         width: all.bounds.width / 10, height: all.bounds.height / 10), afterScreenUpdates: false)
+        }
+        guard let g = shot.cgImage, let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+        c.draw(g, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func line(_ b: UInt8) -> CGFloat { let x = CGFloat(b) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        m.lookForLight { s in
+            // (the mark's own size about it, three dots by three, and the middle one of them: what most of it lies on. Their mean
+            // turned full screen's mark black on the dark sea for the strip of ice under its foot, 24 Dec)
+            let x0 = Int(s.x / 10), y0 = Int(s.y / 10)
+            var all: [CGFloat] = []
+            for y in y0 - 1 ... y0 + 1 where y >= 0 && y < h { for x in x0 - 1 ... x0 + 1 where x >= 0 && x < w {
+                let i = (y * w + x) * 4
+                all.append(0.2126 * line(px[i]) + 0.7152 * line(px[i + 1]) + 0.0722 * line(px[i + 2]))
+            } }
+            all.sort()
+            return all.isEmpty ? 0 : all[all.count / 2]
+        }
+        #if DEBUG
+        NSLog("wya light %.1f ms, light at %d of %d", (CACurrentMediaTime() - now) * 1000, m.lightOver.count(where: { $0 }), m.lightOver.count)
+        #endif
     }
 
     /// Apple has moved one of the two: the lines go with the map, in the same instant

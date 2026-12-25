@@ -244,7 +244,7 @@ struct PassportOverMap: View {
             .font(Typeface.nature(22, relativeTo: .title2))
             // (white over Apple's photo of the earth, as every other word on the glass there: the name, the pills and the
             // page's number stayed black on the dark glass, 24 Dec)
-            .foregroundStyle(map.wordsInk)
+            .foregroundStyle(map.wordsInk(at: CGPoint(x: g.mid.x, y: g.nameY)))
             // ANOTHER COUNTRY TOUCHED WITH THE BOOK OPEN: its name rolls in as the old one rolls out, in the page turn's
             // time, and the capsule eases to its width with it (France was Spain, and Algeria Ukraine, in one frame, the
             // capsule jumping to the new width, films 203-204)
@@ -291,18 +291,19 @@ struct PassportOverMap: View {
         // (back into the page while Details or Verify is up, as Details | Verify? go under it: shrunk with the column
         // they stood there as two toy pills of 20 pt that a touch could not use, critic 11 Dec)
         let k = min(out, upper)
+        let side = (g.half + 12) / 2
         return HStack(spacing: 12) {
             // STAMPED TAKES THE STAMP OFF AT ONCE, with its undo (a menu asking first, made 18 Dec for stamps holding
             // Details, was taken back the same day). Nothing is lost: such a stamp stamped again comes back whole
             // (MarkStore, recently unstamped)
             // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against the rule that what fills
             // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
-            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : map.wordsInk, out: k, filled: stamped,
+            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - side, y: g.pairY)), out: k, filled: stamped,
                     clear: ClearOfBook(book: g.bookRect, from: g.bookRect.minY + 22, to: g.pairY, left: (g.half + 12) / 2, above: true)) {
                 if stamped { pp.lift() } else { pp.stamp() }
             }
             .accessibilityAddTraits(stamped ? .isSelected : [])
-            capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : map.wordsInk, out: k) {
+            capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.pairY)), out: k) {
                 pp.wish()
             }
             .modifier(Shake(amount: shake))
@@ -325,19 +326,20 @@ struct PassportOverMap: View {
         let k = min(out, lower)
         let both = lowerBoth
         let apart = (1 - split) * (g.half + 12) / 2
+        let side = (g.half + 12) / 2
         // (REDUCE MOTION: made and taken away, its glass materialising as the system's own; faded in place, the glass
         // stood there whole in one frame and its words faded in after it, glass in a group taking no fade, film 262)
         if !Motion.reduce || k > 0.01 {
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
-            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : map.wordsInk, out: k, filled: saved,
+            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - (both ? side : 0), y: g.lowerY)), out: k, filled: saved,
                     clear: ClearOfBook(book: g.bookRect, from: g.bookRect.maxY - 22, to: g.lowerY, left: both ? (g.half + 12) / 2 : 0, above: false)) {
                 guard !pp.closing else { return }
                 details.open(key, name: pp.name, water: water)
             }
             .offset(x: both ? apart : 0)
             if both {
-                capsule(lowerWord, w: g.half, tint: nil, ink: map.wordsInk, out: min(k, split)) {
+                capsule(lowerWord, w: g.half, tint: nil, ink: map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.lowerY)), out: min(k, split)) {
                     guard let i = pp.place else { return }
                     verify.open(key, name: pp.name, place: i, water: water)
                 }
@@ -395,8 +397,9 @@ struct PassportOverMap: View {
         let r = g.bookRect
         let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
                                            bottomTrailingRadius: g.corner, topTrailingRadius: g.corner, style: .continuous)
+        let white = map.wordsInk(at: CGPoint(x: r.midX, y: r.midY)) == Palette.white
         return ZStack(alignment: .topLeading) {
-            PassportLeaves(size: r.size, corner: g.corner, photo: map.onPhoto, dark: map.onPhoto && map.appleNight)
+            PassportLeaves(size: r.size, corner: g.corner, photo: white, dark: white && map.appleNight)
             // the leaves turned so far, a line along the spine that thickens page by page (never gone into nothing)
             if pp.cover > 1 {
                 // (the app's one grey, 50%: at 25% it was a second grey, critic 19 Dec)
@@ -454,7 +457,7 @@ struct PassportOverMap: View {
             // never lies over its word (it did for half its way, 10 Dec 09:00)
             Image(uiImage: ui)
                 .resizable()
-                .modifier(PhotoInk(on: map.onPhoto && map.appleNight))
+                .modifier(PhotoInk(on: map.appleNight && map.wordsInk(at: CGPoint(x: g.bookRect.midX, y: g.bookRect.midY)) == Palette.white))
                 .frame(width: at.size.width, height: at.size.height)
                 .modifier(StampFlight(travel: pp.travel, height: pp.height, from: from, to: to, turn: at.turn,
                                       small: Self.inButton(g, at.size)))

@@ -26,7 +26,10 @@ struct ZoomColumn: View {
         let room = L.room(sheetTop: max(f.top, L.top(.half)))
         let centre = (room.lowerBound + room.upperBound) / 2
         let top = max(minTop, centre - 110)
-        let ink: Color = map.chromeNight(f.page, water) ? Palette.white : Palette.ink
+        // (each mark by what lies under it: over Apple's photo the capsule can stand half on a stamped country's lime)
+        let inkOf = { (i: Int) -> Color in
+            map.chromeNight(f.page, water, .at(CGPoint(x: W - L.side - 22, y: top + 22 + 44 * CGFloat(i)))) ? Palette.white : Palette.ink
+        }
         /// how far a button has slid right (0 at rest, 60 pt fully past the edge): straight with the edge's distance
         let slide = { (i: Int) -> CGFloat in
             let y = top + 22 + 44 * CGFloat(i)
@@ -50,14 +53,14 @@ struct ZoomColumn: View {
             // at a limit a button dims to the one low-opacity black (50%) and can't be pressed
             // (gone for VoiceOver once off the edge: past the card it still read the five buttons, 9 Dec. On the cell
             // itself, under the limit's overlay: a hidden(false) over that overlay would undo its own hidden)
-            holdCell("plus", dir: 1, label: "Zoom in", ink: ink, dim: map.atMax) { map.zoomIn() }
+            holdCell("plus", dir: 1, label: "Zoom in", ink: inkOf(0), dim: map.atMax) { map.zoomIn() }
                 .accessibilityHidden(away || slide(0) >= 30)
                 .disabled(map.atMax)
                 // a press on a mark at its limit: `refuse` (Part 0.3; 1.9's table)
                 .overlay { if map.atMax { Color.clear.contentShape(Rectangle()).onTapGesture { Feel.refuse() }.accessibilityHidden(true) } }
                 .offset(x: slide(0))
                 .allowsHitTesting(slide(0) < 30)
-            holdCell("minus", dir: -1, label: "Zoom out", ink: ink, dim: map.atHome) { map.zoomOut() }
+            holdCell("minus", dir: -1, label: "Zoom out", ink: inkOf(1), dim: map.atHome) { map.zoomOut() }
                 .accessibilityHidden(away || slide(1) >= 30)
                 .disabled(map.atHome)
                 // a press on a mark at its limit: `refuse` (Part 0.3; 1.9's table)
@@ -66,7 +69,7 @@ struct ZoomColumn: View {
                 .allowsHitTesting(slide(1) < 30)
             // on a region map: back to the country's frame (6.5)
             let rest = map.regionScene == nil && (map.onApple ? map.appleRest : map.atRest)
-            cell("reset", label: map.regionScene != nil ? "Back to the country" : "Back to the world", ink: ink,
+            cell("reset", label: map.regionScene != nil ? "Back to the country" : "Back to the world", ink: inkOf(2),
                  dim: rest) {
                 // Places with a country open: back to the world, the towns going (7.4)
                 // (Apple's map: a region map's Reset frames its country on it, as the label says)
@@ -84,7 +87,7 @@ struct ZoomColumn: View {
                 .contextMenu { resetMenu }
                 .offset(x: slide(2))
                 .allowsHitTesting(slide(2) < 30)
-            cell("lock", on: map.locked, label: map.locked ? "Unlock the map" : "Lock the map", ink: ink, feel: .notch) { map.locked.toggle() }
+            cell("lock", on: map.locked, label: map.locked ? "Unlock the map" : "Lock the map", ink: inkOf(3), feel: .notch) { map.locked.toggle() }
                 // A1.9: a press on the locked map presses the padlock in once about its centre (0.88, no overshoot)
                 .scaleEffect(lockIn ? 0.88 : 1)
                 .onChange(of: map.lockedPresses) { _, _ in
@@ -97,7 +100,7 @@ struct ZoomColumn: View {
                 .offset(x: slide(3))
                 .allowsHitTesting(slide(3) < 30)
             // (refused while an upload has the water: drawn at 50% then, so it never looks live and does nothing, UP9)
-            cell("fullscreen", label: "Full screen", ink: ink, dim: water.upload, silent: true) { sideways() }
+            cell("fullscreen", label: "Full screen", ink: inkOf(4), dim: water.upload, silent: true) { sideways() }
                 .accessibilityHidden(away || slide(4) >= 30)
                 .offset(x: slide(4))
                 .allowsHitTesting(slide(4) < 30)

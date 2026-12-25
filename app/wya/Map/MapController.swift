@@ -536,6 +536,11 @@ final class MapController {
     /// where our map is in night on the screen, a bit for each point looked at (`lookForNight`)
     var nightOver: UInt64 = 0
     @ObservationIgnored var nightLooked: CFTimeInterval = 0
+    /// where Apple's photo of the earth is light on the screen, for each point looked at (`lookForLight`); empty: nowhere
+    var lightOver: [Bool] = []
+    /// those points, and the ones the controls asked for
+    @ObservationIgnored var lightAt: [CGPoint] = []
+    @ObservationIgnored var lightAsked: [CGPoint] = []
     /// Apple's map has come in over ours (its fade begun): the words over it follow it to white only then, never over
     /// our light map still standing while its tiles come (0.3 s of white words on light grey at Agra, 11 Dec)
     var appleSeen = false

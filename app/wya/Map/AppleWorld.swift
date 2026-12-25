@@ -126,7 +126,10 @@ final class BorderOverlay: NSObject, MKOverlay {
 
 final class BorderRenderer: MKOverlayRenderer {
     private let path: CGPath
-    init(_ o: BorderOverlay) {
+    /// over a photo of the earth the lines are white: at 50% black Brittany's were not to be found at night (24 Dec)
+    private let photo: Bool
+    init(_ o: BorderOverlay, photo: Bool) {
+        self.photo = photo
         let origin = o.boundingMapRect.origin
         let p = CGMutablePath()
         for (a, b) in o.lines {
@@ -138,9 +141,10 @@ final class BorderRenderer: MKOverlayRenderer {
     }
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in ctx: CGContext) {
         // one point wide on the screen at every zoom, 50% black as our region lines
+        // (over a photo solid: at half they were lost among Apple's roads)
         ctx.setLineWidth(1 / zoomScale)
         ctx.setLineCap(.round)
-        ctx.setStrokeColor(UIColor(Palette.ink).withAlphaComponent(0.5).cgColor)
+        ctx.setStrokeColor(UIColor(photo ? Palette.white : Palette.ink).withAlphaComponent(photo ? 1 : 0.5).cgColor)
         ctx.addPath(path)
         ctx.strokePath()
     }
@@ -504,6 +508,7 @@ struct AppleWorldView: UIViewRepresentable {
             c.fillsKey = ""
             // (a photo of the earth is dark: its words white, as the look changes)
             Self.night(v)
+            c.relook(v)
         }
         // (APPLE'S MAP A STEP DEEPER here too, as in Pins; a photo of the earth keeps its own colours: `night` lays it)
         // (Places: no stamps on its map, borders only, as on ours; the country opened framed on Apple's map)
@@ -761,6 +766,12 @@ struct AppleWorldView: UIViewRepresentable {
         // A REGION MAP ON APPLE'S MAP: the country framed, its regions' lines over Apple's map, yours laid in as countries are
         private weak var scene: RegionScene?
         private var borders: BorderOverlay?
+        /// the look changed: the lines drawn again in its own ink
+        func relook(_ v: MKMapView) {
+            guard let b = borders, v.overlays.contains(where: { $0 === b }) else { return }
+            v.removeOverlay(b)
+            v.addOverlay(b, level: .aboveLabels)
+        }
         /// the country this region map has framed (a level chip keeps the frame where it is)
         private var framedPlace: Int?
         func regions(_ v: MKMapView, _ sc: RegionScene, stamped: Set<Int>, wished: Set<Int>) {
@@ -1083,6 +1094,7 @@ struct AppleWorldView: UIViewRepresentable {
             if fullyRendered, v.alpha < 1, !arriving { arrive(v) }
             if fullyRendered { AppleHandover.drawn(v); map.appleDrawn = true; if v.alpha > 0.99 { MapCover.ready(v) } }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
+            if fullyRendered { MapLines.ask(v) }
         }
         func mapView(_ v: MKMapView, rendererFor o: MKOverlay) -> MKOverlayRenderer {
             if o === PinsDeepen.night {
@@ -1104,7 +1116,7 @@ struct AppleWorldView: UIViewRepresentable {
                 return r
             }
             if let f = o as? FillOverlay { return FillRenderer(f, photo: look == "satellite" || look == "hybrid") }
-            if let b = o as? BorderOverlay { return BorderRenderer(b) }
+            if let b = o as? BorderOverlay { return BorderRenderer(b, photo: v.overrideUserInterfaceStyle == .dark) }
             if let l = o as? MKPolyline {
                 let r = JourneyRenderer(l)
                 r.map = v

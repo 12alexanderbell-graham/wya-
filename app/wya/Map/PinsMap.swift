@@ -2181,6 +2181,7 @@ struct PinsMapView: UIViewRepresentable {
             if fullyRendered { MapCover.ready(v); AppleHandover.drawn(v) }
             if fullyRendered, v.alpha < 1 { v.alpha = 1; PinsMapState.shared.map?.appleSeen = true; AppleHandover.done() }
             PinsMapState.shared.rendered(v, whole: fullyRendered)
+            if fullyRendered { MapLines.ask(v) }
         }
 
         /// the journey's line (history on): black at its start to blue at its end

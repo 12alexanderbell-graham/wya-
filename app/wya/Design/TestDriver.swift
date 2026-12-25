@@ -971,7 +971,10 @@ final class TestDriver {
         // badgemoment <id>: an earned badge's moment shown again (nothing stamped; it is already seen at its level)
         case "badgemoment":
             // (badgemoment whole: a country's regions badge shown as if every region were marked; nothing marked)
-            if a == "whole" {
+            if a == "off" {
+                // (it showed the first badge instead: "off" was looked for as a badge's name)
+                BadgeMoment.shared.show([])
+            } else if a == "whole" {
                 var b = Badge(id: "regions-ch", name: "Switzerland’s cantons", steps: [1, 9, 18, 26], what: "",
                               family: "regions", live: nil, from: "now", place: "ch")
                 b.have = 26
