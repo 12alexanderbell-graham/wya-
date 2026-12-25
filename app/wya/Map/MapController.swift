@@ -395,6 +395,8 @@ final class MapController {
     private(set) var atMax = false
     /// the world at home, nothing to reset: the reset dims to 50% (BUILD-BOOK 1.9)
     private(set) var atRest = true
+    /// the same for Apple's map, which has its own camera
+    private(set) var appleRest = false
 
     @ObservationIgnored private(set) var flight: (from: SIMD3<Double>, to: SIMD3<Double>, t: Double, dur: Double, glide: Bool)?
     @ObservationIgnored var touching = false
@@ -2186,8 +2188,9 @@ final class MapController {
     }
 
     /// PINS: the zoom column's dimmed marks follow Apple's map, the one on screen (set as its camera moves)
-    func pinsLimits(out: Bool, close: Bool) {
+    func pinsLimits(out: Bool, close: Bool, rest: Bool) {
         guard onApple else { return }
+        if rest != appleRest { appleRest = rest }
         if out != atHome { atHome = out }
         if close != atMax { atMax = close }
     }

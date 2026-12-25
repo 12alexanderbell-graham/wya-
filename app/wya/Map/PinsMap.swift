@@ -525,13 +525,32 @@ final class PinsMapState {
     }
     /// as close and as far as + and − take Apple's map
     static let closest = 150.0, farthest = 4.0e7
+    /// the world's middle is in the middle of the room, and the map as far out as it goes or a little closer
+    private var nearHome = false
     /// the zoom column's dimmed + and − from Apple's camera: out as far as it goes (the whole world across), or in
     func limits() {
         guard let v = view, let m = map else { return }
         // (as far out as it goes is the same width of map everywhere, seen from less high up away from the equator: over
         // Europe minus stayed lit at the widest and did nothing, 24 Dec)
-        let out = v.visibleMapRect.width >= MKMapSize.world.width * 0.98 || v.camera.centerCoordinateDistance >= Self.farthest * cos(v.camera.centerCoordinate.latitude * .pi / 180) * 0.98
-        m.pinsLimits(out: out, close: v.camera.centerCoordinateDistance <= Self.closest * 1.05)
+        // (in full screen, wider than tall, Apple stops sooner: 2.3 times the view's width to the whole world round)
+        let round = v.bounds.width * MKMapSize.world.width / max(1, v.visibleMapRect.width), wide = v.bounds.width > v.bounds.height * 1.2
+        let out = v.visibleMapRect.width >= MKMapSize.world.width * 0.98
+            || (wide ? round <= v.bounds.width * 2.3 * 1.02
+                     : v.camera.centerCoordinateDistance >= Self.farthest * cos(v.camera.centerCoordinate.latitude * .pi / 180) * 0.98)
+        // (at home: as far out as it goes, with the world's middle in the middle of the room between the head and the
+        // water; Reset is dimmed there as on ours)
+        let home = AppleWorldView.world(m), e = v.layoutMargins
+        let p = v.convert(MKMapPoint(x: home.midX, y: home.midY).coordinate, toPointTo: v)
+        let mid = CGPoint(x: (e.left + v.bounds.width - e.right) / 2, y: (e.top + v.bounds.height - e.bottom) / 2)
+        let there = abs(p.x - mid.x) < 6 && abs(p.y - mid.y) < 6, rest = out && there
+        // (the turn's square is wider than the screen, and Apple goes a tenth closer to fill it: still home, for the way back)
+        nearHome = there && round <= max(v.bounds.width, v.bounds.height) * 2.6
+        #if DEBUG
+        NSLog("wya applerest out %d dx %.1f dy %.1f across %.1f size %.0f %.0f dist %.0f lat %.1f", out ? 1 : 0, p.x - mid.x, p.y - mid.y,
+              round, v.bounds.width, v.bounds.height,
+              v.camera.centerCoordinateDistance, v.camera.centerCoordinate.latitude)
+        #endif
+        m.pinsLimits(out: out, close: v.camera.centerCoordinateDistance <= Self.closest * 1.05, rest: rest)
     }
     /// our map's view of the world, on Apple's map: the same middle, the same span of latitude HISTORY IN PINS (Part
     /// 13's table: your pins by their date): one line through them from the oldest to the newest, as the journey on
@@ -1118,6 +1137,28 @@ final class PinsMapState {
 
     /// Reset on Apple's map: the world, the lands people live in between the head and the water
     func world() { land(); view?.setVisibleMapRect(AppleWorldView.world(map), animated: true) }
+    /// full screen coming or going: the map's room with it, and from home the world's middle to the new room's middle
+    /// during the turn (never a second move after it)
+    func turnRoom() {
+        guard let v = view, let w = water else { return }
+        let home = nearHome
+        AppleWorldView.setRoom(v, AppleWorldView.margins(w))
+        guard home else { return }
+        // (once it has the turn's square: asked before, Apple held the camera's height from the old size, and the world
+        // came back twice as close)
+        func centre(_ tries: Int) {
+            DispatchQueue.main.async { [weak self, weak v] in
+                guard let self, let v, v === self.view else { return }
+                if abs(v.bounds.width - v.bounds.height) > 1, tries > 0 { centre(tries - 1); return }
+                // (what lies over the map takes the new size first: caught in this move, the night's sheet slid over the map
+                // with daylight beside it)
+                UIView.performWithoutAnimation { v.setNeedsLayout(); v.layoutIfNeeded() }
+                let r = AppleWorldView.world(self.map)
+                v.setCenter(MKMapPoint(x: r.midX, y: r.midY).coordinate, animated: true)
+            }
+        }
+        centre(6)
+    }
     /// Reset's Around you on Apple's map: some 1,700 km across over the spot
     func around(_ c: CLLocationCoordinate2D) {
         guard let v = view else { return }
@@ -1686,10 +1727,8 @@ struct PinsMapView: UIViewRepresentable {
         // Apple's credit (Legal) on the map just above the water, at the sheet's inner left; at full nothing of the
         // map is seen
         let top = water.y(water.stop == .full ? .half : water.stop)
-        // the credit at Apple's own place: just above the water's lowest resting stop (25%), fixed there; a higher
-        // water covers it, as Maps' card does
-        let margins = UIEdgeInsets(top: L.headBottom, left: L.sheetInset + 8, bottom: max(0, L.H - L.top(.quarter)), right: L.sheetInset)
-        if v.layoutMargins != margins { v.layoutMargins = margins }
+        // (its place, and full screen's: AppleWorldView.margins)
+        AppleWorldView.setRoom(v, AppleWorldView.margins(water))
         context.coordinator.reveal(v, store.selected, top: top, L: L, stop: water.stop)
     }
 
@@ -2154,7 +2193,7 @@ struct PinsMapView: UIViewRepresentable {
             }
             if o === PinsDeepen.nightDim {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.nightDim)
-                r.fillColor = UIColor(white: 0.58, alpha: 1)
+                r.fillColor = UIColor(white: AppleWorldView.nightLight(photo: v.overrideUserInterfaceStyle == .dark), alpha: 1)
                 r.blendMode = .multiply
                 return r
             }

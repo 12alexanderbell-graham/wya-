@@ -105,18 +105,20 @@ final class MapLines: UIView {
             n.map = v
             n.isUserInteractionEnabled = false
             n.isAccessibilityElement = false
-            // (held to the shade's edges: made before the map had a size, a frame copied then stayed empty)
+            // (held to its edges: made before the map had a size, a frame copied then stayed empty)
             n.translatesAutoresizingMaskIntoConstraints = false
             holder.insertSubview(n, aboveSubview: shade)
-            NSLayoutConstraint.activate([n.leadingAnchor.constraint(equalTo: shade.leadingAnchor), n.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
-                                         n.topAnchor.constraint(equalTo: shade.topAnchor), n.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
+            // (the drawn map's own edges: the shade runs far past them)
+            let edge = holder.subviews.first { String(describing: type(of: $0)).hasSuffix("BasicMapView") } ?? shade
+            NSLayoutConstraint.activate([n.leadingAnchor.constraint(equalTo: edge.leadingAnchor), n.trailingAnchor.constraint(equalTo: edge.trailingAnchor),
+                                         n.topAnchor.constraint(equalTo: edge.topAnchor), n.bottomAnchor.constraint(equalTo: edge.bottomAnchor)])
             for f in [n.fills.lift, n.fills, n.fills.dim, n.cover] {
                 f.translatesAutoresizingMaskIntoConstraints = false
                 if f === n.cover, let i = holder.subviews.firstIndex(where: { String(describing: type(of: $0)).hasSuffix("BasicMapView") }) {
                     holder.insertSubview(f, aboveSubview: holder.subviews[i])
                 } else { holder.insertSubview(f, belowSubview: shade) }
-                NSLayoutConstraint.activate([f.leadingAnchor.constraint(equalTo: shade.leadingAnchor), f.trailingAnchor.constraint(equalTo: shade.trailingAnchor),
-                                             f.topAnchor.constraint(equalTo: shade.topAnchor), f.bottomAnchor.constraint(equalTo: shade.bottomAnchor)])
+                NSLayoutConstraint.activate([f.leadingAnchor.constraint(equalTo: edge.leadingAnchor), f.trailingAnchor.constraint(equalTo: edge.trailingAnchor),
+                                             f.topAnchor.constraint(equalTo: edge.topAnchor), f.bottomAnchor.constraint(equalTo: edge.bottomAnchor)])
             }
         }
         if n.dark, !dark {
@@ -149,7 +151,19 @@ final class MapLines: UIView {
         wake()
     }
 
-    override func layoutSubviews() { super.layoutSubviews(); wake() }
+    private var sized = CGSize.zero
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        wake()
+        // A NEW SIZE (full screen's turn): drawn for it in this very frame. A frame later, and that first frame is a long one,
+        // your countries' colours stood cut off straight along the old screen's edge (24 Dec)
+        guard bounds.size != sized else { return }
+        sized = bounds.size
+        guard let v = map, bounds.width > 0, let now = MapPlane.camera(v, to: self) else { return }
+        camera = now; seen = now
+        if !anchors.isEmpty { stand(v, now) }
+        draw()
+    }
     override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { wake() } }
 
     /// something may have moved: drawn at every frame until it has stood still for half a second

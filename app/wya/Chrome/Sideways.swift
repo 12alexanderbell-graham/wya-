@@ -23,6 +23,8 @@ final class Sideways {
     private(set) var square = false
     /// the map drawn at landscape size (at rest sideways)
     private(set) var landscape = false
+    /// Apple's map has full screen's room, not the head's and the sheet's: from the turn's start until the way back's
+    private(set) var room = false
     /// the four marks in (plus, minus, reset, out)
     private(set) var marks = [false, false, false, false]
     /// -1: north toward the screen's left edge (the phone turned clockwise); 1: toward the right (counterclockwise)
@@ -116,7 +118,9 @@ final class Sideways {
     }
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var linkTarget: TurnTick?
-    @ObservationIgnored private var turnStart: CFTimeInterval = 0
+    /// how far through its time the turn is (0 to 1), and when it was last moved on
+    @ObservationIgnored private var turned01 = 0.0
+    @ObservationIgnored private var ticked: CFTimeInterval = 0
     @ObservationIgnored private var turnStep: ((Double) -> Void)?
     @ObservationIgnored private var turnEnd: (() -> Void)?
     /// the turn's length (Reduce Motion: shorter, never a cut)
@@ -127,7 +131,7 @@ final class Sideways {
     private func runTurn(step: @escaping (Double) -> Void, end: @escaping () -> Void) {
         link?.invalidate()
         turnStep = step; turnEnd = end
-        turnStart = CACurrentMediaTime()
+        turned01 = 0; ticked = CACurrentMediaTime()
         let t = TurnTick { [weak self] in self?.tick() }
         linkTarget = t
         let l = CADisplayLink(target: t, selector: #selector(TurnTick.fire))
@@ -138,7 +142,12 @@ final class Sideways {
         tick()
     }
     private func tick() {
-        let x = min(1, (CACurrentMediaTime() - turnStart) / turnDur)
+        // (never more than a thirtieth of a second at a time: Apple's map holds everything while it takes the turn's size, and
+        // the turn was over before it was seen, 24 Dec)
+        let t = CACurrentMediaTime()
+        turned01 = min(1, turned01 + min(t - ticked, 1.0 / 30) / turnDur)
+        ticked = t
+        let x = turned01
         // ease in and out (a smooth start and a calm landing)
         let p = x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
         turnStep?(p)
@@ -186,6 +195,8 @@ final class Sideways {
             let from = (c: m.c, k: m.k)
             let to = m.target(for: CGSize(width: L.H, height: L.W)) { m.frameSideways() } ?? from
             square = true
+            room = true
+            PinsMapState.shared.turnRoom()
             turnFrom = 0
             turnAt = 0
             enterTo = to
@@ -248,6 +259,7 @@ final class Sideways {
                 flipAt = nil
             }
             landscape = false
+            if room { room = false; PinsMapState.shared.turnRoom() }
             // left before the turn began (a link right after entering): nothing to turn back, so it ends now
             guard turned, let m = map, let w = water else {
                 stopTurn(); turnAt = nil
@@ -331,9 +343,8 @@ struct SidewaysMarks: View {
         ZStack(alignment: .topLeading) {
             mark(0, "plus", "Zoom in", dim: map.atMax, at: CGPoint(x: x, y: ys[0])) { map.zoomIn() }.position(x: x, y: ys[0])
             mark(1, "minus", "Zoom out", dim: map.atHome, at: CGPoint(x: x, y: ys[1])) { map.zoomOut() }.position(x: x, y: ys[1])
-            // (Pins: Apple's map has its own camera, so Reset is always there for it, as in the column)
             mark(2, "reset", map.regionScene != nil ? "Back to the country" : "Back to the world",
-                 dim: map.regionScene == nil && map.atRest && !map.onApple, at: CGPoint(x: x, y: ys[2])) {
+                 dim: map.regionScene == nil && (map.onApple ? map.appleRest : map.atRest), at: CGPoint(x: x, y: ys[2])) {
                 if map.onApple {
                     if let sc = map.regionScene { PinsMapState.shared.show(place: sc.place, world: map.world) } else { map.appleHome() }
                 }

@@ -307,6 +307,11 @@ struct AppleWorldView: UIViewRepresentable {
         return !places || s.placesMap == "same" ? s.style
             : s.placesMap.hasPrefix("apple-") ? String(s.placesMap.dropFirst(6)) : "standard"
     }
+    /// WHAT THE NIGHT'S OWN SHEET LEAVES OF THE LIGHT: 58% in all, as ours keeps, the step deeper under it counted in (a photo
+    /// has none). 58% on top of that step left the black words on the sheet over the night sea at 3.3 to 1 (24 Dec). The
+    /// step itself stays: your countries' colour goes by the light of the map under it, and on Apple's near white desert
+    /// it washed out without it
+    static func nightLight(photo: Bool) -> CGFloat { photo ? 0.58 : 0.58 / PinsDeepen.white }
     static func nightShade(_ v: MKMapView) -> UIView? {
         let tag = 0x6e69676874
         for c in v.subviews {
@@ -315,14 +320,17 @@ struct AppleWorldView: UIViewRepresentable {
             let m = c.subviews[i]
             let s = UIView()
             s.tag = tag
-            s.backgroundColor = UIColor(white: 0, alpha: 0.42)
+            s.backgroundColor = UIColor(white: 0, alpha: 1 - nightLight(photo: false))
             s.isUserInteractionEnabled = false
             s.isHidden = true
             s.translatesAutoresizingMaskIntoConstraints = false
             c.insertSubview(s, aboveSubview: m)
-            // (held to the drawn map's edges: made before the map had a size, a frame copied then stayed empty)
-            NSLayoutConstraint.activate([s.leadingAnchor.constraint(equalTo: m.leadingAnchor), s.trailingAnchor.constraint(equalTo: m.trailingAnchor),
-                                         s.topAnchor.constraint(equalTo: m.topAnchor), s.bottomAnchor.constraint(equalTo: m.bottomAnchor)])
+            // (held to the drawn map's edges: made before the map had a size, a frame copied then stayed empty. And far past
+            // them: as full screen's turn made the map larger the sheet was eased to the new size, and for four frames
+            // daylight stood beside it, 24 Dec)
+            let past = 1000.0
+            NSLayoutConstraint.activate([s.leadingAnchor.constraint(equalTo: m.leadingAnchor, constant: -past), s.trailingAnchor.constraint(equalTo: m.trailingAnchor, constant: past),
+                                         s.topAnchor.constraint(equalTo: m.topAnchor, constant: -past), s.bottomAnchor.constraint(equalTo: m.bottomAnchor, constant: past)])
             return s
         }
         return nil
@@ -443,8 +451,10 @@ struct AppleWorldView: UIViewRepresentable {
         // (the darkening over its own names too, as ours takes everything into the night: under them, their white
         // haloes stood out bright on the grey. Not a tiled overlay: Apple draws those a few frames behind a zoom, and a
         // zoom out showed a bright strip at the edge for a sixth of a second, 11 Dec. A plain black sheet over its
-        // drawn map, under the pins, moves with it in the same frame; black at 42% is the 58% of the light ours keeps)
+        // drawn map, under the pins, moves with it in the same frame)
         if let shade {
+            let ink = UIColor(white: 0, alpha: 1 - nightLight(photo: photo))
+            if shade.backgroundColor != ink { shade.backgroundColor = ink }
             shade.isHidden = deep <= 0
             shade.alpha = deep
             MapLines.on(v, shade: shade, dark: dark)
@@ -513,16 +523,34 @@ struct AppleWorldView: UIViewRepresentable {
             c.fills(v, stamped: map.showsStamped ? map.stamped : [], wished: map.showsWished ? map.wished.subtracting(map.stamped) : [])
         }
         // Apple's credit (Legal) just above the water, as in Pins
-        let margins = Self.margins(water)
-        if v.layoutMargins != margins { v.layoutMargins = margins }
+        Self.setRoom(v, Self.margins(water))
     }
 
     /// Apple's credit (Legal) just above the water, as in Pins: the room left between the head and the water
     static func margins(_ water: Water) -> UIEdgeInsets {
         let L = water.layout
+        // FULL SCREEN: no head and no water, only the corners and the island (24 Dec: the upright screen's room was kept there,
+        // so Maps' name stood in the middle of the map and Reset framed the world too far south)
+        if Sideways.shared.room { return UIEdgeInsets(top: 16, left: 62, bottom: 16, right: 62) }
         // the credit at Apple's own place: just above the water's lowest resting stop (25%), fixed there; a higher
         // water covers it, as Maps' card does
         return UIEdgeInsets(top: L.headBottom, left: L.sheetInset + 8, bottom: max(0, L.H - L.top(.quarter)), right: L.sheetInset)
+    }
+
+    /// the room changed with the picture held where it is (Apple's map calls the middle of its room its middle)
+    static func setRoom(_ v: MKMapView, _ e: UIEdgeInsets) {
+        guard v.layoutMargins != e else { return }
+        let mid = CGPoint(x: v.bounds.midX, y: v.bounds.midY), was = v.convert(mid, toCoordinateFrom: v)
+        v.layoutMargins = e
+        guard v.bounds.width > 0, CLLocationCoordinate2DIsValid(was) else { return }
+        v.layoutIfNeeded()
+        let now = v.convert(was, toPointTo: v)
+        #if DEBUG
+        NSLog("wya room moved %.1f %.1f", now.x - mid.x, now.y - mid.y)
+        #endif
+        guard hypot(now.x - mid.x, now.y - mid.y) > 0.5 else { return }
+        let room = CGPoint(x: (e.left + v.bounds.width - e.right) / 2, y: (e.top + v.bounds.height - e.bottom) / 2)
+        v.setCenter(v.convert(CGPoint(x: room.x + now.x - mid.x, y: room.y + now.y - mid.y), toCoordinateFrom: v), animated: false)
     }
 
     static func dismantleUIView(_ v: MKMapView, coordinator: Coordinator) {
@@ -1065,7 +1093,7 @@ struct AppleWorldView: UIViewRepresentable {
             }
             if o === PinsDeepen.nightDim {
                 let r = MKPolygonRenderer(polygon: PinsDeepen.nightDim)
-                r.fillColor = UIColor(white: 0.58, alpha: 1)
+                r.fillColor = UIColor(white: AppleWorldView.nightLight(photo: v.overrideUserInterfaceStyle == .dark), alpha: 1)
                 r.blendMode = .multiply
                 return r
             }

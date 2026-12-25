@@ -65,10 +65,9 @@ struct ZoomColumn: View {
                 .offset(x: slide(1))
                 .allowsHitTesting(slide(1) < 30)
             // on a region map: back to the country's frame (6.5)
-            // (Pins: Apple's map has its own camera, so Reset is always there for it)
-            let rest = map.atRest && !map.onApple
+            let rest = map.regionScene == nil && (map.onApple ? map.appleRest : map.atRest)
             cell("reset", label: map.regionScene != nil ? "Back to the country" : "Back to the world", ink: ink,
-                 dim: map.regionScene == nil && rest) {
+                 dim: rest) {
                 // Places with a country open: back to the world, the towns going (7.4)
                 // (Apple's map: a region map's Reset frames its country on it, as the label says)
                 if map.onApple {
