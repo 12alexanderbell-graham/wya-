@@ -4511,8 +4511,10 @@ private struct InsideList: View {
             .buttonStyle(.plain)
             .accessibilityLabel(s.stamped ? "Take the stamp off \(r.name)" : "Stamp \(r.name)")
         }
-        .frame(height: 52)
-        // the 52 pt rows hold their two lines up to the largest standard size
+        // (52 pt, and taller when its words need it: at the largest type a row's grey line stood on the next one's name,
+        // and a name on two lines ran over both, 25 Dec; with the list's gap, 12 pt between two rows' words, as Pins')
+        .padding(.vertical, 2)
+        .frame(minHeight: 52)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frames] f in frames.at[r.key] = f }
