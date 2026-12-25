@@ -184,7 +184,7 @@ final class MapLines: UIView {
         @objc func step(_ link: CADisplayLink) {
             guard let lines, lines.window != nil else { link.invalidate(); self.lines?.link = nil; return }
             lines.turn()
-            if CACurrentMediaTime() - lines.changed > 0.5 { link.invalidate(); lines.link = nil }
+            if CACurrentMediaTime() - lines.changed > 0.5 { link.invalidate(); lines.link = nil; lines.settled() }
         }
     }
 
@@ -217,6 +217,20 @@ final class MapLines: UIView {
     /// and again when something on it changes there. Never while it moves: it takes most of a frame, and the words would
     /// turn back and forth on the way
     private var lit: CFTimeInterval = 0, asked = false, landed = true
+    /// STOOD STILL: looked at twice more. The first look comes a tenth of a second after the map lands, and what is on the
+    /// screen then can still be the way there: after a flight the dot and the column stayed white over Algeria's lime, and
+    /// the clock black on the sea, till the map was moved again (25 Dec)
+    private var rests = 0
+    private func settled() {
+        rests += 1
+        let me = rests
+        for wait in [0.4, 2.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, me == self.rests, self.link == nil, self.window != nil, let v = self.map else { return }
+                self.light(v, atOnce: true)
+            }
+        }
+    }
     /// another look of the map: judged afresh
     static func afresh(_ v: MKMapView) { over(v)?.landed = true; ask(v) }
     static func ask(_ v: MKMapView) { if let n = over(v) { n.asked = true; n.wake() } }

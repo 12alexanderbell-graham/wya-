@@ -542,6 +542,26 @@ struct AppleWorldView: UIViewRepresentable {
         return UIEdgeInsets(top: L.headBottom, left: L.sheetInset + 8, bottom: max(0, L.H - L.top(.quarter)), right: L.sheetInset)
     }
 
+    /// THE SOFT EDGE UNDER THE CLOCK, the system's own over Apple's map: gone with the head for full screen, back with it. It is as
+    /// tall as the clock's room and 40 more, and for the turning map, larger than the screen, that room was worked out so
+    /// large that a third of the screen went blurred as it landed, for a third of a second, and then snapped sharp (25 Dec)
+    static func softEdge(_ v: UIView?, shown: Bool) {
+        func find(_ u: UIView) -> UIView? {
+            if String(describing: type(of: u)).contains("EdgeEffect") { return u }
+            for s in u.subviews { if let f = find(s) { return f } }
+            return nil
+        }
+        // (the layer it stands on, kept: the effect itself is made anew as its room changes, its own alpha with it)
+        if !shown { edgeLayer = v.flatMap(find)?.superview }
+        #if DEBUG
+        NSLog("wya soft edge %d: %@", shown ? 1 : 0, edgeLayer.map { "\(type(of: $0)) \($0.subviews.count)" } ?? "none")
+        #endif
+        guard let l = edgeLayer else { return }
+        if shown { edgeLayer = nil }
+        UIView.animate(withDuration: 0.2) { l.alpha = shown ? 1 : 0 }
+    }
+    private static weak var edgeLayer: UIView?
+
     /// the room changed with the picture held where it is (Apple's map calls the middle of its room its middle)
     static func setRoom(_ v: MKMapView, _ e: UIEdgeInsets) {
         guard v.layoutMargins != e else { return }

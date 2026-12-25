@@ -217,7 +217,11 @@ final class Sideways {
         // (APPLE'S MAP TAKES THE TURN'S SIZE FIRST, while everything still stands: it holds the app while it does, and with the
         // head and the sheet already on their way they stood still half a second and were gone in one frame, 24 Dec)
         let apple = m.onApple
-        if apple { square = true } else { withAnimation(Motion.chrome) { chromeOut = true } }
+        if apple {
+            // (found before the new size: while the map takes it there is no strip to find)
+            AppleWorldView.softEdge(PinsMapState.shared.view, shown: false)
+            square = true
+        } else { withAnimation(Motion.chrome) { chromeOut = true } }
         // the turn starts as the chrome sets off (0.08 s), so the head, the sheet and the map go as one; the camera
         // frames the world (or your continent) sideways during the turn itself
         let turn = { [self] in
@@ -282,6 +286,7 @@ final class Sideways {
                 guard me == job else { return }
                 square = false
                 on = false
+                AppleWorldView.softEdge(PinsMapState.shared.view, shown: true)
                 Feel.land(speed: 0)
                 // the sheet's top as it is now (it was not followed while sideways)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
