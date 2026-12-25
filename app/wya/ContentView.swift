@@ -1114,6 +1114,7 @@ struct ContentView: View {
     /// the map's frame: the screen upright, the diagonal square while it turns, landscape at rest sideways
     private var sidewaysSize: CGSize {
         let L = water.layout
+        if side.square, let a = side.apple { return a.size }
         let D = (L.W * L.W + L.H * L.H).squareRoot().rounded(.up)
         return CGSize(width: side.square ? D : (side.landscape ? L.H : L.W), height: side.square ? D : (side.landscape ? L.W : L.H))
     }
@@ -1123,6 +1124,9 @@ struct ContentView: View {
         let s = sidewaysSize
         return v
             .frame(width: s.width, height: s.height)
+            // (Apple's map starts its turn no larger than it stood: AppleTurn)
+            .scaleEffect(side.square ? side.apple?.scale(side.angle) ?? 1 : 1)
+            .offset(y: side.square ? side.apple?.shift(side.angle) ?? 0 : 0)
             .rotationEffect(.degrees(side.angle))
             .position(x: L.W / 2, y: L.H / 2)
     }

@@ -84,6 +84,8 @@ final class MapLines: UIView {
     private var last: [Double] = []
     private var changed: CFTimeInterval = 0
     private var shapes: [CAShapeLayer] = []
+    /// (full screen's turn draws the map smaller for a moment: the lines by as much wider, so they keep their width)
+    var thin: CGFloat = 1 { didSet { if thin != oldValue { wake() } } }
     /// the camera at the last frames, how long it has stood, and the map as it stands on the screen
     private var camera: CGAffineTransform?, stood = 0
     private var seen: CGAffineTransform?
@@ -159,6 +161,7 @@ final class MapLines: UIView {
         // your countries' colours stood cut off straight along the old screen's edge (24 Dec)
         guard bounds.size != sized else { return }
         sized = bounds.size
+        if let v = map { AppleTurn.sized(v) }
         guard let v = map, bounds.width > 0, let now = MapPlane.camera(v, to: self) else { return }
         camera = now; seen = now
         if !anchors.isEmpty { stand(v, now) }
@@ -329,7 +332,7 @@ final class MapLines: UIView {
     private func draw() {
         guard let v = map, let t = seen else { return }
         let W = MKMapSize.world.width, drawings = drawings
-        var now: [Double] = [t.a, t.b, t.c, t.d, t.tx, t.ty, bounds.width, bounds.height, Double(fills.turn), fills.bounds.width, Double(cover.turn)]
+        var now: [Double] = [t.a, t.b, t.c, t.d, t.tx, t.ty, bounds.width, bounds.height, Double(fills.turn), fills.bounds.width, Double(cover.turn), thin]
         func note(_ of: AnyHashable, _ l: Line) {
             now.append(Double(UInt(bitPattern: of.hashValue) % 1_000_003))
             now.append(Double(UInt(bitPattern: l.ink.hashValue) % 1_000_003))
@@ -400,10 +403,10 @@ final class MapLines: UIView {
                 s.path = path
                 s.fillColor = l.filled ? l.ink.withAlphaComponent(0.25).cgColor : nil
                 s.strokeColor = l.ink.cgColor
-                s.lineWidth = l.width
+                s.lineWidth = l.width * thin
                 s.lineCap = .round
                 s.lineJoin = .round
-                s.lineDashPattern = l.dash.isEmpty ? nil : l.dash.map { NSNumber(value: Double($0)) }
+                s.lineDashPattern = l.dash.isEmpty ? nil : l.dash.map { NSNumber(value: Double($0 * thin)) }
                 s.strokeEnd = CGFloat(min(1, l.shown))
                 // the history line's dot at every stop the line has reached, 7 pt across
                 guard l.dots else { continue }

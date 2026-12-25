@@ -533,10 +533,12 @@ struct AppleWorldView: UIViewRepresentable {
 
     /// Apple's credit (Legal) just above the water, as in Pins: the room left between the head and the water
     static func margins(_ water: Water) -> UIEdgeInsets {
-        let L = water.layout
         // FULL SCREEN: no head and no water, only the corners and the island (24 Dec: the upright screen's room was kept there,
         // so Maps' name stood in the middle of the map and Reset framed the world too far south)
-        if Sideways.shared.room { return UIEdgeInsets(top: 16, left: 62, bottom: 16, right: 62) }
+        if Sideways.shared.room { return AppleTurn.room }
+        return upright(water.layout)
+    }
+    static func upright(_ L: Layout) -> UIEdgeInsets {
         // the credit at Apple's own place: just above the water's lowest resting stop (25%), fixed there; a higher
         // water covers it, as Maps' card does
         return UIEdgeInsets(top: L.headBottom, left: L.sheetInset + 8, bottom: max(0, L.H - L.top(.quarter)), right: L.sheetInset)
@@ -564,7 +566,8 @@ struct AppleWorldView: UIViewRepresentable {
 
     /// the room changed with the picture held where it is (Apple's map calls the middle of its room its middle)
     static func setRoom(_ v: MKMapView, _ e: UIEdgeInsets) {
-        guard v.layoutMargins != e else { return }
+        // (while it turns for full screen the turn gives them)
+        guard v.layoutMargins != e, Sideways.shared.apple == nil else { return }
         let mid = CGPoint(x: v.bounds.midX, y: v.bounds.midY), was = v.convert(mid, toCoordinateFrom: v)
         v.layoutMargins = e
         guard v.bounds.width > 0, CLLocationCoordinate2DIsValid(was) else { return }

@@ -30,6 +30,24 @@ final class Sideways {
     /// -1: north toward the screen's left edge (the phone turned clockwise); 1: toward the right (counterclockwise)
     private(set) var dir: Double = -1
 
+    /// Apple's map through the turn: what it shows upright and sideways (nil: our own map, or at rest)
+    private(set) var apple: AppleTurn?
+    private func appleTurn(_ way: AppleTurn.Way) -> AppleTurn? {
+        guard let m = map, m.onApple, let w = water, let v = PinsMapState.shared.view else { return nil }
+        PinsMapState.shared.limits()
+        return AppleTurn(way, v, m, w, home: PinsMapState.shared.nearHome)
+    }
+    /// (its last size given in the frames after: until then the margins are the turn's)
+    private func appleRests(sideways: Bool) {
+        guard let a = apple else { return }
+        a.rest(sideways: sideways)
+        let me = job
+        afterFrames(2) { [weak self] in
+            guard let self, me == self.job else { return }
+            self.apple = nil
+        }
+    }
+
     var atRest: Bool { on && landscape }
     #if DEBUG
     /// a frame of the turn held still (0 to 1), drawn into the diagonal square, for the frame checks
@@ -56,6 +74,8 @@ final class Sideways {
         let me = job
         flipTo = d
         withAnimation(Motion.quick) { marks = [false, false, false, false] }
+        apple = appleTurn(.over)
+        apple?.square(at: 90)
         square = true
         flipAt = 0
         // (the camera held as the entrance turn holds it: through the upright middle of the turn the world's top and
@@ -65,12 +85,14 @@ final class Sideways {
         let from = dir
         runTurn(step: { [weak self] p in
             self?.flipAt = p
+            if let s = self { s.apple?.step(s.angle) }
             if let m, let at, let L {
                 m.turnCamera(from: at, to: at, p: p, deg: 90 * (from + (d - from) * p), end: 90 * d, screen: CGSize(width: L.W, height: L.H))
             }
         }, end: { [weak self] in
             guard let self, me == self.job else { return }
             self.dir = d; self.flipAt = nil; self.square = false
+            self.appleRests(sideways: true)
             // (no feel: nobody tapped, the phone was turned, critic 18 Dec)
             // (turned back while it turned over: that event was refused, so the phone is read again now)
             if self.followPhone() { return }
@@ -114,6 +136,7 @@ final class Sideways {
         turnAt = 0
         runTurn(step: { [weak self] p in
             self?.turnAt = p
+            if let s = self { s.apple?.step(s.angle) }
             m.turnCamera(from: from, to: to, p: p, deg: a + (90 * d - a) * p, end: 90 * d, screen: portrait)
         }, end: end)
     }
@@ -178,7 +201,7 @@ final class Sideways {
     }
 
     /// so many frames on, whatever held the first of them
-    private func afterFrames(_ n: Int, _ then: @escaping () -> Void) {
+    func afterFrames(_ n: Int, _ then: @escaping () -> Void) {
         var left = n, l: CADisplayLink?
         let t = TurnTick {
             left -= 1
@@ -216,8 +239,10 @@ final class Sideways {
         // back whole in the same move as the head and the turn)
         // (APPLE'S MAP TAKES THE TURN'S SIZE FIRST, while everything still stands: it holds the app while it does, and with the
         // head and the sheet already on their way they stood still half a second and were gone in one frame, 24 Dec)
-        let apple = m.onApple
-        if apple {
+        let onApple = m.onApple
+        if onApple {
+            apple = appleTurn(.enter)
+            apple?.square(at: 0)
             // (found before the new size: while the map takes it there is no strip to find)
             AppleWorldView.softEdge(PinsMapState.shared.view, shown: false)
             square = true
@@ -226,14 +251,14 @@ final class Sideways {
         // frames the world (or your continent) sideways during the turn itself
         let turn = { [self] in
             guard me == job else { return }
-            if apple { withAnimation(Motion.chrome) { chromeOut = true } }
+            if onApple { withAnimation(Motion.chrome) { chromeOut = true } }
             let L = w.layout
             let portrait = CGSize(width: L.W, height: L.H)
             let from = (c: m.c, k: m.k)
             let to = m.target(for: CGSize(width: L.H, height: L.W)) { m.frameSideways() } ?? from
             square = true
             room = true
-            PinsMapState.shared.turnRoom()
+            if apple == nil { PinsMapState.shared.turnRoom() }
             turnFrom = 0
             turnAt = 0
             enterTo = to
@@ -243,6 +268,7 @@ final class Sideways {
                 enterTo = nil; enterEnd = nil; turnFrom = 0
                 turned = true; turnAt = nil
                 square = false; landscape = true
+                appleRests(sideways: true)
                 Feel.land(speed: 0)
                 // THE PHONE TURNED WHILE THE MAP TURNED (critic 18 Dec: the usual way, tap then turn the phone, landed
                 // inside the entrance turn, was refused, and no second event came: upside down as before): read now
@@ -264,10 +290,11 @@ final class Sideways {
             enterEnd = end
             runTurn(step: { [self] p in
                 turnAt = p
+                apple?.step(angle)
                 m.turnCamera(from: from, to: to, p: p, deg: 90 * dir * p, end: 90, screen: portrait)
             }, end: end)
         }
-        if apple { afterFrames(3, turn) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: turn) }
+        if onApple { afterFrames(3, turn) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: turn) }
         watch()
     }
 
@@ -286,6 +313,7 @@ final class Sideways {
                 guard me == job else { return }
                 square = false
                 on = false
+                appleRests(sideways: false)
                 AppleWorldView.softEdge(PinsMapState.shared.view, shown: true)
                 Feel.land(speed: 0)
                 // the sheet's top as it is now (it was not followed while sideways)
@@ -303,8 +331,10 @@ final class Sideways {
                 from1 = abs(a) / 90
                 flipAt = nil
             }
+            // (left before it had turned: the way in's own view upright, put back as it ends)
+            if turned { apple = appleTurn(.leave) }
             landscape = false
-            if room { room = false; PinsMapState.shared.turnRoom() }
+            if room { room = false; if apple == nil { PinsMapState.shared.turnRoom() } }
             // left before the turn began (a link right after entering): nothing to turn back, so it ends now
             guard turned, let m = map, let w = water else {
                 stopTurn(); turnAt = nil
@@ -328,12 +358,14 @@ final class Sideways {
                 else if let k = m.continent ?? m.drawnContinent, m.world?.contViews[k] != nil { m.show(continent: k) }
                 else if m.k < m.kMin { m.goHome() } else { m.holdInside() }
             } ?? from
+            apple?.square(at: 90 * from1)
             square = true
             turned = false
             turnAt = from1
             var chromeBack = false
             runTurn(step: { [self] p in
                 turnAt = from1 * (1 - p)
+                apple?.step(angle)
                 m.turnCamera(from: from, to: to, p: p, deg: 90 * from1 * (1 - p), end: 0, screen: portrait)
                 // the head, the column and the sheet (its words in it) come back with the turn, landing as it lands:
                 // one move, never the map first and the chrome after

@@ -526,10 +526,11 @@ final class PinsMapState {
     /// as close and as far as + and − take Apple's map
     static let closest = 150.0, farthest = 4.0e7
     /// the world's middle is in the middle of the room, and the map as far out as it goes or a little closer
-    private var nearHome = false
+    private(set) var nearHome = false
     /// the zoom column's dimmed + and − from Apple's camera: out as far as it goes (the whole world across), or in
     func limits() {
-        guard let v = view, let m = map else { return }
+        // (not at the turn's size: Reset lit up in its place just before the column left)
+        guard let v = view, let m = map, !Sideways.shared.square else { return }
         // (as far out as it goes is the same width of map everywhere, seen from less high up away from the equator: over
         // Europe minus stayed lit at the widest and did nothing, 24 Dec)
         // (in full screen, wider than tall, Apple stops sooner: 2.3 times the view's width to the whole world round)
