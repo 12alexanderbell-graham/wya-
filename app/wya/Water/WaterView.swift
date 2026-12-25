@@ -962,6 +962,10 @@ struct Caption: View {
                 .contentTransition(.rolling(way))
                 .animation(quiet ? nil : Motion.quick, value: tail)
                 .padding(.top, compact ? 2 : -8)
+                // (history on or off: the line goes with the number and its own is there with the dates. It rolled out in
+                // its old low place, under the range bar that had already come there, 25 Dec)
+                .id(compact)
+                .transition(.identity)
         }
         .multilineTextAlignment(.center)
         .fixedSize()

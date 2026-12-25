@@ -659,6 +659,10 @@ final class MapController {
         guard var p = historyPlay, let t = historyTrack, t.stops.count > 1, t.points.count > 1 else { endPlay(frame: false); return }
         if touching { endPlay(frame: true); return }
         let legs = t.stops.count - 1, segs = t.points.count - 1
+        // the clock starts with the first frame drawn and a late frame takes a tenth of a second of it at most: it ran
+        // from the tap while the tool was still opening, and the first leg was there whole in one frame (25 Dec)
+        let gap = p.last > 0 ? now - p.last : 1.0 / 60, dt = min(gap, 0.1)
+        p.t0 = p.last > 0 ? p.t0 + gap - dt : now
         let x = min(1, (now - p.t0) / p.dur)
         let j = min(legs - 1, Int(x * Double(legs)))
         let u = x * Double(legs) - Double(j)
@@ -679,7 +683,6 @@ final class MapController {
         let roomH = Swift.max(80, Double(room.upperBound - room.lowerBound) - 112)
         let leg = Swift.max(abs(b.x - a.x), abs(b.y - a.y) * Double(view.width) / roomH)
         let want = Swift.max(leg * 1.8, Double(view.width) / Swift.min(townsK, kMax))
-        let dt = p.last > 0 ? now - p.last : 1.0 / 60
         let cs = 1 - pow(1 - 0.12, dt * 60), ws = 1 - pow(1 - 0.08, dt * 60)
         p.centre += (tip - p.centre) * cs
         p.width += (Swift.min(want, Double(view.width) / kMin) - p.width) * ws

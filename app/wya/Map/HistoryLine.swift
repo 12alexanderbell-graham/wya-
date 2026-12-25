@@ -92,11 +92,11 @@ struct HistoryTrack {
         return out
     }
     /// the default range (13.4): the latest trip needs a home (Profile, not built), so the last 12 months; all time when
-    /// those are empty
+    /// those hold no line (nothing, or one place alone: it opened on a lone dot with the journey before it hidden, 25 Dec)
     static func defaultRange(_ all: [Stop], today: LocalDay) -> (LocalDay, LocalDay)? {
         guard let first = all.first?.from, let last = all.last?.from else { return nil }
         let yearAgo = LocalDay(y: today.y - 1, m: today.m, d: min(today.d, 28))
-        if all.contains(where: { $0.from >= yearAgo }) { return (max(first, yearAgo), max(last, today)) }
+        if Set(all.filter { $0.from >= yearAgo }.map(\.key)).count > 1 { return (max(first, yearAgo), max(last, today)) }
         return (first, max(last, today))
     }
     /// the journey's length, along the great circles between the stops (km)
