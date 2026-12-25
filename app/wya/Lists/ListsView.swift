@@ -20,7 +20,17 @@ final class ListsState {
     /// a test's hold on the wheel mid-turn (nil: let go)
     var testDial: CGFloat?
     /// the list open, by id ("wish" is the map's wishlist)
-    var open: String?
+    var open: String? {
+        didSet {
+            guard open != oldValue else { return }
+            forward = open != nil && !goingBack
+            // (opened, a list starts at its top; gone back to, where it was)
+            if forward, let id = open { ListScroll<EmptyView>.forget(id) }
+        }
+    }
+    /// the last page to change was opened (in from the right) or gone back from (out to the right)
+    @ObservationIgnored private(set) var forward = true
+    @ObservationIgnored private var goingBack = false
     /// the lists this one was opened from, inside one another (a list inside a list goes back to the list it is in)
     var parents: [String] = []
     /// open a list that sits inside the open one: back returns to this one
@@ -91,7 +101,9 @@ final class ListsState {
             ListsStore.shared.change { $0.lists.removeAll { $0.id == id } }
         }
         // (back from a list opened inside another: to that one, not the shelf)
+        goingBack = true
         open = parents.popLast()
+        goingBack = false
         naming = false
         noted = nil
     }
@@ -150,8 +162,6 @@ struct ListsWater: View {
     @State private var infoFor: String?
     /// how far a list's page is pulled down past its top: its cover grows up into it and springs back with the scroll
     @State private var pagePull: CGFloat = 0
-    /// a list page's scroll (the test driver's scrolltest moves it)
-    @State private var pagePos = ScrollPosition(edge: .top)
     #if DEBUG
     /// the test driver's `lists pull <pt>`: a pull held, as a finger would (the simulator's dragged touches don't scroll it)
     nonisolated(unsafe) static var testPull: CGFloat?
@@ -221,7 +231,12 @@ struct ListsWater: View {
                             .accessibilityHidden(over)
                             // (made with its own page over it, + on the shelf: straight to its place on the left, never
                             // across the shelf)
-                            .transition(over ? .identity : fromRight)
+                            // (each list a page of its own: one opened inside another changed in place, its name and rows
+                            // for the other's, 25 Dec; now it pushes in as every page, and back to where it was)
+                            .id(id)
+                            .transition(over ? .identity : .asymmetric(
+                                insertion: .modifier(active: ListSlide(on: true, leaving: false, w: L.W), identity: ListSlide(on: false, leaving: false, w: L.W)),
+                                removal: .modifier(active: ListSlide(on: true, leaving: true, w: L.W), identity: ListSlide(on: false, leaving: true, w: L.W))))
                     }
                     // A LIST'S OWN PAGE AND THE ARCHIVE PUSHED IN THE SAME WAY (25 Nov: never Apple's pop-up sheet with
                     // its grabber line): over the list or the shelf, from the right, the back circle taking it away
@@ -1179,7 +1194,7 @@ struct ListsWater: View {
         // (its towns are counted and turned green from the towns' index: read here, the page is drawn again once it has
         // loaded; opened right after launch, "3 of 5 been" was missing and Seattle's row stayed plain)
         let _ = TownIndex.shared.ready
-        return ScrollView {
+        return ListScroll(id: list?.id ?? "wish", kept: water.layout.H - (water.layout.capsule.minY - 8), pull: $pagePull) {
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     // (named in place only when asked; a new list is named in its own sheet, 25 Nov)
@@ -1392,19 +1407,6 @@ struct ListsWater: View {
         .scrollBlur()
         .scrollIndicators(.hidden)
         .onAppear { TownIndex.shared.load() }
-        .scrollPosition($pagePos)
-        #if DEBUG
-        .onChange(of: ScrollTest.shared.y) { _, y in pagePos.scrollTo(y: y) }
-        #endif
-        .onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)) }) { _, v in
-            if abs(v - pagePull) > 0.5 || v == 0 { pagePull = v }
-        }
-        // ADD TYPED IN: brought up over the keys (Design/KeysLift)
-        .keysLiftRoom(kept: water.layout.H - (water.layout.capsule.minY - 8)) { id in
-            // (a row's note: that row a little over the middle, clear of the keys; Add: the page's foot over them)
-            if id.hasPrefix("note|") { pagePos.scrollTo(id: String(id.dropFirst(5)), anchor: UnitPoint(x: 0.5, y: 0.4)) }
-            else { pagePos.scrollTo(edge: .bottom) }
-        }
         // UNDO, for a few seconds after something is taken out (the store's, one for every page)
     }
 
@@ -3323,6 +3325,51 @@ enum ListMapCovers {
         return out
     }
 }
+
+/// a list's page pushed in from the right or gone back to from the left, the page it leaves going the same way: the side
+/// is the last change's, read while it moves
+struct ListSlide: ViewModifier {
+    let on: Bool
+    let leaving: Bool
+    let w: CGFloat
+    func body(content: Content) -> some View {
+        content.offset(x: on ? (ListsState.shared.forward == leaving ? -w : w) : 0)
+    }
+}
+
+/// a list page's scroll, one for each list, begun where that list was left (a list inside a list goes back to its row)
+struct ListScroll<Rows: View>: View {
+    let id: String
+    let kept: CGFloat
+    @Binding var pull: CGFloat
+    let rows: Rows
+    @State private var pos: ScrollPosition
+    init(id: String, kept: CGFloat, pull: Binding<CGFloat>, @ViewBuilder rows: () -> Rows) {
+        self.id = id; self.kept = kept; _pull = pull; self.rows = rows()
+        let y = ListScrollAt.y[id] ?? 0
+        _pos = State(initialValue: y > 0 ? ScrollPosition(y: y) : ScrollPosition(edge: .top))
+    }
+    static func forget(_ id: String) { ListScrollAt.y[id] = nil }
+    var body: some View {
+        ScrollView { rows }
+            .scrollPosition($pos)
+            #if DEBUG
+            .onChange(of: ScrollTest.shared.y) { _, y in pos.scrollTo(y: y) }
+            #endif
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, y in
+                if ListsState.shared.open == id { ListScrollAt.y[id] = max(0, y) }
+                let v = max(0, -y)
+                if abs(v - pull) > 0.5 || (v == 0 && pull != 0) { pull = v }
+            }
+            // ADD TYPED IN: brought up over the keys (Design/KeysLift)
+            .keysLiftRoom(kept: kept) { id in
+                // (a row's note: that row a little over the middle, clear of the keys; Add: the page's foot over them)
+                if id.hasPrefix("note|") { pos.scrollTo(id: String(id.dropFirst(5)), anchor: UnitPoint(x: 0.5, y: 0.4)) }
+                else { pos.scrollTo(edge: .bottom) }
+            }
+    }
+}
+@MainActor enum ListScrollAt { static var y: [String: CGFloat] = [:] }
 
 /// a shelf moving in or out with the kinds' wheel: the side is the wheel's last turn, read while it moves
 struct ShelfSlide: ViewModifier {

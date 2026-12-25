@@ -112,7 +112,7 @@ final class TownNamesView: UIView {
         // (the list up at full: the map's names and marks step back under its rows and caption, gone by the time the
         // water passes half way to full, back as it comes down)
         let half = m.layout.top(.half)
-        let a = (m.sheetTop <= 0 ? 1 : min(1, max(0, (m.sheetTop - half * 0.4) / (half * 0.6)))) * focus
+        let a = (!m.sheetKnown ? 1 : min(1, max(0, (m.sheetTop - half * 0.4) / (half * 0.6)))) * focus
         if abs(alpha - a) > 0.001 { alpha = a }
         // (the journey's capsules are clear glass: names under them read through as a muddle, so they keep clear)
         let own = ownMarks(m) + (HistoryLineView.current?.capsuleFrames ?? [])

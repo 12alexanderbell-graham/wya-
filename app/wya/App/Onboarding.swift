@@ -135,7 +135,9 @@ struct OnboardingView: View {
                     // (its top the screen's own curve, as the sheet's: rising or lowering it is a sheet of the app, never
                     // a gradient cut off at a straight line; at rest the curve is the screen's corners)
                     .clipShape(RoundedRectangle(cornerRadius: water.layout.screenCorner, style: .continuous))
-                    .offset(y: ob.page == 1 ? 0 : H + 60)
+                    // (Reduce Motion: it fades in its place, a whole screen never slides)
+                    .offset(y: ob.page == 1 || Motion.reduce ? 0 : H + 60)
+                    .opacity(ob.page == 1 || !Motion.reduce ? 1 : 0)
                     .allowsHitTesting(ob.page == 1)
                     .accessibilityHidden(ob.page != 1)
             }
@@ -154,7 +156,8 @@ struct OnboardingView: View {
                     .position(x: W - 32 - 22, y: y)
                     // (off the screen's foot from wherever its row stands: by a set step it stopped in the middle of the
                     // countries' list, 25 Dec)
-                    .offset(y: shown ? 0 : (ob.page == 0 ? H + 60 : H - y + 40))
+                    .offset(y: shown || Motion.reduce ? 0 : (ob.page == 0 ? H + 60 : H - y + 40))
+                    .opacity(shown || !Motion.reduce ? 1 : 0)
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
                     .animation(Motion.chrome, value: shown)

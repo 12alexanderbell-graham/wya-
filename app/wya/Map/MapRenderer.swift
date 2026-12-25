@@ -1473,7 +1473,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
                 // diamond goes as it reaches the sheet's top, gone before it would touch it; under the water it could
                 // not be tapped anyway
                 let top = controller.sheetTop
-                if top > 0 {
+                if controller.sheetKnown {
                     let y = controller.screenPoint(at).y
                     c.w *= Float(min(1, max(0, (top - 7 - y) / 6)))
                     if c.w < 0.01 { continue }
@@ -1764,7 +1764,8 @@ final class MapMTKView: MTKView, UIContextMenuInteractionDelegate {
     }
     /// what is seen of the map: between the head and the water's top (nothing at full)
     private func openMap(_ c: MapController) -> CGRect {
-        let r = c.layout.room(sheetTop: c.sheetTop > 0 ? c.sheetTop : c.layout.top(.quarter))
+        let r = c.layout.room(sheetTop: c.sheetKnown ? c.sheetTop : c.layout.top(.quarter))
+        guard r.upperBound - r.lowerBound > 4 else { return .null }
         return CGRect(x: 0, y: r.lowerBound, width: bounds.width, height: max(0, r.upperBound - r.lowerBound))
     }
     private static func readingOrder<T>(_ a: [(CGRect, T)]) -> [(CGRect, T)] {

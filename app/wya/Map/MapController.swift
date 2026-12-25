@@ -1786,6 +1786,9 @@ final class MapController {
     // MARK: A1.16, the continent following the sheet
     /// the sheet's top as it is now (the water tells the map every frame it moves)
     @ObservationIgnored private(set) var sheetTop: CGFloat = 0
+    /// the water has said where it is (its top is 0 at full too: read as "not told yet", the map under a full sheet
+    /// offered VoiceOver every country, and its diamonds and names stood under the glass again)
+    @ObservationIgnored private(set) var sheetKnown = false
     /// where the sheet is going (0: not told). A country opened in Places while the water is still rising to 50% is
     /// framed for the room it will have, not the one it has in that frame
     @ObservationIgnored private(set) var sheetGoal: CGFloat = 0
@@ -1796,6 +1799,7 @@ final class MapController {
     /// room's middle moves
     func sheetMoved(top: CGFloat, goal: CGFloat? = nil) {
         sheetTop = top
+        if top > 0 { sheetKnown = true }
         if let goal { sheetGoal = goal }
         if placesMode { needsFrame = true }
         guard continentFrame != nil, let was = followMid, flight == nil else { return }

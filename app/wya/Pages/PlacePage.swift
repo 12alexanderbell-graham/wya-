@@ -3487,6 +3487,8 @@ struct PlacePageView: View {
         ZStack {
             ForEach(stack.pages) { page in
                 PageLayer(map: map, water: water, page: page, top: page === stack.top)
+                    // (VoiceOver on the page that is up only: its last words were followed by the rows of the page under it)
+                    .accessibilityHidden(page !== stack.top)
             }
         }
         // (from the moment the last page starts closing, not once it has gone: what closed it may move the water

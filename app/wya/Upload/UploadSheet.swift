@@ -1630,18 +1630,18 @@ struct UploadSheet: View {
         let y0 = rowsTop(L)
         let h = max(0, L.capsule.minY - 24 - y0)
         let shown = rowsShown
-        // a List for Apple's swipe actions and hold menu, styled as the Stamped list's (Part 4.6, 11.9). Every row,
+        // Apple's swipe actions and hold menu (Part 4.6, 11.9) in the app's own scroll, as every other list: Apple's List
+        // took neither the row stops nor the soft edge, and a row stood cut in half under the caption. Every row,
         // a find's or one of its trips', is 56 pt, the list shows whole rows only (its height ends between two rows,
         // the soft edge over their empty margins) and a scroll stops on a row boundary (0.7: nothing sits cut off)
         let n = max(1, Int((h - 8) / 56))
         let vh = CGFloat(n) * 56 + 8
         ScrollViewReader { proxy in
-            List {
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
                 ForEach(u.rows) { r in
                     findRow(r, shown: shown)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                        .padding(.horizontal, 16)
                         // swipe left: Drop (the palette red), or Keep on a dropped row. Not the destructive role, which
                         // slides the row away; a dropped row stays, at the end, in black 50%
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1665,17 +1665,15 @@ struct UploadSheet: View {
                     if r.open {
                         ForEach(Array(r.trips.enumerated()), id: \.offset) { k, t in
                             tripRow(r, k, t, shown: shown && r.datesIn)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .padding(.horizontal, 16)
+                                // (its words roll; the row itself is simply there, the rows under it moving down)
+                                .transition(.identity)
                         }
                     }
                 }
+                }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 56)
-            .contentMargins(.top, 0, for: .scrollContent)
+            .swipeActionsContainer()
             .contentMargins(.bottom, 8, for: .scrollContent)
             .scrollTargetBehavior(RowSnap(row: 56))
             .scrollBlur()
