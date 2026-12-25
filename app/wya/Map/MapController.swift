@@ -537,7 +537,7 @@ final class MapController {
     var nightOver: UInt64 = 0
     @ObservationIgnored var nightLooked: CFTimeInterval = 0
     /// where Apple's photo of the earth is light on the screen, for each point looked at (`lookForLight`); empty: nowhere
-    var lightOver: [Bool] = []
+    var lightOver: [UInt8] = []
     /// those points, and the ones the controls asked for
     @ObservationIgnored var lightAt: [CGPoint] = []
     @ObservationIgnored var lightAsked: [CGPoint] = []

@@ -121,11 +121,14 @@ struct RegionCard: View {
             let up = min(max(0, rise - 56), max(0, nameTop - L.headBottom - 12))
             // how far down it all stands under the water's edge (Reduce Motion: in its place, fading)
             let sunk = Motion.reduce ? 0 : (1 - p) * (L.top(.quarter) - nameTop + 16)
-            // (its words straight on the map: white where the map under them is in night)
-            let nameInk = map.plainInk(at: CGPoint(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 24 - up))
             // (on its glass buttons each by its own spot, over Apple's photo)
-            let spot = { (right: Bool, y: CGFloat) -> Color in map.wordsInk(at: CGPoint(x: L.W / 2 + (right ? 1 : -1) * (half + 12) / 2, y: y)) }
             let lowerY = base - 22, upperY = base - 44 - 12 - 22 - up
+            let at = { (right: Bool, y: CGFloat) -> CGPoint in CGPoint(x: L.W / 2 + (right ? 1 : -1) * (half + 12) / 2, y: y) }
+            let four = [at(false, upperY), at(true, upperY), at(false, lowerY), at(true, lowerY)]
+            let spot = { (right: Bool, y: CGFloat) -> Color in map.wordsInk(at: at(right, y), with: four) }
+            // (its words straight on the map: white where the map under them is in night. Over the photo judged with the card's
+            // buttons: "Algiers" was black for the pale road behind it, over four white ones, 25 Dec)
+            let nameInk = map.plainInk(at: CGPoint(x: L.W / 2, y: base - 2 * (44 + 12) - 8 - 24 - up), with: four)
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 12) {
                     button("Details", ink: spot(false, lowerY), grey: "region.details", w: half, live: s.stamped || s.wished) {

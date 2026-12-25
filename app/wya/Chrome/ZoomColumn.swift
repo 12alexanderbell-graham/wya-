@@ -27,8 +27,9 @@ struct ZoomColumn: View {
         let centre = (room.lowerBound + room.upperBound) / 2
         let top = max(minTop, centre - 110)
         // (each mark by what lies under it: over Apple's photo the capsule can stand half on a stamped country's lime)
+        let marks = (0 ..< 5).map { CGPoint(x: W - L.side - 22, y: top + 22 + 44 * CGFloat($0)) }
         let inkOf = { (i: Int) -> Color in
-            map.chromeNight(f.page, water, .at(CGPoint(x: W - L.side - 22, y: top + 22 + 44 * CGFloat(i)))) ? Palette.white : Palette.ink
+            map.chromeNight(f.page, water, .at(marks[i], with: marks)) ? Palette.white : Palette.ink
         }
         /// how far a button has slid right (0 at rest, 60 pt fully past the edge): straight with the edge's distance
         let slide = { (i: Int) -> CGFloat in

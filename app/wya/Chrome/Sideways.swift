@@ -74,6 +74,7 @@ final class Sideways {
             // (no feel: nobody tapped, the phone was turned, critic 18 Dec)
             // (turned back while it turned over: that event was refused, so the phone is read again now)
             if self.followPhone() { return }
+            if let m, let L { self.lookUnder(m, L) }
             for k in 0 ..< 4 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
                     guard me == self.job else { return }
@@ -160,6 +161,34 @@ final class Sideways {
             e?()
         }
     }
+    /// WHAT LIES UNDER THE FOUR MARKS, looked at before they come in: over the Sahara they came in black, by what had last lain
+    /// near there, and turned white once they stood (24 Dec)
+    private func lookUnder(_ m: MapController, _ L: Layout) {
+        guard m.onPhoto, let v = PinsMapState.shared.view else { return }
+        let at = Self.spots(dir, L)
+        // (reading asks for the spot)
+        for p in at { _ = m.plainInk(screen: p, with: at) }
+        MapLines.look(v)
+    }
+    /// where the four marks stand on the upright screen: along the landscape bottom edge, landscape left to right plus, minus,
+    /// reset, out (landscape right is the screen's top when north is to the left)
+    static func spots(_ dir: Double, _ L: Layout) -> [CGPoint] {
+        let x = dir < 0 ? L.W - L.side - 22 : L.side + 22
+        return [66, 22, -22, -66].map { CGPoint(x: x, y: L.H / 2 + (dir < 0 ? $0 : -$0)) }
+    }
+
+    /// so many frames on, whatever held the first of them
+    private func afterFrames(_ n: Int, _ then: @escaping () -> Void) {
+        var left = n, l: CADisplayLink?
+        let t = TurnTick {
+            left -= 1
+            guard left <= 0 else { return }
+            l?.invalidate(); l = nil
+            then()
+        }
+        l = CADisplayLink(target: t, selector: #selector(TurnTick.fire))
+        l?.add(to: .main, forMode: .common)
+    }
     private func stopTurn() {
         MapLayer.turn(false)
         link?.invalidate(); link = nil; linkTarget = nil; turnStep = nil; turnEnd = nil
@@ -185,11 +214,15 @@ final class Sideways {
         let me = job
         // (the sheet goes down as it is, its words in it: no folding into the capsule first, so leaving brings it
         // back whole in the same move as the head and the turn)
-        withAnimation(Motion.chrome) { chromeOut = true }
+        // (APPLE'S MAP TAKES THE TURN'S SIZE FIRST, while everything still stands: it holds the app while it does, and with the
+        // head and the sheet already on their way they stood still half a second and were gone in one frame, 24 Dec)
+        let apple = m.onApple
+        if apple { square = true } else { withAnimation(Motion.chrome) { chromeOut = true } }
         // the turn starts as the chrome sets off (0.08 s), so the head, the sheet and the map go as one; the camera
         // frames the world (or your continent) sideways during the turn itself
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [self] in
+        let turn = { [self] in
             guard me == job else { return }
+            if apple { withAnimation(Motion.chrome) { chromeOut = true } }
             let L = w.layout
             let portrait = CGSize(width: L.W, height: L.H)
             let from = (c: m.c, k: m.k)
@@ -210,13 +243,19 @@ final class Sideways {
                 // THE PHONE TURNED WHILE THE MAP TURNED (critic 18 Dec: the usual way, tap then turn the phone, landed
                 // inside the entrance turn, was refused, and no second event came: upside down as before): read now
                 if followPhone() { return }
-                for k in 0 ..< 4 {
-                    // the one nearest the corner first
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
-                        guard me == job else { return }
-                        withAnimation(Motion.chrome) { marks[k] = true }
+                let marksIn = { [self] in
+                    guard me == job else { return }
+                    lookUnder(m, L)
+                    for k in 0 ..< 4 {
+                        // the one nearest the corner first
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(3 - k)) { [self] in
+                            guard me == job else { return }
+                            withAnimation(Motion.chrome) { marks[k] = true }
+                        }
                     }
                 }
+                // (over Apple's photo once the map has its landscape size: their spots are looked at first)
+                if m.onPhoto { afterFrames(2, marksIn) } else { marksIn() }
             }
             enterEnd = end
             runTurn(step: { [self] p in
@@ -224,6 +263,7 @@ final class Sideways {
                 m.turnCamera(from: from, to: to, p: p, deg: 90 * dir * p, end: 90, screen: portrait)
             }, end: end)
         }
+        if apple { afterFrames(3, turn) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: turn) }
         watch()
     }
 
@@ -334,28 +374,24 @@ struct SidewaysMarks: View {
     @State private var side = Sideways.shared
 
     var body: some View {
-        let d = side.dir
-        // the landscape bottom edge is the screen's right edge (north to the left) or its left edge
-        let x = d < 0 ? L.W - L.side - 22 : L.side + 22
-        // along it, landscape left to right: plus, minus, reset, out (landscape right is the screen's top when north
-        // is to the left)
-        let ys: [CGFloat] = [66, 22, -22, -66].map { L.H / 2 + (d < 0 ? $0 : -$0) }
+        let spots = Sideways.spots(side.dir, L)
+        let x = spots[0].x, ys = spots.map(\.y)
         ZStack(alignment: .topLeading) {
-            mark(0, "plus", "Zoom in", dim: map.atMax, at: CGPoint(x: x, y: ys[0])) { map.zoomIn() }.position(x: x, y: ys[0])
-            mark(1, "minus", "Zoom out", dim: map.atHome, at: CGPoint(x: x, y: ys[1])) { map.zoomOut() }.position(x: x, y: ys[1])
+            mark(0, "plus", "Zoom in", dim: map.atMax, at: spots[0], of: spots) { map.zoomIn() }.position(x: x, y: ys[0])
+            mark(1, "minus", "Zoom out", dim: map.atHome, at: spots[1], of: spots) { map.zoomOut() }.position(x: x, y: ys[1])
             mark(2, "reset", map.regionScene != nil ? "Back to the country" : "Back to the world",
-                 dim: map.regionScene == nil && (map.onApple ? map.appleRest : map.atRest), at: CGPoint(x: x, y: ys[2])) {
+                 dim: map.regionScene == nil && (map.onApple ? map.appleRest : map.atRest), at: spots[2], of: spots) {
                 if map.onApple {
                     if let sc = map.regionScene { PinsMapState.shared.show(place: sc.place, world: map.world) } else { map.appleHome() }
                 }
                 else if map.regionScene != nil { map.frameSideways() } else { map.closePlace(); map.goHome() }
             }.position(x: x, y: ys[2])
-            mark(3, "unfullscreen", "Out of full screen", dim: false, at: CGPoint(x: x, y: ys[3])) { side.leave(feel: false) }.position(x: x, y: ys[3])
+            mark(3, "unfullscreen", "Out of full screen", dim: false, at: spots[3], of: spots) { side.leave(feel: false) }.position(x: x, y: ys[3])
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
     }
 
-    private func mark(_ k: Int, _ key: String, _ label: String, dim: Bool, at p: CGPoint, _ act: @escaping () -> Void) -> some View {
+    private func mark(_ k: Int, _ key: String, _ label: String, dim: Bool, at p: CGPoint, of all: [CGPoint], _ act: @escaping () -> Void) -> some View {
         Button {
             if dim { Feel.refuse(); return }
             Feel.tap(); act()
@@ -365,7 +401,7 @@ struct SidewaysMarks: View {
             // (read again twice a second: the camera is not observed, it moves every frame, so a pan or a fly left them
             // in the ink of where the map had been)
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                LimitIcon(key: key, ink: map.plainInk(screen: p), dim: dim)
+                LimitIcon(key: key, ink: map.plainInk(screen: p, with: all), dim: dim)
             }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

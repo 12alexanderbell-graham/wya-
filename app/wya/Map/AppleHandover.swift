@@ -38,7 +38,7 @@ enum AppleHandover {
         guard let s = shot else { return }
         shot = nil; lookOf = nil
         // (a frame later: the new one is on the screen by then)
-        DispatchQueue.main.async { s.removeFromSuperview(); if !on, let p = photo { photo = nil; words(p) } }
+        DispatchQueue.main.async { s.removeFromSuperview(); if let v = PinsMapState.shared.view { MapLines.afresh(v) }; if !on, let p = photo { photo = nil; words(p) } }
     }
 
     /// THE WORDS OVER THE MAP TURN WITH THE PICTURE UNDER THEM: white over a photo of the earth. Between Pins and a section with

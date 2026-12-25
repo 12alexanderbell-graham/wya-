@@ -236,6 +236,14 @@ struct PassportOverMap: View {
             .allowsHitTesting(pp.shown && !pp.closing)
     }
 
+    /// where its controls stand: the name, Stamp | Wishlist, Details | Verify? (their words are one colour where they can be)
+    private static func spots(_ g: PassportGeometry) -> [CGPoint] {
+        let side = (g.half + 12) / 2
+        return [CGPoint(x: g.mid.x, y: g.nameY)] + [g.pairY, g.lowerY].flatMap { y in
+            [CGPoint(x: g.mid.x - side, y: y), CGPoint(x: g.mid.x + side, y: y)]
+        }
+    }
+
     // MARK: the controls (each 44 high, clear glass; they come out of the page's glass and go back into it)
 
     private func nameCapsule(_ g: PassportGeometry, key: PlaceKey, id: String) -> some View {
@@ -244,7 +252,7 @@ struct PassportOverMap: View {
             .font(Typeface.nature(22, relativeTo: .title2))
             // (white over Apple's photo of the earth, as every other word on the glass there: the name, the pills and the
             // page's number stayed black on the dark glass, 24 Dec)
-            .foregroundStyle(map.wordsInk(at: CGPoint(x: g.mid.x, y: g.nameY)))
+            .foregroundStyle(map.wordsInk(at: CGPoint(x: g.mid.x, y: g.nameY), with: Self.spots(g)))
             // ANOTHER COUNTRY TOUCHED WITH THE BOOK OPEN: its name rolls in as the old one rolls out, in the page turn's
             // time, and the capsule eases to its width with it (France was Spain, and Algeria Ukraine, in one frame, the
             // capsule jumping to the new width, films 203-204)
@@ -298,12 +306,12 @@ struct PassportOverMap: View {
             // (MarkStore, recently unstamped)
             // (STAMPED IS THE APP'S BLACK, white words, in one frame: lime was the fill here, against the rule that what fills
             // in is black, never green, 26 Nov; and no black words on a lime button, 14 Sep)
-            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - side, y: g.pairY)), out: k, filled: stamped,
+            capsule(stamped ? "Stamped" : "Stamp", w: g.half, tint: nil, ink: stamped ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - side, y: g.pairY), with: Self.spots(g)), out: k, filled: stamped,
                     clear: ClearOfBook(book: g.bookRect, from: g.bookRect.minY + 22, to: g.pairY, left: (g.half + 12) / 2, above: true)) {
                 if stamped { pp.lift() } else { pp.stamp() }
             }
             .accessibilityAddTraits(stamped ? .isSelected : [])
-            capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.pairY)), out: k) {
+            capsule("Wishlist", w: g.half, tint: wished ? Palette.blue : nil, ink: wished ? .white : map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.pairY), with: Self.spots(g)), out: k) {
                 pp.wish()
             }
             .modifier(Shake(amount: shake))
@@ -332,14 +340,14 @@ struct PassportOverMap: View {
         if !Motion.reduce || k > 0.01 {
         HStack(spacing: 12) {
             let saved = pp.savedKey == key
-            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - (both ? side : 0), y: g.lowerY)), out: k, filled: saved,
+            capsule(saved ? "Saved" : "Details", w: g.half, tint: nil, ink: saved ? .white : map.wordsInk(at: CGPoint(x: g.mid.x - (both ? side : 0), y: g.lowerY), with: Self.spots(g)), out: k, filled: saved,
                     clear: ClearOfBook(book: g.bookRect, from: g.bookRect.maxY - 22, to: g.lowerY, left: both ? (g.half + 12) / 2 : 0, above: false)) {
                 guard !pp.closing else { return }
                 details.open(key, name: pp.name, water: water)
             }
             .offset(x: both ? apart : 0)
             if both {
-                capsule(lowerWord, w: g.half, tint: nil, ink: map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.lowerY)), out: min(k, split)) {
+                capsule(lowerWord, w: g.half, tint: nil, ink: map.wordsInk(at: CGPoint(x: g.mid.x + side, y: g.lowerY), with: Self.spots(g)), out: min(k, split)) {
                     guard let i = pp.place else { return }
                     verify.open(key, name: pp.name, place: i, water: water)
                 }

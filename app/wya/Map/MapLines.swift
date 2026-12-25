@@ -190,7 +190,7 @@ final class MapLines: UIView {
 
     private func turn() {
         guard let v = map, let now = MapPlane.camera(v, to: self) else { return }
-        if now != camera { camera = now; stood = 0; changed = CACurrentMediaTime() } else { stood += 1 }
+        if now != camera { camera = now; stood = 0; landed = true; changed = CACurrentMediaTime() } else { stood += 1 }
         let any = holds
         if any, anchors.isEmpty {
             anchors = [MapAnchor(v.centerCoordinate), MapAnchor(v.centerCoordinate)]
@@ -216,12 +216,16 @@ final class MapLines: UIView {
     /// HOW LIGHT THE PHOTO IS under the words over it: a picture of the map ten points to the dot, taken once the map rests
     /// and again when something on it changes there. Never while it moves: it takes most of a frame, and the words would
     /// turn back and forth on the way
-    private var lit: CFTimeInterval = 0, asked = false
+    private var lit: CFTimeInterval = 0, asked = false, landed = true
+    /// another look of the map: judged afresh
+    static func afresh(_ v: MKMapView) { over(v)?.landed = true; ask(v) }
     static func ask(_ v: MKMapView) { if let n = over(v) { n.asked = true; n.wake() } }
-    private func light(_ v: MKMapView) {
+    /// looked at now, for words about to come in: they come in the colour they keep
+    static func look(_ v: MKMapView) { over(v)?.light(v, atOnce: true) }
+    private func light(_ v: MKMapView, atOnce: Bool = false) {
         guard let m = PinsMapState.shared.map, PinsMapState.shared.view === v, m.onPhoto, let all = superview, m.view.width > 0 else { return }
         let now = CACurrentMediaTime()
-        guard stood >= 6, asked || stood == 6 || now - lit > 0.33 else { return }
+        guard atOnce || (stood >= 6 && (asked || stood == 6 || now - lit > 0.33)) else { return }
         asked = false; lit = now
         let w = Int(m.view.width / 10), h = Int(m.view.height / 10)
         guard w > 0, h > 0 else { return }
@@ -238,7 +242,9 @@ final class MapLines: UIView {
                                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
         c.draw(g, in: CGRect(x: 0, y: 0, width: w, height: h))
         func line(_ b: UInt8) -> CGFloat { let x = CGFloat(b) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-        m.lookForLight { s in
+        let fresh = landed
+        landed = false
+        m.lookForLight(fresh: fresh) { s in
             // (the mark's own size about it, three dots by three, and the middle one of them: what most of it lies on. Their mean
             // turned full screen's mark black on the dark sea for the strip of ice under its foot, 24 Dec)
             let x0 = Int(s.x / 10), y0 = Int(s.y / 10)
@@ -250,9 +256,6 @@ final class MapLines: UIView {
             all.sort()
             return all.isEmpty ? 0 : all[all.count / 2]
         }
-        #if DEBUG
-        NSLog("wya light %.1f ms, light at %d of %d", (CACurrentMediaTime() - now) * 1000, m.lightOver.count(where: { $0 }), m.lightOver.count)
-        #endif
     }
 
     /// Apple has moved one of the two: the lines go with the map, in the same instant
