@@ -603,9 +603,12 @@ struct SetPlaceThumb: View {
         let url = file.flatMap { Self.commons($0) }
         // (fetched and kept as the pages' photos are: AsyncImage keeps nothing, and a list scrolled back blinked)
         let shot = url.flatMap { photo ?? PagePhoto.cached($0) }
+        // (a photo that comes while its flag stands fades in over it)
+        let onFlag = flag && (shot == nil || photo != nil) ? Flags.square(cc) : nil
         ZStack {
-            if let shot { Image(uiImage: shot).resizable().scaledToFill().frame(width: side, height: side) }
-            else if flag, let f = Flags.square(cc) { f.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side) }
+            if let onFlag { onFlag.resizable().interpolation(.high).scaledToFill().frame(width: side, height: side) }
+            if let shot { Image(uiImage: shot).resizable().scaledToFill().frame(width: side, height: side).transition(.opacity) }
+            else if onFlag != nil { EmptyView() }
             // (a photo on its way: its square kept as the rows' clear glass, never an empty hole the photo pops into
             // a second later)
             else if url != nil || letter != nil {
@@ -625,7 +628,8 @@ struct SetPlaceThumb: View {
         }
         .task(id: url) {
             guard let url, shot == nil else { return }
-            await PagePhoto.prefetch(url, focus: false); photo = PagePhoto.cached(url)
+            await PagePhoto.prefetch(url, focus: false)
+            withAnimation(.smooth(duration: 0.3)) { photo = PagePhoto.cached(url) }
             failed = photo == nil && !Task.isCancelled
         }
         .frame(width: side, height: side)

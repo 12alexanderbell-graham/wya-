@@ -426,6 +426,11 @@ struct ListsWater: View {
             (w.placeIndex[cc] ?? w.placeIndex[cc.uppercased()]).map { w.places[$0].n.townFolded == t.name.townFolded }
         } ?? false)
         let wd = wd0 ?? (isCountry ? Self.countrySight(cc) : nil)
+        // (its country's sights and the towns still being read: no letter yet, a photo or a flag may be coming; Bondi
+        // Beach was "B", then a flag, then its photo within a second, 25 Dec)
+        let _ = ThingStore.shared.version
+        let coming = !cc.isEmpty && (ThingStore.shared.waiting(cc) || !(TownIndex.shared.ready || TownIndex.shared.failed)
+                                     || !(ThingIndex.shared.ready || ThingIndex.shared.failed))
         if let r = t.ref {
             innerThumb(r, side: side, corner: corner)
         } else if !cc.isEmpty, (wd != nil || !own.isEmpty), SetPlaceThumb.file(own: own, thing: wd ?? "") != nil {
@@ -438,7 +443,7 @@ struct ListsWater: View {
                     f.resizable().interpolation(.high).scaledToFill()
                 } else {
                     // (a link: its site's first letter, never the "h" of https)
-                    Text(String((t.link.isEmpty ? t.name : Self.linkName(t.link)).trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                    Text(coming ? "" : String((t.link.isEmpty ? t.name : Self.linkName(t.link)).trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                         .font(.body.weight(.semibold)).foregroundStyle((been ? Palette.white : Palette.ink).opacity(0.5))
                         .frame(width: side, height: side)
                         .glassEffect(Glass.see, in: .rect(cornerRadius: corner))
@@ -448,7 +453,7 @@ struct ListsWater: View {
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .onAppear { if !cc.isEmpty { ThingStore.shared.load(cc); ThingIndex.shared.load() } }
+            .onAppear { if !cc.isEmpty { ThingStore.shared.load(cc); ThingIndex.shared.load(); TownIndex.shared.load() } }
         }
     }
     /// its name, and "List" with how many things are in it
@@ -769,7 +774,7 @@ struct ListsWater: View {
                 // (a tile archived, hidden or deleted goes in one frame as the others slide over, as a colour swatch: it
                 // faded where it stood while the next tile slid in under it, filmed 18 Dec)
                 LazyVGrid(columns: shelfColumns, alignment: .leading, spacing: 20) {
-                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).settlesIn().transition(Self.tileGoes) }
+                    ForEach(ordered) { l in (l.wish ? AnyView(wishTile(l, note: note)) : AnyView(listTile(l, note: note))).transition(Self.tileGoes) }
                 }
                 .padding(.top, 4)
             }
@@ -787,7 +792,7 @@ struct ListsWater: View {
                         let (ccs2, spots2) = Self.planCover(p)
                         tile(p.id, name: p.name.isEmpty ? "New plan" : p.name, dim: p.name.isEmpty, count: p.count, ccs: ccs2,
                              cover: ccs2.isEmpty ? AnyView(PlanCalendarCover(plan: p)) : nil, words: note ?? Self.shortWhen(p), spots: spots2)
-                            .settlesIn().transition(Self.tileGoes)
+                            .transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -802,7 +807,7 @@ struct ListsWater: View {
                         tile(t.id, name: t.name.isEmpty ? "New tier list" : t.name, dim: t.name.isEmpty, count: t.count, ccs: [],
                              cover: AnyView(TierBandsCover(tiers: t)),
                              words: note ?? (t.count == 0 ? "" : "\(t.count) ranked"))
-                            .settlesIn().transition(Self.tileGoes)
+                            .transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -827,14 +832,14 @@ struct ListsWater: View {
                                  NotificationCenter.default.post(name: Notification.Name("wyaTestTab"), object: 0)
                                  Task { try? await Task.sleep(for: .milliseconds(450)); BookState.shared.open() }
                              })
-                            .settlesIn().transition(Self.tileGoes)
+                            .transition(Self.tileGoes)
                     }
                     ForEach(books) { b in
                         tile(b.id, name: b.name.isEmpty ? "New book" : b.name, dim: b.name.isEmpty, count: b.pages.count, ccs: [],
                              cover: AnyView(BookCover(book: b)),
                              // (empty, nothing under its name, as an empty list's tile: no "nothing yet" words, 26 Sep)
                              words: note ?? (b.pages.isEmpty ? "" : "\(b.pages.count) " + (b.pages.count == 1 ? "page" : "pages")))
-                            .settlesIn().transition(Self.tileGoes)
+                            .transition(Self.tileGoes)
                     }
                 }
                 .padding(.top, 4)
@@ -2781,31 +2786,56 @@ struct ListsWheel: View {
 struct ListCover: View {
     let ccs: [String]
     var world: World? = nil
-    /// its places,: each dot at its own town or sight where one is found, else its country's middle
+    /// its places, "name|cc": each dot at its own town or sight where one is found, else its country's middle
     var spots: [String] = []
     @State private var img: UIImage?
+    /// the cover before this one, whole under it while it fades in (both fading at once went pale halfway, 25 Dec)
+    @State private var under: UIImage?
+    /// nothing to draw it from
+    @State private var none = false
     @Environment(\.displayScale) private var scale
+
+    private func now(_ size: CGSize) -> UIImage? {
+        img ?? ListMapCovers.cached(ccs, spots: spots, size: size) ?? ListMapCovers.similar(ccs, spots: spots, size: size)
+    }
 
     var body: some View {
         GeometryReader { g in
             ZStack {
-                if let shown = img ?? ListMapCovers.cached(ccs, spots: spots, size: g.size) ?? ListMapCovers.similar(ccs, spots: spots, size: g.size) {
+                // (its place is the map's own sea from the first frame: a list opened by a link had a hole over its name
+                // until its first map was drawn, and the map popped into it, 25 Dec)
+                if !none { ListOwnMap.ground }
+                if let under { Image(uiImage: under).resizable().scaledToFill() }
+                // (a cover already made shows from its first frame: it was blank until its task ran, 21 Nov)
+                if let shown = now(g.size) {
                     Image(uiImage: shown).resizable().scaledToFill()
                         // (a place added or taken out: the old cover stays until the new one is drawn and the new one
-                        // fades in over it; the cover stood blank for half a second and then popped in)
+                        // fades in over it; the cover stood blank for half a second and then popped in, 11 Dec)
                         .id(ObjectIdentifier(shown))
                         .transition(.opacity)
-                } else { Color.clear }
+                }
             }
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
             // (made again once the towns' and sights' indexes have come: their dots move to their own places)
             .task(id: ccs.joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(g.size.width))x\(Int(g.size.height))"
                   + ListMapCovers.readyMark) {
+                let was = now(g.size)
                 var next = ListMapCovers.cached(ccs, spots: spots, size: g.size)
+                // (drawn once, its dots in their own places: begun before the indexes were in, it was drawn again a
+                // second later. This task starts over as each comes; after two seconds it is drawn without them)
+                if next == nil, !spots.isEmpty, !(TownIndex.shared.ready && ThingIndex.shared.ready) {
+                    try? await Task.sleep(for: .seconds(2))
+                    if Task.isCancelled { return }
+                }
                 if next == nil { next = await ListMapCovers.image(ccs, spots: spots, world: world, size: g.size, scale: scale) }
+                if Task.isCancelled { return }
+                none = next == nil && was == nil
                 guard let next, next !== img else { return }
-                if img == nil || Motion.reduce { img = next } else { withAnimation(.smooth(duration: 0.4)) { img = next } }
+                // (the one on show already)
+                if next === was { img = next; return }
+                under = was
+                withAnimation(.smooth(duration: 0.4)) { img = next }
             }
         }
         .accessibilityHidden(true)
@@ -2817,12 +2847,15 @@ struct ListCover: View {
 /// paler shelf along the coasts, its grey-white land shaded from the north-west), on Apple's flat map's grid so the
 /// framing stays one, with a small black dot on each place
 nonisolated enum ListOwnMap {
+    /// its sea, under a cover on its way
+    static let ground = Color(.sRGB, red: 0.651, green: 0.804, blue: 0.949)
     /// frame: x, y, width, height in Apple's map points; dots in the same
     /// `details`: countries' finer relief (the Map tab's own, eight times the world's), read inside their boxes
     /// THE COUNTRIES' OUTLINES IN A FRAME, as the Map tab draws its borders (11 Dec: a cover all land had nothing on it
     /// but a dot; with its borders it is a piece of the map you know): each country's rings that cross the frame, in
     /// Apple's map points, broken where a ring crosses the date line
-    static func borders(_ world: World, in cover: MKMapRect) -> [[SIMD2<Double>]] {
+    /// `wide`: the picture's width in points (what is nearer to the point before than a seventh of one is left out)
+    static func borders(_ world: World, in cover: MKMapRect, wide: CGFloat) -> [[SIMD2<Double>]] {
         var lo = SIMD2<Float>(.infinity, .infinity), hi = SIMD2<Float>(-.infinity, -.infinity)
         for fx in [0.0, 0.5, 1.0] {
             for fy in [0.0, 0.5, 1.0] {
@@ -2832,10 +2865,14 @@ nonisolated enum ListOwnMap {
             }
         }
         var lines: [[SIMD2<Double>]] = []
+        let fine = (hi.x - lo.x) / Float(max(1, wide)) / 7
         for r in world.rings where r.unit >= 0 && r.box.x <= hi.x && r.box.z >= lo.x && r.box.y <= hi.y && r.box.w >= lo.y {
             var line: [SIMD2<Double>] = [], first: SIMD2<Double>?, broke = false
+            var kept: SIMD2<Float>?
             for j in r.start ..< r.start + r.count {
-                let p = world.points[j]
+                let p = SIMD2<Float>(Float(world.points[j].x), Float(world.points[j].y))
+                if let k = kept, j < r.start + r.count - 1, abs(p.x - k.x) < fine, abs(p.y - k.y) < fine { continue }
+                kept = p
                 let ll = EqualEarth.unproject(SIMD2(Double(p.x), Double(p.y)))
                 let m = MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, min(85, ll.lat)), longitude: ll.lon))
                 if first == nil { first = SIMD2(m.x, m.y) }
@@ -2855,14 +2892,12 @@ nonisolated enum ListOwnMap {
         guard let r = BadgeFlat.relief else { return nil }
         let W = max(8, Int(size.width * scale)), H = max(8, Int(size.height * scale))
         var z = [Double](repeating: 0, count: W * H)
+        // (a column has one longitude and a row one latitude: asked for at every dot, a cover took seconds)
+        let lons = (0 ..< W).map { MKMapPoint(x: frame.x + frame.z * (Double($0) + 0.5) / Double(W), y: frame.y).coordinate.longitude }
+        let lats = (0 ..< H).map { MKMapPoint(x: frame.x, y: frame.y + frame.w * (Double($0) + 0.5) / Double(H)).coordinate.latitude }
         r.bytes.withUnsafeBytes { b in
             for j in 0 ..< H {
-                let y = frame.y + frame.w * (Double(j) + 0.5) / Double(H)
-                for i in 0 ..< W {
-                    let x = frame.x + frame.z * (Double(i) + 0.5) / Double(W)
-                    let c = MKMapPoint(x: x, y: y).coordinate
-                    z[j * W + i] = BadgeFlat.height(r, b, lon: c.longitude, lat: c.latitude)
-                }
+                for i in 0 ..< W { z[j * W + i] = BadgeFlat.height(r, b, lon: lons[i], lat: lats[j]) }
             }
         }
         // (close up, a country's own finer heights where it has them: from the world's alone a city's cover was a
@@ -2870,10 +2905,8 @@ nonisolated enum ListOwnMap {
         for d in details {
             d.bytes.withUnsafeBytes { b in
                 for j in 0 ..< H {
-                    let y = frame.y + frame.w * (Double(j) + 0.5) / Double(H)
                     for i in 0 ..< W {
-                        let x = frame.x + frame.z * (Double(i) + 0.5) / Double(W)
-                        let c = MKMapPoint(x: x, y: y).coordinate
+                        let c = (longitude: lons[i], latitude: lats[j])
                         // (eased in over its box's outer twentieth, never a straight seam where it stops)
                         if let e = height(d, b, lon: c.longitude, lat: c.latitude) {
                             let u = min(c.longitude - d.west, d.east - c.longitude) / (d.east - d.west)
@@ -2954,10 +2987,7 @@ extension ListOwnMap {
         let x0 = Int(x), y0 = Int(y), fx = x - Double(x0), fy = y - Double(y0)
         func at(_ px: Int, _ py: Int) -> Double {
             let i = (py * w + px) * 2
-            let dn = Double(b[i]), up = Double(b[i + 1])
-            if up > 0 { return 150 * expm1(up / 255 * log1p(5000.0 / 150)) }
-            if dn > 0 { return -25 * expm1(dn / 255 * log1p(6000.0 / 25)) }
-            return 0
+            return b[i + 1] > 0 ? BadgeFlat.rise[Int(b[i + 1])] : BadgeFlat.fall[Int(b[i])]
         }
         let a = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx
         let c = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx
@@ -3217,9 +3247,13 @@ enum ListMapCovers {
                 for cc in near { if let d = await ReliefDetail.fetch(cc).detail { details.append(d) } }
             }
             let fine = details
+            #if DEBUG
+            let t0 = CACurrentMediaTime()
+            defer { NSLog("wya cover drawn in %.2f s, %.0f x %.0f", CACurrentMediaTime() - t0, size.width, size.height) }
+            #endif
             if let own = await Task.detached(priority: .userInitiated, operation: {
                 ListOwnMap.draw(frame, dots: dots, size: size, scale: scale, details: fine,
-                                borders: ListOwnMap.borders(world, in: MKMapRect(x: ox, y: oy, width: ow, height: oh)))
+                                borders: ListOwnMap.borders(world, in: MKMapRect(x: ox, y: oy, width: ow, height: oh), wide: size.width))
             }).value {
                 keep(own, k, ccs, spots, size, whole: whole)
                 return own

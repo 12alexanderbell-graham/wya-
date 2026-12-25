@@ -54,6 +54,9 @@ nonisolated enum BadgeFlat {
     // MARK: heights
 
     /// metres at a longitude and latitude (the sea's depth below nought), read between the picture's points
+    /// each kept byte as metres, up and down (worked out once, not four times for every dot of a picture)
+    nonisolated static let rise = (0 ..< 256).map { 150 * expm1(Double($0) / 255 * log1p(5000.0 / 150)) }
+    nonisolated static let fall = (0 ..< 256).map { $0 == 0 ? 0 : -25 * expm1(Double($0) / 255 * log1p(6000.0 / 25)) }
     static func height(_ r: Relief, _ b: UnsafeRawBufferPointer, lon: Double, lat: Double) -> Double {
         let w = r.width, h = r.height
         var x = (lon + 180) / 360 * Double(w) - 0.5
@@ -63,10 +66,7 @@ nonisolated enum BadgeFlat {
         let x1 = (x0 + 1) % w, y1 = min(h - 1, y0 + 1)
         func at(_ px: Int, _ py: Int) -> Double {
             let i = (py * w + px) * 2
-            let d = Double(b[i]), up = Double(b[i + 1])
-            if up > 0 { return 150 * expm1(up / 255 * log1p(5000.0 / 150)) }
-            if d > 0 { return -25 * expm1(d / 255 * log1p(6000.0 / 25)) }
-            return 0
+            return b[i + 1] > 0 ? rise[Int(b[i + 1])] : fall[Int(b[i])]
         }
         let a = at(x0, y0) * (1 - fx) + at(x1, y0) * fx
         let c = at(x0, y1) * (1 - fx) + at(x1, y1) * fx

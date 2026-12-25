@@ -78,6 +78,8 @@ final class ThingStore {
     func busy(_ cc: String) -> Bool { loading.contains(cc) }
 
     func things(_ cc: String) -> [Thing]? { byCC[cc] }
+    /// not read yet, and not failed either
+    func waiting(_ cc: String) -> Bool { byCC[cc] == nil && failedAt[cc] == nil }
     /// A COUNTRY'S THINGS' FILE
     nonisolated static func file(_ cc: String) -> String { "native/things/things-\(cc)-7.wyth" }
 
@@ -144,7 +146,7 @@ final class ThingStore {
             await MainActor.run {
                 let me = ThingStore.shared
                 me.loading.remove(cc)
-                guard let found else { me.failedAt[cc] = Date(); return }
+                guard let found else { me.failedAt[cc] = Date(); me.version += 1; return }
                 me.failedAt[cc] = nil
                 me.byCC[cc] = found.map { me.foundAs[$0.id].map($0.called) ?? $0 }
                 me.version += 1
