@@ -1484,6 +1484,9 @@ final class UploadState {
 /// THE SHEET: the pair at the water's top + 20, 96 pt tall, 16 pt inside the water's sides and 12 pt apart; each an
 /// icon (22 pt) centred in its upper half and its word 12 pt under it, 15 pt semibold black; the whole box is the touch
 struct UploadSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// a row of the review at this type size, as Pins' rows (56 pt until its two lines need more)
+    private var rowH: CGFloat { PinsList.pinStride(typeSize) }
     let water: Water
     let form: Water.Form
     @State private var u = UploadState.shared
@@ -1583,6 +1586,8 @@ struct UploadSheet: View {
         if u.goIn, u.round == nil {
             Text("Calendar")
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                // (never cut: its words stop growing at the size its place beside the number holds whole)
+                .lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .padding(.horizontal, 16)
                 .frame(height: 44)
                 .glassEffect(Glass.see, in: .capsule)
@@ -1598,6 +1603,7 @@ struct UploadSheet: View {
                 // (with every find dropped there is nothing to stamp: its words in black 50%, and a press refuses)
                 Text(u.count == 1 ? "Stamp" : "Stamp all")
                     .font(.body.weight(.semibold))
+                    .lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundStyle(Palette.ink.opacity(u.count == 0 ? 0.5 : 1))
                     .padding(.horizontal, 16)
                     .frame(height: 44)
@@ -1634,8 +1640,8 @@ struct UploadSheet: View {
         // took neither the row stops nor the soft edge, and a row stood cut in half under the caption. Every row,
         // a find's or one of its trips', is 56 pt, the list shows whole rows only (its height ends between two rows,
         // the soft edge over their empty margins) and a scroll stops on a row boundary (0.7: nothing sits cut off)
-        let n = max(1, Int((h - 8) / 56))
-        let vh = CGFloat(n) * 56 + 8
+        let n = max(1, Int((h - 8) / rowH))
+        let vh = CGFloat(n) * rowH + 8
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
@@ -1675,7 +1681,7 @@ struct UploadSheet: View {
             }
             .swipeActionsContainer()
             .contentMargins(.bottom, 8, for: .scrollContent)
-            .scrollTargetBehavior(RowSnap(row: 56))
+            .scrollTargetBehavior(RowSnap(row: rowH))
             .scrollBlur()
             .animation(Motion.chrome, value: u.rows.map(\.id))
             .scrollIndicators(.hidden)
@@ -1694,7 +1700,7 @@ struct UploadSheet: View {
     }
     @State private var rowsShown = false
     /// the review's rows' top (the list under the caption), as reviewRows places it
-    private func rowsTop(_ L: Layout) -> CGFloat { max(L.headBottom + 12 + 52, form.top + 72) + 56 }
+    private func rowsTop(_ L: Layout) -> CGFloat { max(L.headBottom + 12 + 52, form.top + 72) + 56 + Caption.footGrowth(typeSize) }
     private func onRows(_ p: CGPoint, _ L: Layout) -> Bool { u.phase == .review && rowsShown && p.y >= rowsTop(L) }
 
     /// one find: its flag, its name, its dates
@@ -1716,7 +1722,7 @@ struct UploadSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(height: 56)
+        .frame(height: rowH)
         .contentShape(Rectangle())
         .onTapGesture { u.tapRow(r) }
         .accessibilityElement(children: .ignore)
@@ -1751,7 +1757,7 @@ struct UploadSheet: View {
         }
         // 40 pt in: under the name, past the flag
         .padding(.leading, 40)
-        .frame(height: 56)
+        .frame(height: rowH)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trip, \(t)\(off ? ", dropped" : "")")
         .accessibilityAddTraits(.isButton)

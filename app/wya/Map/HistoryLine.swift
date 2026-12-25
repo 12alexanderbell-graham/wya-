@@ -185,8 +185,11 @@ final class HistoryLineView: UIView {
     /// a leg's capsule (A13.5) and the leg it names
     private let legCap = HistoryCapsule()
     private var legShown: Int?
-    /// what a tap on the journey found (13.4's table): a start or end capsule, or a leg within 12 pt
-    enum Hit { case start, end, leg(Int), edge(Int) }
+    /// the stop whose dot was tapped: its place and day, in the same capsule
+    private var stopShown: Int?
+    /// what a tap on the journey found (13.4's table): a start or end capsule, a stop's dot within 14 pt, or a leg
+    /// within 12 pt
+    enum Hit { case start, end, stop(Int), leg(Int), edge(Int) }
     /// THE EDGE CAPSULES (13.3, a leg over the date line): where each half meets the map's edge, a capsule names the
     /// other end ( on the half leaving, on the half arriving); a tap flies to that end
     private var edgeCaps: [HistoryCapsule] = []
@@ -223,7 +226,12 @@ final class HistoryLineView: UIView {
         stopAt = []
         let pts = t.points
         let segs = pts.count - 1
-        guard segs > 0 else { return }
+        // (one place in the range: no line, its dot alone; one place was counted over a map with nothing on it, 25 Dec)
+        guard segs > 0 else {
+            stopAt = t.stops.map { (0, pts.first ?? $0.at) }
+            holder.addSublayer(dots)
+            return
+        }
         for j in t.stops.indices {
             let i = j < t.legStart.count ? t.legStart[j] : segs
             stopAt.append((CGFloat(min(i, segs)) / CGFloat(segs), pts[min(i, segs)]))
@@ -255,7 +263,7 @@ final class HistoryLineView: UIView {
         // days are looked at too; a leg's capsule shown belongs to the old range and goes)
         if let t, t.points.count != builtCount || track == nil || t.stops.count != track!.stops.count || t.points.first != track!.points.first
             || t.points.last != track!.points.last || t.stops.first?.from != track!.stops.first?.from || t.stops.last?.from != track!.stops.last?.from {
-            if track != nil { legShown = nil }
+            if track != nil { legShown = nil; stopShown = nil }
             track = t; builtCount = t.points.count; build(t)
         }
         let shown = m.historyShown
@@ -296,7 +304,20 @@ final class HistoryLineView: UIView {
         // the leg's capsule beside its middle, on the side its bow goes (the chord's middle is inside the bow)
         let cardUp = CardState.shared.isOpen || RegionCardState.shared.isOpen
         var legRect: CGRect?
-        if let j = legShown, !cardUp, m.historyTrack != nil, shown > 0.999, j + 1 < track.stops.count, let r = Self.legRange(track, j) {
+        if let j = stopShown, !cardUp, m.historyTrack != nil, shown > 0.999, j < track.stops.count, j < stopAt.count {
+            legShown = nil
+            // a stop's own, on the side its two lines leave free (over it where they run straight through)
+            let p = m.screenPoint(stopAt[j].at)
+            let i = j < track.legStart.count ? track.legStart[j] : track.points.count - 1
+            var way = CGPoint.zero
+            for n in [i - 1, i + 1] where track.points.indices.contains(n) {
+                let q = m.screenPoint(track.points[n]), d = max(0.001, hypot(q.x - p.x, q.y - p.y))
+                way.x += (q.x - p.x) / d; way.y += (q.y - p.y) / d
+            }
+            if hypot(way.x, way.y) < 0.3 { way = CGPoint(x: 0, y: 1) }
+            legCap.set(Self.stopWords(track.stops[j]), near: p, awayFrom: CGPoint(x: p.x + way.x, y: p.y + way.y), in: room, visible: seen.contains(p))
+            legRect = legCap.isShown ? legCap.planned : nil
+        } else if let j = legShown, !cardUp, m.historyTrack != nil, shown > 0.999, j + 1 < track.stops.count, let r = Self.legRange(track, j) {
             let pm = m.screenPoint(track.points[(r.lowerBound + r.upperBound) / 2])
             var q = m.screenPoint((track.stops[j].at + track.stops[j + 1].at) / 2)
             if hypot(pm.x - q.x, pm.y - q.y) < 1 {
@@ -306,7 +327,7 @@ final class HistoryLineView: UIView {
             legCap.set(Self.legWords(track.stops[j], track.stops[j + 1]), near: pm, awayFrom: q, in: room, visible: seen.contains(pm))
             legRect = legCap.isShown ? legCap.planned : nil
         } else {
-            legShown = nil
+            legShown = nil; stopShown = nil
             legCap.hide()
         }
         if let first = track.stops.first {
@@ -450,8 +471,14 @@ final class HistoryLineView: UIView {
         guard !isHidden, track != nil else { return [] }
         startCap.onActivate = { [weak self, weak m] in if let self, let m { self.tapped(.start, m) } }
         endCap.onActivate = { [weak self, weak m] in if let self, let m { self.tapped(.end, m) } }
-        legCap.onActivate = { [weak self, weak m] in if let self, let m, let j = self.legShown { self.tapped(.leg(j), m) } }
-        for (n, c) in edgeCaps.enumerated() { c.onActivate = { [weak self, weak m] in if let self, let m { self.tapped(.edge(n), m) } } }
+        legCap.onActivate = { [weak self, weak m] in 
+            guard let self, let m else { return }
+            if let j = self.stopShown { self.tapped(.edge(j), m) } else if let j = self.legShown { self.tapped(.leg(j), m) }
+        }
+        for (n, c) in edgeCaps.enumerated() where n < edgeStop.count {
+            let stop = edgeStop[n]
+            c.onActivate = { [weak self, weak m] in if let self, let m { self.tapped(.edge(stop), m) } }
+        }
         return ([startCap, endCap, legCap] + edgeCaps).filter(\.isShown)
     }
 
@@ -475,10 +502,16 @@ final class HistoryLineView: UIView {
         // (each capsule takes a touch over 44 pt: drawn 28 high, 8 pt more above and below)
         if startCap.isShown, startCap.frame.insetBy(dx: -4, dy: -8).contains(p) { return .start }
         if endCap.isShown, endCap.frame.insetBy(dx: -4, dy: -8).contains(p) { return .end }
-        if legCap.isShown, legCap.frame.insetBy(dx: -4, dy: -8).contains(p) { return legShown.map { .leg($0) } }
+        if legCap.isShown, legCap.frame.insetBy(dx: -4, dy: -8).contains(p) { return stopShown.map { .edge($0) } ?? legShown.map { .leg($0) } }
         for (n, c) in edgeCaps.enumerated() where n < edgeStop.count && c.isShown && c.frame.insetBy(dx: -4, dy: -8).contains(p) {
             return .edge(edgeStop[n])
         }
+        // (a stop's dot before the legs that end in it: a tap on it named one of them, 25 Dec)
+        let near = stopAt.indices.map { j -> (j: Int, d: CGFloat) in
+            let q = m.screenPoint(stopAt[j].at)
+            return (j, hypot(p.x - q.x, p.y - q.y))
+        }.min { $0.d < $1.d }
+        if let near, near.d < 14 { return .stop(near.j) }
         var best: (j: Int, d: CGFloat)?
         for j in 0 ..< track.legStart.count {
             guard let r = Self.legRange(track, j) else { continue }
@@ -497,17 +530,22 @@ final class HistoryLineView: UIView {
         guard let track, !track.stops.isEmpty else { return }
         Feel.tap()
         switch h {
-        case .start: legShown = nil; m.frameHistoryStop(track.stops[0])
-        case .end: legShown = nil; m.frameHistoryStop(track.stops[track.stops.count - 1])
-        case .leg(let j): legShown = legShown == j ? nil : j
-        case .edge(let i): legShown = nil; if i < track.stops.count { m.frameHistoryStop(track.stops[i]) }
+        case .start: legShown = nil; stopShown = nil; m.frameHistoryStop(track.stops[0])
+        case .end: legShown = nil; stopShown = nil; m.frameHistoryStop(track.stops[track.stops.count - 1])
+        case .leg(let j): stopShown = nil; legShown = legShown == j ? nil : j
+        // (a place come back to has its days on one dot: each tap the next of them, then none)
+        case .stop(let j):
+            legShown = nil
+            let same = stopAt.indices.filter { simd_length(stopAt[$0].at - stopAt[j].at) < 1e-6 }
+            if let s = stopShown, let i = same.firstIndex(of: s) { stopShown = i + 1 < same.count ? same[i + 1] : nil } else { stopShown = same.first }
+        case .edge(let i): legShown = nil; stopShown = nil; if i < track.stops.count { m.frameHistoryStop(track.stops[i]) }
         }
         m.needsFrame = true
     }
     /// any other tap on the map takes a leg's capsule away (13.4)
     func dismissLeg(_ m: MapController) {
-        guard legShown != nil else { return }
-        legShown = nil
+        guard legShown != nil || stopShown != nil else { return }
+        legShown = nil; stopShown = nil
         m.needsFrame = true
     }
     private static func distance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
@@ -524,6 +562,8 @@ final class HistoryLineView: UIView {
         return "\(a.name) → \(b.name) · \(span)"
     }
 
+    /// a tapped dot's: the place and its day
+    static func stopWords(_ s: HistoryTrack.Stop) -> String { "\(s.name) · \(Dates.day(s.from.date))" }
     static func words(_ s: HistoryTrack.Stop) -> String {
         let d = Dates.month(s.from.date)
         return "\(s.name) · \(d)"
