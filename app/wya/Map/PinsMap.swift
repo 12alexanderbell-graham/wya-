@@ -2587,6 +2587,15 @@ struct PinsWater: View {
                                              options: [.usesLineFragmentOrigin], attributes: [.font: f], context: nil)
         return r.height > f.lineHeight * 1.5 ? ceil(f.lineHeight) : 0
     }
+    /// the same for the grey line under it (a named pin's place and day: the day was cut at the largest type, 25 Dec)
+    static func lineExtra(_ s: String, width: CGFloat) -> CGFloat {
+        let now = UIApplication.shared.preferredContentSizeCategory
+        let f = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(
+            preferredContentSizeCategory: min(now, .extraExtraExtraLarge)))
+        let r = (s as NSString).boundingRect(with: CGSize(width: width - 2, height: .greatestFiniteMagnitude),
+                                             options: [.usesLineFragmentOrigin], attributes: [.font: f], context: nil)
+        return r.height > f.lineHeight * 1.5 ? ceil(f.lineHeight) : 0
+    }
     /// it sits in two rows at this width
     static func nameFits(_ s: String, width: CGFloat) -> Bool {
         let f = nameFont
@@ -2619,6 +2628,15 @@ struct PinsWater: View {
                             if editable {
                                 // (a long name breaks onto a second row as it is typed; the return key is done, never a
                                 // new line; a letter that would start a third row is refused)
+                                // (the place's words behind the empty field, not its prompt: a prompt has one row, and
+                                // a long district and country were cut at the largest type, 25 Dec)
+                                if (draft?.id == p.id ? draft!.text : p.name).isEmpty {
+                                    Text(p.region.isEmpty ? name : p.region)
+                                        .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                                        .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                        .contentShape(Rectangle()).onTapGesture { naming = true }
+                                        .accessibilityHidden(true)
+                                }
                                 TextField("", text: Binding(get: { draft?.id == p.id ? draft!.text : p.name }, set: { v0 in
                                     if v0.contains("\n") { naming = false }
                                     let v = v0.replacingOccurrences(of: "\n", with: "")
@@ -2626,7 +2644,7 @@ struct PinsWater: View {
                                     if v.count > was.count, !Self.nameFits(v, width: width) { Feel.refuse(); return }
                                     draft = (p.id, v)
                                     if v.count <= 60 { store.rename(p.id, v) }
-                                }), prompt: Text(p.region.isEmpty ? name : p.region).foregroundStyle(Palette.ink), axis: .vertical)
+                                }), axis: .vertical)
                                     .accessibilityLabel(p.region.isEmpty ? name : p.region)
                                 .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
                                 .multilineTextAlignment(.center).lineLimit(1...2)
@@ -2644,7 +2662,10 @@ struct PinsWater: View {
                         if let d = draft, d.id == p.id, d.text.count > 60 {
                             Text("\(d.text.count)/60").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.red)
                         } else {
-                            Text(p.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                            // (on two rows it breaks where the dot stood: the place, then the day)
+                            Text(Self.lineExtra(p.line, width: width) > 0 ? p.line.replacingOccurrences(of: " · ", with: "\n") : p.line)
+                                .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5))
+                                .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -3131,7 +3152,8 @@ struct PinsList: View {
                 // "South Atlanti...", AX5 19 Dec)
                 Text(p.shownTitle.isEmpty ? " " : p.shownTitle).font(.body).foregroundStyle(Palette.ink).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(p.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(1)
+                Text(p.line).font(.subheadline).foregroundStyle(Palette.ink.opacity(0.5)).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
