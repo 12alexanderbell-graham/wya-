@@ -224,6 +224,9 @@ struct WaterView: View {
                 .position(x: L.W / 2 + CGFloat(i - 1) * spacing - CGFloat(tab - 1) * spacing * water.mini, y: L.capsule.midY)
             }
         }
+        // (after the first open they come up into the sheet with its words)
+        .offset(y: Onboarding.shared.done ? 0 : 80)
+        .animation(Motion.chrome, value: Onboarding.shared.done)
         .mask(alignment: .topLeading) {
             let cap = L.capsule(mini: water.mini)
             Capsule().frame(width: cap.width, height: cap.height).offset(x: cap.minX, y: cap.minY)
@@ -704,7 +707,7 @@ struct SheetContent: View {
     private var waterFits: Bool { waterFitsOpen && !(water.stop == .closed && !water.held) }
     /// the same, but true still while the water, sent into the capsule, has not yet left the caption's line
     private var waterFitsOpen: Bool {
-        form.top <= water.layout.capsule.minY - 134 && !water.settings && !water.details
+        form.top <= water.layout.capsule.minY - 134 && !water.settings && !water.details && Onboarding.shared.done
             && !(water.upload && (water.stop != .quarter || uploadRest)) && !water.regions && !water.menuLeaving && !water.pageUp
             // (never while the upload's own caption is in: a find shown from the review at 50% sent the water down
             // with World 9 of 263 coming in under World 4 found, the two numbers over each other for 0.4 s)

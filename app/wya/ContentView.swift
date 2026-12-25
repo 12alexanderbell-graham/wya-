@@ -292,8 +292,10 @@ struct ContentView: View {
             }
             // THE FIRST OPEN, over the held loading screen (its first page is that screen); the screen lifts unseen
             // behind its second page, and the pages after that are over the map
-            if !onboarding.done {
+            if !onboarding.gone {
                 OnboardingView(water: water, map: map)
+                    .allowsHitTesting(!onboarding.done)
+                    .transition(.identity)
             }
         }
         .frame(width: water.layout.model.isEmpty ? nil : water.layout.W, height: water.layout.model.isEmpty ? nil : water.layout.H,

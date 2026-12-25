@@ -58,6 +58,14 @@ final class UploadState {
     var hasWaiting: Bool { !order.isEmpty || waitingRound() != nil }
     enum Source { case all, here }
     func begin(_ s: Source, water w: Water, map m: MapController) {
+        // (Location refused: said as Around you says it, its drop opening Settings; the finding's row rolled in for an
+        // instant and out again for words that no tap could follow, 25 Dec)
+        if s == .here, !w.upload, OneFix.shared.refused {
+            w.dropSay("Allow Location in Settings", refused: true) {
+                if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+            }
+            return
+        }
         guard openDirect(w, m) else { return }
         switch s {
         case .all: all()
@@ -1814,6 +1822,7 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
     private var waiting: [CheckedContinuation<Result, Never>] = []
     private var timer: DispatchWorkItem?
 
+    var refused: Bool { m.authorizationStatus == .denied || m.authorizationStatus == .restricted }
     func get() async -> Result {
         m.delegate = self
         m.desiredAccuracy = kCLLocationAccuracyHundredMeters
@@ -1826,11 +1835,29 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
             waiting.append(c)
             // (a fix already asked for: this press has the same answer)
             guard waiting.count == 1 else { return }
-            if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { m.requestLocation() }
-            let t = DispatchWorkItem { [weak self] in self?.finish(.none) }
-            timer = t
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: t)
+            // (the 15 s start as the phone starts looking, never while Apple's question is still being read, as in Verify)
+            if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { look() }
         }
+    }
+    /// Apple's question asked where it has not been, and over as soon as it is answered (the first open's last page: it
+    /// waited for the fix too, up to 15 s with nothing happening, 25 Dec); a fix is asked for meanwhile, to be there
+    func ask() async {
+        m.delegate = self
+        if m.authorizationStatus == .notDetermined {
+            await withCheckedContinuation { c in
+                asked.append(c)
+                m.requestWhenInUseAuthorization()
+            }
+        }
+        if m.authorizationStatus == .authorizedWhenInUse || m.authorizationStatus == .authorizedAlways { m.requestLocation() }
+    }
+    private var asked: [CheckedContinuation<Void, Never>] = []
+    private func look() {
+        guard timer == nil else { return }
+        m.requestLocation()
+        let t = DispatchWorkItem { [weak self] in self?.finish(.none) }
+        timer = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: t)
     }
     private func finish(_ r: Result) {
         timer?.cancel(); timer = nil
@@ -1840,10 +1867,14 @@ final class OneFix: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let s = manager.authorizationStatus
         Task { @MainActor in
+            if s != .notDetermined {
+                let a = self.asked; self.asked = []
+                for c in a { c.resume() }
+            }
             guard !self.waiting.isEmpty else { return }
             switch s {
             case .denied, .restricted: self.finish(.refused)
-            case .authorizedWhenInUse, .authorizedAlways: self.m.requestLocation()
+            case .authorizedWhenInUse, .authorizedAlways: self.look()
             default: break
             }
         }

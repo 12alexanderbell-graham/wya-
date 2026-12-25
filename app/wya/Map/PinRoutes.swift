@@ -292,6 +292,12 @@ final class PinRoutes {
     /// TAP TWO PINS: with a route made (both ends set), the next tap starts another, from there
     private func freshIfMade() {
         guard waiting == nil, from != nil, to != nil else { return }
+        // (no way was found to that end: the tap is another end, from the same start)
+        if current == nil, sought == nil, PinsDockState.shared.routeWay != "straight" {
+            to = nil; noRoute = false; asking += 1
+            waiting = .to
+            return
+        }
         from = nil; to = nil; current = nil; others = []; noRoute = false; temp = [:]; asking += 1
         waiting = .from
         PinsMapState.shared.redrawRoutes()
@@ -396,9 +402,10 @@ final class PinRoutes {
                 // across an ocean by car: the To chip says so for 2 s
                 Feel.refuse()
                 noRoute = true
-                // (then the end waits again: another tap is where it ends)
+                // (then its ways again, both ends kept: Straight or Walk is one tap; it asked for another end only, and
+                // the line between the two could not be had, 25 Dec; a tap on the map is still another end)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
-                    if me == asking { noRoute = false; to = nil; waiting = .to; PinsMapState.shared.redrawRoutes() }
+                    if me == asking { noRoute = false; PinsMapState.shared.redrawRoutes() }
                 }
                 return
             }

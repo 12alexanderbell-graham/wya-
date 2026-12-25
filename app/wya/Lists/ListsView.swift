@@ -158,6 +158,11 @@ struct ListsWater: View {
     #endif
     /// the archive sheet is up (archived and hidden lists)
     @State private var archiveOpen = false
+    /// where the shelf stood when a list or the archive was opened from it: it comes back there (it is made again on the
+    /// way back, and stood at its top, 25 Dec)
+    @State private var shelfPos = ScrollPosition(edge: .top)
+    @State private var shelfAt = ShelfAt()
+    @MainActor private final class ShelfAt { var y: CGFloat = 0 }
     /// the shelf starts under the trip's line (kept as it was while the shelf goes out)
     @State private var shelfLine = false
     /// the search field's growth out of its circle (0 shut, 1 open), and the wheel rolled out of the row for it
@@ -196,6 +201,18 @@ struct ListsWater: View {
                     // to the left, as a stack of pages does: taken down and made again on the way back, it came in late,
                     // off the screen for the first frames of its slide and then nearly in place in one ; kept,
                     // it is also where it was scrolled to (back from a thing made at 14:00 the plan stood at its top)
+                    // (the archive the same, under a thing opened from it: shut as the thing opened, it left to the right
+                    // through the page coming in from there, and back went to the top of the shelf, 25 Dec)
+                    if archiveOpen {
+                        let over = s.open != nil || infoFor != nil || editingItem != nil
+                        ListArchiveSheet(open: { id in s.parents = []; withAnimation(Motion.quick) { s.open = id } },
+                                         back: { archiveOpen = false })
+                            .frame(width: w)
+                            .offset(x: over ? -L.W : 0)
+                            .allowsHitTesting(!over)
+                            .accessibilityHidden(over)
+                            .transition(over ? .identity : fromRight)
+                    }
                     if let id = s.open {
                         let over = editingItem != nil || infoFor != nil
                         listPage(id, w: w)
@@ -217,12 +234,7 @@ struct ListsWater: View {
                         ListInfoSheet(id: id, close: { ListsPush.back { infoFor = nil } }, rowW: w)
                             .frame(width: w)
                             .transition(fromRight)
-                    } else if archiveOpen {
-                        ListArchiveSheet(open: { id in s.parents = []; withAnimation(Motion.quick) { archiveOpen = false; s.open = id } },
-                                         back: { archiveOpen = false })
-                            .frame(width: w)
-                            .transition(fromRight)
-                    } else if s.open == nil {
+                    } else if s.open == nil, !archiveOpen {
                         rows(w)
                             // (with a trip the shelf starts under its line, and scrolls up under it: the line floats)
                             .contentMargins(.top, shelfLine || sortable ? 48 : 0, for: .scrollContent)
@@ -249,7 +261,14 @@ struct ListsWater: View {
                 // (the shelf's room for the trip's line, taken from the line only while the shelf is showing: the line's
                 // book made and opened, the line went, and the leaving shelf jumped up 48 pt as it went)
                 .onChange(of: shelfTrip?.1.id, initial: true) { _, v in if s.open == nil { shelfLine = v != nil } }
-                .onChange(of: s.open == nil) { _, shelf in if shelf { shelfLine = shelfTrip != nil } }
+                .onChange(of: onShelf) { _, on in if !on { shelfPos = ScrollPosition(y: shelfAt.y) } }
+                // (another kind turned to while a list was open: its shelf from the top)
+                .onChange(of: s.kind) { _, _ in if !onShelf { shelfAt.y = 0; shelfPos = ScrollPosition(edge: .top) } }
+                .onChange(of: s.open == nil) { _, shelf in
+                    if shelf { shelfLine = shelfTrip != nil }
+                    // (the last thing away put back or deleted from its own page: no empty archive left under it)
+                    if shelf, archiveOpen, store.book.away.isEmpty { withAnimation(Motion.quick) { archiveOpen = false } }
+                }
             }
             // THE PAGE GOES OUT JUST ABOVE THE TABS (3 Dec): with the tabs on the water itself, one glass with the
             // page, words scrolled on under the circle, square and triangle sat on their line with nothing between;
@@ -547,8 +566,14 @@ struct ListsWater: View {
                             Feel.tap()
                             if editingItem != nil { closeItem() }
                             else if infoFor != nil { ListsPush.back { infoFor = nil } }
+                            else if open != nil {
+                                withAnimation(Motion.quick) {
+                                    s.close()
+                                    // (nothing left in the archive it was opened from: the shelf)
+                                    if s.open == nil, store.book.away.isEmpty { archiveOpen = false }
+                                }
+                            }
                             else if archiveOpen { withAnimation(Motion.quick) { archiveOpen = false } }
-                            else if open != nil { withAnimation(Motion.quick) { s.close() } }
                             else if !s.searching { s.searching = true }
                             // (open, the glyph is the field's own: it puts the keyboard back)
                             else { typing = true }
@@ -710,6 +735,10 @@ struct ListsWater: View {
                                                            identity: ShelfSlide(on: false, leaving: true, w: w + 24))))
             }
             .frame(width: w, alignment: .topLeading)
+        }
+        .scrollPosition($shelfPos)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+            if s.open == nil, !archiveOpen, infoFor == nil { shelfAt.y = max(0, y) }
         }
         .scrollBlur()
         .scrollIndicators(.hidden)
@@ -2968,15 +2997,18 @@ nonisolated enum ListOwnMap {
             }
             g.strokePath()
             g.setFillColor(UIColor.black.cgColor)
+            let q = dotR(size)
             for d in dots {
                 let p = CGPoint(x: (d.x - frame.x) / frame.z * size.width, y: (d.y - frame.y) / frame.w * size.height)
-                g.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
+                g.fillEllipse(in: CGRect(x: p.x - q, y: p.y - q, width: 2 * q, height: 2 * q))
             }
         }
     }
 }
 
 extension ListOwnMap {
+    /// a dot's radius: 2.5 pt on a tile, less on a row's little picture (at 56 pt a tile's dots ran into one blot, 25 Dec)
+    nonisolated static func dotR(_ size: CGSize) -> CGFloat { min(2.5, max(1.5, size.width / 36)) }
     /// metres at a longitude and latitude from a country's finer relief, read between its points as the world's is;
     /// nil outside its box
     nonisolated static func height(_ d: ReliefDetail, _ b: UnsafeRawBufferPointer, lon: Double, lat: Double) -> Double? {
@@ -3024,6 +3056,8 @@ enum ListMapCovers {
     /// a cover's name without which indexes had come: the one kept on disk is the one drawn with both
     private static func base(_ ccs: [String], _ spots: [String], _ size: CGSize) -> String {
         "v1|" + ccs.sorted().joined(separator: ",") + "|" + spots.joined(separator: ",") + "|\(Int(size.width))x\(Int(size.height))"
+            // (a little picture's smaller dots: not the one kept before them)
+            + (ListOwnMap.dotR(size) < 2.5 ? "|d" : "")
     }
     private static func diskURL(_ base: String) -> URL? {
         var h: UInt64 = 0xcbf29ce484222325
@@ -3278,11 +3312,11 @@ enum ListMapCovers {
             let f = UIGraphicsImageRendererFormat(); f.scale = snap.image.scale; return f
         }()).image { ctx in
             snap.image.draw(at: .zero)
-            let c = ctx.cgContext
+            let c = ctx.cgContext, q = ListOwnMap.dotR(size)
             for m in mids {
                 let p = snap.point(for: m)
                 c.setFillColor(UIColor(Palette.ink).cgColor)
-                c.fillEllipse(in: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5))
+                c.fillEllipse(in: CGRect(x: p.x - q, y: p.y - q, width: 2 * q, height: 2 * q))
             }
         }
         keep(out, k, ccs, spots, size, whole: whole)

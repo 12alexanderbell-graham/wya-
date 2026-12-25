@@ -19,6 +19,10 @@ final class Onboarding {
     /// the page on screen (0 where you at, 1 who are you, 2 whose borders, 3 which map, 4 location)
     var page = 0
     static let pages = 5
+    /// over, and its last words rolled out of the card (the map's own sheet stands in the card's place already)
+    private(set) var gone: Bool
+    /// its two full pages, over the loading screen and the map
+    var covers: Bool { !done && page < 2 }
     /// past the first page for good: the loading screen (that page's ground) has lifted, so there is no way back to it
     private(set) var pastHello = false
 
@@ -48,6 +52,7 @@ final class Onboarding {
         }
         #endif
         done = d
+        gone = d
         if !d { UserDefaults.standard.set(true, forKey: Self.shownKey) }
     }
 
@@ -55,7 +60,9 @@ final class Onboarding {
     /// edges on the chrome's spring
     func finish() {
         UserDefaults.standard.set(true, forKey: Self.key)
-        withAnimation(Motion.chrome) { done = true }
+        // (the last question rolls out of the top as every page before it, the sheet's own words and the tabs coming in
+        // from below: the one was swapped for the other in one frame, 25 Dec)
+        withAnimation(Motion.chrome) { done = true; page = Self.pages } completion: { self.gone = true }
     }
     /// waits until the first open is wholly over (the start credit and the hints wait for it)
     func over() async {
@@ -93,6 +100,8 @@ struct OnboardingView: View {
     /// countries' list up
     @State private var bordersPicked: String?
     @State private var pickingCountry = false
+    /// its rows are on the move
+    @State private var rowsMoving = false
     /// a question's height (one font for all of them), for the arrow's place at the end of the card's last row
     @State private var questionHeight: CGFloat = 46
     /// THE ARROW'S SLOT, MEASURED (critic 18 Dec: the arrow was placed by adding a question's height to fixed steps,
@@ -119,7 +128,7 @@ struct OnboardingView: View {
                 // who are you?!, on the Profile's own ground
                 // (the first card's question, unseen, laid out as the card will lay it out: on who are you the arrow
                 // stands where that card's slot will be, so it does not move when the card comes)
-                question("whose borders", mark: Palette.lime, measured: true)
+                question("whose borders", measured: true)
                     .frame(width: W).hidden().accessibilityHidden(true).allowsHitTesting(false)
                 who(W, H).frame(width: W, height: H)
                     .background(LivingField(saturation: ProfileView.look.x, power: ProfileView.look.y).ignoresSafeArea())
@@ -140,9 +149,12 @@ struct OnboardingView: View {
                 // while a country is being picked
                 let L = water.layout
                 let shown = (ob.page == 1 || ob.page == 2 || ob.page == 3) && !pickingCountry
+                let y = slotY[ob.page] ?? (L.top(.quarter) + 24 + questionHeight + 16 + 44 + 12 + 22)
                 GlassCircle(icon: "next", label: "Next", filled: true) { next() }
-                    .position(x: W - 32 - 22, y: slotY[ob.page] ?? (L.top(.quarter) + 24 + questionHeight + 16 + 44 + 12 + 22))
-                    .offset(y: shown ? 0 : (ob.page == 0 ? H + 60 : 140))
+                    .position(x: W - 32 - 22, y: y)
+                    // (off the screen's foot from wherever its row stands: by a set step it stopped in the middle of the
+                    // countries' list, 25 Dec)
+                    .offset(y: shown ? 0 : (ob.page == 0 ? H + 60 : H - y + 40))
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
                     .animation(Motion.chrome, value: shown)
@@ -190,7 +202,7 @@ struct OnboardingView: View {
         typing = false; typingBio = false
         Feel.tick()
         forward = false
-        withAnimation(Motion.chrome) { ob.page -= 1 }
+        withAnimation(Motion.chrome) { ob.page -= 1; pickingCountry = false }
     }
 
     /// on to the next page, unless this one needs something first (an empty name shakes, with a refusing feel)
@@ -214,13 +226,15 @@ struct OnboardingView: View {
         guard ob.page < Onboarding.pages - 1 else { return }
         Feel.tick()
         forward = true
-        withAnimation(Motion.chrome) { ob.page += 1 }
+        // (the countries' list put away with its page: left open, the next page had no arrow)
+        withAnimation(Motion.chrome) { ob.page += 1; pickingCountry = false }
     }
 
-    /// the question big and close under the logo: the words in the app's black, the "?!" in its blue on the living
-    /// field; on the map's glass, over the sea, the blue was lost, so there it is the logo's other colour, its lime
-    private func question(_ words: String, mark: Color = Palette.blue, measured: Bool = false) -> some View {
-        Text("\(Text(words).foregroundStyle(Palette.ink))\(Text("?!").foregroundStyle(mark))")
+    /// the question big and close under the logo, all of it in the app's black (its "?!" was blue, lost each time the
+    /// living field turned blue, and lime on the map's glass, lost over the pale sea, 25 Dec)
+    private func question(_ words: String, measured: Bool = false) -> some View {
+        Text(words + "?!")
+            .foregroundStyle(Palette.ink)
             // (one size on every page and phone, chosen so the longest question stands on one line on the narrowest
             // phone; never shrunk to fit; at the largest type it takes a second line)
             .font(Typeface.nature(38, relativeTo: .largeTitle))
@@ -352,41 +366,53 @@ struct OnboardingView: View {
     private func cardLayer(_ W: CGFloat, _ H: CGFloat) -> some View {
         let L = water.layout
         let top = L.top(ob.page == 2 && pickingCountry ? .half : .quarter)
-        let roll: AnyTransition = forward
+        let roll: AnyTransition = Motion.reduce ? .opacity : forward
             ? .asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top))
             : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))
-        return ZStack(alignment: .topLeading) {
-            WaterShape(form: water.form(level: top))
-                .fill(Color.clear)
-                .glassEffect(Glass.see, in: WaterShape(form: water.form(level: top)))
-                .frame(width: W, height: H)
-                .allowsHitTesting(false)
-            ZStack(alignment: .top) {
-                Group {
-                    switch ob.page {
-                    case 2: borders(W, H)
-                    case 3: whichMap(W, H)
-                    case 4: location(W, H)
-                    default: Color.clear.frame(width: W, height: 1)
-                    }
+        // (the card raised or lowered as one thing, its glass and its words from the same height every frame: the glass was
+        // at half in one frame, the words still on their way up through the countries' rows, 25 Dec)
+        let low = L.top(.quarter), high = L.top(.half)
+        return Animated(p: top) { t in
+            let k = min(1, max(0, (low - t) / max(1, low - high)))
+            ZStack(alignment: .topLeading) {
+                // (gone the moment it is over: the sheet itself is there, the same shape)
+                if !ob.done {
+                    WaterShape(form: water.form(level: t))
+                        .fill(Color.clear)
+                        .glassEffect(Glass.see, in: WaterShape(form: water.form(level: t)))
+                        .frame(width: W, height: H)
+                        .allowsHitTesting(false)
+                        .transition(.identity)
                 }
-                .padding(.top, 24)
-                .frame(width: W, alignment: .top)
-                .id(ob.page)
-                .transition(roll)
+                ZStack(alignment: .top) {
+                    Group {
+                        switch ob.page {
+                        case 2: borders(W, H, k)
+                        case 3: whichMap(W, H)
+                        case 4: location(W, H)
+                        default: Color.clear.frame(width: W, height: 1)
+                        }
+                    }
+                    .padding(.top, 24)
+                    // (each as tall as the card, so all travel as far: a short page came in over the tall one leaving, 25 Dec)
+                    .frame(width: W, height: H - t, alignment: .top)
+                    .clipped()
+                    .id(ob.page)
+                    .transition(roll)
+                }
+                .frame(width: W, height: H - t, alignment: .top)
+                // (the words leave and arrive through the card's own edges, never over the map)
+                .clipShape(Rectangle())
+                .offset(y: t)
             }
-            .frame(width: W, height: H - top, alignment: .top)
-            // (the words leave and arrive through the card's own edges, never over the map)
-            .clipShape(Rectangle())
-            .offset(y: top)
+            .frame(width: W, height: H, alignment: .topLeading)
         }
-        .frame(width: W, height: H, alignment: .topLeading)
     }
 
     /// a page's question and its choices, as the card holds them
     private func card<C: View>(_ words: String, @ViewBuilder _ choices: () -> C) -> some View {
         VStack(spacing: 16) {
-            question(words, mark: Palette.lime)
+            question(words)
             choices()
         }
         .frame(maxWidth: .infinity)
@@ -395,7 +421,8 @@ struct OnboardingView: View {
     /// WHOSE BORDERS (14 Oct): the three, nothing chosen until one
     /// is tapped (a swipe on with none keeps de facto, the map's own); Pick a country raises the card to half the
     /// screen with every country that has a view of its own, as Map settings > Borders lists them
-    private func borders(_ W: CGFloat, _ H: CGFloat) -> some View {
+    /// (`k`: how far the card is raised, 0 to 1)
+    private func borders(_ W: CGFloat, _ H: CGFloat, _ k: CGFloat) -> some View {
         let pick = MapSettingsStore.shared.value.borders ?? "deFacto"
         // (the borders the map has now, chosen from the start, as the next page shows its map and look: with nothing
         // chosen the page read as a question left open, though a swipe on keeps de facto, 11 Dec)
@@ -405,8 +432,9 @@ struct OnboardingView: View {
         return card("whose borders") {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    choice("De facto", on: shown == "deFacto", width: half) { pickBorders("deFacto") }
-                    choice("United Nations", on: shown == "un", width: half) { pickBorders("un") }
+                    // (while a country is being picked, that one alone is black)
+                    choice("De facto", on: shown == "deFacto" && !pickingCountry, width: half) { pickBorders("deFacto") }
+                    choice("United Nations", on: shown == "un" && !pickingCountry, width: half) { pickBorders("un") }
                 }
                 // (the last row stops where the arrow begins)
                 HStack(spacing: 12) {
@@ -414,9 +442,10 @@ struct OnboardingView: View {
                         Feel.tap()
                         withAnimation(Motion.chrome) { pickingCountry.toggle() }
                     }
-                    Color.clear.frame(width: 44, height: 44).modifier(ArrowSlot(page: 2, at: $slotY))
+                    Color.clear.frame(width: 44, height: 44).modifier(ArrowSlot(page: 2, at: $slotY, still: pickingCountry || k > 0.001))
                 }
-                if pickingCountry {
+                // (always there, under the card's foot until it rises and uncovers it)
+                ScrollViewReader { rows in
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(Self.viewCountries(map), id: \.key) { c in
@@ -428,8 +457,8 @@ struct OnboardingView: View {
                                 }
                                 .padding(.horizontal, 32)
                                 .frame(width: W, height: 48)
-                                // (the one picked a black bar side to side, as every chosen row)
-                                .background { if on { Rectangle().fill(Palette.ink) } }
+                                // (the one picked a black bar from side to side of the card, as every chosen row)
+                                .background { if on { Rectangle().fill(Palette.ink).padding(.horizontal, water.layout.sheetInset) } }
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     pickBorders(c.key)
@@ -441,8 +470,24 @@ struct OnboardingView: View {
                     }
                     .scrollBlur()
                     .scrollIndicators(.hidden)
+                    .onScrollPhaseChange { _, ph in withAnimation(Motion.quick) { rowsMoving = ph != .idle } }
+                    // (whole rows, at rest and where a scroll stops: its last was cut through its name, 25 Dec; on the
+                    // way they go in and out softly)
+                    .scrollTargetBehavior(RowSnap(row: 48))
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: rowsMoving ? 12 : 0)
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: rowsMoving ? 12 : 0)
+                        }
+                    }
                     // (down to the screen's foot: the card's top at half, its question, two rows of choices and their gaps above)
-                    .frame(width: W, height: max(96, H - water.layout.top(.half) - 232))
+                    .frame(width: W, height: max(96, floor((H - water.layout.top(.half) - 232) / 48) * 48))
+                    .offset(y: 48 * (1 - k))
+                    .allowsHitTesting(pickingCountry)
+                    .accessibilityHidden(!pickingCountry)
+                    // (raised again: at the one already picked)
+                    .onChange(of: pickingCountry) { _, up in if up, let shown { rows.scrollTo(shown, anchor: .top) } }
                 }
             }
         }
@@ -503,7 +548,7 @@ struct OnboardingView: View {
                     asking = true
                     Feel.tap()
                     // (Apple's own prompt; whatever the answer, on into the map)
-                    Task { _ = await OneFix.shared.get(); ob.finish() }
+                    Task { await OneFix.shared.ask(); ob.finish() }
                 }
             }
         }
@@ -513,6 +558,8 @@ struct OnboardingView: View {
     private func choice(_ t: String, on: Bool, width: CGFloat, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Text(t).font(.body.weight(.semibold)).foregroundStyle(on ? Palette.white : Palette.ink)
+                // (a picked country's name rolls in over the words it replaces)
+                .contentTransition(.numericText())
                 .lineLimit(1)
                 // (never shrunk: the words stop growing at the size the half-width pill holds whole)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -530,9 +577,11 @@ struct OnboardingView: View {
 private struct ArrowSlot: ViewModifier {
     let page: Int
     @Binding var at: [Int: CGFloat]
+    /// its row is away from its place (the card raised): the arrow's place stays the one it comes back to
+    var still = false
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("onboarding")).midY } action: { y in
-            if abs((at[page] ?? -1) - y) > 0.5 { at[page] = y }
+            if !still, abs((at[page] ?? -1) - y) > 0.5 { at[page] = y }
         }
     }
 }

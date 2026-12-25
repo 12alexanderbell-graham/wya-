@@ -213,7 +213,10 @@ struct HeadView: View {
         // are in night: white on the lit side would be gone)
         let onMap = form.page < 0.55 && !PlacePageState.shared.isOpen
         let dotNight = onMap && map.plainInk(at: CGPoint(x: L.W / 2, y: L.headY)) == Palette.white
-        let clockNight = onMap && [0.23, 0.77].allSatisfy { map.plainInk(at: CGPoint(x: L.W * $0, y: L.safeTop / 2)) == Palette.white }
+        // (and not under the loading screen or the first open's full pages, light both: the clock stood white on their pale
+        // yellow at every launch by night, 25 Dec)
+        let mapSeen = Launch.shared.reveal > 0 && !Onboarding.shared.covers
+        let clockNight = onMap && mapSeen && [0.23, 0.77].allSatisfy { map.plainInk(at: CGPoint(x: L.W * $0, y: L.safeTop / 2)) == Palette.white }
         let dotInk: Color = (ink == Palette.white && !map.onPhoto) || (dotWhite ?? dotNight) ? Palette.white : Palette.ink
         let aiOut = head.pull > 0.5 || head.pullStop > 0
         let tools = head.toolsOpen && !aiOut && !head.searching
@@ -336,7 +339,7 @@ struct HeadView: View {
         }
         .frame(width: L.W, height: L.H, alignment: .topLeading)
         .onChange(of: tools) { _, v in withAnimation(Motion.chrome) { toolsP = v ? 1 : 0 } }
-        .onChange(of: photoInk || clockNight, initial: true) { _, v in StatusInk.set(v, for: "map") }
+        .onChange(of: (photoInk && mapSeen) || clockNight, initial: true) { _, v in StatusInk.set(v, for: "map") }
         // (Lists and Profile have light pages and no head of the map's: the clock stayed white on them, all but gone)
         .onDisappear { StatusInk.set(false, for: "map") }
         .onChange(of: dotNight, initial: true) { _, v in
