@@ -2398,6 +2398,8 @@ final class PinAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegat
         dotImage = Self.dots[key]
         placeImage()
         accessibilityLabel = p.map { "\($0.title), pin" }
+        // (it opens on a tap: VoiceOver says so)
+        accessibilityTraits = p == nil ? .none : .button
     }
 
     /// the marker as it is laid over itself, going in a fifth of a second: what it is drawn as next comes out under it

@@ -4031,9 +4031,13 @@ private struct PageLayer: View {
                     else { Feel.stamp(); await MarkStore.shared.stamp(key, name: page.name, cc: cc) }
                 }
             } label: {
-                Text(s.stamped ? "Stamped" : "Stamp").font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                // (the app's black with white words, in one frame, as on every card: lime was left here, 25 Dec)
+                Text(s.stamped ? "Stamped" : "Stamp").font(.body.weight(.semibold))
+                    .foregroundStyle(s.stamped ? Palette.white : Palette.ink).lineLimit(1)
+                    .contentTransition(.identity)
                     .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
-                    .glassEffect(s.stamped ? PageGlass.control.tint(Palette.lime) : PageGlass.control, in: .capsule)
+                    .animation(nil) { $0.background { Capsule().fill(s.stamped ? Palette.ink : .clear) } }
+                    .glassEffect(PageGlass.control, in: .capsule)
             }
             Button {
                 guard !s.stamped else { Feel.refuse(); return }
@@ -4493,11 +4497,11 @@ private struct InsideList: View {
                     else { Feel.stamp(); await MarkStore.shared.stamp(r.key, name: r.name, cc: country) }
                 }
             } label: {
-                // the plus; stamped, the same 44 pt circle filled lime
+                // the plus; stamped, the same 44 pt circle filled black, as Stamped is
                 if s.stamped {
-                    Color.clear
+                    Circle().fill(Palette.ink)
                         .frame(width: 44, height: 44)
-                        .glassEffect(PageGlass.control.tint(Palette.lime), in: .circle)
+                        .glassEffect(PageGlass.control, in: .circle)
                 } else {
                     Icon5(key: "plus", ink: Palette.ink, size: 22)
                         .frame(width: 44, height: 44)
