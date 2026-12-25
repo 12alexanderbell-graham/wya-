@@ -1782,8 +1782,10 @@ struct SearchResults: View {
                         }
                         return (ys, vs, os)
                     }()
-                    // (no taller than the room above the keys; past it the rows scroll)
-                    let room = max(SearchResults.rowH * 2.5, min(keysTop ?? .greatestFiniteMagnitude, floor) - boxTop - 12)
+                    // (no taller than the room above the keys, in whole rows, never under two; past it the rows scroll: the
+                    // box ended wherever the room did and cut its last row's words, 25 Dec)
+                    let most = min(keysTop ?? .greatestFiniteMagnitude, floor) - boxTop - 12
+                    let room = SearchResults.rowH * max(2, ((most - 8) / SearchResults.rowH).rounded(.down)) + 8
                     let shownH = min(max(full, 8), room)
                     // from the circle (44 by 44, in the circle's place) to the full box
                     let h = 44 + (max(44, shownH + gap) - 44) * reveal - gap * reveal
@@ -3283,5 +3285,7 @@ private extension View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.immediately)
+            .scrollTargetBehavior(RowSnap(row: SearchResults.rowH))
+            .scrollBlur()
     }
 }

@@ -772,7 +772,8 @@ final class MapController {
         }
         let t = HistoryTrack(stops: stops)
         historyTrack = t
-        info.count = stops.count; info.km = t.km
+        // (places, each once however often you came back: a journey France, Turkey, France said three)
+        info.count = Set(stops.map(\.key)).count; info.km = t.km
         if historyInfo != info { historyInfo = info }
         return true
     }
