@@ -34,8 +34,17 @@ final class Sideways {
     private(set) var apple: AppleTurn?
     private func appleTurn(_ way: AppleTurn.Way) -> AppleTurn? {
         guard let m = map, m.onApple, let w = water, let v = PinsMapState.shared.view else { return nil }
-        PinsMapState.shared.limits()
-        return AppleTurn(way, v, m, w, home: PinsMapState.shared.nearHome)
+        if apple == nil { PinsMapState.shared.limits() }
+        return AppleTurn(way, v, m, w, home: PinsMapState.shared.nearHome, during: apple)
+    }
+    /// the turn's size asked for; after another turn still under way or settling, that one's own map gone on with
+    private func appleSquare(after was: AppleTurn?, at deg: Double, scale: CGFloat) {
+        guard let a = apple else { return }
+        if let was {
+            if a.follow(was, at: deg, scale: scale) { return }
+            was.drop()
+        }
+        a.square(at: deg, was: scale)
     }
     /// (its last size given in the frames after: until then the margins are the turn's)
     private func appleRests(sideways: Bool) {
@@ -74,8 +83,9 @@ final class Sideways {
         let me = job
         flipTo = d
         withAnimation(Motion.quick) { marks = [false, false, false, false] }
+        let was = apple, s = was?.taken == true ? was?.scale(90) ?? 1 : 1
         apple = appleTurn(.over)
-        apple?.square(at: 90)
+        appleSquare(after: was, at: 90, scale: s)
         square = true
         flipAt = 0
         // (the camera held as the entrance turn holds it: through the upright middle of the turn the world's top and
@@ -83,7 +93,7 @@ final class Sideways {
         let m = map, L = water?.layout
         let at = m.map { (c: $0.c, k: $0.k) }
         let from = dir
-        runTurn(step: { [weak self] p in
+        whenDrawn { [weak self] in self?.runTurn(step: { [weak self] p in
             self?.flipAt = p
             if let s = self { s.apple?.step(s.angle) }
             if let m, let at, let L {
@@ -103,7 +113,17 @@ final class Sideways {
                     withAnimation(Motion.chrome) { self.marks[k] = true }
                 }
             }
-        })
+        }) }
+    }
+    /// at once on our own map; on Apple's once it has drawn itself at the turn's size, its last picture over it till then
+    private func whenDrawn(_ then: @escaping () -> Void) {
+        guard let a = apple, a.waits else { then(); return }
+        let me = job
+        afterFrames(3) { [weak self] in
+            guard let self, me == self.job else { return }
+            self.apple?.bare()
+            then()
+        }
     }
     /// the phone's own landscape side now, where it differs from the map's: the map turned over to it (true if so)
     private func followPhone() -> Bool {
@@ -251,6 +271,7 @@ final class Sideways {
         // frames the world (or your continent) sideways during the turn itself
         let turn = { [self] in
             guard me == job else { return }
+            apple?.bare()
             if onApple { withAnimation(Motion.chrome) { chromeOut = true } }
             let L = w.layout
             let portrait = CGSize(width: L.W, height: L.H)
@@ -325,10 +346,12 @@ final class Sideways {
             // LEFT DURING A TURN-OVER (critic 18 Dec: the flip's own end was skipped, so flipAt stayed set, the map stood
             // at its angle in portrait and never flipped again until relaunch): the way back starts from the angle it is at
             var from1 = 1.0
+            // (1 where the map has not taken the turn's size yet: it is still drawn as it rested)
+            let over = apple, wasScale = over?.taken == true ? over?.scale(angle) ?? 1 : 1
             if let f = flipAt {
                 let a = 90 * (dir + (flipTo - dir) * f)
                 dir = a >= 0 ? 1 : -1
-                from1 = abs(a) / 90
+                from1 = max(0.001, abs(a) / 90)
                 flipAt = nil
             }
             // (left before it had turned: the way in's own view upright, put back as it ends)
@@ -358,12 +381,13 @@ final class Sideways {
                 else if let k = m.continent ?? m.drawnContinent, m.world?.contViews[k] != nil { m.show(continent: k) }
                 else if m.k < m.kMin { m.goHome() } else { m.holdInside() }
             } ?? from
-            apple?.square(at: 90 * from1)
+            appleSquare(after: over, at: 90 * from1, scale: wasScale)
+            stopTurn()
             square = true
             turned = false
             turnAt = from1
             var chromeBack = false
-            runTurn(step: { [self] p in
+            whenDrawn { [self] in runTurn(step: { [self] p in
                 turnAt = from1 * (1 - p)
                 apple?.step(angle)
                 m.turnCamera(from: from, to: to, p: p, deg: 90 * from1 * (1 - p), end: 0, screen: portrait)
@@ -376,7 +400,7 @@ final class Sideways {
             }, end: { [self] in
                 turnAt = nil
                 done()
-            })
+            }) }
         }
     }
 

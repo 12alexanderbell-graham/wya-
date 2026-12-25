@@ -28,7 +28,7 @@ final class AppleTurn {
     static func least(_ s: CGSize) -> Double { max(2 * Double(s.width), Double(s.height) / (2 * tan(.pi / 12))) }
 
     enum Way { case enter, over, leave }
-    init?(_ way: Way, _ v: MKMapView, _ map: MapController, _ water: Water, home: Bool) {
+    init?(_ way: Way, _ v: MKMapView, _ map: MapController, _ water: Water, home: Bool, during: AppleTurn? = nil) {
         guard v.bounds.width > 0, v.visibleMapRect.width > 0 else { return nil }
         let L = water.layout
         screen = CGSize(width: L.W, height: L.H)
@@ -36,7 +36,9 @@ final class AppleTurn {
         heading = v.camera.heading
         view = v
         over = way == .over
-        let now = Self.stands(v), world = AppleWorldView.world(map), W = Self.W
+        // (begun while another turn runs or settles: the map stands as that one knows it. Read then, it has the turn's size, the
+        // world a tenth larger than it is drawn, and left in the middle of a turn-over the corners stood bare, 25 Dec)
+        let now = during.map { way == .enter ? $0.upright : $0.side } ?? Self.stands(v), world = AppleWorldView.world(map), W = Self.W
         let wide = CGSize(width: L.H, height: L.W)
         switch way {
         case .enter:
@@ -54,8 +56,9 @@ final class AppleTurn {
         }
         let D = (L.W * L.W + L.H * L.H).squareRoot().rounded(.up)
         across = max(2 * Double(D), min(upright.a, side.a))
-        // (tall enough to fill the upright screen as small as it is drawn there)
-        size = CGSize(width: D, height: max(D, (L.H * across / upright.a).rounded(.up)))
+        // (tall enough to fill the upright screen as small as it is drawn there; turned over, as for the way back, which may
+        // set off in the middle of it)
+        size = CGSize(width: D, height: max(D, (L.H * across / (over && home ? Self.least(screen) : upright.a)).rounded(.up)))
     }
 
     /// what the map shows now
@@ -82,7 +85,24 @@ final class AppleTurn {
         else if r <= first { full = tall(r) / h }
         else { full = D / h + (D / w - D / h) * (r - first) / (last - first) }
         let a = upright.a / across, b = side.a / across
-        return CGFloat(max(min(1, full), a + (b - a) * r / (.pi / 2)))
+        return CGFloat(max(min(1, full), a + (b - a) * r / (.pi / 2))) + (carried.map { $0.by * CGFloat(min(1, abs(deg) / $0.from)) } ?? 0)
+    }
+    /// set off in the middle of a turn-over: from the size it had there, let go on the way
+    private var carried: (from: Double, by: CGFloat)?
+    /// the way back out of a turn-over: the same map at the same size, so nothing is made anew (false: another size)
+    func follow(_ was: AppleTurn, at deg: Double, scale: CGFloat) -> Bool {
+        guard was.taken, was.size == size, abs(was.across - across) < 0.5 else { return false }
+        taken = true
+        Self.waiting = nil
+        // (that one was about to rest: the turn's margins again)
+        if let v = view, v.layoutMargins != .zero {
+            margins(.zero)
+            stand(v, Stand(c: middle(deg), a: across))
+        }
+        pins = was.pins; pic = was.pic; asked = was.asked
+        was.pins = []; was.pic = nil
+        carried = (max(0.01, abs(deg)), scale - self.scale(deg))
+        return true
     }
     /// near the top or the foot of the world the turning map, taller than the screen, is held inside it: put back by as much
     /// where there is room to spare
@@ -108,15 +128,44 @@ final class AppleTurn {
         waiting = nil
         w.then()
     }
-    /// the turning size, the map as it stands at this angle
-    func square(at deg: Double) {
+    /// the map as it last stood, over it until Apple has drawn it at the turn's size: it takes the size with its old picture
+    /// still in it, and for a fifth of a second the screen's edge stood bare all round (turned over at home, 25 Dec)
+    private var pic: UIView?
+    private var asked = false
+    /// the map has the turn's size
+    private(set) var taken = false
+    /// a new size asked for and not yet drawn
+    var waits: Bool { asked }
+    func bare() { asked = false; pic?.removeFromSuperview(); pic = nil }
+
+    /// the turning size, the map as it stands at this angle (`was`: the size it is drawn at now)
+    func square(at deg: Double, was: CGFloat = 1) {
+        let last = view?.snapshotView(afterScreenUpdates: false)
+        asked = true
         margins(.zero)
         Self.waiting = (size, { [weak self] in
             guard let self, let v = self.view else { return }
+            self.taken = true
             self.stand(v, Stand(c: self.middle(deg), a: self.across))
             self.pins = v.annotations.compactMap { v.view(for: $0) }.filter { !($0 is MapAnchorView) }.map { Pin(v: $0, own: $0.transform, set: $0.transform) }
             self.steady(deg)
+            guard let last else { return }
+            let s = self.scale(deg)
+            last.isUserInteractionEnabled = false
+            last.accessibilityElementsHidden = true
+            last.center = CGPoint(x: v.bounds.midX, y: v.bounds.midY - self.shift(deg) / s)
+            last.transform = CGAffineTransform(scaleX: was / s, y: was / s)
+            v.addSubview(last)
+            self.pic = last
+            // (never left standing, whatever became of the turn)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak last] in last?.removeFromSuperview() }
         })
+    }
+    /// given up for another turn of another size: its pins as they were
+    func drop() {
+        for p in pins where p.v.transform == p.set { p.v.transform = p.own }
+        pins = []
+        bare()
     }
     /// one frame of the turn
     func step(_ deg: Double) {
@@ -132,6 +181,8 @@ final class AppleTurn {
         margins(sideways ? Self.room : up)
         Self.waiting = (sideways ? CGSize(width: screen.height, height: screen.width) : screen, { [weak self] in
             guard let self, let v = self.view else { return }
+            self.bare()
+            self.taken = false
             if let pic {
                 pic.isUserInteractionEnabled = false
                 pic.accessibilityElementsHidden = true
