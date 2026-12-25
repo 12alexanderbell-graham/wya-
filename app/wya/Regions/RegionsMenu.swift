@@ -204,7 +204,7 @@ struct RegionsMenu: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         // (out of its row: it grew from a square in the map's middle, 2 Dec)
                         PlacePageState.shared.open(.country(r.id), name: r.name, country: r.id,
-                                                   from: frames.byID[r.id] ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44))
+                                                   from: frames.byID[r.id] ?? .zero)
                     }
                 }
                 let st = MarkStore.shared.state(.country(r.id))

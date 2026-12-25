@@ -105,7 +105,8 @@ final class PlacePageState {
         let country: String
         /// a region's ISO 3166-2 code (its facts on the server are keyed by it)
         let code: String?
-        /// what it grew from (closing goes back into it)
+        /// what it grew from (closing goes back into it); empty when nothing on screen opened it (a link, Siri): it then
+        /// comes up whole from below the screen (it grew from a small square in the middle of the sea, 25 Dec)
         let origin: CGRect
         /// when it began to grow: its words come in only once the growing is over
         @ObservationIgnored var grewFrom = CACurrentMediaTime()
@@ -3578,13 +3579,16 @@ private struct PageLayer: View {
             let key = page.key
             let full = CGRect(x: 0, y: 0, width: L.W, height: L.H)
             let p = page.p * (1 - min(0.6, page.drag / (L.H * 1.2)))
-            let r = CGRect(x: page.origin.minX + (full.minX - page.origin.minX) * p,
-                           y: page.origin.minY + (full.minY - page.origin.minY) * p + page.drag * 0.5,
-                           width: page.origin.width + (full.width - page.origin.width) * p,
-                           height: page.origin.height + (full.height - page.origin.height) * p)
+            let below = page.origin.isEmpty
+            // (under Reduce Motion it fades in where it stands)
+            let from = below ? full.offsetBy(dx: 0, dy: Motion.reduce ? 0 : L.H) : page.origin
+            let r = CGRect(x: from.minX + (full.minX - from.minX) * p,
+                           y: from.minY + (full.minY - from.minY) * p + page.drag * 0.5,
+                           width: from.width + (full.width - from.width) * p,
+                           height: from.height + (full.height - from.height) * p)
             // (at full, the screen's own corner: a fixed 55 left triangles of map at the corners of phones rounded less)
             // (out of a card's photo: from its square corners, as the photo is drawn)
-            let c0 = page.fromPhoto != nil ? 0 : min(page.origin.height / 2, 22)
+            let c0 = below ? L.screenCorner : page.fromPhoto != nil ? 0 : min(from.height / 2, 22)
             let corner = c0 + (L.screenCorner - c0) * p
             // what is under the page dims a little as it grows, and the page itself fades over its first and last
             // stretch, so it never lands as a small card on the map where it opened from (the camera may have moved
@@ -3636,7 +3640,8 @@ private struct PageLayer: View {
                 .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous).offset(x: r.minX, y: r.minY).size(r.size))
                 // (out of a card's photo: the photo grows on its own until the page is ready, then the page is there
                 // over it, never its bare ground and the turning logo in the photo's place first)
-                .opacity(page.fromPhoto != nil && !shown ? 0 : min(1, Double(p) / 0.3))
+                // (from below it is whole all the way, never faint)
+                .opacity(page.fromPhoto != nil && !shown ? 0 : below ? (Motion.reduce ? Double(p) : 1) : min(1, Double(p) / 0.3))
                 .allowsHitTesting(top && page.p > 0.98)
                 .onAppear {
                     groundRGB = Self.rgb(page.country); ground = groundRGB.map(Self.color)

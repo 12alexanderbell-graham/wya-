@@ -443,10 +443,8 @@ final class Passport {
         let name = placeName(sid)
         return [
             StampMenuItem(title: "Open page") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                    let mid = CGPoint(x: (self?.map?.view.width ?? 0) / 2, y: (self?.map?.view.height ?? 0) / 2)
-                    PlacePageState.shared.open(key, name: name, country: sid,
-                                               from: PassportPage.frames[sid] ?? CGRect(x: mid.x - 22, y: mid.y - 22, width: 44, height: 44))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    PlacePageState.shared.open(key, name: name, country: sid, from: PassportPage.frames[sid] ?? .zero)
                 }
             },
             StampMenuItem(title: "Details") { [weak self] in

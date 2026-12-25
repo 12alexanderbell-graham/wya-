@@ -41,7 +41,7 @@ import CoreGraphics
 /// exactly as a search result does, through the same action (`map.show`, source `link`). Everything transient closes
 /// first, keeping its changes, as a tab change does; a locked map still flies (looking is allowed); no haptic (no
 /// finger touched the app). From a cold launch the camera is framed on the place before the loading screen lifts, so
-/// no flight from home is seen. An unknown id or kind leaves the app where it was and is logged.
+/// no flight from home is seen. An unknown id leaves the app where it was and is said (`follow`); an unknown kind is logged.
 /// `wya://list|plan|tier|book/<id>` open that one in Lists. Not here yet (logged): settings links, universal links.
 @MainActor
 enum DeepLink {
@@ -53,6 +53,26 @@ enum DeepLink {
         guard url.scheme?.lowercased() == "wya", let kind = url.host?.lowercased(), kind == "place" || kind == "country",
               let id = url.pathComponents.dropFirst().first?.lowercased(), map.world?.placeIndex[id] != nil else { return nil }
         return id
+    }
+
+    /// a link handed over by iOS: opened, or said why not (a plan deleted since its lock screen was drawn, a place no
+    /// longer known: the app came up and nothing happened, 25 Dec)
+    static func follow(_ url: URL, map: MapController, close: () -> Void) async {
+        guard map.ready else { waiting = url; return }
+        if await !open(url, map: map, close: close) { say(url) }
+    }
+    /// the link that opened the app led nowhere: said once the loading screen has gone
+    static var missed: URL?
+    static func say(_ url: URL) {
+        guard url.scheme?.lowercased() == "wya" else { return }
+        switch url.host?.lowercased() {
+        case "list": Water.refuse("List not found")
+        case "plan": Water.refuse("Plan not found")
+        case "tier": Water.refuse("Tier list not found")
+        case "book": Water.refuse("Book not found")
+        case "page", "place", "country": Water.refuse("Place not found")
+        default: break
+        }
     }
 
     /// open it now (the map is ready): `close` puts away whatever is out; true when it was opened
@@ -81,11 +101,11 @@ enum DeepLink {
             return true
         }
         // A PAGE'S LINK (16.6's Share, 19.6): `wya://page/<key>` (c:it, t:de/2925533, m:wd:Q19675): the page opened over
-        // the Map as it is, growing from what was tapped (a list's place, its row) or else from the screen's middle
+        // the Map as it is, growing from what was tapped (a list's place, its row) or else coming up from below
         if url.scheme?.lowercased() == "wya", url.host?.lowercased() == "page" {
             let raw = url.pathComponents.dropFirst().joined(separator: "/")
             guard let key = PlaceKey(raw.removingPercentEncoding ?? raw), let w = map.world else { return false }
-            let from = origin.flatMap { $0.isEmpty ? nil : $0 } ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44)
+            let from = origin ?? .zero
             switch key.kind {
             case .country:
                 guard let i = w.placeIndex[key.id.lowercased()] else { return false }

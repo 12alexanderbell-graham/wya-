@@ -443,7 +443,7 @@ struct StampedList: View {
     /// (it went down first and the page grew from a square in the map's middle, 2 Dec, as Regions' list now does)
     private func page(_ r: Row) {
         let cc = map.world.flatMap { w in r.place >= 0 && r.place < w.places.count ? w.places[r.place].id : nil } ?? r.id
-        let from = frames.byID[r.id] ?? CGRect(x: map.view.width / 2 - 22, y: map.view.height / 2 - 22, width: 44, height: 44)
+        let from = frames.byID[r.id] ?? .zero
         // (after the hold menu has gone)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             PlacePageState.shared.open(r.key, name: r.name, what: r.kind == .country ? "" : r.line, country: cc, from: from)

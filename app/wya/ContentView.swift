@@ -333,12 +333,12 @@ struct ContentView: View {
             act.appEntityIdentifier = EntityIdentifier(for: c)
         }
         .onOpenURL { url in
-            Task { await DeepLink.open(url, map: map) { putAwayForLink() } }
+            Task { await DeepLink.follow(url, map: map) { putAwayForLink() } }
         }
         // (the test driver's openurl: a link as iOS hands one over, without iOS's "Open in" question)
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("wyaTestLink"))) { n in
             guard let url = n.object as? URL else { return }
-            Task { await DeepLink.open(url, map: map) { putAwayForLink() } }
+            Task { await DeepLink.follow(url, map: map) { putAwayForLink() } }
         }
         .onAppear {
             water.head = head
@@ -586,13 +586,18 @@ struct ContentView: View {
             Task.detached(priority: .utility) { _ = ZoneShapes.shared.zone(lat: 0, lon: 0) }
             // the flags of the places you have stamped or wished, drawn ahead for the rows that show them (D14)
             if let w = map.world { Flags.prewarmRows(map.stamped.union(map.wished).map { w.places[$0].id.lowercased() }) }
+            #if DEBUG
+            // (launched by a link, for tests: -wyaLink wya://plan/ID)
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-wyaLink"), i + 1 < args.count, let u = URL(string: args[i + 1]) { DeepLink.waiting = u }
+            #endif
             // the system ended the app in the background: everything back as it was, under the loading screen
             // (a test's launch with -wyaCold opens as a cold launch does, whatever session iOS kept)
             if DeepLink.waiting == nil { restoreSession(cold: ProcessInfo.processInfo.arguments.contains("-wyaCold")) }
             // a link that opened the app: its flight runs under the loading screen, which lifts once it has landed
             if let url = DeepLink.waiting {
                 DeepLink.waiting = nil
-                if await DeepLink.open(url, map: map, close: {}) { try? await Task.sleep(for: .milliseconds(850)) }
+                if await DeepLink.open(url, map: map, close: {}) { try? await Task.sleep(for: .milliseconds(850)) } else { DeepLink.missed = url }
             }
             // (the first open, if this is one: the loading screen holds as its first page until it is over)
             await Onboarding.shared.wait()
@@ -613,6 +618,7 @@ struct ContentView: View {
                     await Onboarding.shared.over()
                     // the start credit once all is at rest (A1.20)
                     water.showCredit()
+                    if let u = DeepLink.missed { DeepLink.missed = nil; DeepLink.say(u) }
                     // the first-time hints, once nothing has been touched for 1.2 s (A3.15)
                     Hints.shared.start(water: water, head: head)
                     // the keyboard made ready unseen, at the first still moment
